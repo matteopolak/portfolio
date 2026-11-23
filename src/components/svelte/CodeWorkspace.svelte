@@ -1784,6 +1784,7 @@
 
     .ide {
       --ide-head: 3rem;
+      --ide-tab-clear: 0.25rem;
     }
 
     .ide-filetabs :global(.ide-filetab-open) {
@@ -1828,9 +1829,12 @@
       gap: var(--ide-gap);
     }
 
+    /* The pill fills the button, so the nav padding is its clearance above
+       and below (the bottom one sits over the safe-area inset). */
     .ide-tabs {
       display: flex;
-      padding: 0 var(--ide-gap) env(safe-area-inset-bottom);
+      padding: var(--ide-tab-clear) var(--ide-gap)
+        calc(var(--ide-tab-clear) + env(safe-area-inset-bottom));
     }
 
     .ide-tabs button {
@@ -1841,7 +1845,7 @@
       align-items: center;
       justify-content: center;
       gap: 0.2rem;
-      height: 3.5rem;
+      height: 3.25rem;
       color: var(--ide-muted);
       font-size: 0.7rem;
       font-weight: 600;
@@ -1857,14 +1861,11 @@
       color: var(--ide-fg-strong);
     }
 
-    /* The selected tab's icon sits on a pill, like the selected file. */
+    /* The selected tab's icon and label sit on a pill, like the selected file. */
     .ide-tabs button[aria-selected='true']::before {
       position: absolute;
-      top: 0.4rem;
-      left: calc(50% - 1.75rem);
+      inset: 0 calc(50% - 2.25rem);
       z-index: -1;
-      width: 3.5rem;
-      height: 1.75rem;
       content: '';
       border-radius: var(--radius-pill);
       background: var(--ide-pill-strong);
@@ -1872,7 +1873,7 @@
 
     .ide-tab-dot {
       position: absolute;
-      top: 0.7rem;
+      top: 0.5rem;
       left: calc(50% + 0.55rem);
       display: none;
       width: 0.45rem;
