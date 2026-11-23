@@ -1823,6 +1823,11 @@
       opacity: 1;
     }
 
+    /* The dividers are hidden here, so the gap separates the two cards. */
+    .ide-files {
+      gap: var(--ide-gap);
+    }
+
     .ide-tabs {
       display: flex;
       padding: 0 var(--ide-gap) env(safe-area-inset-bottom);
