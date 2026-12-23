@@ -1,16 +1,14 @@
 /*
- * Connects the page to the game: the board, the cards, the URL hash, labels,
- * radar and buttons. Everything here also works when WebGL does not, in which
- * case picking a row simply opens its card.
+ * Connects the page to the game: the strip, the list, the cards, the URL hash,
+ * labels, dial and buttons. Everything here also works when WebGL does not, in
+ * which case picking a row simply opens its card.
  */
-import {
-  chooseTheme,
-  currentTheme,
-  SITE_THEME_EVENT,
-} from '../lib/theme-client';
-import { themes } from '../lib/themes';
+import { applyTheme, chooseTheme, SITE_THEME_EVENT } from '../lib/theme-client';
+import { THEME_STORAGE_KEY, themeById, themes } from '../lib/themes';
 import type { Game, Mode } from './game';
-import type { GameItem, ItemKind } from './types';
+import { REACH } from './controls';
+import { arrangeRing } from './ring';
+import type { GameItem, ItemKind, SkySetting } from './types';
 
 const root = document.documentElement;
 const find = <T extends HTMLElement>(selector: string) =>
@@ -18,15 +16,19 @@ const find = <T extends HTMLElement>(selector: string) =>
 
 const items = JSON.parse(find('#game-items').textContent) as GameItem[];
 const byId = new Map(items.map((item) => [item.id, item]));
+const inSky = items.filter(({ unlisted }) => !unlisted);
 const canvas = find<HTMLCanvasElement>('#game');
+const stage = find('#main');
+const strip = find('#strip');
 const board = find('#board');
 const panel = find('#panel');
+const controls = find('.notes__controls');
 const takeOff = find<HTMLButtonElement>('[data-takeoff]');
-const menu = find<HTMLButtonElement>('[data-menu]');
-const night = find<HTMLButtonElement>('[data-night]');
+const sky = find<HTMLButtonElement>('[data-sky]');
 const mute = find<HTMLButtonElement>('[data-mute]');
 const reset = find<HTMLButtonElement>('[data-reset]');
 const toast = find('#toast');
+const tabs = [...strip.querySelectorAll<HTMLElement>('[data-section]')];
 const rows = new Map(
   [...document.querySelectorAll<HTMLAnchorElement>('[data-item]')].map(
     (row) => [row.dataset.item!, row]
@@ -50,7 +52,9 @@ try {
 }
 
 function showProgress() {
-  find('[data-count]').textContent = String(popped.size);
+  find('[data-count]').textContent = String(
+    inSky.filter(({ id }) => popped.has(id)).length
+  );
   reset.hidden = popped.size === 0;
   for (const [id, row] of rows)
     row.toggleAttribute('data-popped', popped.has(id));
@@ -75,30 +79,57 @@ function markPopped(id: string) {
   if (popped.has(id)) return;
   popped.add(id);
   save();
-  if (popped.size === items.length) {
-    notify(`All ${items.length} popped. That’s everything I’ve got!`);
+  if (byId.get(id)?.unlisted) return;
+  if (inSky.every((item) => popped.has(item.id))) {
+    notify(`That’s all ${inSky.length} popped!`);
     game?.celebrate();
   }
 }
 
-// --- cards -----------------------------------------------------------------------
+// --- list and cards ------------------------------------------------------------------
 
-function setMenu(open: boolean) {
+/** Opens the list at a section, which pauses the flight; undefined closes it. */
+function setMenu(section?: string) {
+  const open = section !== undefined;
   root.classList.toggle('has-menu', open);
-  menu.setAttribute('aria-expanded', String(open));
-  menu.textContent = open ? 'Close' : 'List';
+  for (const tab of tabs)
+    tab.setAttribute('aria-expanded', String(tab.dataset.section === section));
+  if (open) {
+    game?.hold();
+    const list = document.getElementById(`list-${section}`);
+    const scroller = find('.board__scroll');
+    if (list && scroller)
+      scroller.scrollTo({ top: list.offsetTop - scroller.offsetTop });
+  } else game?.letGo();
+  measure();
 }
+const menuOpen = () => root.classList.contains('has-menu');
 
 function measure() {
-  if (!game) return;
   const wide = !narrow.matches;
-  const card = openId ? panel.getBoundingClientRect() : undefined;
-  game.freeArea = {
-    left: wide ? board.getBoundingClientRect().right : 0,
-    right: wide && card ? innerWidth - card.left : 0,
-    top: wide ? 0 : find('.topbar').getBoundingClientRect().height,
-    bottom: !wide && card ? card.height : 0,
-  };
+  const { width, height } = stage.getBoundingClientRect();
+  const listWidth = menuOpen() && wide ? board.offsetWidth : 0;
+  const card = openId ? document.getElementById(openId) : undefined;
+  let right = 0;
+  let bottom = menuOpen() && !wide ? board.offsetHeight : 0;
+  if (card) {
+    const ring =
+      Boolean(game) &&
+      arrangeRing(card, controls, {
+        left: listWidth,
+        top: 0,
+        width: width - listWidth,
+        height,
+        radius: game!.ringRadius,
+      });
+    root.classList.toggle('is-ring', ring);
+    if (!ring) {
+      const box = panel.getBoundingClientRect();
+      if (wide) right = width - (box.left - stage.getBoundingClientRect().left);
+      else bottom = box.height;
+    }
+  }
+  if (game) game.freeArea = { left: listWidth, right, top: 0, bottom };
 }
 
 function showCard(id: string) {
@@ -110,16 +141,16 @@ function showCard(id: string) {
   }
   openId = id;
   root.classList.add('has-card');
-  setMenu(false);
+  // Without the game there is room for both.
+  if (game || narrow.matches) setMenu();
+  else measure();
   if (location.hash !== `#${id}`) history.replaceState(null, '', `#${id}`);
   const card = document.getElementById(id)!;
-  card.scrollTop = 0;
+  panel.scrollTop = card.scrollTop = 0;
   card.focus({ preventScroll: true });
-  if (!narrow.matches) rows.get(id)?.scrollIntoView({ block: 'nearest' });
-  measure();
 }
 
-/** From the board, a link or the arrows: open the card now, let the camera catch up. */
+/** From the list, a link or the arrows: open the card now, let the camera catch up. */
 function visit(id: string) {
   if (!byId.has(id)) return;
   showCard(id);
@@ -132,15 +163,30 @@ function closeCard() {
   const row = rows.get(openId);
   row?.removeAttribute('aria-current');
   openId = undefined;
-  root.classList.remove('has-card');
-  history.replaceState(null, '', location.pathname);
+  root.classList.remove('has-card', 'is-ring');
+  history.replaceState(null, '', location.pathname + location.search);
   if (game) {
     game.resume();
     canvas.focus({ preventScroll: true });
-  } else row?.focus();
+  } else {
+    setMenu(tabs[0].dataset.section);
+    row?.focus();
+  }
   measure();
 }
 
+for (const tab of tabs)
+  tab.addEventListener('click', () => {
+    const { section } = tab.dataset;
+    const open = tab.getAttribute('aria-expanded') === 'true';
+    if (openId) closeCard();
+    setMenu(open && game ? undefined : section);
+  });
+find('[data-menu-close]').addEventListener('click', () => {
+  if (game && !root.classList.contains('is-started')) takeOff.click();
+  setMenu();
+  canvas.focus({ preventScroll: true });
+});
 board.addEventListener('click', (event) => {
   const row = (event.target as Element).closest<HTMLElement>('[data-item]');
   if (!row || event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -156,34 +202,65 @@ panel.addEventListener('click', (event) => {
     button.focus({ preventScroll: true });
   } else if (button && 'close' in button.dataset) closeCard();
 });
-menu.addEventListener('click', () =>
-  setMenu(!root.classList.contains('has-menu'))
-);
 window.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
-  if (root.classList.contains('has-menu')) {
-    setMenu(false);
-    menu.focus();
-  } else closeCard();
+  if (openId) closeCard();
+  else if (menuOpen()) {
+    if (!game) return;
+    const tab = tabs.find((el) => el.ariaExpanded === 'true');
+    setMenu();
+    tab?.focus();
+  } else if (root.classList.contains('is-flying')) {
+    setMenu(tabs[0].dataset.section);
+    tabs[0].focus();
+  }
 });
 window.addEventListener('hashchange', () => {
   const id = decodeURIComponent(location.hash.slice(1));
   if (id !== openId) visit(id);
 });
 window.addEventListener('resize', measure);
-new ResizeObserver(measure).observe(panel);
+void document.fonts?.ready.then(measure);
 
 // --- buttons -----------------------------------------------------------------------
 
-function showTheme() {
-  const { dark } = currentTheme();
-  night.setAttribute('aria-pressed', String(dark));
-  game?.setNight(dark);
+/** A chosen theme fixes the hour; without one the sky follows the clock. */
+function skySetting(): SkySetting {
+  try {
+    const theme = themeById(localStorage.getItem(THEME_STORAGE_KEY));
+    return theme ? (theme.dark ? 'night' : 'day') : 'live';
+  } catch {
+    return 'live';
+  }
 }
-night.addEventListener('click', () =>
-  chooseTheme(themes.find(({ dark }) => dark !== currentTheme().dark)!)
-);
-document.addEventListener(SITE_THEME_EVENT, showTheme);
+const skyNames = {
+  live: 'Local time',
+  day: 'Day',
+  night: 'Night',
+};
+
+function showSky(setting: SkySetting) {
+  sky.dataset.sky = setting;
+  find('[data-sky-label]').textContent = skyNames[setting];
+  game?.setSky(setting);
+}
+sky.addEventListener('click', () => {
+  const next = { live: 'day', day: 'night', night: 'live' } as const;
+  const setting = next[sky.dataset.sky as SkySetting];
+  if (setting === 'live') {
+    try {
+      localStorage.removeItem(THEME_STORAGE_KEY);
+    } catch {
+      /* Nothing was stored. */
+    }
+    showSky('live');
+  } else
+    chooseTheme(themes.find(({ dark }) => dark === (setting === 'night'))!);
+});
+document.addEventListener(SITE_THEME_EVENT, (event) => {
+  const { theme } = (event as CustomEvent<{ theme: { dark: boolean } }>).detail;
+  showSky(theme.dark ? 'night' : 'day');
+});
 
 mute.addEventListener('click', () =>
   mute.setAttribute('aria-pressed', String(game?.sound.toggle() ?? false))
@@ -200,76 +277,136 @@ takeOff.addEventListener('click', () => {
   root.classList.add('is-started');
   game?.takeOff();
   canvas.focus({ preventScroll: true });
+  find('#hint').classList.add('is-on');
+  setTimeout(() => find('#hint').classList.remove('is-on'), 11000);
 });
 
-// --- labels and radar -----------------------------------------------------------------
+// --- labels and dial -------------------------------------------------------------------
 
 const labelLayer = find('#labels');
 const labels = Array.from({ length: 5 }, () => {
   const element = document.createElement('div');
   element.className = 'label';
-  const gate = document.createElement('b');
-  const name = document.createElement('span');
-  element.append(gate, name);
   element.style.display = 'none';
   labelLayer.append(element);
-  return { element, gate, name };
+  return element;
 });
+const stick = document.createElement('div');
+stick.className = 'stick';
+stick.append(document.createElement('i'));
+labelLayer.append(stick);
 
 const radar = find<HTMLCanvasElement>('#radar');
 const radarContext = radar.getContext('2d')!;
 const blips: Record<ItemKind, string> = {
-  job: '#ff6b57',
+  job: '#ff7a66',
   project: '#8fd6ff',
   win: '#ffc20e',
-  skills: '#8fe08a',
+  skills: '#ffffff',
   education: '#ffffff',
   opensource: '#ffffff',
   blog: '#ffffff',
   contact: '#ffffff',
 };
 
+/** A direction finder from the instrument panel: a turning rose with blips. */
 function drawRadar(current: Game) {
   const size = radar.width;
   const middle = size / 2;
-  const reach = middle - 14;
   const context = radarContext;
+  const face = middle - 26;
+  context.setTransform(1, 0, 0, 1, 0, 0);
   context.clearRect(0, 0, size, size);
-  context.fillStyle = '#15171ad9';
-  context.beginPath();
-  context.arc(middle, middle, middle - 2, 0, Math.PI * 2);
-  context.fill();
-  context.strokeStyle = '#ffffff30';
-  context.lineWidth = 2;
-  for (const r of [0.5, 1]) {
+  context.translate(middle, middle);
+
+  const disc = (r: number, fill: string | CanvasGradient) => {
     context.beginPath();
-    context.arc(middle, middle, reach * r, 0, Math.PI * 2);
-    context.stroke();
+    context.arc(0, 0, r, 0, Math.PI * 2);
+    context.fillStyle = fill;
+    context.fill();
+  };
+  const metal = context.createLinearGradient(-middle, -middle, middle, middle);
+  metal.addColorStop(0, '#7b828a');
+  metal.addColorStop(0.45, '#33373c');
+  metal.addColorStop(1, '#16181b');
+  disc(middle - 2, metal);
+  disc(middle - 9, '#0d0f11');
+  const glass = context.createRadialGradient(
+    0,
+    -face * 0.4,
+    10,
+    0,
+    0,
+    face * 1.2
+  );
+  glass.addColorStop(0, '#2a3238');
+  glass.addColorStop(1, '#14181b');
+  disc(face + 14, glass);
+
+  context.save();
+  context.rotate(-current.heading);
+  context.strokeStyle = '#f4f4f0';
+  context.fillStyle = '#f4f4f0';
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  context.font = '700 21px B612, sans-serif';
+  for (let i = 0; i < 36; i++) {
+    context.save();
+    context.rotate((i * Math.PI) / 18);
+    if (i % 9 === 0) {
+      context.fillStyle = i ? '#f4f4f0' : '#ffc20e';
+      context.fillText('NESW'[i / 9], 0, -face - 1);
+    } else {
+      context.globalAlpha = i % 3 ? 0.35 : 0.8;
+      context.lineWidth = i % 3 ? 1.6 : 2.6;
+      context.beginPath();
+      context.moveTo(0, -face - 9);
+      context.lineTo(0, -face + (i % 3 ? -2 : 3));
+      context.stroke();
+    }
+    context.restore();
   }
+  context.restore();
+
+  const reach = face - 18;
   for (const { kind, popped: done, x, y } of current.radar(230)) {
     // Things out of range sit on the rim, so there is always somewhere to go.
     const distance = Math.hypot(x, y);
     const k = distance > 1 ? 1 / distance : 1;
     context.beginPath();
     context.arc(
-      middle + x * k * reach,
-      middle + y * k * reach,
-      distance > 1 ? 4 : 6.5,
+      x * k * reach,
+      y * k * reach,
+      distance > 1 ? 4.5 : 7,
       0,
       Math.PI * 2
     );
     context.fillStyle = context.strokeStyle = blips[kind];
+    context.lineWidth = 2;
     context.globalAlpha = done ? 0.4 : 1;
     if (done) context.stroke();
     else context.fill();
   }
   context.globalAlpha = 1;
-  context.fillStyle = '#ffffff';
+  // The little aeroplane painted on the glass.
+  context.strokeStyle = '#ffffff';
+  context.lineCap = 'round';
+  context.lineWidth = 5;
   context.beginPath();
-  context.moveTo(middle, middle - 13);
-  context.lineTo(middle + 9, middle + 10);
-  context.lineTo(middle, middle + 5);
-  context.lineTo(middle - 9, middle + 10);
+  context.moveTo(0, -15);
+  context.lineTo(0, 14);
+  context.moveTo(-16, -3);
+  context.lineTo(16, -3);
+  context.moveTo(-7, 13);
+  context.lineTo(7, 13);
+  context.stroke();
+  // A soft reflection across the top.
+  const shine = context.createLinearGradient(0, -face, 0, 0);
+  shine.addColorStop(0, '#ffffff26');
+  shine.addColorStop(1, '#ffffff00');
+  context.beginPath();
+  context.ellipse(0, -face * 0.52, face * 0.78, face * 0.5, 0, 0, Math.PI * 2);
+  context.fillStyle = shine;
   context.fill();
 }
 
@@ -277,19 +414,26 @@ function drawOverlay() {
   requestAnimationFrame(drawOverlay);
   if (!game || document.hidden) return;
   const visible = game.labels();
-  labels.forEach(({ element, gate, name }, index) => {
+  labels.forEach((element, index) => {
     const label = visible[index];
     element.style.display = label ? '' : 'none';
     if (!label) return;
-    if (gate.textContent !== label.item.gate) {
-      gate.textContent = label.item.gate;
-      name.textContent = label.item.label;
-    }
+    if (element.textContent !== label.item.label)
+      element.textContent = label.item.label;
     element.style.transform = `translate(${label.x.toFixed(1)}px, ${label.y.toFixed(1)}px) translate(-50%, -100%)`;
     element.style.opacity = String(
-      Math.min(1, Math.max(0, (165 - label.near) / 40))
+      Math.min(1, Math.max(0, (185 - label.near) / 45))
     );
   });
+  const drag = game.stickOnScreen;
+  stick.classList.toggle('is-on', Boolean(drag));
+  if (drag) {
+    const length = Math.hypot(drag.dx, drag.dy);
+    const k = length > REACH ? REACH / length : 1;
+    stick.style.transform = `translate(${drag.x}px, ${drag.y}px)`;
+    (stick.firstChild as HTMLElement).style.transform =
+      `translate(${drag.dx * k}px, ${drag.dy * k}px)`;
+  }
   if (game.mode === 'fly' || game.mode === 'takeoff') drawRadar(game);
 }
 
@@ -305,8 +449,9 @@ function withoutGame(error: unknown) {
   game = undefined;
   root.classList.remove('is-ready', 'has-game');
   root.classList.add('no-game');
-  // The drawer is all there is on a small screen.
-  if (narrow.matches && !openId) setMenu(true);
+  // The list is all there is.
+  if (openId) measure();
+  else setMenu(tabs[0].dataset.section);
   for (const button of panel.querySelectorAll('[data-close]'))
     button.textContent = 'Close';
 }
@@ -317,6 +462,14 @@ async function start() {
     const instance = new Game(
       canvas,
       items,
+      // One long line, or two short ones on a tall screen.
+      {
+        lines:
+          stage.clientWidth < stage.clientHeight
+            ? find('h1').textContent.trim().split(/\s+/)
+            : [find('h1').textContent.trim()],
+        small: find('.skywriting p').textContent.trim(),
+      },
       {
         onReady() {
           game = instance;
@@ -325,6 +478,7 @@ async function start() {
           root.classList.add('is-ready', 'has-game');
           takeOff.disabled = false;
           mute.setAttribute('aria-pressed', String(instance.sound.muted));
+          showSky(skySetting());
           measure();
           drawOverlay();
           if (openId) instance.select(openId);
@@ -337,11 +491,15 @@ async function start() {
           if (!arrived) instance.select(id);
         },
         onMode,
+        onNight: (dark) => {
+          if (skySetting() === 'live')
+            applyTheme(themes.find((theme) => theme.dark === dark)!);
+        },
         onHover: (item) => root.classList.toggle('is-over', Boolean(item)),
       },
       calm
     );
-    await instance.start(currentTheme().dark);
+    await instance.start(skySetting());
   } catch (error) {
     withoutGame(error);
   }
@@ -353,7 +511,7 @@ canvas.addEventListener('webglcontextlost', (event) => {
   withoutGame('context lost');
 });
 showProgress();
-showTheme();
+showSky(skySetting());
 if (location.hash.length > 1) {
   const id = decodeURIComponent(location.hash.slice(1));
   if (byId.has(id)) showCard(id);

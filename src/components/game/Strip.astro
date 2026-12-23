@@ -1,0 +1,211 @@
+---
+import type { BoardSection } from '../../game/items';
+import { icons, type IconName } from './icons';
+
+interface Props {
+  sections: BoardSection[];
+  github: string;
+}
+const { sections, github } = Astro.props;
+const labels: Record<string, string> = { jobs: 'Jobs', projects: 'Projects', wins: 'Wins', about: 'About' };
+const svg = (name: IconName) =>
+  `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
+---
+
+<nav class="strip" id="strip" aria-label="Site">
+  <div class="strip__group">
+    {
+      sections.map(({ id }) => (
+        <button type="button" data-section={id} aria-expanded="false" aria-controls="board">
+          <Fragment set:html={svg(id as IconName)} />
+          <span>{labels[id]}</span>
+        </button>
+      ))
+    }
+  </div>
+  <div class="strip__group strip__links">
+    <a href="/resume.pdf"><Fragment set:html={svg('resume')} /><span>Résumé</span></a>
+    <a href="/blog"><Fragment set:html={svg('blog')} /><span>Blog</span></a>
+    <a href={github}><Fragment set:html={svg('github')} /><span>GitHub</span></a>
+  </div>
+  <div class="strip__group strip__settings">
+    <button type="button" data-sky="live">
+      <i class="sky sky--live" set:html={svg('live')} />
+      <i class="sky sky--day" set:html={svg('day')} />
+      <i class="sky sky--night" set:html={svg('night')} />
+      <span data-sky-label>Local time</span>
+    </button>
+    <button type="button" data-mute aria-pressed="false">
+      <Fragment set:html={svg('sound')} />
+      <span>Mute</span>
+    </button>
+  </div>
+</nav>
+
+<style>
+  .strip,
+  .strip__group {
+    display: flex;
+    gap: 0.35rem;
+  }
+
+  .strip :is(a, button) {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.55rem 0.65rem;
+    border: 0;
+    border-radius: 12px;
+    color: inherit;
+    background: none;
+    font: 700 0.85rem/1.2 var(--font-sans);
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .strip svg {
+    display: block;
+    flex: none;
+  }
+
+  .sky {
+    display: none;
+  }
+
+  [data-sky='live'] .sky--live,
+  [data-sky='day'] .sky--day,
+  [data-sky='night'] .sky--night {
+    display: block;
+  }
+
+  [data-mute] :global(.off),
+  [data-mute][aria-pressed='true'] :global(.on) {
+    display: none;
+  }
+
+  [data-mute][aria-pressed='true'] :global(.off) {
+    display: inline;
+  }
+
+  :global(html:not(.js)) .strip button {
+    display: none;
+  }
+
+  :global(html.js) .strip {
+    position: fixed;
+    z-index: 8;
+    inset: 0 auto 0 0;
+    flex-direction: column;
+    justify-content: space-between;
+    width: var(--strip);
+    padding: 0.8rem 0;
+    color: #c9ced4;
+    background: #15171a;
+  }
+
+  :global(html.js) .strip__group {
+    flex-direction: column;
+    align-items: center;
+  }
+
+  :global(html.js) .strip :is(a, button) {
+    justify-content: center;
+    width: 2.9rem;
+    height: 2.9rem;
+    padding: 0;
+    transition:
+      color 120ms ease,
+      background 120ms ease;
+  }
+
+  :global(html.js) .strip :is(a, button):hover {
+    color: #ffffff;
+    background: #2a2d32;
+  }
+
+  .strip :is(a, button):focus-visible {
+    outline: 2px solid #ffc20e;
+    outline-offset: -2px;
+  }
+
+  :global(html.js) .strip [aria-expanded='true'] {
+    color: #15171a;
+    background: #ffc20e;
+  }
+
+  /* The name of the icon, beside it on hover. */
+  :global(html.js) .strip span {
+    position: absolute;
+    left: calc(100% + 0.75rem);
+    padding: 0.35rem 0.6rem;
+    border-radius: 6px;
+    color: #f4f4f0;
+    background: #15171a;
+    font-size: 0.8rem;
+    white-space: nowrap;
+    opacity: 0;
+    transform: translateX(-0.3rem);
+    transition:
+      opacity 120ms ease,
+      transform 120ms ease;
+    pointer-events: none;
+  }
+
+  :global(html.js) .strip :is(a, button):is(:hover, :focus-visible) span {
+    opacity: 1;
+    transform: none;
+  }
+
+  @media (min-width: 60.01rem) {
+    :global(html.js.has-menu) .strip [data-section] span {
+      visibility: hidden;
+    }
+  }
+
+  /* A row along the bottom, under the thumb. */
+  @media (max-width: 60rem) {
+    :global(html.js) .strip {
+      inset: auto 0 0;
+      flex-direction: row;
+      justify-content: center;
+      gap: 0;
+      width: auto;
+      height: var(--strip);
+      padding: 0 0.25rem env(safe-area-inset-bottom);
+      box-sizing: border-box;
+    }
+
+    :global(html.js) .strip__group {
+      flex: 4;
+      flex-direction: row;
+      justify-content: space-around;
+      gap: 0;
+    }
+
+    :global(html.js) .strip__settings {
+      flex: 2;
+    }
+
+    :global(html.js) .strip__links {
+      display: none;
+    }
+
+    :global(html.js) .strip :is(a, button) {
+      flex-direction: column;
+      gap: 0.15rem;
+      width: 3.5rem;
+      height: 3.1rem;
+    }
+
+    :global(html.js) .strip span {
+      position: static;
+      padding: 0;
+      color: inherit;
+      background: none;
+      font-size: 0.66rem;
+      opacity: 1 !important;
+      transform: none;
+    }
+  }
+</style>

@@ -37,8 +37,9 @@ def build_one(slug):
     for obj in objs:
         print(f"BUILT {slug}/{obj.name}: {len(obj.data.vertices)} verts, {len(obj.data.materials)} materials")
     lib.export(objs, RAW / "world" / f"{slug}.glb")
-    preview = os.environ.get("PREVIEW")
-    if preview:  # renders world models too, for checking them by eye
+    # Prizes stand in the list as pictures; anything else only on request.
+    preview = os.environ.get("PREVIEW") or (hasattr(prizes, name) and THUMBS)
+    if preview:
         from mathutils import Matrix, Vector
 
         for obj in objs:

@@ -22,7 +22,7 @@ All portfolio content lives in a single `portfolio.toml` at the root. It is the 
 ```
 portfolio.toml
   → src/lib/config.ts (parsed at build time via smol-toml, exports typed config object)
-  → src/game/items.ts (turns the content into gates A1, B1, ... at build time)
+  → src/game/items.ts (turns the content into the list and the things in the sky, at build time)
   → src/pages/index.astro (list, cards and the 3D game that shows them)
   → resume/resume.typ (separate Typst file reads portfolio.toml for PDF output)
 ```
@@ -70,7 +70,7 @@ The PDF resume (`pnpm resume`) must fit on a **single page**. When editing
 
 ### The game
 
-The home page is a three.js flying game with a list beside it (`src/game/`, `docs/game.md`). Every card is server-rendered HTML; the page must keep working without WebGL and without JavaScript. Models are built by Blender scripts in `models/` (`docs/3d-models.md`) and committed as `src/game/assets/*.bin`. When you add a project, add a model named after its slug; when you add a job, add its colours and logo to `liveries` in `src/game/items.ts`.
+The home page is a three.js flying game with a strip and list beside it (`src/game/`, `docs/game.md`). Every card is server-rendered HTML; the page must keep working without WebGL and without JavaScript. Models are built by Blender scripts in `models/` (`docs/3d-models.md`) and committed as `src/game/assets/*.bin`. When you add a project, add a model named after its slug, and its slug to `inTheSky` in `src/game/items.ts` if it should float in the game; when you add a job, add its colours and logo to `liveries` in `src/game/items.ts`.
 
 ### Blog
 

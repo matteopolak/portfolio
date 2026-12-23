@@ -4,30 +4,28 @@ import type { BoardSection } from '../../game/items';
 
 interface Props {
   sections: BoardSection[];
+  /** How many of them float in the sky. */
   total: number;
+  links: { label: string; url: string }[];
 }
-const { sections, total } = Astro.props;
+const { sections, total, links } = Astro.props;
 ---
 
 <nav class="board" id="board" aria-label="Everything on this site">
-  <div class="board__scroll">
+  <div class="board__scroll" tabindex="-1">
     {
       sections.map((section) => (
-        <section>
-          <h2 class="board__heading">
-            <span class="sign" aria-hidden="true">{section.letter}</span>
-            {section.heading}
-          </h2>
+        <section id={`list-${section.id}`}>
+          <h2 class="board__heading">{section.heading}</h2>
           <ul>
             {section.entries.map((entry) => (
               <li>
                 <a class="row" href={`#${entry.id}`} data-item={entry.id}>
-                  <span class="row__gate">{entry.gate}</span>
                   <span class="row__mark">
                     {entry.logo ? (
-                      <img src={entry.logo} alt="" width="22" height="22" />
+                      <img src={entry.logo} alt="" width="26" height="26" />
                     ) : entry.thumb ? (
-                      <Image src={entry.thumb} alt="" width={72} height={72} loading="lazy" />
+                      <Image src={entry.thumb} alt="" width={96} height={96} loading="lazy" />
                     ) : (
                       <i style={`background:${entry.colors[0]}`} />
                     )}
@@ -44,10 +42,14 @@ const { sections, total } = Astro.props;
         </section>
       ))
     }
+    <p class="board__links">
+      {links.map(({ label, url }) => <a href={url}>{label}</a>)}
+    </p>
   </div>
   <div class="board__foot">
     <span role="status"><b data-count>0</b> of {total} popped</span>
-    <button type="button" data-reset hidden>Reset</button>
+    <button type="button" data-reset hidden>Start over</button>
+    <button type="button" class="board__close" data-menu-close>Fly</button>
   </div>
 </nav>
 
@@ -56,7 +58,7 @@ const { sections, total } = Astro.props;
     display: flex;
     flex-direction: column;
     color: #f4f4f0;
-    background: #15171a;
+    background: #1b1e22;
   }
 
   .board__scroll {
@@ -79,37 +81,23 @@ const { sections, total } = Astro.props;
     position: sticky;
     z-index: 1;
     top: 0;
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
     margin: 0 -0.6rem;
-    padding: 1.1rem 0.9rem 0.5rem;
-    background: #15171a;
-    font-size: 1rem;
+    padding: 1.3rem 1.1rem 0.6rem;
+    background: #1b1e22;
+    font-size: 1.15rem;
     font-weight: 700;
     line-height: 1.2;
-  }
-
-  .sign {
-    display: grid;
-    width: 1.6rem;
-    height: 1.6rem;
-    place-items: center;
-    border-radius: 3px;
-    color: #15171a;
-    background: #ffc20e;
-    font-size: 1.05rem;
   }
 
   .row {
     /* Clear the sticky heading when scrolled to. */
     scroll-margin: 3.4rem 0 0.5rem;
     display: grid;
-    grid-template-columns: 1.9rem 2.1rem minmax(0, 1fr) auto;
+    grid-template-columns: 2.7rem minmax(0, 1fr) auto;
     align-items: center;
-    gap: 0.55rem;
-    padding: 0.34rem 0.45rem 0.34rem 0.4rem;
-    border-radius: 4px;
+    gap: 0.7rem;
+    padding: 0.4rem 0.7rem 0.4rem 0.45rem;
+    border-radius: 10px;
     color: inherit;
     text-decoration: none;
   }
@@ -129,21 +117,14 @@ const { sections, total } = Astro.props;
     background: #ffc20e;
   }
 
-  .row__gate {
-    color: #ffc20e;
-    font-size: 0.8rem;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .row[aria-current='true'] :is(.row__gate, .row__detail, .row__when) {
+  .row[aria-current='true'] :is(.row__detail, .row__when) {
     color: #15171a;
   }
 
   .row__mark {
     display: grid;
-    width: 2.1rem;
-    height: 2.1rem;
+    width: 2.7rem;
+    height: 2.7rem;
     place-items: center;
   }
 
@@ -155,9 +136,9 @@ const { sections, total } = Astro.props;
 
   /* Logos were drawn for light backgrounds. */
   .row__mark img[src$='.svg'] {
-    width: 1.9rem;
-    height: 1.9rem;
-    padding: 0.3rem;
+    width: 2.3rem;
+    height: 2.3rem;
+    padding: 0.4rem;
     border-radius: 50%;
     background: #fffdf8;
   }
@@ -183,14 +164,14 @@ const { sections, total } = Astro.props;
   }
 
   .row__label {
-    font-size: 0.86rem;
+    font-size: 0.92rem;
     font-weight: 700;
   }
 
   .row__detail,
   .row__when {
     color: #b9bdc3;
-    font-size: 0.7rem;
+    font-size: 0.75rem;
   }
 
   .row__when {
@@ -212,12 +193,16 @@ const { sections, total } = Astro.props;
   .board__foot {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    min-height: 2.9rem;
-    padding: 0.4rem 0.9rem;
+    gap: 0.8rem;
+    min-height: 3.6rem;
+    padding: 0.4rem 0.9rem 0.4rem 1.1rem;
     border-top: 1px solid #3a3d43;
     color: #d4d7db;
     font-size: 0.8rem;
+  }
+
+  .board__foot span {
+    margin-right: auto;
   }
 
   .board__foot b {
@@ -227,11 +212,38 @@ const { sections, total } = Astro.props;
   .board__foot button {
     padding: 0.3rem 0.6rem;
     border: 0;
-    border-radius: 3px;
+    border-radius: 999px;
     color: #f4f4f0;
     background: #34373d;
     font: inherit;
     cursor: pointer;
+  }
+
+  .board__foot .board__close {
+    padding: 0.5rem 1.2rem;
+    color: #15171a;
+    background: #ffc20e;
+    font-weight: 700;
+  }
+
+  .board__foot .board__close:hover {
+    background: #ffd658;
+  }
+
+  .board__links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 1.2rem;
+    margin: 1.4rem 0.5rem 0;
+    font-size: 0.86rem;
+  }
+
+  .board__links a:hover {
+    color: inherit;
+  }
+
+  .board :global(:focus-visible) {
+    outline-color: #ffc20e;
   }
 
   .board__foot button:hover {

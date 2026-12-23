@@ -1,8 +1,9 @@
 /*
- * Build-time list of everything on the departures board, in board order. The
+ * Build-time list of everything on the page, in list order. The
  * home page renders a row and a card for each entry and passes the `GameItem`
  * part to the browser. All content comes from portfolio.toml, the content
- * collections and src/data; only colours and gate letters are decided here.
+ * collections and src/data; only colours, and what is worth a place in the sky, are
+ * decided here.
  */
 import { getPosts, getProfile, getProjects } from '../lib/content';
 import { sectionHeadings } from '../data/pages';
@@ -18,7 +19,7 @@ const thumbs = import.meta.glob<{ default: ImageMetadata }>(
   './assets/thumbs/*.webp',
   { eager: true }
 );
-/** The Blender render of a project's model. */
+/** The Blender render of a model. */
 export const thumbFor = (slug: string) =>
   thumbs[`./assets/thumbs/${slug}.webp`]?.default;
 
@@ -34,12 +35,27 @@ const liveries: Record<string, { colors: [string, string]; logo?: string }> = {
 };
 const defaultLivery = { colors: ['#3d7fd0', '#234f91'] as [string, string] };
 
-const skillColors: [string, string][] = [
-  ['#e5484d', '#f2b21b'],
-  ['#3d8bd9', '#8fd0f5'],
-  ['#8a5bd0', '#e88ac0'],
-  ['#2fa36b', '#c5dd4c'],
-];
+/**
+ * The projects and wins that float in the sky. Everything else is in the list,
+ * and gets its model when it is picked there.
+ */
+const inTheSky = new Set([
+  'minecraft',
+  'jai',
+  'uoplan',
+  'owl',
+  'quasi',
+  'splat',
+  'statpixel',
+  'baerscript',
+  'bitcoin-miner',
+  'basket',
+  'moonqwake-space-apps',
+  'localeyes-maphacks-2',
+  'datadefender-all-in',
+  'guard-uottahack-8',
+]);
+const listed = (id: string) => (inTheSky.has(id) ? {} : { unlisted: true });
 
 export interface BoardEntry extends GameItem {
   /** Second line of the row. */
@@ -50,7 +66,7 @@ export interface BoardEntry extends GameItem {
 }
 
 export interface BoardSection {
-  letter: string;
+  id: string;
   heading: string;
   entries: BoardEntry[];
 }
@@ -59,14 +75,12 @@ export async function getBoard() {
   const profile = getProfile();
   const projects = await getProjects();
   const posts = await getPosts();
-  const gate = (letter: string, index: number) => `${letter}${index + 1}`;
 
-  const jobs = profile.experience.map((job, index) => ({
+  const jobs = profile.experience.map((job) => ({
     job,
     entry: {
       id: job.id,
       kind: 'job' as const,
-      gate: gate('A', index),
       label: job.company,
       detail: job.title,
       when: job.startLabel,
@@ -74,7 +88,7 @@ export async function getBoard() {
     },
   }));
 
-  const projectEntries = projects.map((project, index) => ({
+  const projectEntries = projects.map((project) => ({
     project,
     // portfolio.toml's bullets for the projects that are also on the resume.
     bullets:
@@ -86,25 +100,26 @@ export async function getBoard() {
     entry: {
       id: project.slug,
       kind: 'project' as const,
-      gate: gate('B', index),
       label: project.title,
       detail: project.tags.slice(0, 3).join(', '),
       when: formatDate(new Date(project.date)),
       colors: ['#bfe6ff', '#ffffff'] as [string, string],
       thumb: thumbFor(project.slug),
+      ...listed(project.slug),
     },
   }));
 
-  const wins = hackathonWins.map((win, index) => ({
+  const wins = hackathonWins.map((win) => ({
     win,
     entry: {
       id: win.id,
       kind: 'win' as const,
-      gate: gate('C', index),
       label: win.project,
       detail: win.hackathon,
       when: formatDate(new Date(win.date)),
       colors: ['#f2b52b', '#fff0c2'] as [string, string],
+      thumb: thumbFor('trophy'),
+      ...listed(win.id),
     },
   }));
 
@@ -116,30 +131,26 @@ export async function getBoard() {
 
   const education = {
     id: 'education',
+    thumb: thumbFor('diploma'),
     kind: 'education' as const,
-    gate: 'D1',
     label: profile.education.school,
     detail: 'Computer Science',
     when: profile.education.endLabel,
     colors: ['#25262e', '#efb52e'] as [string, string],
   };
-  const skills = profile.skills.map((group, index) => ({
-    group,
-    entry: {
-      id: `skills-${index + 1}`,
-      kind: 'skills' as const,
-      gate: gate('D', index + 1),
-      label: group.label,
-      detail: group.items.slice(0, 3).join(', '),
-      colors: skillColors[index % skillColors.length],
-      words: group.items,
-    },
-  }));
-  const next = skills.length + 1;
+  const skills = {
+    id: 'skills',
+    thumb: thumbFor('toolbox'),
+    kind: 'skills' as const,
+    label: 'Skills',
+    detail: profile.skills.map(({ label }) => label).join(', '),
+    colors: ['#e5484d', '#f2b21b'] as [string, string],
+    unlisted: true,
+  };
   const openSource = {
     id: 'open-source',
+    thumb: thumbFor('branches'),
     kind: 'opensource' as const,
-    gate: gate('D', next),
     label: 'Open source',
     detail: contributions
       .slice(0, 3)
@@ -149,16 +160,16 @@ export async function getBoard() {
   };
   const blog = {
     id: 'blog',
+    thumb: thumbFor('typewriter'),
     kind: 'blog' as const,
-    gate: gate('D', next + 1),
     label: 'Blog',
     detail: 'Stuff I wrote',
     colors: ['#eef0f1', '#f7b718'] as [string, string],
   };
   const contact = {
     id: 'contact',
+    thumb: thumbFor('mailbox'),
     kind: 'contact' as const,
-    gate: gate('D', next + 2),
     label: 'Contact',
     detail: profile.email,
     colors: ['#eef2f6', '#d8372c'] as [string, string],
@@ -166,42 +177,35 @@ export async function getBoard() {
 
   const sections: BoardSection[] = [
     {
-      letter: 'A',
+      id: 'jobs',
       heading: sectionHeadings.experience,
       entries: jobs.map(({ entry }) => entry),
     },
     {
-      letter: 'B',
+      id: 'projects',
       heading: 'Projects',
       entries: projectEntries.map(({ entry }) => entry),
     },
     {
-      letter: 'C',
+      id: 'wins',
       heading: 'Hackathon wins',
       entries: wins.map(({ entry }) => entry),
     },
     {
-      letter: 'D',
-      heading: 'Everything else',
-      entries: [
-        education,
-        ...skills.map(({ entry }) => entry),
-        openSource,
-        blog,
-        contact,
-      ],
+      id: 'about',
+      heading: 'About me',
+      entries: [education, skills, openSource, blog, contact],
     },
   ];
 
   const gameItems: GameItem[] = sections.flatMap(({ entries }) =>
-    entries.map(({ id, kind, gate, label, colors, ...rest }) => ({
-      id,
-      kind,
-      gate,
-      label,
-      colors,
-      ...('logo' in rest && rest.logo ? { logo: rest.logo } : {}),
-      ...('words' in rest && rest.words ? { words: rest.words } : {}),
+    entries.map((entry: BoardEntry) => ({
+      id: entry.id,
+      kind: entry.kind,
+      label: entry.label,
+      colors: entry.colors,
+      ...(entry.logo ? { logo: entry.logo } : {}),
+      ...(entry.unlisted ? { unlisted: true } : {}),
     }))
   );
 

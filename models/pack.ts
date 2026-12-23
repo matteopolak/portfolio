@@ -1,6 +1,7 @@
 /*
- * Packs Blender's raw GLBs (models/raw, git-ignored) into the two files the
- * game downloads: src/game/assets/world.bin and projects.bin. Vertices are
+ * Packs Blender's raw GLBs (models/raw, git-ignored) into the files the game
+ * downloads: src/game/assets/world.bin (what the first view needs), extras.bin
+ * (what can arrive a moment later) and projects.bin. Vertices are
  * welded, quantized and meshopt-compressed, then the whole GLB is gzipped (the
  * game inflates it with DecompressionStream, so no host setting is needed). Run after models/build.py:
  *
@@ -27,10 +28,22 @@ const io = new NodeIO()
   .registerExtensions(ALL_EXTENSIONS)
   .registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
 
-for (const pack of ['world', 'projects']) {
-  const directory = resolve(root, 'raw', pack);
+/** World models that are not on screen when the page opens. */
+const late = new Set(
+  'arch arm boats brick branches diploma houses mailbox pier toolbox trophy typewriter windmill'.split(
+    ' '
+  )
+);
+
+for (const pack of ['world', 'extras', 'projects']) {
+  const directory = resolve(root, 'raw', pack === 'extras' ? 'world' : pack);
   const files = (await readdir(directory))
     .filter((name) => name.endsWith('.glb'))
+    .filter(
+      (name) =>
+        pack === 'projects' ||
+        late.has(name.slice(0, -4)) === (pack === 'extras')
+    )
     .sort();
   const [first, ...rest] = await Promise.all(
     files.map((name) => io.read(resolve(directory, name)))

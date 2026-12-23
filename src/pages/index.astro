@@ -1,14 +1,16 @@
 ---
 /*
  * The home page: a small flying game over a page that works without it. The
- * board and every card are ordinary HTML; src/game/page.ts turns them into a
- * sidebar and a panel and starts the 3D world behind them (docs/game.md).
+ * list and every card are ordinary HTML; src/game/page.ts turns them into a
+ * sidebar and a ring of notes and starts the 3D world (docs/game.md).
  */
 import '../styles/global.css';
 import { render, getCollection } from 'astro:content';
 import Head from '../components/Head.astro';
 import Board from '../components/game/Board.astro';
 import Card from '../components/game/Card.astro';
+import TakeOff from '../components/game/TakeOff.astro';
+import Strip from '../components/game/Strip.astro';
 import { getBoard } from '../game/items';
 import { getPageMeta } from '../lib/content';
 import { documentTitle } from '../data/pages';
@@ -44,56 +46,64 @@ const usage = { paired: 'Built with AI assistance.', 'agent-orchestrated': 'Buil
   </head>
   <body>
     <a class="skip-link" href="#board">Skip to the list</a>
-    <canvas id="game" aria-label="A 3D sky full of balloons to pop. Everything in it is also in the list." role="img"></canvas>
-    <div class="labels" id="labels" aria-hidden="true"></div>
+    <Strip sections={board.sections} github={contacts[0].url} />
+    <Board
+      sections={board.sections}
+      total={gameItems.filter(({ unlisted }) => !unlisted).length}
+      links={[{ label: 'Résumé', url: '/resume.pdf' }, { label: 'Blog', url: '/blog' }, ...contacts]}
+    />
 
-    <header class="topbar">
-      <div class="who">
+    <main id="main" class="stage">
+      <canvas id="game" aria-label="A 3D sky full of balloons to pop. Everything in it is also in the list." role="img"></canvas>
+      <div class="labels" id="labels" aria-hidden="true"></div>
+
+      <header class="skywriting">
         <h1>{profile.name}</h1>
         <p>{profile.headline}</p>
+      </header>
+
+      <div class="intro" id="intro">
+        <button type="button" class="bubble" data-takeoff disabled>
+          <span class="bubble__skin" aria-hidden="true"></span>
+          <span class="visually-hidden">Take off</span>
+          <TakeOff />
+        </button>
       </div>
-      <nav aria-label="Links">
-        <a href="/resume.pdf">Résumé</a>
-        <a href="/blog">Blog</a>
-        <a href={contacts[0].url}>GitHub</a>
-      </nav>
-      <button type="button" class="menu" data-menu aria-expanded="false" aria-controls="board">List</button>
-    </header>
 
-    <Board sections={board.sections} total={gameItems.length} />
+      <p class="hint" id="hint" aria-hidden="true">
+        <span class="hint--mouse"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or drag to steer</span>
+        <span class="hint--mouse">Click to throw a dart</span>
+        <span class="hint--mouse"><kbd>Shift</kbd> to go faster</span>
+        <span class="hint--touch">Drag to steer</span>
+        <span class="hint--touch">Tap to throw a dart</span>
+      </p>
 
-    <main id="main">
-      <section class="intro" id="intro">
-        <p>Fly around and pop things to see what I’ve worked on, or pick anything from the list.</p>
-        <button type="button" data-takeoff disabled>Take off</button>
-        <p class="keys keys--mouse"><b>Mouse</b> or <b>WASD</b> to steer, <b>click</b> to throw a dart, <b>Shift</b> to go faster</p>
-        <p class="keys keys--touch"><b>Drag</b> to steer, <b>tap</b> a balloon to throw a dart</p>
-      </section>
-
-      <div class="panel" id="panel">
+      <div class="notes" id="panel">
         {
           board.jobs.map(({ job, entry }) => (
-            <Card id={entry.id} gate={entry.gate} title={job.company} logo={entry.logo} meta={`${job.title}, ${job.location}, ${job.period}`}>
-              <ul class="bullets">
-                {job.bullets.map((bullet) => <li set:html={boldHtml(bullet)} />)}
+            <Card id={entry.id} title={job.company} logo={entry.logo} meta={`${job.title}, ${job.location}, ${job.period}`}>
+              <ul>
+                {job.bullets.map((bullet) => <li data-piece set:html={boldHtml(bullet)} />)}
               </ul>
             </Card>
           ))
         }
         {
           projectCards.map(({ project, bullets, playground, entry, Content }) => (
-            <Card id={entry.id} gate={entry.gate} title={project.title} thumb={entry.thumb} meta={longDate(new Date(project.date), false)}>
-              <div class="body"><Content /></div>
+            <Card id={entry.id} title={project.title} thumb={entry.thumb} meta={longDate(new Date(project.date), false)}>
+              <div data-piece><Content /></div>
               {bullets.length > 0 && (
-                <ul class="bullets">
-                  {bullets.map((bullet) => <li set:html={boldHtml(bullet)} />)}
+                <ul>
+                  {bullets.map((bullet) => <li data-piece set:html={boldHtml(bullet)} />)}
                 </ul>
               )}
-              <ul class="tags">
-                {project.tags.map((tag) => <li>{tag}</li>)}
-              </ul>
-              {project.ai && <p class="note">{usage[project.ai.usage]} {project.ai.summary}</p>}
-              <p class="links">
+              <div data-piece>
+                <ul class="tags">
+                  {project.tags.map((tag) => <li>{tag}</li>)}
+                </ul>
+                {project.ai && <p class="note">{usage[project.ai.usage]} {project.ai.summary}</p>}
+              </div>
+              <p class="links" data-piece="links">
                 {playground && <a href={playground}>Try it in the browser</a>}
                 {project.website && <a href={project.website} target="_blank" rel="noopener noreferrer">Website</a>}
                 <a href={project.repository} target="_blank" rel="noopener noreferrer">GitHub</a>
@@ -103,75 +113,70 @@ const usage = { paired: 'Built with AI assistance.', 'agent-orchestrated': 'Buil
         }
         {
           board.wins.map(({ win, entry }) => (
-            <Card id={entry.id} gate={entry.gate} title={win.project} meta={`${win.hackathon}, ${longDate(new Date(win.date))}`}>
-              <ul class="bullets">
-                {win.awards.map((award) => <li><strong>{award}</strong></li>)}
+            <Card id={entry.id} title={win.project} meta={`${win.hackathon}, ${longDate(new Date(win.date))}`}>
+              <ul>
+                {win.awards.map((award) => <li data-piece><strong>{award}</strong></li>)}
               </ul>
-              <p>{win.description}</p>
-              {win.project === 'Mound' && otherNote?.kind === 'text' && <p>{otherNote.text}</p>}
-              <p class="links">
+              <p data-piece>{win.description}</p>
+              {win.project === 'Mound' && otherNote?.kind === 'text' && <p data-piece>{otherNote.text}</p>}
+              <p class="links" data-piece="links">
                 <a href={win.submissionUrl} target="_blank" rel="noopener noreferrer">Hackathon</a>
                 <a href={win.repositoryUrl} target="_blank" rel="noopener noreferrer">GitHub</a>
               </p>
             </Card>
           ))
         }
-        <Card id={board.education.id} gate={board.education.gate} title={profile.education.school} meta={profile.education.period}>
-          <p>{profile.education.degree}</p>
-          <p>GPA: <strong>{profile.education.gpa}</strong></p>
+        <Card id={board.education.id} title={profile.education.school} meta={profile.education.period}>
+          <p data-piece>{profile.education.degree}</p>
+          <p data-piece>GPA: <strong>{profile.education.gpa}</strong></p>
         </Card>
-        {
-          board.skills.map(({ group, entry }) => (
-            <Card id={entry.id} gate={entry.gate} title={group.label}>
-              <ul class="tags tags--big">
+        <Card id={board.skills.id} title="Skills">
+          {profile.skills.map((group) => (
+            <div data-piece>
+              <h4>{group.label}</h4>
+              <ul class="tags">
                 {group.items.map((item) => <li>{item}</li>)}
               </ul>
-            </Card>
-          ))
-        }
-        <Card id={board.openSource.id} gate={board.openSource.gate} title="Open source" meta="Projects I’ve contributed to">
-          <ul class="bullets">
+            </div>
+          ))}
+        </Card>
+        <Card id={board.openSource.id} title="Open source" meta="Projects I’ve contributed to">
+          <ul>
             {board.contributions.map(({ name, url }) => (
-              <li><a href={url} target="_blank" rel="noopener noreferrer">{name}</a></li>
+              <li data-piece><a href={url} target="_blank" rel="noopener noreferrer">{name}</a></li>
             ))}
           </ul>
         </Card>
-        <Card id={board.blog.id} gate={board.blog.gate} title="Stuff I wrote">
+        <Card id={board.blog.id} title="Stuff I wrote">
           <ul>
             {board.posts.map((post) => (
-              <li>
+              <li data-piece>
                 <a href={post.path}><strong>{post.title}</strong></a>
                 {post.description && <p class="post">{post.description}</p>}
               </li>
             ))}
           </ul>
-          <p class="links"><a href="/blog">All posts</a></p>
+          <p class="links" data-piece="links"><a href="/blog">All posts</a></p>
         </Card>
-        <Card id={board.contact.id} gate={board.contact.gate} title="Say hello" meta={profile.location}>
-          <ul class="bullets">
+        <Card id={board.contact.id} title="Say hello" meta={profile.location}>
+          <ul>
             {contacts.map(({ label, url }) => (
-              <li>{label}: <a href={url}>{url.replace(/^(https:\/\/(www\.)?|mailto:)/, '')}</a></li>
+              <li data-piece>{label}: <a href={url}>{url.replace(/^(https:\/\/(www\.)?|mailto:)/, '')}</a></li>
             ))}
           </ul>
-          <p class="links"><a href="/resume.pdf">Résumé</a></p>
+          <p class="links" data-piece="links"><a href="/resume.pdf">Résumé</a></p>
         </Card>
 
-        <div class="panel__controls">
+        <div class="notes__controls">
           <button type="button" data-step="-1" aria-label="Previous">←</button>
+          <button type="button" class="notes__close" data-close>Keep flying</button>
           <button type="button" data-step="1" aria-label="Next">→</button>
-          <button type="button" class="panel__close" data-close>Keep flying</button>
         </div>
       </div>
-    </main>
 
-    <div class="hud" id="hud">
-      <canvas id="radar" width="260" height="260" aria-hidden="true"></canvas>
-      <div class="hud__buttons">
-        <button type="button" data-night aria-pressed="false">Night</button>
-        <button type="button" data-mute aria-pressed="false">Mute</button>
-      </div>
-    </div>
-    <p class="toast" id="toast" role="status"></p>
+      <canvas class="dial" id="radar" width="300" height="300" aria-hidden="true"></canvas>
+      <p class="toast" id="toast" role="status"></p>
+    </main>
 
     <script type="application/json" id="game-items" set:html={JSON.stringify(gameItems).replaceAll('<', '\\u003c')} />
     <script>

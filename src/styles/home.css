@@ -1,99 +1,83 @@
 /*
  * The home page. Without JavaScript it is a plain document: the list, then
- * every card. `html.js` turns it into a full-screen game with a sidebar.
- * The signs keep one palette (black, white, signal yellow) day and night;
- * cards follow the site theme.
+ * every card. `html.js` turns it into a strip of icons with the game beside
+ * it. The strip and the list keep one dark palette; notes follow the theme.
  */
 html.home {
-  --board: 21rem;
-  --panel: 25rem;
-  --gap: 0.75rem;
+  --strip: 4.25rem;
+  --list: 23rem;
   background: var(--paper);
 }
 
-.home :is(h1, h2, h3, p) {
+.home :is(h1, h2, h3, h4, p) {
   text-wrap: pretty;
 }
 
-.topbar {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  padding: 0.85rem 0.9rem;
-  color: #15171a;
-  background: #ffc20e;
-}
-
-.who h1 {
-  margin: 0;
-  font-size: 1.32rem;
-  font-weight: 700;
-  white-space: nowrap;
-  line-height: 1.15;
-  letter-spacing: -0.01em;
-}
-
-.who p {
-  margin: 0;
-  font-size: 0.82rem;
-}
-
-.topbar nav {
-  display: flex;
-  gap: 0.2rem 0.75rem;
-  margin-left: auto;
-  font-size: 0.8rem;
-  font-weight: 700;
-}
-
-.topbar a:hover {
-  color: inherit;
-  text-decoration-thickness: 0.18em;
-}
-
-.topbar :focus-visible {
-  outline-color: #15171a;
-  outline-offset: 2px;
-}
-
-.menu,
 .home:not(.js)
-  :is(
-    #game,
-    .labels,
-    .intro button,
-    .intro .keys,
-    .hud,
-    .panel__controls,
-    .toast
-  ) {
+  :is(#game, .labels, .intro, .hint, .dial, .notes__controls, .toast) {
   display: none;
 }
 
-.home:not(.js) :is(.topbar, .board, #main) {
+.home:not(.js) :is(.strip, .board, #main) {
   max-width: 46rem;
   margin-inline: auto;
 }
 
-.home .card {
-  padding: 1.25rem;
-  font-size: 0.94rem;
-  line-height: 1.5;
+.home:not(.js) body {
+  display: grid;
 }
 
-.home .body p:first-child {
-  margin-top: 1rem;
+.home:not(.js) #main {
+  order: -1;
+  display: contents;
+}
+
+.home:not(.js) .skywriting {
+  order: -2;
+  width: min(46rem, 100%);
+  margin-inline: auto;
+  padding: 2rem 1.25rem 0.5rem;
+}
+
+.home:not(.js) .strip {
+  order: -1;
+  width: min(46rem, 100%);
+  padding-inline: 0.6rem;
+}
+
+.home:not(.js) .board {
+  width: min(46rem, 100%);
+}
+
+.home:not(.js) .notes {
+  display: grid;
+  gap: 2.5rem;
+  max-width: 46rem;
+  margin: 2rem auto;
+  padding-inline: 1.25rem;
+}
+
+.home:not(.js) .card,
+.home:not(.js) .card > ul {
+  display: grid;
+  gap: 0.7rem;
+}
+
+.skywriting h1 {
+  margin: 0;
+  font-size: 1.9rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.skywriting p {
+  margin: 0.2rem 0 0;
 }
 
 .home .post {
-  margin-top: 0.2rem !important;
+  margin: 0.25rem 0 0;
   color: var(--muted);
-  font-size: 0.86rem;
-}
-
-.home .tags--big li {
-  padding: 0.4rem 0.75rem;
-  font-size: 0.98rem;
+  font-size: 0.92em;
 }
 
 /* --- with JavaScript --------------------------------------------------------- */
@@ -106,17 +90,20 @@ html.home {
   scrollbar-gutter: auto;
 }
 
-.home.js body {
+.home.js .stage {
+  position: fixed;
+  inset: 0 0 0 var(--strip);
+  overflow: hidden;
   /* The sky before (or without) WebGL. */
   background: linear-gradient(#3f8bd6, #bfe0ee 62%, #2c86a0 62.2%, #155a80);
 }
 
-.home.js[data-site-theme='night'] body {
+.home.js[data-site-theme='night'] .stage {
   background: linear-gradient(#0a1226, #1c2a44 62%, #122238 62.2%, #0a1424);
 }
 
 #game {
-  position: fixed;
+  position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
@@ -140,180 +127,286 @@ html.home {
   cursor: pointer;
 }
 
-.home.js .topbar {
-  position: fixed;
-  z-index: 4;
-  height: 4.3rem;
-  top: var(--gap);
-  left: var(--gap);
-  width: var(--board);
-  border-radius: 6px 6px 0 0;
+.is-ready.has-card #game {
+  cursor: grab;
 }
+
+.is-ready.has-card #game:active {
+  cursor: grabbing;
+}
+
+/* --- the list --- */
 
 .home.js .board {
   position: fixed;
-  z-index: 3;
-  top: calc(var(--gap) + 4.3rem);
-  bottom: var(--gap);
-  left: var(--gap);
-  width: var(--board);
-  border-radius: 0 0 6px 6px;
-}
-
-.home.js .intro {
-  position: fixed;
-  z-index: 2;
-  bottom: clamp(1.5rem, 7vh, 4.5rem);
-  left: calc(
-    var(--board) + var(--gap) + (100vw - var(--board) - var(--gap)) / 2
-  );
-  display: grid;
-  justify-items: center;
-  width: min(29rem, calc(100vw - var(--board) - 4rem));
-  padding: 1.25rem 1.5rem 1.1rem;
-  border-radius: 6px;
-  color: #f4f4f0;
-  background: #15171a;
-  text-align: center;
-  transform: translateX(-50%);
-  transition:
-    opacity 250ms ease,
-    transform 250ms ease,
-    visibility 0s 250ms;
-}
-
-.home.js .intro p {
-  margin: 0;
-  font-size: 1.02rem;
-  line-height: 1.45;
-}
-
-.home.js .intro button {
-  margin: 1rem 0 0.85rem;
-  padding: 0.75rem 1.9rem;
-  border: 0;
-  border-radius: 4px;
-  color: #15171a;
-  background: #ffc20e;
-  font: 700 1.15rem/1.2 var(--font-sans);
-  cursor: pointer;
-}
-
-.home.js .intro button:hover {
-  background: #ffd658;
-}
-
-.home.js .intro button:disabled {
-  color: #c9ccd1;
-  background: #3a3d43;
-  cursor: progress;
-}
-
-.home.js .intro .keys {
-  color: #c3c7cc;
-  font-size: 0.78rem;
-}
-
-.keys b {
-  color: #f4f4f0;
-}
-
-.keys--touch {
-  display: none;
-}
-
-@media (pointer: coarse) {
-  .keys--touch {
-    display: block;
-  }
-
-  .keys--mouse {
-    display: none;
-  }
-}
-
-.is-started .intro,
-.has-card .intro,
-.no-game .intro {
+  z-index: 7;
+  inset: 0 auto 0 var(--strip);
   visibility: hidden;
-  opacity: 0;
-  transform: translate(-50%, 1rem);
-}
-
-.home.js .panel {
-  position: fixed;
-  z-index: 5;
-  top: var(--gap);
-  right: var(--gap);
-  display: flex;
-  visibility: hidden;
-  flex-direction: column;
-  width: var(--panel);
-  max-height: calc(100% - var(--gap) * 2);
-  overflow: hidden;
-  border-radius: 6px;
-  background: var(--paper-bright);
-  opacity: 0;
-  transform: translateX(1.5rem);
+  width: var(--list);
+  transform: translateX(-100%);
   transition:
-    opacity 220ms ease,
-    transform 320ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    visibility 0s 320ms;
+    transform 340ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    visibility 0s 340ms;
 }
 
-.home.js.has-card .panel {
+.home.js.has-menu .board {
   visibility: visible;
-  opacity: 1;
   transform: none;
   transition-delay: 0s;
 }
 
-.home.js .card {
-  display: none;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+/* --- the name is on a banner in the sky; the heading stays for everyone else --- */
+
+.visually-hidden,
+.home.js:not(.no-game) .skywriting {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
-.home.js .card.is-open {
-  display: block;
+.home.js.no-game .skywriting {
+  position: absolute;
+  top: 12vh;
+  left: 0;
+  width: 100%;
+  color: #ffffff;
+  font-size: 1.2rem;
+  text-align: center;
+  text-shadow: 0 0 0.6em #0c2f5a;
 }
 
-.panel__controls {
-  display: flex;
-  flex: none;
-  gap: 0.4rem;
-  padding: 0.7rem 1.25rem;
-  border-top: 1px solid var(--soft-rule);
+.no-game .skywriting h1 {
+  font-size: clamp(2rem, 5vw, 4rem);
 }
 
-.panel__controls button {
-  min-width: 2.6rem;
-  padding: 0.55rem 0.8rem;
+@media (min-width: 60.01rem) {
+  .home.js.has-menu .intro {
+    transform: translateX(calc(var(--list) / 2));
+  }
+
+  .home.js.no-game .skywriting {
+    left: var(--list);
+    width: calc(100% - var(--list));
+  }
+
+  .home.js.no-game.has-card .skywriting {
+    display: none;
+  }
+}
+
+/* --- take off: a soap bubble like the ones to pop --- */
+
+.home.js .intro {
+  position: absolute;
+  z-index: 2;
+  bottom: clamp(1.8rem, 9vh, 5rem);
+  left: 0;
+  display: grid;
+  width: 100%;
+  place-items: center;
+  pointer-events: none;
+  transition: transform 340ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.bubble {
+  position: relative;
+  display: grid;
+  width: 11.4rem;
+  height: 11.4rem;
+  padding: 0;
+  place-items: center;
   border: 0;
-  border-radius: 4px;
-  color: var(--ink);
-  background: color-mix(in oklch, var(--ink) 11%, var(--paper-bright));
-  font: 700 0.9rem/1.2 var(--font-sans);
+  border-radius: 50%;
+  color: #ffffff;
+  background: none;
+  font: 700 1.55rem/1.1 var(--font-sans);
   cursor: pointer;
+  pointer-events: auto;
+  animation: bubble-float 6s ease-in-out infinite;
+  transition: transform 260ms cubic-bezier(0.3, 1.8, 0.5, 1);
 }
 
-.panel__controls button:hover {
-  background: color-mix(in oklch, var(--ink) 20%, var(--paper-bright));
+.bubble .letters {
+  position: relative;
+  width: 118%;
+  transition: transform 260ms cubic-bezier(0.3, 1.8, 0.5, 1);
 }
 
-.panel__controls .panel__close {
-  margin-left: auto;
+.bubble:hover .letters {
+  transform: rotate(-3deg);
+}
+
+.bubble__skin {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 50%;
+  background:
+    radial-gradient(ellipse 34% 20% at 32% 20%, #ffffffe6, #ffffff00 100%),
+    radial-gradient(ellipse 12% 7% at 70% 82%, #ffffffb3, #ffffff00 100%),
+    radial-gradient(circle, #0f3f7340 40%, #cfefff1f 62%, #ffffff66 71%);
+  box-shadow:
+    inset 0 0 1.1rem #ffffff73,
+    inset 0 0 0 1.5px #ffffff8c,
+    0 1.2rem 2.4rem -0.8rem #08284d66;
+  animation: bubble-wobble 5s ease-in-out infinite;
+}
+
+/* The colours of a thin film, sliding round the rim. */
+.bubble__skin::before {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: conic-gradient(
+    #ff9ed2,
+    #ffe08a,
+    #9dffd0,
+    #8fd0ff,
+    #c9a4ff,
+    #ff9ed2
+  );
+  opacity: 0.75;
+  mask: radial-gradient(circle, #0000 52%, #000 71%);
+  animation: bubble-film 11s linear infinite;
+  content: '';
+}
+
+.bubble:hover {
+  transform: scale(1.09);
+}
+
+.bubble:active {
+  transform: scale(0.95);
+}
+
+.home .bubble:focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: 5px;
+}
+
+.bubble:disabled {
+  cursor: progress;
+}
+
+.bubble:disabled .letters {
+  opacity: 0.55;
+}
+
+@keyframes bubble-float {
+  50% {
+    translate: 0 -0.6rem;
+  }
+}
+
+@keyframes bubble-wobble {
+  0%,
+  100% {
+    border-radius: 50% 50% 50% 50% / 50% 50% 50% 50%;
+  }
+
+  25% {
+    border-radius: 53% 47% 49% 51% / 48% 52% 48% 52%;
+  }
+
+  60% {
+    border-radius: 47% 53% 52% 48% / 53% 48% 52% 47%;
+  }
+}
+
+@keyframes bubble-film {
+  to {
+    rotate: 1turn;
+  }
+}
+
+.is-started .bubble,
+.has-card .bubble,
+.no-game .bubble {
+  visibility: hidden;
+}
+
+.is-started .bubble {
+  animation: bubble-pop 300ms ease-out;
+}
+
+@keyframes bubble-pop {
+  from {
+    visibility: visible;
+    opacity: 1;
+  }
+
+  35% {
+    opacity: 0.9;
+    scale: 1.22;
+  }
+
+  to {
+    visibility: visible;
+    opacity: 0;
+    scale: 1.65;
+  }
+}
+
+/* --- in the air --- */
+
+.hint {
+  position: absolute;
+  z-index: 1;
+  bottom: 1.8rem;
+  left: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.4rem 1.8rem;
+  width: 100%;
+  margin: 0;
+  color: #ffffff;
+  font-size: 0.95rem;
+  font-weight: 700;
+  text-shadow: 0 0 0.6em #061a33;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 900ms ease;
+}
+
+.is-flying .hint.is-on {
+  opacity: 1;
+}
+
+.hint kbd {
+  display: inline-grid;
+  min-width: 1.65rem;
+  height: 1.65rem;
+  margin-right: 0.18rem;
+  padding: 0 0.35rem;
+  place-items: center;
+  border-radius: 5px;
   color: #15171a;
-  background: #ffc20e;
+  background: #f4f4f0;
+  box-shadow: 0 2px 0 #a5a9ad;
+  font: 700 0.82rem/1 var(--font-sans);
+  text-shadow: none;
 }
 
-.panel__controls .panel__close:hover {
-  background: #ffd658;
+.hint--touch {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .hint--touch {
+    display: inline;
+  }
+
+  .hint--mouse {
+    display: none;
+  }
 }
 
 .labels {
-  position: fixed;
+  position: absolute;
   z-index: 1;
   inset: 0;
   overflow: hidden;
@@ -324,94 +417,228 @@ html.home {
   position: absolute;
   top: 0;
   left: 0;
-  display: flex;
-  overflow: hidden;
-  border-radius: 3px;
-  color: #f4f4f0;
-  background: #15171ae0;
-  font-size: 0.8rem;
+  color: #ffffff;
+  font-size: 0.98rem;
   font-weight: 700;
   line-height: 1.2;
+  text-shadow:
+    0 0 0.7em #061a33,
+    0 0 0.25em #061a33cc;
   white-space: nowrap;
   will-change: transform;
 }
 
-.label b {
-  padding: 0.25rem 0.4rem;
-  color: #15171a;
-  background: #ffc20e;
-}
-
-.label span {
-  padding: 0.25rem 0.5rem;
-}
-
-.hud {
-  position: fixed;
-  z-index: 2;
-  right: var(--gap);
-  bottom: var(--gap);
-  display: grid;
-  justify-items: end;
-  gap: 0.6rem;
-}
-
-#radar {
-  width: 8.1rem;
-  height: 8.1rem;
+/* Where a drag began, and how far the stick is pushed. */
+.stick {
+  position: absolute;
+  top: -48px;
+  left: -48px;
+  width: 96px;
+  height: 96px;
+  border: 1.5px solid #ffffff8c;
+  border-radius: 50%;
   opacity: 0;
-  transition: opacity 300ms ease;
 }
 
-.is-flying #radar {
+.stick.is-on {
   opacity: 1;
 }
 
-.hud__buttons {
-  display: flex;
-  gap: 0.35rem;
+.stick i {
+  position: absolute;
+  inset: 34px;
+  border-radius: 50%;
+  background: #ffffffd9;
+  box-shadow: 0 2px 8px #061a3380;
 }
 
-.hud button,
-.menu {
-  padding: 0.5rem 0.75rem;
+.dial {
+  position: absolute;
+  z-index: 2;
+  right: 1.1rem;
+  bottom: 1.1rem;
+  width: 9.4rem;
+  height: 9.4rem;
+  opacity: 0;
+  filter: drop-shadow(0 6px 10px #061a3366);
+  transform: translateY(2rem);
+  transition:
+    opacity 300ms ease,
+    transform 400ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  pointer-events: none;
+}
+
+.is-flying .dial {
+  opacity: 1;
+  transform: none;
+}
+
+/* --- a card: notes around the model --- */
+
+.home.js .notes {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.home.js.has-card .notes {
+  visibility: visible;
+}
+
+.home.js .card {
+  display: none;
+}
+
+.home.js .card.is-open {
+  display: block;
+}
+
+.home.js .card [data-piece] {
+  color: var(--ink);
+  font-size: 0.95rem;
+  line-height: 1.45;
+  pointer-events: auto;
+}
+
+.home.js .card [data-piece]:not([data-piece='title'], [data-piece='links']) {
+  box-sizing: border-box;
+  padding: 0.8rem 1.05rem;
+  border-radius: 14px;
+  background: var(--paper-bright);
+  box-shadow: 0 10px 26px -12px #04101fb3;
+}
+
+/* Written on the sky, like the name. */
+.home.js.is-ring .card [data-piece='title'] {
+  text-align: center;
+  color: #ffffff;
+  text-shadow: 0 0 0.6em #04101f;
+}
+
+.is-ring .card [data-piece='title'] h3 {
+  font-size: 2.1rem;
+}
+
+.home.js.is-ring .card [data-piece] {
+  position: absolute;
+  width: max-content;
+  animation:
+    note-in 620ms cubic-bezier(0.2, 1.25, 0.4, 1) backwards,
+    note-drift 7s ease-in-out infinite alternate;
+  animation-delay:
+    calc(650ms + var(--order, 0) * 75ms), calc(var(--order, 0) * -1.9s);
+}
+
+.home.js.is-ring .card .links {
+  justify-content: center;
+}
+
+@keyframes note-in {
+  from {
+    opacity: 0;
+    transform: translate(var(--from-x), var(--from-y)) scale(0.2);
+  }
+}
+
+@keyframes note-drift {
+  from {
+    translate: 0 -4px;
+  }
+
+  to {
+    translate: 0 4px;
+  }
+}
+
+.notes__controls {
+  display: flex;
+  gap: 0.4rem;
+  pointer-events: auto;
+}
+
+.home.js.is-ring .notes__controls {
+  position: absolute;
+}
+
+.notes__controls button {
+  min-width: 2.8rem;
+  min-height: 2.8rem;
+  padding: 0.55rem 0.9rem;
   border: 0;
-  border-radius: 4px;
-  color: #f4f4f0;
-  background: #15171a;
-  font: 700 0.8rem/1.2 var(--font-sans);
+  border-radius: 999px;
+  color: #15171a;
+  background: #f4f4f0;
+  font: 700 0.95rem/1.2 var(--font-sans);
   cursor: pointer;
 }
 
-.hud button:hover {
-  background: #34373d;
+.notes__controls button:hover {
+  background: #ffffff;
 }
 
-.hud button[aria-pressed='true'] {
-  color: #15171a;
+.notes__controls .notes__close {
+  padding-inline: 1.5rem;
   background: #ffc20e;
 }
 
-.hud :focus-visible {
+.notes__controls .notes__close:hover {
+  background: #ffd658;
+}
+
+.home .notes :focus-visible {
   outline-offset: 2px;
 }
 
-.has-card .hud,
-.no-game .hud {
-  visibility: hidden;
+/* Too small or too much for a ring: a column that scrolls. */
+.home.js.has-card:not(.is-ring) .notes {
+  left: auto;
+  display: flex;
+  flex-direction: column;
+  width: 26rem;
+  max-width: 100%;
+}
+
+.home.js:not(.is-ring) .card.is-open {
+  display: grid;
+  flex: 1;
+  align-content: start;
+  gap: 0.6rem;
+  min-height: 0;
+  padding: 1.1rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  pointer-events: auto;
+}
+
+.home.js:not(.is-ring) .card > ul {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.home.js:not(.is-ring) .card :is([data-piece='title']) {
+  padding: 0.9rem 1.05rem;
+  border-radius: 14px;
+  background: var(--paper-bright);
+}
+
+.home.js:not(.is-ring) .notes__controls {
+  flex: none;
+  justify-content: center;
+  padding: 0.5rem 1rem 1rem;
 }
 
 .toast {
-  position: fixed;
+  position: absolute;
   z-index: 6;
   top: 1.5rem;
   left: 50%;
   margin: 0;
-  padding: 0.7rem 1.1rem;
-  border-radius: 4px;
-  color: #15171a;
-  background: #ffc20e;
+  color: #ffffff;
+  font-size: 1.3rem;
   font-weight: 700;
+  text-shadow: 0 0 0.6em #061a33;
   opacity: 0;
   transform: translate(-50%, -4rem);
   transition:
@@ -425,102 +652,84 @@ html.home {
   transform: translate(-50%, 0);
 }
 
-/* --- narrow screens: the list is a drawer and cards come up from the bottom --- */
+/* --- without WebGL: strip, list and one card at a time --- */
+
+.home.js.no-game
+  :is(.notes__controls [data-step], .board__foot, .strip__settings) {
+  display: none;
+}
+
+/* --- small screens: the strip lies along the bottom, the list slides up --- */
 
 @media (max-width: 60rem) {
   .home.js {
-    --board: min(22rem, 100vw);
-    --gap: 0px;
+    --strip: calc(3.7rem + env(safe-area-inset-bottom));
   }
 
-  .home.js .topbar {
-    z-index: 7;
-    height: 3.55rem;
-    width: 100%;
-    padding: 0.6rem 0.75rem;
-    border-radius: 0;
-  }
-
-  .home.js .topbar nav {
-    gap: 0.9rem;
-    font-size: 0.78rem;
-  }
-
-  .who h1 {
-    font-size: 1.05rem;
-  }
-
-  .who p {
-    font-size: 0.74rem;
-  }
-
-  .home.js .menu {
-    display: block;
-    min-height: 2.4rem;
+  .home.js .stage {
+    inset: 0 0 var(--strip);
   }
 
   .home.js .board {
-    z-index: 6;
-    top: 3.55rem;
-    right: 0;
-    left: auto;
-    visibility: hidden;
-    width: var(--board);
-    border-radius: 0;
-    transform: translateX(100%);
-    transition:
-      transform 280ms cubic-bezier(0.2, 0.8, 0.2, 1),
-      visibility 0s 280ms;
+    inset: auto 0 var(--strip);
+    width: auto;
+    height: min(66dvh, 40rem);
+    border-radius: 18px 18px 0 0;
+    overflow: hidden;
+    transform: translateY(110%);
   }
 
-  .home.js.has-menu .board {
-    visibility: visible;
-    transform: none;
-    transition-delay: 0s;
+  .home.js.no-game .board {
+    height: 70dvh;
   }
 
   .home.js .row {
     padding-block: 0.5rem;
   }
 
-  .home.js .intro {
-    bottom: 4.5rem;
-    left: 50%;
-    width: min(26rem, calc(100vw - 1.5rem));
-  }
-
-  .home.js .panel {
+  .home.js.has-card:not(.is-ring) .notes {
     top: auto;
-    right: 0;
-    bottom: 0;
     left: 0;
-    width: 100%;
-    max-width: 34rem;
-    max-height: 56%;
-    margin-inline: auto;
-    border-radius: 10px 10px 0 0;
-    transform: translateY(2rem);
+    width: auto;
+    max-height: 54%;
   }
 
-  .hud {
-    right: 0.6rem;
-    bottom: 0.6rem;
+  .home.js:not(.is-ring) .card.is-open {
+    padding: 0.5rem 0.75rem;
+    mask: linear-gradient(#0000, #000 0.7rem, #000 calc(100% - 0.7rem), #0000);
   }
 
-  #radar {
-    width: 6.2rem;
-    height: 6.2rem;
+  .home.js:not(.is-ring) .notes__controls {
+    padding: 0.3rem 1rem 0.7rem;
   }
 
-  .toast {
-    top: 4.4rem;
-    width: max-content;
-    max-width: calc(100vw - 1.5rem);
+  .hint {
+    bottom: auto;
+    top: 1.3rem;
+  }
+
+  .dial {
+    right: 0.7rem;
+    bottom: 0.7rem;
+    width: 6.8rem;
+    height: 6.8rem;
+  }
+
+  .bubble {
+    width: 9.4rem;
+    height: 9.4rem;
   }
 }
 
-@media (max-width: 24rem) {
-  .home.js .topbar nav a:nth-child(3) {
-    display: none;
+@media (prefers-reduced-motion: reduce) {
+  .bubble,
+  .bubble__skin,
+  .bubble__skin::before,
+  .home.js.is-ring .card [data-piece] {
+    animation: none;
+  }
+
+  .home.js .board {
+    transition: none;
   }
 }

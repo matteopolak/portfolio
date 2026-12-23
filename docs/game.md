@@ -2,42 +2,57 @@
 
 ## What it is
 
-The home page. You fly a small plane around a few islands and pop what floats there; each thing opens a card. The list on the left opens the same cards without playing.
+The home page. A red aeroplane tows a banner with the name around the home island; "Take off" hands you the yellow one. Fly around and pop what floats there. What there is to say about it appears in a ring around the model. The strip of icons beside the game opens a list of the same things, for people who would rather not play.
 
-| Gate | In the sky                                 | When popped                                         | Data                                           |
-| ---- | ------------------------------------------ | --------------------------------------------------- | ---------------------------------------------- |
-| A    | Hot-air balloon in brand colour            | The basket on a striped parachute                   | `[[job]]` in `portfolio.toml`                  |
-| B    | The project's model in a bubble            | The model                                           | `src/content/projects/`                        |
-| C    | Gold foil star                             | Trophy                                              | `src/lib/hackathon-wins.ts`                    |
-| D    | Cap, balloon bunches, heart, blimp, letter | Diploma, toolbox, commit graph, typewriter, mailbox | education, skills, open source, posts, socials |
+| In the sky                      | When popped                                | Data                                   |
+| ------------------------------- | ------------------------------------------ | -------------------------------------- |
+| Hot-air balloon in brand colour | The basket on a striped parachute          | `[[job]]` in `portfolio.toml`          |
+| The project's model in a bubble | The model                                  | `src/content/projects/`                |
+| Gold foil star                  | Trophy                                     | `src/data/hackathon-wins.ts`           |
+| Cap, heart, blimp, letter       | Diploma, commit graph, typewriter, mailbox | education, open source, posts, contact |
+
+Only the ids in `inTheSky` (`src/game/items.ts`) float in the sky, plus all jobs. The rest is in the list, and its model appears when it is picked there.
 
 ## How it works
 
-`src/game/items.ts` runs at build time and turns the content into gates (`getBoard()`). `src/pages/index.astro` renders the list and every card as HTML, plus a small JSON list for the game. So the content is in the page with or without the game, for crawlers, screen readers and browsers without WebGL.
+`src/game/items.ts` runs at build time and turns the content into sections (`getBoard()`). `src/pages/index.astro` renders the list and every card as HTML, plus a small JSON list for the game. So the content is in the page with or without the game, for crawlers, screen readers and browsers without WebGL. The `h1` is in the page too; the banner is only a picture of it.
 
 In the browser:
 
-- `page.ts` owns the DOM: list, cards, URL hash (`/#shopify-swe` opens that card), labels, radar, buttons, and progress in `localStorage` (`game-popped`). It imports the game on its own chunk. If WebGL fails, the list and cards carry on.
-- `game.ts` has the loop, camera, flight and popping. Its modes are `idle` (parked), `takeoff`, `fly` and `focus` (looking at one thing).
-- `things.ts` places everything and builds each shell and prize. `scenery.ts` places islands, trees, clouds and boats. `sky.ts` has the sky and sea shaders. `effects.ts` has the confetti, `audio.ts` the synthesized sounds, `logos.ts` the logos wrapped onto balloons, `controls.ts` the input.
+- `page.ts` owns the DOM: strip, list, cards, URL hash (`/#shopify-swe` opens that card), labels, dial, buttons, and progress in `localStorage` (`game-popped`). It imports the game as its own chunk. If WebGL fails, the list and cards carry on.
+- `ring.ts` lays a card's `data-piece` elements out around the model, or leaves them as a scrolling column when they do not fit (phones).
+- `game.ts` has the loop, camera, flight, light and popping. Its modes are `idle` (beside the banner), `takeoff`, `fly`, `focus` (looking at one thing), `held` (the list is open and the arm has the plane) and `crash`.
+- `aircraft.ts` has the plane with its moving ailerons, elevator and rudder, the bricks it breaks into, and the arm. `banner.ts` has the banner plane.
+- `sky.ts` has the sky and sea shaders and `surveyGround`, which looks down on the islands once and keeps their height for the surf, collisions and the camera. `scenery.ts` places islands, plants, houses, boats, gulls and clouds. `things.ts` places what can be popped. `effects.ts` has confetti and smoke trails, `audio.ts` the synthesized sounds, `logos.ts` the logos wrapped onto balloons, `controls.ts` the input.
 
-The plane cannot crash: it climbs away from the ground and turns back at the edge of the map. `prefers-reduced-motion` cuts camera moves and slow motion. On slow machines `tuneResolution` lowers the resolution, then turns shadows off.
+**Flying.** Input moves the stick, the stick moves the fins, the fins bank the plane, and the bank turns it. With nothing held it levels out. Touching the ground, the sea or something in `solids` breaks it into bricks, which rebuild it in the air.
 
-Download, gzipped: about 180 KB of JavaScript (mostly three.js), 470 KB for the world and 600 KB for the projects. The project models load after the game has started.
+**Camera.** `blocked()` checks the line between the camera and its subject against the ground and `solids`, and lifts the camera over whatever is in the way.
+
+**Time of day.** `sun.ts` estimates where the visitor is from their clock's time zone and its daylight saving rules, and works out where the sun is. No location is asked for or sent. The clock button in the strip switches to always day or always night; those two are the site themes, stored under `site-theme`.
+
+**Quality.** `quality.ts` has four levels covering resolution, shadows, reflections, waves, plants, gulls and brick size. The game times a few frames before it appears and picks one, then steps down if the frame rate drops. Add `?quality=0` to `?quality=3` to the address to force one.
+
+**Shadows.** The shadow camera moves in whole shadow pixels and `game.ts` replaces three's per-pixel random filter with a fixed one, so shadows hold still.
+
+`prefers-reduced-motion` cuts camera moves, slow motion and floating notes.
+
+Download, gzipped: about 190 KB of JavaScript (mostly three.js) and 730 KB of models before the game appears, then 1.1 MB of models while it runs.
 
 ## How to change it
 
 - **New job:** add it to `portfolio.toml`, then give the company colours and a logo in `liveries` in `items.ts`. Without that it gets a plain blue balloon.
-- **New project:** add the content file, then a model with the same name as the slug ([3d-models.md](./3d-models.md)). Without one, its bubble is empty.
+- **New project:** add the content file, then a model with the same name as the slug ([3d-models.md](./3d-models.md)). Without one, its bubble is empty. Add the slug to `inTheSky` to make it float; positions are in `PROJECT_SPOTS` (`things.ts`).
 - **New kind of thing:** add it to `ItemKind` in `types.ts`, then to `getBoard`, `layout` and `build` (things.ts), and `blips` (page.ts).
+- **New building:** add it to `scenery.ts` with an entry in `solids`, or planes fly through it and it can hide the view.
 - **Social preview:** `src/assets/social.webp` is a screenshot of the game; replace it by hand when the look changes.
 - In `pnpm dev`, `window.game` is the running `Game`. `game.step(1 / 60)` in a loop skips ahead, which helps on machines without a GPU.
 
-Company roundels follow the curves `ENVELOPE` and `CANOPY` in `logos.ts`. They must match the shapes in `models/world.py`.
+Company roundels follow the curves `ENVELOPE` and `CANOPY` in `logos.ts`, and `HINGES` in `aircraft.ts` the plane's hinge lines. Both must match `models/world.py`.
 
 ## Configuration
 
-Flight speed, map edge and plane size are constants at the top of `game.ts`.
+Flight speed, map edge and ceiling are constants at the top of `game.ts`.
 
 ## Dependencies
 

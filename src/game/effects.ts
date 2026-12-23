@@ -14,6 +14,7 @@ import {
   RingGeometry,
   Vector3,
   type Camera,
+  type Object3D,
   type Scene,
 } from 'three';
 
@@ -159,13 +160,101 @@ function shardGeometry() {
   return geometry;
 }
 
+/** Smoke from the wingtips: a ribbon through the last places it was. */
+class Trail {
+  readonly mesh: Mesh<BufferGeometry, MeshBasicMaterial>;
+  private points: { at: Vector3; strength: number }[] = [];
+  private static readonly LENGTH = 84;
+
+  constructor() {
+    const n = Trail.LENGTH;
+    const geometry = new BufferGeometry();
+    geometry.setAttribute(
+      'position',
+      new Float32BufferAttribute(new Float32Array(n * 6), 3)
+    );
+    geometry.setAttribute(
+      'color',
+      new Float32BufferAttribute(new Float32Array(n * 8), 4)
+    );
+    const index: number[] = [];
+    for (let i = 0; i < n - 1; i++) {
+      const a = i * 2;
+      index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+    geometry.setIndex(index);
+    this.mesh = new Mesh(
+      geometry,
+      new MeshBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        depthWrite: false,
+        side: DoubleSide,
+      })
+    );
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 3;
+  }
+
+  clear() {
+    this.points.length = 0;
+  }
+
+  update(tip: Vector3, strength: number, eye: Vector3, brightness: number) {
+    const { points } = this;
+    const last = points[0];
+    if (!last || last.at.distanceToSquared(tip) > 0.5) {
+      const reused =
+        points.length >= Trail.LENGTH - 1 ? points.pop()! : undefined;
+      const next = reused ?? { at: new Vector3(), strength: 0 };
+      next.at.copy(tip);
+      next.strength = strength;
+      points.unshift(next);
+    }
+    this.mesh.visible = points.some((point) => point.strength > 0.01);
+    if (!this.mesh.visible) return;
+    const { position, color } = this.mesh.geometry.attributes;
+    for (let i = 0; i < Trail.LENGTH; i++) {
+      const point =
+        i === 0 ? tip : points[Math.min(i - 1, points.length - 1)].at;
+      const next = points[Math.min(i, points.length - 1)];
+      const age = i / (Trail.LENGTH - 1);
+      along.copy(point).sub(next.at);
+      if (along.lengthSq() < 1e-6) along.set(0, 0, 1);
+      across.copy(eye).sub(point).cross(along).normalize();
+      const width = 0.03 + age * 0.13;
+      position.setXYZ(
+        i * 2,
+        point.x + across.x * width,
+        point.y + across.y * width,
+        point.z + across.z * width
+      );
+      position.setXYZ(
+        i * 2 + 1,
+        point.x - across.x * width,
+        point.y - across.y * width,
+        point.z - across.z * width
+      );
+      const alpha =
+        i >= points.length ? 0 : next.strength * (1 - age) ** 1.2 * 0.6;
+      color.setXYZW(i * 2, brightness, brightness, brightness, alpha);
+      color.setXYZW(i * 2 + 1, brightness, brightness, brightness, alpha);
+    }
+    position.needsUpdate = color.needsUpdate = true;
+  }
+}
+const along = new Vector3();
+const across = new Vector3();
+const tip = new Vector3();
+
 export class Effects {
+  private trails = [new Trail(), new Trail()];
   private confetti = new Scraps(new PlaneGeometry(0.32, 0.2), 520, 0.5);
   private shards = new Scraps(shardGeometry(), 90, 0.45);
   private rings: { mesh: Mesh<RingGeometry, MeshBasicMaterial>; age: number }[];
 
   constructor(scene: Scene) {
-    const ring = new RingGeometry(0.9, 1, 48);
+    const ring = new RingGeometry(0.955, 1, 72);
     this.rings = Array.from({ length: 4 }, () => {
       const mesh = new Mesh(
         ring,
@@ -182,7 +271,8 @@ export class Effects {
     scene.add(
       this.confetti.mesh,
       this.shards.mesh,
-      ...this.rings.map(({ mesh }) => mesh)
+      ...this.rings.map(({ mesh }) => mesh),
+      ...this.trails.map(({ mesh }) => mesh)
     );
   }
 
@@ -220,6 +310,29 @@ export class Effects {
     ring.mesh.visible = true;
   }
 
+  clearTrails() {
+    for (const trail of this.trails) trail.clear();
+  }
+
+  /** `strength` 0..1 of the smoke that `plane` leaves right now. */
+  smoke(plane: Object3D, strength: number, camera: Camera, night: number) {
+    this.trails.forEach((trail, index) => {
+      tip.set(index ? -2.62 : 2.62, 0.82, -0.2);
+      plane.localToWorld(tip);
+      trail.update(tip, strength, camera.position, 1 - night * 0.45);
+    });
+  }
+
+  /** Everything a card should not dim. */
+  get objects(): Object3D[] {
+    return [
+      this.confetti.mesh,
+      this.shards.mesh,
+      ...this.rings.map(({ mesh }) => mesh),
+      ...this.trails.map(({ mesh }) => mesh),
+    ];
+  }
+
   update(dt: number, camera: Camera) {
     this.confetti.update(dt, camera.position);
     this.shards.update(dt, camera.position);
@@ -235,7 +348,7 @@ export class Effects {
       ring.mesh.scale.setScalar(
         (ring.mesh.userData.radius as number) * (0.8 + eased * 1.5)
       );
-      ring.mesh.material.opacity = (1 - ring.age) * 0.4;
+      ring.mesh.material.opacity = (1 - ring.age) * 0.22;
     }
   }
 }

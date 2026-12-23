@@ -1,0 +1,69 @@
+---
+/*
+ * "Take off" as foil balloon letters: hand-drawn strokes on a baseline of 60,
+ * inked three times to look inflated. The words themselves are in the button,
+ * for screen readers and anyone without the picture.
+ */
+const letters: { d: string; x: number; y: number; turn: number }[] = [
+  { d: 'M4 16 Q26 8 50 13 M28 13 Q25 38 29 62', x: 0, y: 0, turn: -7 },
+  { d: 'M35 34 Q20 22 10 36 Q2 52 14 61 Q28 66 35 46 M36 30 Q33 50 41 61', x: 43, y: 3, turn: 3 },
+  { d: 'M8 8 Q5 36 8 62 M32 29 Q20 40 9 46 Q22 50 34 62', x: 92, y: -3, turn: -4 },
+  { d: 'M9 46 Q24 47 35 40 Q34 26 21 27 Q7 30 7 46 Q9 63 24 62 Q32 61 37 55', x: 132, y: 2, turn: 5 },
+  { d: 'M22 27 Q6 28 6 45 Q7 62 22 62 Q38 61 38 44 Q37 27 22 27 Z', x: 194, y: 0, turn: -5 },
+  { d: 'M36 13 Q19 4 17 24 Q15 44 18 64 M5 35 Q18 33 32 33', x: 238, y: -2, turn: 3 },
+  { d: 'M36 13 Q19 4 17 24 Q15 44 18 64 M5 35 Q18 33 32 33', x: 273, y: 2, turn: 9 },
+];
+const place = ({ x, y, turn }: (typeof letters)[number]) =>
+  `translate(${x} ${y}) rotate(${turn} 22 40)`;
+---
+
+<svg class="letters" viewBox="-12 -14 336 98" aria-hidden="true">
+  <g class="ink">
+    {letters.map((letter) => <path d={letter.d} transform={place(letter)} />)}
+  </g>
+  {
+    letters.map((letter, index) => (
+      <g class="letter" style={`--i:${index}`}>
+        <g transform={place(letter)}>
+          <path class="rim" d={letter.d} />
+          <path class="foil" d={letter.d} />
+          <path class="shine" d={letter.d} transform="translate(-1.8 -2.6)" />
+        </g>
+      </g>
+    ))
+  }
+</svg>
+
+<style>
+  .letters {
+    display: block;
+    width: 100%;
+    overflow: visible;
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .ink {
+    stroke: #12305a;
+    stroke-width: 23;
+    opacity: 0.92;
+  }
+
+  .rim {
+    stroke: #c9610c;
+    stroke-width: 15.5;
+  }
+
+  .foil {
+    stroke: #ffc20e;
+    stroke-width: 12.5;
+  }
+
+  .shine {
+    stroke: #fff6cf;
+    stroke-width: 2.6;
+    stroke-dasharray: 13 9 5 200;
+    stroke-dashoffset: -4;
+  }
+</style>

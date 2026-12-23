@@ -9,12 +9,9 @@ import {
   ShaderMaterial,
   SphereGeometry,
   Vector3,
-  type Camera,
-  type Object3D,
-  type Sprite,
 } from 'three';
 import { sharedUniforms } from './sky';
-import { Models, textSprite } from './models';
+import type { Models } from './models';
 import { CANOPY, ENVELOPE, logoTexture, wrapLogo } from './logos';
 import type { GameItem } from './types';
 
@@ -34,10 +31,11 @@ export interface Thing {
   /** 0..1 pop-in of the prize. */
   reveal: number;
   phase: number;
+  /** How much it bobs, and how far it is turned while on show. */
+  calm: number;
+  sway: number;
   /** Horizontal direction the camera prefers to look from. */
   view: Vector3;
-  /** Extra per-frame work (the blimp's route, word sprites). */
-  animate?: (time: number, camera: Camera) => void;
 }
 
 const bubbleGeometry = new SphereGeometry(1, 40, 28);
@@ -60,7 +58,7 @@ const bubbleMaterial = new ShaderMaterial({
   fragmentShader: /* glsl */ `
     uniform float uNight;
     uniform float uTime;
-    uniform vec3 uSun;
+    uniform vec3 uLight;
     varying vec3 vNormal2;
     varying vec3 vView;
     void main() {
@@ -71,7 +69,7 @@ const bubbleMaterial = new ShaderMaterial({
       // Thin-film colours that slide down the skin.
       float film = 2.2 / max(facing + 0.25, 0.25) + n.y * 2.0 + sin(n.x * 4.0 + uTime * 0.4) * 0.6;
       vec3 hue = 0.5 + 0.5 * cos(film * 1.9 + vec3(0.0, 2.1, 4.2));
-      vec3 h = normalize(uSun + v);
+      vec3 h = normalize(uLight + v);
       float spark = pow(max(dot(n, h), 0.0), 420.0) * 2.2 + pow(max(dot(-n, h), 0.0), 60.0) * 0.12;
       // A soft window-shaped highlight.
       vec3 w = normalize(v + vec3(-0.5, 0.75, 0.0));
@@ -95,68 +93,61 @@ function thread(points: [number, number, number][]) {
   );
 }
 
-const golden = Math.PI * (3 - Math.sqrt(5));
+type Spot = [x: number, y: number, z: number, viewX: number, viewZ: number];
+
+/** Projects spread over the outer islands; the rest of the list shares a spot. */
+const PROJECT_SPOTS: Spot[] = [
+  [84, 27, -112, -0.5, 1],
+  [176, 40, -52, 0.3, 1],
+  [226, 30, -140, 0.9, 0.6],
+  [118, 30, -186, -0.6, 1],
+  [52, 34, -262, -1, 0.5],
+  [186, 42, -238, 1, 0.6],
+  [118, 27, 66, 0.5, 1],
+  [62, 32, 118, 0.6, -1],
+  [-20, 28, 104, -0.6, 1],
+  [-106, 34, 116, 0.4, -1],
+  [-152, 36, 176, -1, 0.3],
+  [0, 40, 196, 0, 1],
+];
+/** Where anything that is not in the sky appears when picked from the list. */
+const SHOWCASE: Spot = [86, 44, -26, -0.35, 1];
 
 /** Where everything floats: (x, height, z), and the side to look at it from. */
-function layout(item: GameItem, index: number, total: number) {
-  const t = total > 1 ? index / total : 0;
+function layout(item: GameItem, index: number, total: number): Spot {
+  if (item.unlisted) return SHOWCASE;
   switch (item.kind) {
     case 'job': {
       // A zigzag straight off the end of the runway, newest first.
       const side = index % 2 ? 1 : -1;
-      return {
-        at: new Vector3(side * 20, 30 + index * 4, -92 - index * 44),
-        view: new Vector3(-side * 0.35, 0, 1),
-      };
+      return [side * 20, 30 + index * 4, -92 - index * 44, -side * 0.35, 1];
     }
-    case 'project': {
-      // A wide ring around the twin hills, rising and falling.
-      const a = Math.PI * 0.95 + t * Math.PI * 2;
-      return {
-        at: new Vector3(
-          165 + Math.cos(a) * 88,
-          25 + Math.sin(a * 3) * 9 + (index % 2) * 5,
-          -112 + Math.sin(a) * 88
-        ),
-        view: new Vector3(Math.cos(a), 0, Math.sin(a) + 0.5),
-      };
-    }
+    case 'project':
+      return PROJECT_SPOTS[index % PROJECT_SPOTS.length];
     case 'win': {
       // A spiral climb around the snowy peak.
-      const a = 0.3 + t * Math.PI * 3.1;
-      const r = 66 - t * 26;
-      return {
-        at: new Vector3(
-          -165 + Math.cos(a) * r,
-          17 + t * 47,
-          -165 + Math.sin(a) * r
-        ),
+      const t = total > 1 ? index / (total - 1) : 0;
+      const a = 0.2 + t * Math.PI * 1.7;
+      const r = 66 - t * 14;
+      return [
+        -165 + Math.cos(a) * r,
+        22 + t * 40,
+        -165 + Math.sin(a) * r,
         // Along the slope, so the sea is behind it rather than the rock.
-        view: new Vector3(
-          Math.cos(a) * 0.35 - Math.sin(a),
-          0,
-          Math.sin(a) * 0.35 + Math.cos(a)
-        ),
-      };
-    }
-    case 'skills': {
-      const a = 0.2 + index * (Math.PI / 2);
-      return {
-        at: new Vector3(110 + Math.cos(a) * 23, 24, 62 + Math.sin(a) * 23),
-        view: new Vector3(Math.cos(a), 0, Math.sin(a) + 0.4),
-      };
+        Math.cos(a) * 0.35 - Math.sin(a),
+        Math.sin(a) * 0.35 + Math.cos(a),
+      ];
     }
     case 'education':
-      return {
-        at: new Vector3(-138, 36, 42),
-        view: new Vector3(0.45, 0, 1),
-      };
+      return [-138, 37, 42, 0.45, 1];
     case 'opensource':
-      return { at: new Vector3(58, 24, -34), view: new Vector3(0.5, 0, 1) };
+      return [58, 26, -34, 0.5, 1];
     case 'contact':
-      return { at: new Vector3(-52, 20, -34), view: new Vector3(-0.2, 0, 1) };
+      return [-54, 24, -38, -0.2, 1];
     case 'blog':
-      return { at: new Vector3(-62, 56, -92), view: new Vector3(0.2, 0, 1) };
+      return [-62, 56, -92, 0.2, 1];
+    case 'skills':
+      return SHOWCASE;
   }
 }
 
@@ -180,7 +171,6 @@ function build(item: GameItem, world: Models) {
   const prize = new Group();
   const [first, second] = item.colors;
   const slots = { envA: first, envB: second };
-  let animate: Thing['animate'];
   let radius = 2.7;
   let prizeRadius = 2.5;
 
@@ -227,9 +217,6 @@ function build(item: GameItem, world: Models) {
     shell.add(bubble);
     radius = 2.9;
   } else {
-    prize.add(
-      sized(world.create(prizes[item.kind]), item.kind === 'skills' ? 3 : 2.4)
-    );
     if (item.kind === 'win') {
       shell.add(sized(world.create('star'), 1.6));
       shell.add(
@@ -266,79 +253,28 @@ function build(item: GameItem, world: Models) {
       const blimp = sized(world.create('blimp'), 1.15);
       shell.add(blimp);
       radius = 7;
-    } else if (item.kind === 'skills') {
-      const words = item.words ?? [];
-      const balloons = words.map((word, index) => {
-        const a = index * golden;
-        const r = index === 0 ? 0 : 1.15 * Math.sqrt(index + 0.5);
-        const at = new Vector3(
-          Math.cos(a) * r,
-          2.1 - r * r * 0.17 + (index % 2) * 0.5,
-          Math.sin(a) * r
-        );
-        const skin = sized(
-          world.create('party', { skin: index % 2 ? second : first }),
-          1.28
-        );
-        skin.position.copy(at);
-        skin.rotation.set(at.z * 0.12, a, -at.x * 0.12);
-        const label = textSprite(word, 0.52, { ink: '#ffffff' });
-        label.renderOrder = 3;
-        shell.add(skin, label);
-        shell.add(
-          thread([
-            [at.x, at.y - 1.4, at.z],
-            [at.x * 0.3, -1.2, at.z * 0.3],
-            [0, -4.2, 0],
-          ])
-        );
-        const floating = textSprite(word, 0.62, {
-          ink: '#15171a',
-          paper: '#ffc20e',
-        });
-        const turn = (index / words.length) * Math.PI * 2;
-        floating.position.set(
-          Math.cos(turn) * 4,
-          [-2.2, 0.3, 2.7][index % 3],
-          Math.sin(turn) * 4
-        );
-        prize.add(floating);
-        return { at, label };
-      });
-      radius = 4.2;
-      prizeRadius = 4;
-      const local = new Vector3();
-      animate = (_time, camera) => {
-        // Keep each word on the side of its balloon that faces the camera.
-        for (const { at, label } of balloons as {
-          at: Vector3;
-          label: Sprite;
-        }[]) {
-          local.copy(camera.position);
-          shell.worldToLocal(local);
-          local.sub(at).normalize();
-          label.position.copy(at).addScaledVector(local, 1.12);
-          label.position.y += 0.22;
-        }
-      };
     }
   }
-  return { shell, prize, radius, prizeRadius, animate };
+  return { shell, prize, radius, prizeRadius };
 }
 
 export function createThings(items: GameItem[], world: Models): Thing[] {
   const counts = new Map<string, number>();
   const totals = new Map<string, number>();
-  for (const { kind } of items) totals.set(kind, (totals.get(kind) ?? 0) + 1);
+  for (const { kind, unlisted } of items)
+    if (!unlisted) totals.set(kind, (totals.get(kind) ?? 0) + 1);
   return items.map((item, order) => {
     const index = counts.get(item.kind) ?? 0;
-    counts.set(item.kind, index + 1);
-    const { at, view } = layout(item, index, totals.get(item.kind)!);
+    if (!item.unlisted) counts.set(item.kind, index + 1);
+    const [x, y, z, viewX, viewZ] = layout(item, index, totals.get(item.kind)!);
+    const at = new Vector3(x, y, z);
+    const view = new Vector3(viewX, 0, viewZ).normalize();
     const parts = build(item, world);
     const group = new Group();
     group.position.copy(at);
     group.add(parts.shell, parts.prize);
-    parts.prize.visible = false;
+    group.visible = !item.unlisted;
+    parts.prize.visible = item.kind === 'project';
     // Labelled sides face the way players arrive from.
     parts.shell.rotation.y = Math.atan2(view.x, view.z);
     return {
@@ -349,16 +285,27 @@ export function createThings(items: GameItem[], world: Models): Thing[] {
       popped: false,
       reveal: 0,
       phase: order * 1.7,
-      view: view.normalize(),
+      calm: 1,
+      sway: 0,
+      view,
     };
   });
 }
 
-/** Puts a project's model inside its bubble once the second pack has loaded. */
-export function fillBubble(thing: Thing, projects: Models) {
-  if (!projects.has(thing.item.id)) return;
-  const model: Object3D = sized(projects.create(thing.item.id), 1.95);
-  // One model serves as both the bubble's content and the prize.
-  thing.prize.add(model);
-  thing.prizeRadius = 2.6;
+/** Adds what comes with the later packs: prizes, and the models in bubbles. */
+export function fillPrizes(things: Thing[], extras: Models) {
+  for (const { item, prize } of things)
+    if (item.kind !== 'job' && item.kind !== 'project')
+      prize.add(
+        sized(
+          extras.create(prizes[item.kind]),
+          item.kind === 'skills' ? 3 : 2.4
+        )
+      );
+}
+export function fillBubbles(things: Thing[], projects: Models) {
+  for (const { item, prize } of things)
+    // One model serves as both the bubble's content and the prize.
+    if (item.kind === 'project' && projects.has(item.id))
+      prize.add(sized(projects.create(item.id), 1.95));
 }

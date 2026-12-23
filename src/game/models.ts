@@ -1,15 +1,32 @@
 import {
-  CanvasTexture,
+  Float32BufferAttribute,
   Group,
   Mesh,
   MeshStandardMaterial,
-  SRGBColorSpace,
-  Sprite,
-  SpriteMaterial,
   type Object3D,
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+
+/**
+ * A copy of a mesh's geometry in metres. Packed vertices are small integers
+ * that cannot hold the result of a transform, so they become floats first.
+ */
+export function unpacked(mesh: Mesh) {
+  const geometry = mesh.geometry.clone();
+  for (const name of ['position', 'normal']) {
+    const packed = geometry.getAttribute(name);
+    const values = new Float32Array(packed.count * 3);
+    for (let i = 0; i < packed.count; i++) {
+      values[i * 3] = packed.getX(i);
+      values[i * 3 + 1] = packed.getY(i);
+      values[i * 3 + 2] = packed.getZ(i);
+    }
+    geometry.setAttribute(name, new Float32BufferAttribute(values, 3));
+  }
+  mesh.updateWorldMatrix(true, false);
+  return geometry.applyMatrix4(mesh.matrixWorld);
+}
 
 /** The models of one pack (models/pack.ts), by name. */
 export class Models {
@@ -69,36 +86,4 @@ export class Models {
     group.add(copy);
     return group;
   }
-}
-
-/** A text label as a sprite, `height` world units tall. */
-export function textSprite(
-  text: string,
-  height: number,
-  style: { ink: string; paper?: string }
-) {
-  const canvas = document.createElement('canvas');
-  const context = canvas.getContext('2d')!;
-  const font = '700 44px B612, sans-serif';
-  context.font = font;
-  const padding = style.paper ? 22 : 8;
-  canvas.width = Math.ceil(context.measureText(text).width) + padding * 2;
-  canvas.height = 68;
-  context.font = font;
-  context.textBaseline = 'middle';
-  if (style.paper) {
-    context.fillStyle = style.paper;
-    context.beginPath();
-    context.roundRect(0, 0, canvas.width, canvas.height, 12);
-    context.fill();
-  }
-  context.fillStyle = style.ink;
-  context.fillText(text, padding, canvas.height / 2 + 3);
-  const map = new CanvasTexture(canvas);
-  map.colorSpace = SRGBColorSpace;
-  const sprite = new Sprite(
-    new SpriteMaterial({ map, transparent: true, depthWrite: false })
-  );
-  sprite.scale.set((height * canvas.width) / canvas.height, height, 1);
-  return sprite;
 }

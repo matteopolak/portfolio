@@ -4,39 +4,67 @@ import {
   Fog,
   HemisphereLight,
   MathUtils,
+  Matrix4,
+  Mesh,
+  MeshBasicMaterial,
   MeshStandardMaterial,
   NeutralToneMapping,
+  Object3D,
+  OrthographicCamera,
   PCFShadowMap,
   PerspectiveCamera,
+  PlaneGeometry,
   PMREMGenerator,
   Quaternion,
   Scene,
+  ShaderChunk,
   Vector3,
   WebGLRenderer,
   type Group,
+  type WebGLRenderTarget,
 } from 'three';
 import {
   createSea,
   createSky,
-  hazeColor,
+  LIGHT,
+  setSun,
   sharedUniforms,
   skyScene,
-  SUN,
+  surveyGround,
+  type Daylight,
+  type Survey,
 } from './sky';
-import { createThings, fillBubble, type Thing } from './things';
-import { createScenery, ISLANDS, type Scenery } from './scenery';
+import { fixedSun, guessPlace, sunAt } from './sun';
+import { levelFor, levels, timeFrame } from './quality';
+import { createThings, fillBubbles, fillPrizes, type Thing } from './things';
+import { createScenery, type Scenery } from './scenery';
+import { Aircraft, Arm, Bricks, PLANE_SCALE } from './aircraft';
+import { Banner, type Lettering } from './banner';
 import { Controls } from './controls';
 import { Effects } from './effects';
-import { Models } from './models';
+import { Models, unpacked } from './models';
 import { Sound } from './audio';
 import worldUrl from './assets/world.bin?url';
+import extrasUrl from './assets/extras.bin?url';
 import projectsUrl from './assets/projects.bin?url';
-import type { GameItem } from './types';
+import type { GameItem, SkySetting } from './types';
 
-export type Mode = 'idle' | 'takeoff' | 'fly' | 'focus';
+/*
+ * three turns the shadow filter by a different angle at every pixel, which
+ * shows up as grain that swims over anything that moves. One fixed angle is
+ * as soft and stays still.
+ */
+ShaderChunk.shadowmap_pars_fragment =
+  ShaderChunk.shadowmap_pars_fragment.replace(
+    'interleavedGradientNoise( gl_FragCoord.xy ) * PI2',
+    '0.4'
+  );
+
+/** held: the arm has the plane. crash: it is in pieces and being rebuilt. */
+export type Mode = 'idle' | 'takeoff' | 'fly' | 'focus' | 'held' | 'crash';
 
 export interface GameEvents {
-  /** The world is on screen (projects may still be loading). */
+  /** The world is on screen (more models may still be loading). */
   onReady(): void;
   /** Something popped for the first time. */
   onPop(id: string): void;
@@ -44,9 +72,11 @@ export interface GameEvents {
   onOpen(id: string): void;
   onMode(mode: Mode): void;
   onHover(item: GameItem | undefined): void;
+  /** It got dark or light in the game. */
+  onNight(night: boolean): void;
 }
 
-/** The part of the canvas not covered by the board or a card, in CSS pixels. */
+/** The parts of the canvas covered by the list or a card, in CSS pixels. */
 export interface FreeArea {
   left: number;
   right: number;
@@ -62,15 +92,17 @@ export interface Label {
 }
 
 const CRUISE = 25;
-const BOOST = 46;
-const PLANE_SCALE = 1.25;
+const BOOST = 44;
 const RUNWAY_Y = 3.33 + 1.08 * PLANE_SCALE;
-/** The world wraps the player back towards here. */
-const CENTRE = new Vector3(0, 0, -80);
+/** The middle of the map, and how far out the plane turns back by itself. */
+const CENTRE = new Vector3(10, 0, -60);
 const EDGE = 330;
+const CEILING = 112;
+const UP = new Vector3(0, 1, 0);
+/** A card's subject fills this share of the height around it. */
+const RING = 2.95;
 
-const clamp = MathUtils.clamp;
-const damp = MathUtils.damp;
+const { clamp, damp, lerp, smoothstep } = MathUtils;
 const angleTo = (from: number, to: number) =>
   MathUtils.euclideanModulo(to - from + Math.PI, Math.PI * 2) - Math.PI;
 /** Overshoots a little, like something springing out of a box. */
@@ -89,8 +121,9 @@ export class Game {
   things: Thing[] = [];
   mode: Mode = 'idle';
   focused?: Thing;
-  /** Set by the page; shifts the view so the subject is centred in what is free. */
+  /** Set by the page; the view centres on what is left free. */
   freeArea: FreeArea = { left: 0, right: 0, top: 0, bottom: 0 };
+  level = 1;
 
   private renderer: WebGLRenderer;
   private scene = new Scene();
@@ -98,28 +131,37 @@ export class Game {
   private world = new Models();
   private effects = new Effects(this.scene);
   private scenery?: Scenery;
+  private survey?: Survey;
+  private sea?: ReturnType<typeof createSea>;
   private controls: Controls;
-  private environments: { texture: Scene['environment'] }[] = [];
-  private sunLight = new DirectionalLight('#fff1d6', 3);
-  private skyLight = new HemisphereLight('#cfe8ff', '#6d7f63', 0.9);
+  private sunLight = new DirectionalLight('#ffffff', 3);
+  private skyLight = new HemisphereLight('#cfe8ff', '#6d7f63', 0.5);
 
-  private plane?: Group;
-  private prop?: Group;
+  private aircraft!: Aircraft;
+  private arm?: Arm;
+  private banner?: Banner;
+  private bricks?: Bricks;
   private position = new Vector3(0, RUNWAY_Y, 23);
-  /** Parked at an angle, nose towards the camera; takeOff() lines it up. */
-  private yaw = 0.95;
+  private yaw = Math.PI;
   private pitch = 0;
   private roll = 0;
   private speed = 0;
+  /** Where the stick is; it takes a moment to follow the hand. */
+  private stick = { x: 0, y: 0 };
   private modeTime = 0;
+  private orbit = { angle: 0, blend: 0 };
+  private jawsShut = false;
 
   private darts: Dart[] = [];
   private reload = 0;
   private hovered?: Thing;
-  private pending?: { thing: Thing; at: number; announce: boolean };
-  private modelSpin = 0;
+  private pending?: { thing: Thing; at: number };
+  /** How the player has turned the model on show, and how fast it still spins. */
+  private turned = new Quaternion();
+  private spin = { x: 0, y: 0, touched: false };
 
   private look = new Vector3();
+  private lift = 0;
   private cameraRoll = 0;
   private from = { position: new Vector3(), quaternion: new Quaternion() };
   private travel = { t: 1, length: 1, lift: 0 };
@@ -128,19 +170,51 @@ export class Game {
 
   private clock = 0;
   private slow = 1;
-  private night = 0;
-  private nightTarget = 0;
   private last = 0;
   private frame = 0;
   private slowFrames = 0;
-  private ratio: number;
+  private ratio = 1;
   private width = 1;
   private height = 1;
   private hidden = false;
 
+  private skySetting: SkySetting = 'live';
+  private place = guessPlace(
+    new Date(),
+    Intl.DateTimeFormat().resolvedOptions().timeZone
+  );
+  private sun = fixedSun(false);
+  private sunGoal = this.sun;
+  private sunCheck = 0;
+  private baked = { elevation: 999, direction: new Vector3() };
+  private bakery?: PMREMGenerator;
+  private bakedSky = skyScene();
+  private environment?: WebGLRenderTarget;
+  private isNight?: boolean;
+  private daylight: Daylight = {
+    night: 0,
+    power: 3,
+    ambient: 0.75,
+    light: new Color(),
+    haze: new Color(),
+  };
+
+  /** Darkens everything but the subject of a card. */
+  private dim = 0;
+  private dimScene = new Scene();
+  private dimCamera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  private dimMaterial = new MeshBasicMaterial({
+    color: '#050b14',
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+    toneMapped: false,
+  });
+
   constructor(
     private canvas: HTMLCanvasElement,
     private items: GameItem[],
+    private lettering: Lettering,
     private events: GameEvents,
     private calm: boolean
   ) {
@@ -153,66 +227,64 @@ export class Game {
     this.renderer.toneMappingExposure = 1;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
-    const coarse = matchMedia('(pointer: coarse)').matches;
-    this.ratio = Math.min(devicePixelRatio, coarse ? 1.75 : 2);
+    this.renderer.autoClear = false;
 
-    this.scene.fog = new Fog('#b9dcec', 150, 980);
+    this.scene.fog = new Fog('#b9dcec', 170, 1050);
     this.scene.add(
       createSky(),
       this.skyLight,
       this.sunLight,
       this.sunLight.target
     );
-    const shadow = this.sunLight.shadow;
+    const { shadow } = this.sunLight;
     this.sunLight.castShadow = true;
-    shadow.mapSize.setScalar(coarse ? 1024 : 2048);
-    shadow.camera.left = shadow.camera.bottom = -46;
-    shadow.camera.right = shadow.camera.top = 46;
-    shadow.camera.far = 260;
-    shadow.normalBias = 0.06;
-    shadow.bias = -0.0004;
+    shadow.camera.near = 20;
+    shadow.camera.far = 300;
+    shadow.radius = 1.6;
+    this.dimScene.add(new Mesh(new PlaneGeometry(2, 2), this.dimMaterial));
+    // Layer 1 is drawn again on top of the dimming.
+    this.sunLight.layers.enable(1);
+    this.skyLight.layers.enable(1);
+    this.lift1(...this.effects.objects);
 
     this.controls = new Controls(canvas, {
       fire: (x, y) => this.fire(x, y),
-      drag: (dx) => {
-        this.modelSpin += dx * 0.01;
+      drag: (dx, dy) => {
+        this.spin.touched = true;
+        this.spin.y = dx * 0.55;
+        this.spin.x = dy * 0.55;
+        this.turnModel(dx * 0.0095, dy * 0.0095);
       },
       canSteer: () => this.mode === 'fly' || this.mode === 'takeoff',
     });
   }
 
-  async start(night: boolean) {
-    this.night = this.nightTarget = night ? 1 : 0;
-    const generator = new PMREMGenerator(this.renderer);
-    const sky = skyScene();
-    this.environments = [0, 1].map((value) => {
-      sharedUniforms.uNight.value = value;
-      return { texture: generator.fromScene(sky, 0.02).texture };
-    });
-    generator.dispose();
+  private lift1(...objects: Object3D[]) {
+    for (const object of objects)
+      object.traverse((child) => child.layers.enable(1));
+  }
 
+  async start(sky: SkySetting) {
+    this.setSky(sky, true);
     await Promise.all([
       this.world.load(worldUrl),
-      // Balloon lettering is drawn to canvas, which does not wait for fonts.
-      document.fonts?.load('700 44px B612').catch(() => undefined),
+      // The banner is drawn to a canvas, which does not wait for fonts.
+      document.fonts?.load('700 100px B612').catch(() => undefined),
     ]);
-    this.scenery = createScenery(this.world);
-    this.scene.add(
-      this.scenery.group,
-      createSea(Object.values(ISLANDS).map(({ x, z, r }) => ({ x, z, r })))
-    );
-    this.plane = this.world.create('plane');
-    this.prop = this.world.create('prop');
-    this.prop.position.set(0, -0.04, 1.72);
-    this.plane.add(this.prop);
-    this.plane.scale.setScalar(PLANE_SCALE);
-    this.plane.rotation.order = 'YXZ';
-    this.scene.add(this.plane);
+    const scenery = (this.scenery = createScenery(this.world));
+    this.scene.add(scenery.group);
+    scenery.group.updateMatrixWorld(true);
+    this.survey = surveyGround(this.renderer, scenery.land);
+    this.sea = createSea(this.survey);
+    this.scene.add(this.sea.sea);
+
+    this.aircraft = new Aircraft(this.world);
+    this.scene.add(this.aircraft.group);
+    this.lift1(this.aircraft.group);
     this.things = createThings(this.items, this.world);
-    for (const thing of this.things) {
-      if (thing.item.kind === 'project') thing.prize.visible = true;
-      this.scene.add(thing.group);
-    }
+    for (const thing of this.things) this.scene.add(thing.group);
+    this.banner = new Banner(this.world, this.lettering);
+    this.scene.add(this.banner.group);
     this.darts = Array.from({ length: 5 }, () => {
       const model = this.world.create('dart');
       model.visible = false;
@@ -220,7 +292,9 @@ export class Game {
       return { model, velocity: new Vector3(), life: 0 };
     });
 
-    this.resize();
+    this.width = Math.max(this.canvas.clientWidth, 1);
+    this.height = Math.max(this.canvas.clientHeight, 1);
+    this.chooseLevel();
     new ResizeObserver(() => this.resize()).observe(this.canvas);
     document.addEventListener('visibilitychange', () => {
       this.hidden = document.hidden;
@@ -232,9 +306,95 @@ export class Game {
     this.events.onReady();
 
     const projects = new Models();
-    await projects.load(projectsUrl);
-    for (const thing of this.things)
-      if (thing.item.kind === 'project') fillBubble(thing, projects);
+    const extras = new Models();
+    await Promise.all([
+      extras.load(extrasUrl).then(() => {
+        scenery.furnish(extras, this.survey!.heightAt);
+        fillPrizes(this.things, extras);
+        this.arm = new Arm(extras, this.world);
+        this.scene.add(this.arm.group);
+        this.lift1(this.arm.group);
+        this.makeBricks(extras);
+        this.highlight();
+      }),
+      projects.load(projectsUrl).then(() => {
+        fillBubbles(this.things, projects);
+        this.highlight();
+      }),
+    ]);
+  }
+
+  // --- quality -------------------------------------------------------------------
+
+  private brick?: Mesh['geometry'];
+
+  private makeBricks(extras?: Models) {
+    if (extras) {
+      extras.node('brick').traverse((child) => {
+        if (child instanceof Mesh) this.brick = unpacked(child);
+      });
+    }
+    if (!this.brick || (this.bricks?.time ?? -1) >= 0) return;
+    this.bricks?.dispose();
+    this.bricks = new Bricks(
+      this.aircraft.body,
+      this.brick,
+      levels[this.level].brick
+    );
+    this.scene.add(this.bricks.mesh);
+  }
+
+  /** Times a few frames and settles on a level of detail. */
+  private chooseLevel() {
+    const asked = new URLSearchParams(location.search).get('quality');
+    if (asked !== null && levels[Number(asked)]) {
+      this.setLevel(Number(asked));
+      return;
+    }
+    const touch = matchMedia('(pointer: coarse)').matches;
+    this.step(1 / 60);
+    const draw = () => this.draw();
+    this.setLevel(1);
+    const quick = timeFrame(this.renderer, draw);
+    if (quick > 13) {
+      this.setLevel(quick > 26 ? 0 : 1);
+      return;
+    }
+    this.setLevel(2);
+    this.setLevel(levelFor(timeFrame(this.renderer, draw), touch));
+  }
+
+  private setLevel(level: number) {
+    this.level = level;
+    const quality = levels[level];
+    this.ratio = Math.min(devicePixelRatio, quality.ratio);
+    const { shadow } = this.sunLight;
+    this.sunLight.castShadow = quality.shadow > 0;
+    if (quality.shadow && shadow.mapSize.x !== quality.shadow) {
+      shadow.mapSize.setScalar(quality.shadow);
+      shadow.map?.dispose();
+      shadow.map = null;
+    }
+    this.scenery?.setQuality(quality.plants, quality.gulls);
+    this.makeBricks();
+    this.resize();
+  }
+
+  /** Steps down on machines that cannot keep up after all. */
+  private tune(elapsed: number) {
+    if (elapsed > 0.5) return;
+    this.slowFrames = clamp(
+      this.slowFrames + (elapsed > 1 / 40 ? 1 : -2),
+      0,
+      70
+    );
+    if (this.slowFrames < 50) return;
+    this.slowFrames = 0;
+    if (this.level > 0) this.setLevel(this.level - 1);
+    else if (this.ratio > 0.6) {
+      this.ratio = Math.max(this.ratio * 0.8, 0.6);
+      this.resize();
+    }
   }
 
   // --- commands ----------------------------------------------------------------
@@ -242,7 +402,7 @@ export class Game {
   takeOff() {
     if (this.mode !== 'idle') return;
     this.sound.unlock();
-    this.beginTravel(1.4);
+    this.beginTravel(1.6);
     this.setMode('takeoff');
   }
 
@@ -259,31 +419,48 @@ export class Game {
     this.sound.unlock();
     this.focus(thing, false);
     if (!thing.popped)
-      this.pending = {
-        thing,
-        at: this.clock + this.travel.length * 0.86,
-        announce: false,
-      };
+      this.pending = { thing, at: this.clock + this.travel.length * 0.86 };
   }
 
   /** Back to flying after a card closes. */
   resume() {
     if (this.mode !== 'focus') return;
-    this.focused = undefined;
+    this.leave();
     this.pending = undefined;
     // Come out facing something that is still to pop.
     const next = this.things
-      .filter(({ popped }) => !popped)
+      .filter(({ popped, item }) => !popped && !item.unlisted)
       .map(({ home }) => ({ home, distance: home.distanceTo(this.position) }))
-      .filter(({ distance }) => distance > 30)
+      .filter(({ distance }) => distance > 75)
       .sort((a, b) => a.distance - b.distance)[0];
     if (next)
       this.yaw = Math.atan2(
         next.home.x - this.position.x,
         next.home.z - this.position.z
       );
-    this.controls.recentre();
-    this.beginTravel(1.1);
+    this.yaw = this.clearHeading(this.yaw);
+    this.pitch = this.roll = 0;
+    this.speed = Math.max(this.speed, CRUISE * 0.8);
+    this.effects.clearTrails();
+    this.beginTravel(1.3);
+    this.setMode('fly');
+  }
+
+  /** The arm comes down and holds the plane; the world goes on around it. */
+  hold() {
+    if (this.mode !== 'fly' && this.mode !== 'takeoff') return false;
+    this.beginTravel(1.5);
+    this.setMode('held');
+    this.sound.servo(false);
+    return true;
+  }
+
+  letGo() {
+    if (this.mode !== 'held') return;
+    this.sound.servo(true);
+    this.yaw = this.clearHeading(this.yaw);
+    this.pitch = -0.12;
+    this.beginTravel(1.2);
     this.setMode('fly');
   }
 
@@ -298,8 +475,13 @@ export class Game {
     }
   }
 
-  setNight(night: boolean) {
-    this.nightTarget = night ? 1 : 0;
+  setSky(setting: SkySetting, instantly = false) {
+    this.skySetting = setting;
+    this.sunGoal =
+      setting === 'live'
+        ? sunAt(new Date(), this.place)
+        : fixedSun(setting === 'night');
+    if (instantly || this.calm) this.sun = this.sunGoal;
   }
 
   celebrate() {
@@ -325,12 +507,14 @@ export class Game {
   /** Throws a dart at whatever is under (x, y), or at the best target ahead. */
   fire(x?: number, y?: number) {
     this.sound.unlock();
-    if (this.mode === 'idle' || this.mode === 'focus') {
+    if (this.mode === 'crash') return;
+    if (this.mode === 'focus') return;
+    if (this.mode === 'idle' || this.mode === 'held') {
       const thing = x === undefined ? undefined : this.pick(x, y!);
-      if (thing && thing !== this.focused) this.events.onOpen(thing.item.id);
+      if (thing) this.events.onOpen(thing.item.id);
       return;
     }
-    if (this.reload > 0 || !this.plane) return;
+    if (this.reload > 0) return;
     const target =
       (x === undefined ? undefined : this.pick(x, y!)) ?? this.ahead();
     if (target?.popped) {
@@ -351,14 +535,15 @@ export class Game {
     this.sound.throw();
   }
 
-  /** What to name on screen: the hovered thing and the closest few ahead. */
+  /** What to name on screen: the closest few things in view. */
   labels(): Label[] {
-    if (this.mode === 'focus' || this.mode === 'idle') return [];
+    if (this.mode !== 'fly' && this.mode !== 'takeoff') return [];
     const out: Label[] = [];
     for (const thing of this.things) {
+      if (!thing.group.visible) continue;
       const distance = thing.group.position.distanceTo(this.camera.position);
-      if (distance > 150 && thing !== this.hovered) continue;
-      const point = this.project(thing, thing.radius + 1.6);
+      if (distance > 170 && thing !== this.hovered) continue;
+      const point = this.project(thing, thing.radius + 1.8);
       if (!point) continue;
       out.push({ item: thing.item, x: point.x, y: point.y, near: distance });
     }
@@ -367,7 +552,7 @@ export class Game {
     for (const label of out) {
       if (placed.length === 5) break;
       const clash = placed.some(
-        ({ x, y }) => Math.abs(x - label.x) < 130 && Math.abs(y - label.y) < 28
+        ({ x, y }) => Math.abs(x - label.x) < 130 && Math.abs(y - label.y) < 34
       );
       if (!clash) placed.push(label);
     }
@@ -378,16 +563,33 @@ export class Game {
   radar(range: number) {
     const cos = Math.cos(this.yaw);
     const sin = Math.sin(this.yaw);
-    return this.things.map(({ item, popped, group }) => {
-      const dx = group.position.x - this.position.x;
-      const dz = group.position.z - this.position.z;
-      return {
-        kind: item.kind,
-        popped,
-        x: (-dx * cos + dz * sin) / range,
-        y: -(dx * sin + dz * cos) / range,
-      };
-    });
+    return this.things
+      .filter(({ item }) => !item.unlisted)
+      .map(({ item, popped, group }) => {
+        const dx = group.position.x - this.position.x;
+        const dz = group.position.z - this.position.z;
+        return {
+          kind: item.kind,
+          popped,
+          x: (-dx * cos + dz * sin) / range,
+          y: -(dx * sin + dz * cos) / range,
+        };
+      });
+  }
+
+  /** Compass heading in radians, clockwise from north (-Z). */
+  get heading() {
+    return Math.PI - this.yaw;
+  }
+
+  /** Radius, in CSS pixels, of the circle a card has to leave free. */
+  get ringRadius() {
+    return this.height * (0.5 / RING) * 1.5;
+  }
+
+  /** The drag in progress, for the page to draw. */
+  get stickOnScreen() {
+    return this.controls.stick;
   }
 
   // --- picking -----------------------------------------------------------------
@@ -413,6 +615,7 @@ export class Game {
     let best: Thing | undefined;
     let score = Infinity;
     for (const thing of this.things) {
+      if (!thing.group.visible) continue;
       const point = this.project(thing);
       if (!point || point.depth > 420) continue;
       const reach = Math.max((thing.radius / point.depth) * focal * 1.25, 26);
@@ -434,7 +637,7 @@ export class Game {
     let best: Thing | undefined;
     let score = Infinity;
     for (const thing of this.things) {
-      if (thing.popped) continue;
+      if (thing.popped || !thing.group.visible) continue;
       offset.copy(thing.group.position).sub(this.position);
       const distance = offset.length();
       const angle = offset.angleTo(forward);
@@ -453,16 +656,15 @@ export class Game {
   private pop(thing: Thing, announce: boolean) {
     if (!thing.popped) {
       const { position } = thing.group;
-      this.effects.burst(position, thing.radius, [
-        ...thing.item.colors,
-        '#ffc20e',
-      ]);
-      if (thing.item.kind === 'skills')
-        for (let i = 1; i < 6; i++)
-          setTimeout(() => this.sound.pop(0.1), i * 60 + Math.random() * 40);
-      this.sound.pop(clamp(thing.radius / 7, 0.2, 1));
+      if (!thing.item.unlisted) {
+        this.effects.burst(position, thing.radius, [
+          ...thing.item.colors,
+          '#ffc20e',
+        ]);
+        this.sound.pop(clamp(thing.radius / 7, 0.2, 1));
+        if (!this.calm) this.slow = 0.3;
+      }
       this.sound.chime();
-      if (!this.calm) this.slow = 0.3;
       this.open(thing, false);
       this.events.onPop(thing.item.id);
     }
@@ -479,45 +681,105 @@ export class Game {
     thing.reveal = instantly ? 3 : 0;
   }
 
+  /** Size of what is on show. */
+  private sizeOf(thing: Thing) {
+    return Math.max(thing.prizeRadius, thing.popped ? 0 : thing.radius * 0.8);
+  }
+
+  private focusReach(thing: Thing) {
+    const free = {
+      w: Math.max(this.width - this.freeArea.left - this.freeArea.right, 200),
+      h: Math.max(this.height - this.freeArea.top - this.freeArea.bottom, 160),
+    };
+    const half = Math.tan(MathUtils.degToRad(this.camera.fov / 2));
+    // Tall screens show the ring edge to edge instead of top to bottom.
+    const visible =
+      half * Math.min(free.h / this.height, (free.w / this.height) * 1.25);
+    return (this.sizeOf(thing) * RING) / visible;
+  }
+
   private focus(thing: Thing, nearby: boolean) {
-    const distance = this.camera.position.distanceTo(thing.group.position);
+    this.leave();
+    const at = thing.group.position;
+    const distance = this.camera.position.distanceTo(at);
     this.focusSide.copy(thing.view);
     if (nearby) {
       // Keep looking from roughly where the player is.
-      const side = this.camera.position
-        .clone()
-        .sub(thing.group.position)
-        .setY(0);
+      const side = this.camera.position.clone().sub(at).setY(0);
       if (side.lengthSq() > 1)
         this.focusSide.lerp(side.normalize(), 0.75).normalize();
     }
+    // Turn until neither a hill nor a tree is in the way.
+    const reach = this.focusReach(thing);
+    const wanted = this.focusSide.clone();
+    const eye = new Vector3();
+    for (const turn of [0, 0.4, -0.4, 0.8, -0.8, 1.3, -1.3, 2, -2, 3]) {
+      this.focusSide.copy(wanted).applyAxisAngle(UP, turn);
+      eye.copy(at).addScaledVector(this.focusSide, reach);
+      eye.y += reach * 0.34;
+      if (this.blocked(at, eye) < 0.5) break;
+    }
     this.focused = thing;
-    this.modelSpin = 0;
+    thing.group.visible = true;
+    this.turned.identity();
+    this.spin = { x: 0, y: 0, touched: false };
+    this.highlight();
     this.beginTravel(
-      nearby ? 1.15 : clamp(0.9 + distance / 260, 1, 2),
+      nearby ? 1.5 : clamp(1 + distance / 240, 1.2, 2.2),
       clamp(distance / 9, 0, 26)
     );
-    // Park the plane in a circle around it, out of the camera's way.
-    if (
-      this.position.distanceTo(thing.group.position) > 60 ||
-      this.mode === 'idle'
-    ) {
-      const at = thing.group.position;
+    this.orbit.angle = Math.atan2(
+      this.position.z - at.z,
+      this.position.x - at.x
+    );
+    this.orbit.blend = 0;
+    if (this.position.distanceTo(at) > 60 || this.mode === 'idle') {
+      // Out of sight, the plane skips ahead to its circle.
+      const angle = Math.atan2(-this.focusSide.z, -this.focusSide.x);
+      const radius = this.sizeOf(thing) * 3.3;
+      this.orbit.angle = angle;
+      this.orbit.blend = 1;
       this.position.set(
-        at.x - this.focusSide.x * 30,
-        Math.max(at.y + 5, 14),
-        at.z - this.focusSide.z * 30
+        at.x + Math.cos(angle) * radius,
+        at.y,
+        at.z + Math.sin(angle) * radius
       );
-      this.yaw = Math.atan2(this.focusSide.z, -this.focusSide.x);
+      this.yaw = -angle;
+      this.roll = 0.72;
       this.pitch = 0;
-      this.speed = CRUISE;
+      this.speed = CRUISE * 0.5;
+      this.bricks?.clear();
+      this.aircraft.body.visible = true;
     }
+    this.effects.clearTrails();
     this.setMode('focus');
+  }
+
+  /** Marks the subject so that it is drawn above the dimming. */
+  private highlight() {
+    if (this.focused) this.lift1(this.focused.group);
+  }
+
+  private leave() {
+    const { focused } = this;
+    if (!focused) return;
+    focused.group.traverse((child) => child.layers.disable(1));
+    if (focused.item.unlisted) focused.group.visible = false;
+    this.focused = undefined;
+  }
+
+  private turnModel(dx: number, dy: number) {
+    const q = new Quaternion();
+    const axis = new Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion);
+    this.turned.premultiply(q.setFromAxisAngle(axis, dx));
+    axis.set(1, 0, 0).applyQuaternion(this.camera.quaternion);
+    this.turned.premultiply(q.setFromAxisAngle(axis, dy)).normalize();
   }
 
   private setMode(mode: Mode) {
     this.mode = mode;
     this.modeTime = 0;
+    this.controls.release();
     this.events.onMode(mode);
   }
 
@@ -529,6 +791,105 @@ export class Game {
       length: this.calm ? 0.01 : length,
       lift,
     };
+  }
+
+  // --- the ground ------------------------------------------------------------------
+
+  private heightAt(x: number, z: number) {
+    return this.survey?.heightAt(x, z) ?? 0;
+  }
+
+  /** How far `to` has to rise before nothing solid is between it and `from`. */
+  private blocked(from: Vector3, to: Vector3) {
+    let rise = 0;
+    const solids = this.scenery?.solids ?? [];
+    const steps = 10;
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      const x = lerp(from.x, to.x, t);
+      const y = lerp(from.y, to.y, t);
+      const z = lerp(from.z, to.z, t);
+      let top = this.heightAt(x, z) + 1.2;
+      for (const solid of solids) {
+        if (solid.top + 0.8 < y) continue;
+        const reach = solid.r + 1.6;
+        const dx = solid.x - x;
+        const dz = solid.z - z;
+        if (dx * dx + dz * dz < reach * reach)
+          top = Math.max(top, solid.top + 1);
+      }
+      if (top > y) rise = Math.max(rise, (top - y) / t);
+    }
+    return rise;
+  }
+
+  /** The heading closest to `yaw` with nothing tall in the way. */
+  private clearHeading(yaw: number) {
+    for (const turn of [0, 0.4, -0.4, 0.8, -0.8, 1.3, -1.3, 2, -2, 3]) {
+      let free = true;
+      for (let reach = 10; reach < 110 && free; reach += 8) {
+        const x = this.position.x + Math.sin(yaw + turn) * reach;
+        const z = this.position.z + Math.cos(yaw + turn) * reach;
+        free = this.heightAt(x, z) + 8 < this.position.y;
+      }
+      if (free) return yaw + turn;
+    }
+    return yaw;
+  }
+
+  private hitsSomething() {
+    const { x, y, z } = this.position;
+    if (y < this.heightAt(x, z) + 0.75) return true;
+    return (this.scenery?.solids ?? []).some(
+      (solid) =>
+        y < solid.top - 0.4 &&
+        Math.hypot(solid.x - x, solid.z - z) < solid.r * 0.8 + 0.9
+    );
+  }
+
+  private crash() {
+    if (!this.bricks) {
+      this.pitch = 0.5;
+      this.position.y += 1;
+      return;
+    }
+    this.aircraft.group.updateMatrixWorld(true);
+    this.bricks.burst(
+      this.aircraft.group,
+      this.forward(new Vector3()).multiplyScalar(this.speed)
+    );
+    this.sound.crash();
+    const splash = this.heightAt(this.position.x, this.position.z) < 0.05;
+    this.effects.burst(
+      this.position.clone().setY(this.position.y + 0.6),
+      2,
+      splash
+        ? ['#ffffff', '#cfeef5', '#8fd0dd']
+        : ['#d8c9a0', '#a48f63', '#8a8a80'],
+      false
+    );
+    this.aircraft.body.visible = false;
+    // The new one is put together above, back along the way it came.
+    this.position.addScaledVector(
+      new Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw)),
+      -14
+    );
+    let ground = 0;
+    for (let a = 0; a < 6.3; a += 0.7)
+      ground = Math.max(
+        ground,
+        this.heightAt(
+          this.position.x + Math.sin(a) * 14,
+          this.position.z + Math.cos(a) * 14
+        )
+      );
+    this.position.y = Math.min(Math.max(ground + 13, 17), CEILING - 8);
+    this.yaw = this.clearHeading(this.yaw);
+    this.pitch = this.roll = this.speed = 0;
+    this.stick = { x: 0, y: 0 };
+    this.effects.clearTrails();
+    this.beginTravel(1.1);
+    this.setMode('crash');
   }
 
   // --- simulation ----------------------------------------------------------------
@@ -543,89 +904,151 @@ export class Game {
   }
 
   private fly(dt: number) {
-    const { position } = this;
-    let turn: number;
-    let climb: number;
-    let speed = CRUISE;
-
+    const { position, stick } = this;
+    const step = new Vector3();
     if (this.mode === 'idle') return;
+
     if (this.mode === 'takeoff') {
       if (this.modeTime > 0.7)
-        this.speed = Math.min(this.speed + dt * 15, CRUISE + 4);
-      const airborne = position.z < -8;
-      this.pitch = damp(this.pitch, airborne ? 0.3 : 0, 2.2, dt);
+        this.speed = Math.min(this.speed + dt * 13, CRUISE + 2);
+      const airborne = position.z < -10;
+      stick.y = damp(stick.y, airborne ? 0.55 : 0, 3, dt);
+      this.pitch = damp(this.pitch, airborne ? 0.3 : 0, 1.5, dt);
       // Swing round to face down the runway before the throttle opens.
-      const turned = angleTo(this.yaw, Math.PI);
-      this.yaw += turned * Math.min(1, dt * 4.5);
-      position.addScaledVector(this.forward(new Vector3()), this.speed * dt);
+      this.yaw += angleTo(this.yaw, Math.PI) * Math.min(1, dt * 3.4);
+      position.addScaledVector(this.forward(step), this.speed * dt);
       if (!airborne) position.y = RUNWAY_Y;
-      if (position.y > 15) {
-        this.controls.recentre();
-        this.setMode('fly');
-      }
+      if (position.y > 17) this.setMode('fly');
       return;
     }
-    if (this.mode === 'focus' && this.focused) {
-      // Circle what is being read about.
-      const dx = position.x - this.focused.home.x;
-      const dz = position.z - this.focused.home.z;
-      const distance = Math.hypot(dx, dz) || 1;
-      const inward = clamp((distance - 30) / 20, -0.8, 0.8);
-      const wanted = Math.atan2(
-        dz / distance - (dx / distance) * inward,
-        -dx / distance - (dz / distance) * inward
-      );
-      turn = clamp(-angleTo(this.yaw, wanted) * 2, -1, 1);
-      climb = clamp((this.focused.home.y + 6 - position.y) / 14, -1, 1);
-      speed = 19;
-    } else {
-      const input = this.controls.read();
-      turn = input.x;
-      climb = input.y;
-      if (input.boost) speed = BOOST;
-      // A gentle hand back towards the islands.
-      const dx = CENTRE.x - position.x;
-      const dz = CENTRE.z - position.z;
-      const out = Math.hypot(dx, dz) - EDGE;
-      if (out > 0) {
-        const home = clamp(-angleTo(this.yaw, Math.atan2(dx, dz)) * 1.5, -1, 1);
-        turn = MathUtils.lerp(turn, home, clamp(out / 60, 0, 1));
-      }
+
+    if (this.mode === 'held') {
+      // Slow down, level out and wait for the arm.
+      this.speed = damp(this.speed, 0, 1.9, dt);
+      this.roll = damp(this.roll, 0, 2.4, dt);
+      this.pitch = damp(this.pitch, 0, 2.4, dt);
+      stick.x = damp(stick.x, 0, 4, dt);
+      stick.y = damp(stick.y, 0, 4, dt);
+      position.addScaledVector(this.forward(step), this.speed * dt);
+      const safe = this.heightAt(position.x, position.z) + 11;
+      if (position.y < safe) position.y = damp(position.y, safe, 1.6, dt);
+      return;
     }
 
-    this.speed = damp(this.speed, speed, 2, dt);
-    this.yaw -= turn * 1.12 * dt;
-    this.roll = damp(this.roll, turn * 0.85, 4.5, dt);
-    let wantedPitch = climb * 0.62;
-    if (position.y > 96)
-      wantedPitch = Math.min(wantedPitch, (110 - position.y) * 0.02);
+    if (this.mode === 'crash') return;
 
-    // Never hit the ground: look ahead and pull up.
-    const ahead = this.scenery
-      ? Math.max(
-          this.scenery.heightAt(position.x, position.z),
-          this.scenery.heightAt(
-            position.x + Math.sin(this.yaw) * 16,
-            position.z + Math.cos(this.yaw) * 16
-          )
-        )
-      : 0;
-    const clearance = position.y - (ahead + 4);
-    if (clearance < 7)
-      wantedPitch = Math.max(wantedPitch, (7 - clearance) * 0.09);
-    this.pitch = damp(this.pitch, clamp(wantedPitch, -0.7, 0.95), 3.6, dt);
-    position.addScaledVector(this.forward(new Vector3()), this.speed * dt);
-    if (clearance < 0) position.y = damp(position.y, ahead + 4, 5, dt);
+    if (this.mode === 'focus' && this.focused) {
+      const { home } = this.focused;
+      const size = this.sizeOf(this.focused);
+      const radius = size * 3.3;
+      const pace = clamp(radius * 1.05, 9, 17);
+      this.orbit.angle += (pace / radius) * dt;
+      this.orbit.blend = Math.min(1, this.orbit.blend + dt / 2.2);
+      const a = this.orbit.angle;
+      // Tipped, so the near side dips below what is on show.
+      const near =
+        Math.cos(a) * this.focusSide.x + Math.sin(a) * this.focusSide.z;
+      step.set(
+        home.x + Math.cos(a) * radius,
+        home.y + size * (0.1 - near * 0.42),
+        home.z + Math.sin(a) * radius
+      );
+      const before = position.clone();
+      const k = this.orbit.blend;
+      if (k >= 1) position.copy(step);
+      else {
+        // Carry on forwards at first, then bend into the circle.
+        position.addScaledVector(
+          this.forward(new Vector3()),
+          this.speed * dt * (1 - k)
+        );
+        position.lerp(step, 1 - Math.exp(-(0.4 + k * k * 9) * dt));
+      }
+      const moved = position.clone().sub(before);
+      if (dt > 0 && moved.lengthSq() > 1e-7) {
+        const turn = angleTo(this.yaw, Math.atan2(moved.x, moved.z));
+        this.yaw += turn * (1 - Math.exp(-9 * dt));
+        const climb = Math.asin(clamp(moved.y / moved.length(), -1, 1));
+        this.pitch = damp(this.pitch, clamp(climb, -0.6, 0.6), 7, dt);
+      }
+      this.speed = damp(this.speed, pace, 3, dt);
+      this.roll = damp(this.roll, 0.72, 2.2, dt);
+      stick.x = damp(stick.x, 0.35, 3, dt);
+      stick.y = damp(stick.y, 0.25, 3, dt);
+      return;
+    }
 
-    if (this.mode === 'fly')
-      for (const thing of this.things)
-        if (
-          !thing.popped &&
-          thing.group.position.distanceTo(position) < thing.radius + 1.7
-        ) {
-          this.pop(thing, true);
-          break;
-        }
+    const input = this.controls.read();
+    let turn = input.x;
+    let climb = input.y;
+    // A gentle hand back towards the islands.
+    const dx = CENTRE.x - position.x;
+    const dz = CENTRE.z - position.z;
+    const out = Math.hypot(dx, dz) - EDGE;
+    if (out > 0) {
+      const home = clamp(-angleTo(this.yaw, Math.atan2(dx, dz)) * 1.5, -1, 1);
+      turn = lerp(turn, home, clamp(out / 60, 0, 1));
+    }
+    if (position.y > CEILING - 16)
+      climb = Math.min(climb, (CEILING - position.y) / 16);
+
+    // The hand moves the stick, the stick moves the fins, the fins roll the
+    // plane, and only then does its bank carry it round.
+    stick.x = damp(stick.x, turn, 4.2, dt);
+    stick.y = damp(stick.y, climb, 3.6, dt);
+    const bank = stick.x * 0.98;
+    this.roll = damp(this.roll, bank, Math.abs(turn) > 0.05 ? 1.9 : 2.3, dt);
+    this.yaw -= Math.tan(clamp(this.roll, -1.1, 1.1)) * 0.68 * dt;
+    // Let go and the nose settles back on the horizon.
+    this.pitch = damp(this.pitch, stick.y * 0.58, 1.9, dt);
+    this.speed = damp(
+      this.speed,
+      (input.boost ? BOOST : CRUISE) - Math.sin(this.pitch) * 7,
+      1.1,
+      dt
+    );
+    position.addScaledVector(this.forward(step), this.speed * dt);
+
+    // A moment's grace after the arm or a card lets go.
+    if (this.modeTime > 1.2 && this.hitsSomething()) {
+      this.crash();
+      return;
+    }
+    if (
+      position.y < this.heightAt(position.x, position.z) + 2.5 &&
+      this.modeTime <= 1.2
+    )
+      position.y += dt * 20;
+    for (const thing of this.things)
+      if (
+        !thing.popped &&
+        thing.group.visible &&
+        thing.group.position.distanceTo(position) < thing.radius + 1.7
+      ) {
+        this.pop(thing, true);
+        break;
+      }
+  }
+
+  private updateBricks(dt: number) {
+    const { bricks, aircraft } = this;
+    if (!bricks || bricks.time < 0) return;
+    const before = bricks.time;
+    const { knocks, clicks } = bricks.update(
+      dt,
+      aircraft.group,
+      (x, z) => this.heightAt(x, z),
+      this.clock
+    );
+    if (knocks) this.sound.knock();
+    if (clicks) this.sound.click((bricks.time - Bricks.CALL - 0.95) / 1.35);
+    if (before >= 0 && bricks.time < 0 && this.mode === 'crash') {
+      aircraft.body.visible = true;
+      this.sound.chime();
+      this.speed = CRUISE * 0.55;
+      this.beginTravel(0.9);
+      this.setMode('fly');
+    }
   }
 
   private updateDarts(dt: number) {
@@ -649,6 +1072,7 @@ export class Game {
         for (const thing of this.things)
           if (
             !thing.popped &&
+            thing.group.visible &&
             thing.group.position.distanceTo(position) <
               thing.radius + this.speed * dt
           ) {
@@ -663,19 +1087,22 @@ export class Game {
     }
   }
 
-  private updateThings(dt: number) {
+  private base = new Quaternion();
+
+  private updateThings(dt: number, real: number) {
     const time = this.clock;
     for (const thing of this.things) {
       const { group, home, phase, prize, shell, item } = thing;
+      if (!group.visible) continue;
+      const focused = thing === this.focused;
+      // Settles while it is being looked at.
+      thing.calm = damp(thing.calm, focused ? 0.12 : 1, 2, dt);
       group.position.set(
-        home.x + Math.sin(time * 0.23 + phase) * 0.7,
-        home.y + Math.sin(time * 0.6 + phase) * 0.8,
+        home.x + Math.sin(time * 0.23 + phase) * 0.7 * thing.calm,
+        home.y + Math.sin(time * 0.6 + phase) * 0.8 * thing.calm,
         home.z
       );
-      const far = group.position.distanceTo(this.camera.position);
-      const swing = Math.sin(time * 0.4 + phase) * 0.05;
-      shell.rotation.z = swing;
-      const focused = thing === this.focused;
+      shell.rotation.z = Math.sin(time * 0.4 + phase) * 0.05;
       if (prize.visible) {
         if (thing.popped && thing.reveal < 3) thing.reveal += dt * 1.4;
         const grown = thing.popped ? spring(thing.reveal) : 0;
@@ -683,16 +1110,21 @@ export class Game {
           item.kind === 'project' ? 1 + grown * 0.33 : Math.max(grown, 0.001)
         );
         if (focused) {
-          // Face the camera, swaying, plus whatever the player dragged.
-          const facing =
-            Math.atan2(this.focusSide.x, this.focusSide.z) +
-            (item.kind === 'skills'
-              ? time * 0.25
-              : Math.sin((this.modeTime - 0.4) * 0.7) * 0.55) +
-            this.modelSpin;
-          prize.rotation.y +=
-            angleTo(prize.rotation.y, facing) * Math.min(1, dt * 7);
-        } else prize.rotation.y += dt * 0.45;
+          // Face the camera, swaying until the player takes over.
+          const sway = this.spin.touched
+            ? 0.35
+            : Math.sin((this.modeTime - 0.4) * 0.6) * 0.5;
+          thing.sway = damp(thing.sway, sway, 2.5, dt);
+          this.base.setFromAxisAngle(
+            UP,
+            Math.atan2(this.focusSide.x, this.focusSide.z) + thing.sway
+          );
+          const goal = this.base.premultiply(this.turned);
+          prize.quaternion.slerp(
+            goal,
+            1 - Math.exp(-(this.spin.touched ? 22 : 6) * real)
+          );
+        } else prize.rotateY(dt * 0.45);
       }
       if (item.kind === 'blog' && shell.visible)
         shell.rotation.y =
@@ -700,9 +1132,15 @@ export class Game {
       if (item.kind === 'job') {
         const flame = 0.55 + 0.45 * Math.max(0, Math.sin(time * 0.7 + phase));
         for (const material of shell.userData.fabric as MeshStandardMaterial[])
-          material.emissiveIntensity = this.night * 0.42 * flame;
+          material.emissiveIntensity = this.daylight.night * 0.42 * flame;
       }
-      if (far < 170) thing.animate?.(time, this.camera);
+    }
+    // A flick keeps the model turning for a moment.
+    if (!this.controls.stick && (this.spin.x || this.spin.y)) {
+      const k = Math.exp(-3.2 * real);
+      this.turnModel(this.spin.y * real, this.spin.x * real);
+      this.spin.x = Math.abs(this.spin.x) < 0.01 ? 0 : this.spin.x * k;
+      this.spin.y = Math.abs(this.spin.y) < 0.01 ? 0 : this.spin.y * k;
     }
   }
 
@@ -714,57 +1152,91 @@ export class Game {
     const { goal, camera } = this;
     const portrait = this.width < this.height;
     let roll = 0;
+    let subject = this.position;
     if (this.mode === 'idle') {
-      const a = 0.3 + (this.calm ? 0 : Math.sin(this.clock * 0.07) * 0.16);
-      const reach = portrait ? 19 : 16;
+      // Beside the aeroplane that tows the name, with the islands behind it.
+      const { middle, side, length } = this.banner!;
+      subject = middle;
+      const half = Math.tan(MathUtils.degToRad(camera.fov / 2));
+      const aspect = (this.width - this.freeArea.left) / this.height;
+      const reach = clamp((length * 0.62) / (half * aspect), 17, 60);
+      goal.position.copy(middle).addScaledVector(side, reach);
+      goal.position.y += reach * 0.1 + Math.sin(this.clock * 0.13) * 0.4;
+      goal.look.copy(middle);
+      // Leaves room under it for the button.
+      goal.look.y -= half * reach * (portrait ? 0.2 : 0.3);
+    } else if (this.mode === 'focus' && this.focused) {
+      const reach = this.focusReach(this.focused);
+      subject = this.focused.group.position;
+      goal.position
+        .copy(this.focused.home)
+        .addScaledVector(this.focusSide, reach);
+      goal.position.y = Math.max(goal.position.y + reach * 0.34, 4);
+      goal.look.copy(this.focused.home);
+    } else if (this.mode === 'held') {
+      const a =
+        this.yaw +
+        0.75 +
+        (this.calm ? 0 : Math.sin(this.modeTime * 0.13) * 0.35);
+      const reach = portrait ? 24 : 19;
       goal.position.set(
         this.position.x + Math.sin(a) * reach,
-        this.position.y + 2 + Math.sin(this.clock * 0.11) * 0.25,
+        this.position.y + 3.4,
         this.position.z + Math.cos(a) * reach
       );
       goal.look.copy(this.position);
-      // Low in the frame there is the invitation to take off.
-      goal.look.y -= portrait ? 0.6 : 0.2;
-    } else if (this.mode === 'focus' && this.focused) {
-      const thing = this.focused;
-      const free = {
-        w: Math.max(this.width - this.freeArea.left - this.freeArea.right, 200),
-        h: Math.max(
-          this.height - this.freeArea.top - this.freeArea.bottom,
-          160
-        ),
-      };
-      const visible =
-        Math.tan(MathUtils.degToRad(camera.fov / 2)) *
-        (Math.min(free.w, free.h) / this.height);
-      const size = thing.popped ? thing.prizeRadius : thing.radius;
-      const reach = (Math.max(size, thing.prizeRadius) * 1.42) / visible;
-      goal.position
-        .copy(thing.group.position)
-        .addScaledVector(this.focusSide, reach);
-      goal.position.y = Math.max(goal.position.y + reach * 0.2, 4);
-      goal.look.copy(thing.group.position);
+      goal.look.y += 3.2;
+    } else if (this.mode === 'crash') {
+      // Watch the pieces fall, then follow them up.
+      const t = smoothstep(this.bricks?.time ?? 9, 1.2, 3);
+      const a = this.yaw + Math.PI - 0.55 + this.modeTime * 0.16;
+      const reach = lerp(17, 13.5, t);
+      goal.position.set(
+        this.position.x + Math.sin(a) * reach,
+        this.position.y + lerp(-1, 3.4, t),
+        this.position.z + Math.cos(a) * reach
+      );
+      goal.look.copy(this.position);
+      goal.look.y -= lerp(7, 0, t);
+      goal.look.x += Math.sin(this.yaw) * lerp(9, 0, t);
+      goal.look.z += Math.cos(this.yaw) * lerp(9, 0, t);
     } else {
-      const forward = this.forward(new Vector3());
       const fast = clamp((this.speed - CRUISE) / (BOOST - CRUISE), 0, 1);
-      const back = (portrait ? 14.5 : 11.5) + fast * 3;
-      goal.position
-        .copy(this.position)
-        .addScaledVector(forward, -back)
-        .add(new Vector3(0, 3.9 - this.pitch * 2, 0));
-      goal.look.copy(this.position).addScaledVector(forward, 16);
-      goal.look.y += 3;
-      roll = this.roll * 0.18;
+      const back = (portrait ? 15.5 : 12.2) + fast * 2.5;
+      // Behind the plane, but it does not nod along with every dip.
+      const pitch = this.pitch * 0.55;
+      goal.position.set(
+        this.position.x - Math.sin(this.yaw) * back,
+        this.position.y + 3.7 - Math.sin(pitch) * back,
+        this.position.z - Math.cos(this.yaw) * back
+      );
+      goal.look.set(
+        this.position.x + Math.sin(this.yaw) * 16,
+        this.position.y + 2.6 + Math.sin(pitch) * 16,
+        this.position.z + Math.cos(this.yaw) * 16
+      );
+      roll = this.roll * 0.2;
     }
 
+    // Climb over whatever would hide the plane.
+    const rise = clamp(this.blocked(subject, goal.position), 0, 22);
+    this.lift = damp(this.lift, rise, rise > this.lift ? 6 : 1.6, dt);
+    const first = this.clock < 0.1;
+    if (first) this.lift = rise;
+    goal.position.y += this.lift;
+
     // Follow with some give, except while travelling, where the path is explicit.
-    const travel = this.travel;
+    const { travel } = this;
     if (travel.t < 1) {
       travel.t = Math.min(1, travel.t + dt / travel.length);
-      const t = travel.t;
+      const { t } = travel;
       const eased = t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
       camera.position.lerpVectors(this.from.position, goal.position, eased);
       camera.position.y += Math.sin(Math.PI * eased) * travel.lift;
+      camera.position.y = Math.max(
+        camera.position.y,
+        this.heightAt(camera.position.x, camera.position.z) + 2
+      );
       const position = camera.position.clone();
       camera.up.set(0, 1, 0);
       camera.position.copy(goal.position);
@@ -782,11 +1254,13 @@ export class Game {
       this.look.copy(goal.look);
       this.cameraRoll = 0;
     } else {
-      const stiff = this.mode === 'fly' || this.mode === 'takeoff' ? 7 : 4;
-      const k = 1 - Math.exp(-stiff * dt);
-      camera.position.lerp(goal.position, k);
-      this.look.lerp(goal.look, 1 - Math.exp(-9 * dt));
-      this.cameraRoll = damp(this.cameraRoll, roll, 4, dt);
+      const flying = this.mode === 'fly' || this.mode === 'takeoff';
+      // Beside the banner it keeps station exactly; lag would lose the view.
+      const give = (rate: number) =>
+        first || this.mode === 'idle' ? 1 : 1 - Math.exp(-rate * dt);
+      camera.position.lerp(goal.position, give(flying ? 5.5 : 4));
+      this.look.lerp(goal.look, give(7));
+      this.cameraRoll = damp(this.cameraRoll, roll, 3, dt);
       camera.up.set(0, 1, 0);
       camera.lookAt(this.look);
       camera.rotateZ(-this.cameraRoll);
@@ -810,11 +1284,103 @@ export class Game {
       this.width,
       this.height
     );
-    this.controls.centre(
-      left + (this.width - left - right) / 2,
-      top + (this.height - top - bottom) / 2,
-      Math.min(this.width - left - right, this.height) * 0.46
-    );
+  }
+
+  // --- light -----------------------------------------------------------------------
+
+  private updateSky(dt: number) {
+    if (this.skySetting === 'live' && this.clock > this.sunCheck) {
+      this.sunCheck = this.clock + 20;
+      this.sunGoal = sunAt(new Date(), this.place);
+    }
+    const { sun, sunGoal } = this;
+    if (sun !== sunGoal) {
+      const k = 1 - Math.exp(-2.4 * dt);
+      const elevation = lerp(sun.elevation, sunGoal.elevation, k);
+      if (
+        Math.abs(elevation - sunGoal.elevation) < 0.05 &&
+        sun.direction.distanceTo(sunGoal.direction) < 0.002
+      )
+        this.sun = sunGoal;
+      else
+        this.sun = {
+          elevation,
+          direction: sun.direction
+            .clone()
+            .lerp(sunGoal.direction, k)
+            .normalize(),
+        };
+    }
+    const { daylight } = this;
+    setSun(this.sun, daylight);
+    // The reflections on glass and paint need their own copy of the sky.
+    if (
+      Math.abs(this.baked.elevation - this.sun.elevation) >
+        (this.sun === this.sunGoal ? 0.4 : 5) ||
+      this.baked.direction.distanceTo(this.sun.direction) > 0.12
+    ) {
+      this.baked.elevation = this.sun.elevation;
+      this.baked.direction.copy(this.sun.direction);
+      this.bakery ??= new PMREMGenerator(this.renderer);
+      const target = this.bakery.fromScene(this.bakedSky, 0.02);
+      this.environment?.dispose();
+      this.environment = target;
+      this.scene.environment = target.texture;
+    }
+    const { night } = daylight;
+    (this.scene.fog as Fog).color.copy(daylight.haze);
+    this.scene.environmentIntensity = daylight.ambient;
+    this.sunLight.intensity = daylight.power;
+    this.sunLight.color.copy(daylight.light);
+    this.skyLight.intensity = lerp(0.5, 0.42, night);
+    if (this.scenery)
+      this.scenery.cloudMaterial.emissiveIntensity = lerp(0.32, 0.05, night);
+    const isNight = night > 0.5;
+    if (isNight !== this.isNight) {
+      this.isNight = isNight;
+      this.events.onNight(isNight);
+    }
+  }
+
+  private lightView = new Matrix4();
+  private lightAt = new Vector3();
+
+  /**
+   * Fits the shadow map around the subject. It moves in whole shadow pixels,
+   * so edges hold still instead of crawling as the view drifts.
+   */
+  private placeShadow() {
+    const { shadow, target } = this.sunLight;
+    const thing = this.mode === 'focus' ? this.focused : undefined;
+    const reach = thing
+      ? this.sizeOf(thing) * 4.2
+      : this.mode === 'idle'
+        ? 34
+        : 52;
+    if (shadow.camera.right !== reach) {
+      shadow.camera.left = shadow.camera.bottom = -reach;
+      shadow.camera.right = shadow.camera.top = reach;
+      shadow.camera.updateProjectionMatrix();
+      shadow.normalBias = (reach / shadow.mapSize.x) * 3.2;
+      shadow.bias = -0.00012 - reach * 0.000006;
+    }
+    const at = this.lightAt;
+    if (thing) at.copy(thing.home);
+    else if (this.mode === 'idle') at.copy(this.banner!.middle);
+    else
+      at.copy(this.position).addScaledVector(
+        new Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw)),
+        this.mode === 'fly' ? 26 : 0
+      );
+    this.lightView.lookAt(LIGHT, new Vector3(), UP);
+    const inverse = this.lightView.clone().invert();
+    const pixel = (reach * 2) / shadow.mapSize.x;
+    at.applyMatrix4(inverse);
+    at.x = Math.round(at.x / pixel) * pixel;
+    at.y = Math.round(at.y / pixel) * pixel;
+    at.applyMatrix4(this.lightView);
+    target.position.copy(at);
+    this.sunLight.position.copy(at).addScaledVector(LIGHT, 150);
   }
 
   // --- frame ----------------------------------------------------------------------
@@ -826,6 +1392,13 @@ export class Game {
     this.renderer.setSize(this.width, this.height, false);
     this.camera.aspect = this.width / this.height;
     this.camera.updateProjectionMatrix();
+    const quality = levels[this.level];
+    this.sea?.setQuality(
+      quality.waves,
+      quality.mirror,
+      this.width * this.ratio,
+      this.height * this.ratio
+    );
   }
 
   private request() {
@@ -838,27 +1411,25 @@ export class Game {
     this.request();
     const elapsed = this.last ? (now - this.last) / 1000 : 1 / 60;
     this.last = now;
-    this.tuneResolution(elapsed);
+    this.tune(elapsed);
     this.step(Math.min(elapsed, 0.05));
-    this.renderer.render(this.scene, this.camera);
+    this.draw();
   }
 
-  /** Drops the resolution on machines that cannot keep up. */
-  private tuneResolution(elapsed: number) {
-    if (elapsed > 0.5) return;
-    this.slowFrames = clamp(
-      this.slowFrames + (elapsed > 1 / 38 ? 1 : -2),
-      0,
-      60
-    );
-    if (this.slowFrames < 45 || this.ratio <= 0.7) return;
-    this.slowFrames = 0;
-    this.ratio = Math.max(this.ratio * 0.78, 0.7);
-    if (this.ratio < 1) this.sunLight.castShadow = false;
-    this.resize();
+  private draw() {
+    const { renderer, scene, camera } = this;
+    renderer.clear();
+    renderer.render(scene, camera);
+    if (this.dim < 0.01) return;
+    this.dimMaterial.opacity = this.dim;
+    renderer.render(this.dimScene, this.dimCamera);
+    renderer.clearDepth();
+    camera.layers.set(1);
+    renderer.shadowMap.autoUpdate = false;
+    renderer.render(scene, camera);
+    renderer.shadowMap.autoUpdate = true;
+    camera.layers.set(0);
   }
-
-  private haze = new Color();
 
   private step(real: number) {
     this.slow = damp(this.slow, 1, 3, real);
@@ -866,62 +1437,80 @@ export class Game {
     this.clock += real;
     this.modeTime += real;
     sharedUniforms.uTime.value = this.clock;
-
-    this.night = damp(this.night, this.nightTarget, 3, real);
-    if (Math.abs(this.night - this.nightTarget) < 0.002)
-      this.night = this.nightTarget;
-    sharedUniforms.uNight.value = this.night;
-    hazeColor(this.night, this.haze);
-    (this.scene.fog as Fog).color.copy(this.haze);
-    this.scene.environment =
-      this.environments[this.night > 0.5 ? 1 : 0].texture;
-    this.scene.environmentIntensity = MathUtils.lerp(0.75, 1.9, this.night);
-    this.sunLight.intensity = MathUtils.lerp(3, 1.15, this.night);
-    this.sunLight.color.set(this.night > 0.5 ? '#a9c1ee' : '#fff0d4');
-    this.skyLight.intensity = MathUtils.lerp(0.55, 0.42, this.night);
-    if (this.scenery)
-      this.scenery.cloudMaterial.emissiveIntensity = MathUtils.lerp(
-        0.32,
-        0.05,
-        this.night
-      );
+    this.updateSky(real);
 
     if (this.pending && this.clock >= this.pending.at) {
-      const { thing, announce } = this.pending;
+      const { thing } = this.pending;
       this.pending = undefined;
-      this.pop(thing, announce);
+      this.pop(thing, false);
     }
 
     this.fly(dt);
     this.updateDarts(dt);
-    this.updateThings(dt);
+    this.updateThings(dt, real);
     this.scenery?.update(this.clock, dt);
+    this.banner?.update(this.clock, dt);
     this.effects.update(dt, this.camera);
 
-    if (this.plane && this.prop) {
-      this.plane.position.copy(this.position);
-      const bob = this.mode === 'fly' ? Math.sin(this.clock * 1.4) * 0.12 : 0;
-      this.plane.position.y += bob;
-      this.plane.rotation.set(-this.pitch, this.yaw, this.roll);
-      this.prop.rotation.z += dt * (this.mode === 'idle' ? 5 : 34);
+    const { aircraft, arm } = this;
+    const bob =
+      this.mode === 'fly' || this.mode === 'crash'
+        ? Math.sin(this.clock * 1.4) * 0.1
+        : 0;
+    aircraft.group.position.copy(this.position);
+    aircraft.group.position.y += bob;
+    aircraft.group.rotation.set(-this.pitch, this.yaw, this.roll);
+    if (arm) {
+      arm.wanted = this.mode === 'held' && this.modeTime > 0.35;
+      arm.update(real, this.position, this.yaw, this.calm);
+      if (arm.holding !== this.jawsShut) {
+        this.jawsShut = arm.holding;
+        if (arm.holding) this.sound.servo(true);
+      }
+      if (this.mode === 'held' && arm.holding) {
+        // It hangs in the jaws and rocks a little.
+        const sway = Math.sin(this.clock * 1.3) * 0.022;
+        aircraft.group.rotation.z += sway;
+        aircraft.group.rotation.x += Math.sin(this.clock * 0.9) * 0.018;
+      }
     }
+    const throttle =
+      this.mode === 'idle' || (this.mode === 'held' && this.arm?.holding)
+        ? 0.06
+        : 1;
+    aircraft.update(dt, this.stick.x, this.stick.y, throttle);
+    aircraft.group.updateMatrixWorld(true);
+    this.updateBricks(dt);
     this.placeCamera(real);
     this.camera.updateMatrixWorld();
-
-    const subject =
-      this.mode === 'focus' && this.focused
-        ? this.focused.group.position
-        : this.position;
-    this.sunLight.target.position.copy(subject);
-    this.sunLight.position.copy(subject).addScaledVector(SUN, 120);
+    const smoke =
+      this.mode === 'focus'
+        ? smoothstep(this.orbit.blend, 0.3, 1)
+        : this.mode === 'fly'
+          ? Math.max(
+              smoothstep(this.speed, CRUISE + 5, BOOST) * 0.8,
+              smoothstep(Math.abs(this.roll), 0.7, 0.98) * 0.45
+            )
+          : 0;
+    this.effects.smoke(aircraft.group, smoke, this.camera, this.daylight.night);
+    this.dim = damp(
+      this.dim,
+      this.mode === 'focus' ? 0.56 : 0,
+      this.mode === 'focus' ? 2.6 : 5,
+      real
+    );
+    this.placeShadow();
     this.sound.setSpeed(
-      this.mode === 'idle'
+      this.mode === 'idle' || this.mode === 'crash'
         ? 0
         : clamp(this.speed / BOOST, 0, 1) * (this.mode === 'focus' ? 0.35 : 1)
     );
 
-    const pointer = this.controls.pointer;
-    const hovered = pointer ? this.pick(pointer.x, pointer.y) : undefined;
+    const { pointer } = this.controls;
+    const hovered =
+      pointer && this.mode !== 'focus'
+        ? this.pick(pointer.x, pointer.y)
+        : undefined;
     if (hovered !== this.hovered) {
       this.hovered = hovered;
       this.events.onHover(hovered?.item);

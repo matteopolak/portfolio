@@ -101,6 +101,32 @@ export class Sound {
     );
   }
 
+  /** The plane hits the ground. */
+  crash() {
+    this.pop(1);
+    this.tone(120, 0.5, 'sawtooth', 0.22, 32);
+    for (let i = 0; i < 14; i++) this.knock(0.05 + Math.random() * 0.7);
+  }
+
+  /** A plastic brick landing. */
+  knock(delay = 0) {
+    this.tone(700 + Math.random() * 900, 0.045, 'square', 0.035, 380, delay);
+  }
+
+  /** A brick snapping into place; `t` 0..1 walks up a scale. */
+  click(t: number) {
+    const notes = [523, 587, 659, 784, 880, 1047, 1175, 1319, 1568];
+    const note =
+      notes[Math.min(Math.floor(t * notes.length), notes.length - 1)];
+    this.tone(note, 0.07, 'triangle', 0.06, note * 1.01);
+  }
+
+  /** The arm's motor, or its jaws closing. */
+  servo(shut: boolean) {
+    if (shut) this.tone(190, 0.12, 'square', 0.07, 90);
+    else this.tone(210, 0.7, 'triangle', 0.05, 330);
+  }
+
   private tone(
     from: number,
     length: number,
