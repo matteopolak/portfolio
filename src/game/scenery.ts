@@ -1,24 +1,29 @@
 import {
   AdditiveBlending,
+  BufferGeometry,
   CircleGeometry,
   Color,
   CylinderGeometry,
   DoubleSide,
   Euler,
+  Float32BufferAttribute,
   Group,
   InstancedMesh,
   Matrix4,
   Mesh,
   MeshLambertMaterial,
-  MeshStandardMaterial,
   PlaneGeometry,
   Quaternion,
   ShaderMaterial,
   Vector3,
+  type MeshStandardMaterial,
+  type Object3D,
 } from 'three';
 import scatter from './scatter.json';
+import { fuse, matte } from './matte';
 import { sharedUniforms } from './sky';
 import { unpacked, type Models } from './models';
+import type { Survey } from './ground';
 
 /** Where the islands sit. */
 export const ISLANDS = {
@@ -77,93 +82,131 @@ const HOUSES: {
 
 const UP = new Vector3(0, 1, 0);
 
-/** Fine mottling so big vertex-coloured slopes do not look like plastic. */
-function addGrain(material: MeshStandardMaterial) {
-  material.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vGround;')
-      .replace(
-        '#include <project_vertex>',
-        '#include <project_vertex>\nvGround = (modelMatrix * vec4(transformed, 1.0)).xyz;'
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        /* glsl */ `#include <common>
-        varying vec3 vGround;
-        float grain(vec3 p) {
-          vec3 i = floor(p), f = fract(p);
-          f = f * f * (3.0 - 2.0 * f);
-          vec4 n = vec4(0.0, 57.0, 113.0, 170.0) + dot(i, vec3(1.0, 57.0, 113.0));
-          vec4 a = fract(sin(n) * 43758.5453), b = fract(sin(n + 1.0) * 43758.5453);
-          vec4 x = mix(a, b, f.x);
-          vec2 y = mix(x.xz, x.yw, f.y);
-          return mix(y.x, y.y, f.z);
-        }`
-      )
-      .replace(
-        '#include <color_fragment>',
-        /* glsl */ `#include <color_fragment>
-        diffuseColor.rgb *= 0.74 + 0.3 * grain(vGround * 0.9) + 0.22 * grain(vGround * 3.7);`
-      );
-  };
+/** Metres from the edge of an island at which its light copies take over. */
+const FAR = 62;
+/** Grass is only drawn this close to an island. */
+const GRASS = 40;
+
+/** Something with a detailed and a light version, swapped by distance. */
+interface Detail {
+  island: IslandName;
+  near: Mesh[];
+  far: Mesh[];
 }
 
-/** Lets the tops of plants lean with the wind; `stiff` holds the trunk. */
-function addWind(material: MeshStandardMaterial, stiff: number) {
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.uTime = sharedUniforms.uTime;
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime;')
-      .replace(
-        '#include <project_vertex>',
-        /* glsl */ `
-        #ifdef USE_INSTANCING
-          vec4 planted = instanceMatrix * vec4(transformed, 1.0);
-          vec3 root = instanceMatrix[3].xyz;
-          float tall = max(planted.y - root.y - ${stiff.toFixed(1)}, 0.0);
-          float gust = sin(uTime * 0.7 + root.x * 0.05 + root.z * 0.04) * 0.6 + 0.8;
-          float sway = sin(uTime * 1.9 + root.x * 0.7 + root.z) + 0.35 * sin(uTime * 4.7 + planted.x * 1.6 + planted.y);
-          planted.xz += vec2(0.013, 0.007) * tall * gust * (sway + 0.7);
-          vec4 mvPosition = viewMatrix * modelMatrix * planted;
-          gl_Position = projectionMatrix * mvPosition;
-        #else
-          #include <project_vertex>
-        #endif`
+const inPlace = (
+  model: Object3D,
+  x: number,
+  y: number,
+  z: number,
+  turn = 0
+) => {
+  model.position.set(x, y, z);
+  model.rotation.y = turn;
+  return model;
+};
+
+/** A clump of grass: blades that fan out, one metre tall before scaling. */
+function tuftGeometry() {
+  const position: number[] = [];
+  const index: number[] = [];
+  const blades = 7;
+  for (let i = 0; i < blades; i++) {
+    const a = (i / blades) * Math.PI * 2 + i * 0.7;
+    const lean = 0.2 + ((i * 7) % 5) * 0.09;
+    const tall = 0.62 + ((i * 3) % 4) * 0.125;
+    const [x, z] = [Math.cos(a), Math.sin(a)];
+    const w = 0.07;
+    const row = (out: number, up: number, half: number) =>
+      position.push(
+        x * out - z * half,
+        up,
+        z * out + x * half,
+        x * out + z * half,
+        up,
+        z * out - x * half
       );
-  };
-  // Materials with different `stiff` must not share a program.
-  material.customProgramCacheKey = () => `wind${stiff}`;
+    const v = position.length / 3;
+    row(0.05, -0.15, w);
+    row(0.05 + lean * 0.4, tall * 0.6, w * 0.7);
+    position.push(x * (0.05 + lean * 1.25), tall, z * (0.05 + lean * 1.25));
+    index.push(v, v + 1, v + 2, v + 1, v + 3, v + 2, v + 2, v + 3, v + 4);
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(position, 3));
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
+  return geometry;
 }
 
 export function createScenery(world: Models) {
   const group = new Group();
   const land = new Group();
   const solids: Solid[] = [];
-  let terrain: MeshStandardMaterial | undefined;
+  const details: Detail[] = [];
+  /** Everything that stands on the ground, for wearing it down. */
+  const standing: Object3D[] = [];
+  const terrain = matte({ land: true });
+  const walls = matte({ glow: true, soil: 0.42, side: DoubleSide });
+
+  // From afar the edge of the soil is thinner than a pixel.
+  const farWalls = matte({ glow: true, side: DoubleSide });
 
   for (const [name, place] of Object.entries(ISLANDS)) {
     const island = world.create(name);
-    island.position.set(place.x, 0, place.z);
-    island.rotation.y = place.turn;
+    inPlace(island, place.x, 0, place.z, place.turn);
     island.traverse((child) => {
       if (!(child instanceof Mesh)) return;
-      terrain ??= (child.material as MeshStandardMaterial).clone();
       child.material = terrain;
       child.castShadow = ['peak', 'twins', 'volcano', 'mesa'].includes(name);
     });
     land.add(island);
   }
-  if (terrain) addGrain(terrain);
   group.add(land);
 
-  const airfield = world.create('airfield');
-  airfield.position.set(0, 3.2, 0);
-  const lighthouse = world.create('lighthouse');
-  lighthouse.position.set(-24, 4.4, -16);
-  const campus = world.create('campus');
-  campus.position.set(ISLANDS.school.x, 4.55, ISLANDS.school.z);
-  group.add(airfield, lighthouse, campus);
+  /** Puts finished models on an island, fused into one mesh per distance. */
+  const raise = (island: IslandName, near: Object3D[], far: Object3D[]) => {
+    const [close, distant] = [near, far].map((models) => {
+      const mesh = new Mesh(fuse(models), models === near ? walls : farWalls);
+      mesh.receiveShadow = true;
+      mesh.matrixAutoUpdate = false;
+      group.add(mesh);
+      return mesh;
+    });
+    close.castShadow = true;
+    distant.visible = false;
+    standing.push(close);
+    details.push({ island, near: [close], far: [distant] });
+    // Glass cannot be fused; it is only worth drawing up close.
+    const panes: Mesh[] = [];
+    for (const model of near)
+      model.traverse((child) => {
+        if (
+          child instanceof Mesh &&
+          (child.material as MeshStandardMaterial).transparent
+        )
+          panes.push(child);
+      });
+    for (const pane of panes) {
+      group.attach(pane);
+      details.push({ island, near: [pane], far: [] });
+    }
+  };
+  const { school } = ISLANDS;
+  const pair = (name: string) => [name, `${name}_far`] as const;
+  {
+    const [near, far] = pair('airfield').map((name) =>
+      inPlace(world.create(name), 0, 3.2, 0)
+    );
+    const [tower, small] = pair('lighthouse').map((name) =>
+      inPlace(world.create(name), -24, 4.4, -16)
+    );
+    raise('home', [near, tower], [far, small]);
+    const [hall, model] = pair('campus').map((name) =>
+      inPlace(world.create(name), school.x, 4.55, school.z)
+    );
+    raise('school', [hall], [model]);
+  }
   solids.push(
     { x: -24, z: -16, r: 2.6, top: 20 },
     { x: 9.5, z: 8, r: 2.4, top: 13.5 },
@@ -207,7 +250,7 @@ export function createScenery(world: Models) {
   beam.position.set(-24, 17.8, -16);
   group.add(beam);
 
-  // Plants and rocks: one draw call per species and material.
+  // Plants and rocks: one draw per species and island.
   const matrix = new Matrix4();
   const euler = new Euler();
   const spin = new Quaternion();
@@ -215,6 +258,7 @@ export function createScenery(world: Models) {
   const scale = new Vector3();
   const tint = new Color();
   const beds = new Map<string, { at: Vector3; size: number }[]>();
+  const roots: { x: number; z: number; r: number }[] = [];
   for (const [name, list] of Object.entries(scatter)) {
     const place = ISLANDS[name as IslandName];
     list.forEach(([x, y, z, size, kind], index) => {
@@ -231,8 +275,10 @@ export function createScenery(world: Models) {
             ? 'rock'
             : choice[index % choice.length];
       if (kind === 2 && name === 'mesa' && index % 3) return;
-      if (!beds.has(species)) beds.set(species, []);
-      beds.get(species)!.push({ at, size: kind < 2 ? size * 1.5 : size * 1.3 });
+      const bed = `${name} ${species}`;
+      if (!beds.has(bed)) beds.set(bed, []);
+      roots.push({ x: at.x, z: at.z, r: size * (kind < 2 ? 0.75 : 0.95) });
+      beds.get(bed)!.push({ at, size: kind < 2 ? size * 1.5 : size * 1.3 });
       if (kind < 2)
         solids.push({
           x: at.x,
@@ -244,45 +290,69 @@ export function createScenery(world: Models) {
     });
   }
   const plants: { mesh: InstancedMesh; total: number }[] = [];
-  for (const [species, bedSpots] of beds) {
-    // Mixed evenly across the islands, so drawing only the first part of the
-    // list thins every island instead of clearing the last ones.
+  const foliage = new Map(
+    ['tree', 'bush', 'rock'].map((kind) => [
+      kind,
+      matte({
+        soil: kind === 'tree' ? 0.5 : 0.32,
+        ...(kind === 'rock' ? {} : { wind: kind === 'bush' ? 0.2 : 1.4 }),
+        side: DoubleSide,
+      }),
+    ])
+  );
+  const shapes = new Map<string, BufferGeometry[]>();
+  const shapesOf = (name: string) => {
+    if (!shapes.has(name)) {
+      const found: BufferGeometry[] = [];
+      // Unpacked first, so the wind can work in metres.
+      world.node(name).traverse((child) => {
+        if (child instanceof Mesh) found.push(unpacked(child));
+      });
+      shapes.set(name, found);
+    }
+    return shapes.get(name)!;
+  };
+  for (const [key, bedSpots] of beds) {
+    const [island, species] = key.split(' ');
+    // Mixed, so drawing only the first part thins the island evenly.
     const spots = bedSpots
       .map((spot, index) => ({ spot, order: (index * 0.618034) % 1 }))
       .sort((a, b) => a.order - b.order)
       .map(({ spot }) => spot);
-    const node = world.node(species);
-    node.traverse((child) => {
-      if (!(child instanceof Mesh)) return;
-      const material = (child.material as MeshStandardMaterial).clone();
-      if (species !== 'rock' && species !== 'cactus')
-        addWind(material, species === 'bush' ? 0.2 : 1.4);
-      // Unpacked first, so the wind can work in metres.
-      const geometry = unpacked(child);
-      const bed = new InstancedMesh(geometry, material, spots.length);
-      spots.forEach(({ at, size }, index) => {
-        spin.setFromEuler(euler.set(0, index * 2.4, 0));
-        matrix.compose(
-          position.copy(at),
-          spin,
-          scale.set(size, size * (0.9 + ((index * 13) % 7) * 0.035), size)
-        );
-        bed.setMatrixAt(index, matrix);
-        const shade = 0.84 + ((index * 37) % 17) / 50;
-        bed.setColorAt(
-          index,
-          tint.setRGB(
-            shade * (0.95 + ((index * 11) % 5) * 0.025),
-            shade,
-            shade * 0.94
-          )
-        );
-      });
-      bed.castShadow = bed.receiveShadow = true;
-      bed.computeBoundingSphere();
-      group.add(bed);
-      plants.push({ mesh: bed, total: spots.length });
-    });
+    const material =
+      foliage.get(species) ??
+      foliage.get(species === 'cactus' ? 'rock' : 'tree')!;
+    const [near, far] = pair(species).map((name) =>
+      shapesOf(name).map((geometry) => {
+        const bed = new InstancedMesh(geometry, material, spots.length);
+        spots.forEach(({ at, size }, index) => {
+          spin.setFromEuler(euler.set(0, index * 2.4, 0));
+          matrix.compose(
+            position.copy(at),
+            spin,
+            scale.set(size, size * (0.9 + ((index * 13) % 7) * 0.035), size)
+          );
+          bed.setMatrixAt(index, matrix);
+          const shade = 0.84 + ((index * 37) % 17) / 50;
+          bed.setColorAt(
+            index,
+            tint.setRGB(
+              shade * (0.95 + ((index * 11) % 5) * 0.025),
+              shade,
+              shade * 0.94
+            )
+          );
+        });
+        bed.receiveShadow = true;
+        bed.castShadow = name === species;
+        bed.visible = name === species;
+        bed.computeBoundingSphere();
+        group.add(bed);
+        plants.push({ mesh: bed, total: spots.length });
+        return bed;
+      })
+    );
+    details.push({ island: island as IslandName, near, far });
   }
 
   // Clouds: soft at the edges, drifting slowly.
@@ -302,26 +372,32 @@ export function createScenery(world: Models) {
       #include <opaque_fragment>`
     );
   };
-  const clouds: Group[] = [];
-  for (let i = 0; i < 26; i++) {
-    const cloud = world.create(`cloud${i % 3}`);
-    cloud.traverse((child) => {
-      if (!(child instanceof Mesh)) return;
-      child.material = cloudMaterial;
-      child.castShadow = child.receiveShadow = false;
-    });
+  const CLOUDS = 26;
+  const clouds = Array.from({ length: CLOUDS }, (_, i) => {
     const a = i * 2.39996;
     const r = 110 + Math.sqrt(i) * 88;
-    cloud.position.set(
-      Math.cos(a) * r,
-      74 + ((i * 29) % 38) + r * 0.05,
-      Math.sin(a) * r - 80
-    );
-    cloud.rotation.y = i * 1.3;
-    cloud.scale.setScalar(1.2 + ((i * 7) % 5) * 0.28 + r * 0.0012);
-    clouds.push(cloud);
-    group.add(cloud);
-  }
+    return {
+      at: new Vector3(
+        Math.cos(a) * r,
+        74 + ((i * 29) % 38) + r * 0.05,
+        Math.sin(a) * r - 80
+      ),
+      turn: i * 1.3,
+      size: 1.2 + ((i * 7) % 5) * 0.28 + r * 0.0012,
+    };
+  });
+  const banks = [0, 1, 2].flatMap((kind) =>
+    shapesOf(`cloud${kind}`).map((geometry) => {
+      const mesh = new InstancedMesh(
+        geometry,
+        cloudMaterial,
+        Math.ceil((CLOUDS - kind) / 3)
+      );
+      mesh.frustumCulled = false;
+      group.add(mesh);
+      return { mesh, kind };
+    })
+  );
 
   // Boats. The bow is +Z; each follows its own circle.
   interface Sailing {
@@ -478,64 +554,79 @@ export function createScenery(world: Models) {
   lava.position.set(ISLANDS.volcano.x, 32.5, ISLANDS.volcano.z);
   group.add(lava);
 
-  let sails: Group | undefined;
+  let sails: Mesh[] | undefined;
 
   /** The rest arrives with the second pack: the hamlet, its harbour, the arch. */
-  const furnish = (
+  const furnish = async (
     extras: Models,
-    heightAt: (x: number, z: number) => number
+    { heightAt }: Survey,
+    /** Waits for the next frame, so the work is spread over several. */
+    rest: () => Promise<void>
   ) => {
     const { hamlet, mesa } = ISLANDS;
     const settle = (
-      model: Group,
+      name: string,
       x: number,
       z: number,
       turn: number,
-      sink = 0
-    ) => {
-      model.position.set(x, heightAt(x, z) - sink, z);
-      model.rotation.y = turn;
-      group.add(model);
-      return model;
-    };
+      sink = 0,
+      colors = {}
+    ) =>
+      pair(name).map((version) =>
+        inPlace(
+          extras.create(version, colors),
+          x,
+          heightAt(x, z) - sink,
+          z,
+          turn
+        )
+      );
+    const village: Object3D[][] = [];
     for (const { x, z, turn, wall, roof } of HOUSES) {
-      settle(
-        extras.create('house', { wall, roof }),
-        hamlet.x + x,
-        hamlet.z + z,
-        turn,
-        0.1
+      village.push(
+        settle('house', hamlet.x + x, hamlet.z + z, turn, 0.1, { wall, roof })
       );
       solids.push({ x: hamlet.x + x, z: hamlet.z + z, r: 3, top: 9.5 });
     }
     // The keeper's cottage by the lighthouse.
-    settle(
-      extras.create('house', { wall: '#f4f0e6', roof: '#b5402f' }),
-      -17.7,
-      -16.5,
-      0,
-      0.1
-    );
+    const [cottage, small] = settle('house', -17.7, -16.5, 0, 0.1, {
+      wall: '#f4f0e6',
+      roof: '#b5402f',
+    });
+    raise('home', [cottage], [small]);
+    await rest();
     solids.push({ x: -17.7, z: -16.5, r: 3, top: 9.5 });
 
-    const mill = settle(
-      extras.create('windmill'),
-      hamlet.x + 5.5,
-      hamlet.z - 6.5,
-      0.35,
-      0.1
-    );
-    sails = extras.create('windmill_sails');
-    sails.position.set(0, 8.35, 3.15);
-    mill.add(sails);
+    await rest();
+    const mill = settle('windmill', hamlet.x + 5.5, hamlet.z - 6.5, 0.35, 0.1);
+    village.push(mill);
+    sails = pair('windmill_sails').map((name) => {
+      const mesh = new Mesh(fuse([extras.create(name)]), farWalls);
+      const hub = new Group();
+      hub.position.copy(mill[0].position);
+      hub.rotation.y = 0.35;
+      mesh.position.set(0, 8.35, 3.15);
+      mesh.castShadow = name === 'windmill_sails';
+      hub.add(mesh);
+      group.add(hub);
+      return mesh;
+    });
+    details.push({ island: 'hamlet', near: [sails[0]], far: [sails[1]] });
     solids.push({ x: hamlet.x + 5.5, z: hamlet.z - 6.5, r: 3, top: 15 });
 
     let shore = hamlet.z + 14;
     while (shore < hamlet.z + 50 && heightAt(hamlet.x, shore) > 1.5)
       shore += 0.5;
-    const pier = extras.create('pier');
-    pier.position.set(hamlet.x, 0.75, shore - 1);
-    group.add(pier);
+    village.push(
+      pair('pier').map((name) =>
+        inPlace(extras.create(name), hamlet.x, 0.75, shore - 1)
+      )
+    );
+    raise(
+      'hamlet',
+      village.map(([near]) => near),
+      village.map(([, far]) => far)
+    );
     const moor = (
       name: string,
       x: number,
@@ -558,16 +649,91 @@ export function createScenery(world: Models) {
     launch(extras.create('runabout'), 1.25, [62, 14, 20, 0.34], 0.12, 19);
     launch(extras.create('runabout'), 1.25, [-60, -52, 24, -0.3], 0.12, 19);
 
-    const arch = extras.create('arch');
+    await rest();
+    const [x, z] = [mesa.x + 4, mesa.z + 15];
+    const arch = inPlace(
+      extras.create('arch'),
+      x,
+      heightAt(x, z) - 1.2,
+      z,
+      0.9
+    );
     arch.scale.setScalar(1.35);
-    settle(arch, mesa.x + 4, mesa.z + 15, 0.9, 1.2);
+    raise('mesa', [arch], [arch]);
+  };
+
+  /** Wears the ground down under everything and lets grass grow round it. */
+  const wear = (survey: Survey) => survey.wear(standing, roots);
+  const lawns: Detail[] = [];
+  const plant = async (survey: Survey) => {
+    const edges = await survey.edges();
+    const geometry = tuftGeometry();
+    const material = matte({ tuft: true, wind: 0.05, side: DoubleSide });
+    for (const [name, place] of Object.entries(ISLANDS)) {
+      const spots = edges.filter(({ x, z, worn }, index) => {
+        if (Math.hypot(x - place.x, z - place.z) > place.r + 12) return false;
+        // Thick along walls and round roots, thin in the open.
+        const patch =
+          Math.sin(x * 0.31 + Math.sin(z * 0.23) * 2) *
+          Math.sin(z * 0.37 + Math.sin(x * 0.19) * 2);
+        const chance = worn > 0.05 && worn < 0.4 ? 0.62 : patch > 0.6 ? 0.2 : 0;
+        return Math.abs(Math.sin(index * 91.7) * 43758.5) % 1 < chance;
+      });
+      if (!spots.length) continue;
+      const lawn = new InstancedMesh(geometry, material, spots.length);
+      spots.forEach(({ x, z, worn }, index) => {
+        const jitter = Math.sin(index * 12.9) * 0.28;
+        const size =
+          (worn > 0.05 ? 0.3 : 0.2) * (0.75 + ((index * 37) % 11) * 0.06);
+        spin.setFromEuler(euler.set(0, index * 2.4, 0));
+        position.set(
+          x + jitter,
+          survey.heightAt(x + jitter, z - jitter),
+          z - jitter
+        );
+        matrix.compose(
+          position,
+          spin,
+          scale.set(size * 1.15, size, size * 1.15)
+        );
+        lawn.setMatrixAt(index, matrix);
+        const shade = 0.85 + ((index * 53) % 17) / 45;
+        lawn.setColorAt(index, tint.setRGB(shade * 1.04, shade, shade * 0.8));
+      });
+      lawn.receiveShadow = true;
+      lawn.visible = false;
+      lawn.computeBoundingSphere();
+      group.add(lawn);
+      lawns.push({ island: name as IslandName, near: [lawn], far: [] });
+      plants.push({ mesh: lawn, total: spots.length });
+    }
+  };
+
+  /** Swaps detailed and light versions by how close the camera is. */
+  const focus = (eye: Vector3) => {
+    const distance = ({ island }: Detail) => {
+      const { x, z, r } = ISLANDS[island];
+      return Math.hypot(eye.x - x, eye.y * 0.6, eye.z - z) - r;
+    };
+    for (const detail of details) {
+      const close = distance(detail) < FAR;
+      for (const mesh of detail.near) mesh.visible = close;
+      for (const mesh of detail.far) mesh.visible = !close;
+    }
+    for (const lawn of lawns)
+      for (const mesh of lawn.near) mesh.visible = distance(lawn) < GRASS;
   };
 
   const update = (time: number, dt: number) => {
-    for (const cloud of clouds) {
-      cloud.position.x += dt * 0.9;
-      if (cloud.position.x > 560) cloud.position.x -= 1120;
-    }
+    clouds.forEach((cloud, i) => {
+      cloud.at.x += dt * 0.9;
+      if (cloud.at.x > 560) cloud.at.x -= 1120;
+      spin.setFromEuler(euler.set(0, cloud.turn, 0));
+      matrix.compose(cloud.at, spin, scale.setScalar(cloud.size));
+      for (const { mesh, kind } of banks)
+        if (i % 3 === kind) mesh.setMatrixAt(Math.floor(i / 3), matrix);
+    });
+    for (const { mesh } of banks) mesh.instanceMatrix.needsUpdate = true;
     boats.forEach(({ boat, x, z, r, pace, heel, wake }, index) => {
       const bob = Math.sin(time * 1.2 + index * 2) * 0.1;
       if (!pace) {
@@ -621,13 +787,24 @@ export function createScenery(world: Models) {
     }
     beam.rotation.y = time * 0.55;
     beam.visible = sharedUniforms.uNight.value > 0.02;
-    if (sails) sails.rotation.z = -time * 0.7;
+    for (const sail of sails ?? []) sail.rotation.z = -time * 0.7;
   };
 
   const setQuality = (share: number, birds: number) => {
     for (const { mesh, total } of plants) mesh.count = Math.ceil(total * share);
     for (const mesh of gulls) mesh.count = birds;
   };
-  return { group, land, solids, furnish, update, setQuality, cloudMaterial };
+  return {
+    group,
+    land,
+    solids,
+    furnish,
+    wear,
+    plant,
+    focus,
+    update,
+    setQuality,
+    cloudMaterial,
+  };
 }
 export type Scenery = ReturnType<typeof createScenery>;

@@ -86,6 +86,14 @@ company = "Microsoft AI"
 location = "Redmond, WA"
 start = 2026-05-04
 end = 2026-07-24
+# What the rings of its trail say on the home page, in a few words each.
+trail = [
+  "Fixed *2* segfaults in the Cowork agent loop",
+  "*Dozens* of daily container crashes, gone",
+  "Shipped evaluation tools adopted as *team standards*",
+  "Owned a *215-task* evaluation of a new backend",
+  "*~20* engineers use the dashboard I built",
+]
 achievements = [
 #  "Re-architected an 8,000-line legacy dashboard into a modular *React* app now used company-wide to drive critical model and Auto-mode decisions.",
 #  "Corrected scoring flaws across a ~24-model evaluation suite, doubling measured task success from 40% to 80% and restoring trust in the metrics.",
@@ -113,6 +121,13 @@ company = "Shopify"
 location = "Ottawa, ON, Canada"
 start = 2025-09-02
 end = 2025-12-19
+# What the rings of its trail say on the home page, in a few words each.
+trail = [
+  "Built tool-calling workflows for the AI assistant",
+  "*Thousands* of merchants run inventory by chatting",
+  "Designed async previews, now used *platform-wide*",
+  "Fixed a bug breaking *30%* of mobile workflows",
+]
 achievements = [
   "Shipped new tool-calling workflows in Shopify's AI assistant, enabling thousands of merchants to manage inventory locations and purchase orders conversationally.",
   "Designed an asynchronous preview primitive for Shopify's AI assistant platform, unblocking multi-step preview flows and now used platform-wide across Shopify.",
@@ -127,6 +142,13 @@ company = "Solace"
 location = "Ottawa, ON, Canada"
 start = 2025-01-06
 end = 2025-04-26
+# What the rings of its trail say on the home page, in a few words each.
+trail = [
+  "Built rate limiting in *Java* and *Spring Boot*",
+  "No more noisy neighbours, just steady latency",
+  "Event auditing throughput up *400%*",
+  "Which brought in *new customers*",
+]
 achievements = [
 #  "Integrated *Storybook* and *Cypress*, improving component correctness and reducing flaky tests by 20%.",
   "Built concurrency-based rate limiting in *Java* and *Spring Boot* for a customer-facing API, eliminating noisy-neighbor contention and delivering predictable latency across the cluster.",
@@ -141,6 +163,12 @@ company = "Ciena"
 location = "Ottawa, ON, Canada"
 start = 2023-05-01
 end = 2024-12-30
+# What the rings of its trail say on the home page, in a few words each.
+trail = [
+  "Built a log error classifier in *Rust*",
+  "It reads *several TB* of production logs a day",
+  "Time to resolution down *30%* for on-call",
+]
 achievements = [
 #  "Built a code ownership system with *Express.js*, *MongoDB*, and *InfluxDB*, reducing review turnaround time by 40% and increasing test coverage from 20% to 36%.",
 #  "Developed an on-demand compute booking platform with *Nuxt*, *PostgreSQL*, and *tRPC*, reducing provisioning time from days to minutes.",

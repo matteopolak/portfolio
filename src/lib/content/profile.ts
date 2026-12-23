@@ -22,6 +22,8 @@ export interface ProfileJob {
   endLabel?: string;
   period: string;
   bullets: string[];
+  /** A few short lines about it, for the home page. */
+  trail: string[];
 }
 export interface ProfileProject {
   title: string;
@@ -90,6 +92,7 @@ export function buildProfile(config: Config): Profile {
       endLabel: job.end ? formatDate(job.end) : undefined,
       period: `${formatDate(job.start)} — ${job.end ? formatDate(job.end) : 'Present'}`,
       bullets: [...job.achievements],
+      trail: [...(job.trail ?? [])],
     })),
     projects: config.project.filter(enabled).map((project) => ({
       title: project.title,

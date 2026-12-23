@@ -36,6 +36,8 @@ node models/pack.ts
 - `_finish` recalculates which way faces point. Open sheets, such as the islands, can come out upside down; check the sign of their normals.
 - Large flat faces need `refine` (or `longest=` in `merge`), or the baked shadow smears across them.
 
+- A model named in `FAR` (`build.py`) also gets a `<name>_far` copy with few faces, for the distance.
+
 ## Dependencies
 
 `bpy` and `pillow` (not in `package.json`), `@gltf-transform/*` and `meshoptimizer`.

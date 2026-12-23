@@ -31,7 +31,7 @@
     "format:check": "oxfmt --check",
     "test:webmcp": "node --test tests/webmcp.test.ts",
     "test:markdown": "node --test tests/markdown-export.test.ts",
-    "test:sun": "node --test tests/sun.test.ts",
+    "test:sun": "node --test tests/sun.test.ts tests/pacer.test.ts",
     "test:charts": "node --test tests/blog-charts.test.ts",
     "check:drafts": "node scripts/check-drafts.ts"
   },

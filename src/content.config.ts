@@ -22,6 +22,8 @@ const projects = defineCollection({
     repository: z.string(),
     website: z.string().optional(),
     component: z.string().optional(),
+    /** What the rings of its trail say on the home page. */
+    trail: z.array(z.string()).optional(),
     aiFeature: z.boolean().optional(),
     ai: z
       .object({

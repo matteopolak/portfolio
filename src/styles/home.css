@@ -405,6 +405,116 @@ html.home {
   transform: none;
 }
 
+/* --- a trail to follow: its name, a dot per ring, and links at the end --- */
+
+.home.js .trail {
+  position: absolute;
+  z-index: 3;
+  bottom: 1.5rem;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  max-width: calc(100% - 22rem);
+  padding: 0.45rem 0.5rem 0.45rem 1.2rem;
+  border-radius: 999px;
+  color: #f4f4f0;
+  background: #15171ae6;
+  font-size: 0.95rem;
+  visibility: hidden;
+  transform: translate(-50%, 6rem);
+  transition:
+    transform 450ms cubic-bezier(0.2, 0.9, 0.2, 1.1),
+    visibility 0s 450ms;
+}
+
+.home:not(.js) .trail,
+.no-game .trail {
+  display: none;
+}
+
+.home.js.has-trail.is-flying .trail {
+  visibility: visible;
+  transform: translate(-50%, 0);
+  transition-delay: 0s;
+}
+
+.trail strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trail__rings {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.trail__rings i {
+  width: 0.85rem;
+  height: 0.85rem;
+  border: 2.5px solid #f4f4f0a6;
+  border-radius: 50%;
+  transition: transform 300ms cubic-bezier(0.2, 1.8, 0.4, 1);
+}
+
+.trail__rings .is-hit {
+  border-color: #ffc20e;
+  background: #ffc20e;
+  transform: scale(1.12);
+}
+
+.trail__rings .is-missed {
+  opacity: 0.4;
+}
+
+.trail__links {
+  display: none;
+  gap: 0.4rem;
+}
+
+.is-done .trail__links {
+  display: flex;
+}
+
+.is-done .trail__rings {
+  display: none;
+}
+
+.trail :is(button, a) {
+  padding: 0.5rem 0.95rem;
+  border: 0;
+  border-radius: 999px;
+  color: #15171a;
+  background: #f4f4f0;
+  font: 700 0.86rem/1.2 var(--font-sans);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.trail :is(button, a):hover {
+  background: #ffc20e;
+}
+
+.trail :focus-visible {
+  outline: 3px solid #ffc20e;
+  outline-offset: 2px;
+}
+
+.trail .trail__leave {
+  padding: 0.35rem 0.7rem;
+  color: #f4f4f0;
+  background: none;
+  font-size: 1.3rem;
+  line-height: 1;
+}
+
+.trail .trail__leave:hover {
+  color: #ffc20e;
+  background: none;
+}
+
 /* --- a card: notes around the model --- */
 
 .home.js .notes {
@@ -587,7 +697,11 @@ html.home {
 /* --- without WebGL: strip, list and one card at a time --- */
 
 .home.js.no-game
-  :is(.notes__controls [data-step], .board__foot, .strip__settings) {
+  :is(
+    .notes__controls :is([data-step], [data-fly]),
+    .board__foot,
+    .strip__settings
+  ) {
   display: none;
 }
 
@@ -638,6 +752,27 @@ html.home {
   .hint {
     bottom: auto;
     top: 1.3rem;
+  }
+
+  .home.js .trail {
+    bottom: 8.4rem;
+    max-width: calc(100% - 1.4rem);
+    gap: 0.6rem;
+    padding-left: 1rem;
+  }
+
+  .home.js .trail.is-done {
+    gap: 0.35rem;
+    padding-left: 0.5rem;
+  }
+
+  .trail.is-done strong {
+    display: none;
+  }
+
+  .trail.is-done :is(button, a) {
+    padding-inline: 0.75rem;
+    font-size: 0.8rem;
   }
 
   .dial {

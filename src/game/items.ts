@@ -57,6 +57,12 @@ const inTheSky = new Set([
 ]);
 const listed = (id: string) => (inTheSky.has(id) ? {} : { unlisted: true });
 
+const contactName = (links: { label: string; url: string }[], label: string) =>
+  links
+    .find((link) => link.label === label)
+    ?.url.split('/')
+    .at(-1);
+
 export interface BoardEntry extends GameItem {
   /** Second line of the row. */
   detail: string;
@@ -84,6 +90,8 @@ export async function getBoard() {
       label: job.company,
       detail: job.title,
       when: job.startLabel,
+      subtitle: `${job.title}, ${job.start.slice(0, 4)}`,
+      lines: job.trail,
       ...(liveries[job.company] ?? defaultLivery),
     },
   }));
@@ -105,6 +113,8 @@ export async function getBoard() {
       when: formatDate(new Date(project.date)),
       colors: ['#bfe6ff', '#ffffff'] as [string, string],
       thumb: thumbFor(project.slug),
+      subtitle: project.tags.slice(0, 3).join(', '),
+      lines: project.trail,
       ...listed(project.slug),
     },
   }));
@@ -119,6 +129,8 @@ export async function getBoard() {
       when: formatDate(new Date(win.date)),
       colors: ['#f2b52b', '#fff0c2'] as [string, string],
       thumb: thumbFor('trophy'),
+      subtitle: win.hackathon,
+      lines: win.trail ?? [win.description, ...win.awards],
       ...listed(win.id),
     },
   }));
@@ -136,6 +148,12 @@ export async function getBoard() {
     label: profile.education.school,
     detail: 'Computer Science',
     when: profile.education.endLabel,
+    subtitle: 'Computer Science',
+    lines: [
+      profile.education.degree,
+      `GPA: *${profile.education.gpa}*`,
+      profile.education.period,
+    ],
     colors: ['#25262e', '#efb52e'] as [string, string],
   };
   const skills = {
@@ -144,6 +162,8 @@ export async function getBoard() {
     kind: 'skills' as const,
     label: 'Skills',
     detail: profile.skills.map(({ label }) => label).join(', '),
+    subtitle: 'What I work with',
+    lines: profile.skills.map(({ items }) => items.slice(0, 5).join(', ')),
     colors: ['#e5484d', '#f2b21b'] as [string, string],
     unlisted: true,
   };
@@ -156,6 +176,8 @@ export async function getBoard() {
       .slice(0, 3)
       .map(({ name }) => name)
       .join(', '),
+    subtitle: 'Projects I’ve contributed to',
+    lines: contributions.map(({ name }) => `*${name}*`),
     colors: ['#e23d5a', '#ff9db0'] as [string, string],
   };
   const blog = {
@@ -164,6 +186,8 @@ export async function getBoard() {
     kind: 'blog' as const,
     label: 'Blog',
     detail: 'Stuff I wrote',
+    subtitle: 'Stuff I wrote',
+    lines: posts.slice(0, 4).map(({ title }) => title),
     colors: ['#eef0f1', '#f7b718'] as [string, string],
   };
   const contact = {
@@ -172,6 +196,12 @@ export async function getBoard() {
     kind: 'contact' as const,
     label: 'Contact',
     detail: profile.email,
+    subtitle: 'Say hello',
+    lines: [
+      profile.email,
+      `github.com/*${contactName(profile.links, 'GitHub')}*`,
+      `Find me in *${profile.location}*`,
+    ],
     colors: ['#eef2f6', '#d8372c'] as [string, string],
   };
 
@@ -204,6 +234,8 @@ export async function getBoard() {
       kind: entry.kind,
       label: entry.label,
       colors: entry.colors,
+      subtitle: entry.subtitle,
+      lines: entry.lines,
       ...(entry.logo ? { logo: entry.logo } : {}),
       ...(entry.unlisted ? { unlisted: true } : {}),
     }))

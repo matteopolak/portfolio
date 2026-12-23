@@ -505,7 +505,13 @@ def merge(name, fit=1.0, ao=0.85, ground=False, samples=24, distance=None, longe
         attribute = obj.data.color_attributes.new("AO", "FLOAT_COLOR", "POINT")
         obj.data.color_attributes.active_color = attribute
         scene.render.bake.target = "VERTEX_COLORS"
+        # Models of one file are built on the same spot: only this one casts shade.
+        others = [other for other in scene.objects if other is not obj and not other.hide_render]
+        for other in others:
+            other.hide_render = True
         bpy.ops.object.bake(type="AO", target="VERTEX_COLORS")
+        for other in others:
+            other.hide_render = False
         _paint(obj, ao)
     else:
         attribute = obj.data.color_attributes.new("AO", "FLOAT_COLOR", "POINT")
@@ -513,6 +519,45 @@ def merge(name, fit=1.0, ao=0.85, ground=False, samples=24, distance=None, longe
             d.color = (1, 1, 1, 1)
         _paint(obj, 0)
     return obj
+
+
+def far(obj, keep, smallest=0.0):
+    """A light copy named `<name>_far` for the distance: `keep` of the faces,
+    without loose parts shorter than `smallest`."""
+    copy = obj.copy()
+    copy.data = obj.data.copy()
+    bpy.context.scene.collection.objects.link(copy)
+    copy.name = copy.data.name = f"{obj.name}_far"
+    if smallest:
+        bm = bmesh.new()
+        bm.from_mesh(copy.data)
+        seen, doomed = set(), []
+        for start in bm.verts:
+            if start in seen:
+                continue
+            stack, island = [start], []
+            seen.add(start)
+            while stack:
+                v = stack.pop()
+                island.append(v)
+                for e in v.link_edges:
+                    o = e.other_vert(v)
+                    if o not in seen:
+                        seen.add(o)
+                        stack.append(o)
+            spans = [max(v.co[i] for v in island) - min(v.co[i] for v in island) for i in range(3)]
+            if max(spans) < smallest:
+                doomed += island
+        bmesh.ops.delete(bm, geom=doomed, context="VERTS")
+        bm.to_mesh(copy.data)
+        bm.free()
+    modifier = copy.modifiers.new("far", "DECIMATE")
+    modifier.ratio = keep
+    bpy.ops.object.select_all(action="DESELECT")
+    copy.select_set(True)
+    bpy.context.view_layer.objects.active = copy
+    bpy.ops.object.modifier_apply(modifier=modifier.name)
+    return copy
 
 
 def export(objs, path):

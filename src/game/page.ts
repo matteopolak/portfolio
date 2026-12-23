@@ -153,6 +153,7 @@ function showCard(id: string) {
 /** From the list, a link or the arrows: open the card now, let the camera catch up. */
 function visit(id: string) {
   if (!byId.has(id)) return;
+  hideTrail();
   showCard(id);
   if (game) game.select(id);
   else markPopped(id);
@@ -200,11 +201,16 @@ panel.addEventListener('click', (event) => {
     const next = index + Number(button.dataset.step);
     visit(items[(next + items.length) % items.length].id);
     button.focus({ preventScroll: true });
+  } else if (button && 'fly' in button.dataset && openId) {
+    const id = openId;
+    closeCard();
+    game?.followTrail(id);
   } else if (button && 'close' in button.dataset) closeCard();
 });
 window.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
   if (openId) closeCard();
+  else if (root.classList.contains('has-trail') && !menuOpen()) leaveTrail();
   else if (menuOpen()) {
     if (!game) return;
     const tab = tabs.find((el) => el.ariaExpanded === 'true');
@@ -221,6 +227,67 @@ window.addEventListener('hashchange', () => {
 });
 window.addEventListener('resize', measure);
 void document.fonts?.ready.then(measure);
+
+// --- the trail behind something that popped ----------------------------------------------
+
+const trail = find('#trail');
+const said = find('#trail-said');
+const rings = find('[data-trail-rings]');
+const trailLinks = find('[data-trail-links]');
+let trailItem: GameItem | undefined;
+let trailTimer = 0;
+
+function hideTrail() {
+  clearTimeout(trailTimer);
+  trailItem = undefined;
+  root.classList.remove('has-trail');
+}
+function leaveTrail() {
+  game?.leaveTrail();
+  hideTrail();
+}
+
+function onTrail(item: GameItem, passed: number, count: number, line?: string) {
+  if (item !== trailItem || !passed) {
+    clearTimeout(trailTimer);
+    trailItem = item;
+    find('[data-trail-name]').textContent = item.label;
+    trail.classList.remove('is-done');
+    rings.replaceChildren(
+      ...Array.from({ length: count }, () => document.createElement('i'))
+    );
+    said.textContent = `${item.label}: ${item.subtitle}. Follow the trail.`;
+  }
+  root.classList.add('has-trail');
+  if (!passed) return;
+  rings.children[passed - 1]?.classList.add(line ? 'is-hit' : 'is-missed');
+  if (line) said.textContent = line.replaceAll('*', '');
+}
+
+/** The rings are done: what is left is where to go from here. */
+function onTrailEnd(item: GameItem, finished: boolean) {
+  if (item !== trailItem) return;
+  if (!finished) {
+    hideTrail();
+    return;
+  }
+  trail.classList.add('is-done');
+  trailLinks.replaceChildren(
+    ...[...document.querySelectorAll(`#${CSS.escape(item.id)} .links a`)]
+      .slice(0, 2)
+      .map((link) => link.cloneNode(true))
+  );
+  trailTimer = window.setTimeout(hideTrail, 12000);
+}
+find('[data-trail-leave]').addEventListener('click', () => {
+  leaveTrail();
+  canvas.focus({ preventScroll: true });
+});
+find('[data-trail-card]').addEventListener('click', () => {
+  const id = trailItem?.id;
+  leaveTrail();
+  if (id) visit(id);
+});
 
 // --- buttons -----------------------------------------------------------------------
 
@@ -309,66 +376,119 @@ const blips: Record<ItemKind, string> = {
   contact: '#ffffff',
 };
 
-/** A direction finder from the instrument panel: a turning rose with blips. */
-function drawRadar(current: Game) {
+/** The parts of the dial that never change, painted once. */
+function paintDial() {
   const size = radar.width;
   const middle = size / 2;
-  const context = radarContext;
   const face = middle - 26;
-  context.setTransform(1, 0, 0, 1, 0, 0);
-  context.clearRect(0, 0, size, size);
-  context.translate(middle, middle);
-
-  const disc = (r: number, fill: string | CanvasGradient) => {
-    context.beginPath();
-    context.arc(0, 0, r, 0, Math.PI * 2);
-    context.fillStyle = fill;
-    context.fill();
+  const layer = (paint: (context: CanvasRenderingContext2D) => void) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const context = canvas.getContext('2d')!;
+    context.translate(middle, middle);
+    paint(context);
+    return canvas;
   };
-  const metal = context.createLinearGradient(-middle, -middle, middle, middle);
-  metal.addColorStop(0, '#7b828a');
-  metal.addColorStop(0.45, '#33373c');
-  metal.addColorStop(1, '#16181b');
-  disc(middle - 2, metal);
-  disc(middle - 9, '#0d0f11');
-  const glass = context.createRadialGradient(
-    0,
-    -face * 0.4,
-    10,
-    0,
-    0,
-    face * 1.2
-  );
-  glass.addColorStop(0, '#2a3238');
-  glass.addColorStop(1, '#14181b');
-  disc(face + 14, glass);
+  const back = layer((context) => {
+    const disc = (r: number, fill: string | CanvasGradient) => {
+      context.beginPath();
+      context.arc(0, 0, r, 0, Math.PI * 2);
+      context.fillStyle = fill;
+      context.fill();
+    };
+    const metal = context.createLinearGradient(
+      -middle,
+      -middle,
+      middle,
+      middle
+    );
+    metal.addColorStop(0, '#7b828a');
+    metal.addColorStop(0.45, '#33373c');
+    metal.addColorStop(1, '#16181b');
+    disc(middle - 2, metal);
+    disc(middle - 9, '#0d0f11');
+    const glass = context.createRadialGradient(
+      0,
+      -face * 0.4,
+      10,
+      0,
+      0,
+      face * 1.2
+    );
+    glass.addColorStop(0, '#2a3238');
+    glass.addColorStop(1, '#14181b');
+    disc(face + 14, glass);
+  });
+  const rose = layer((context) => {
+    context.strokeStyle = '#f4f4f0';
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.font = '700 21px B612, sans-serif';
+    for (let i = 0; i < 36; i++) {
+      context.save();
+      context.rotate((i * Math.PI) / 18);
+      if (i % 9 === 0) {
+        context.fillStyle = i ? '#f4f4f0' : '#ffc20e';
+        context.fillText('NESW'[i / 9], 0, -face - 1);
+      } else {
+        context.globalAlpha = i % 3 ? 0.35 : 0.8;
+        context.lineWidth = i % 3 ? 1.6 : 2.6;
+        context.beginPath();
+        context.moveTo(0, -face - 9);
+        context.lineTo(0, -face + (i % 3 ? -2 : 3));
+        context.stroke();
+      }
+      context.restore();
+    }
+  });
+  const front = layer((context) => {
+    // The little aeroplane painted on the glass.
+    context.strokeStyle = '#ffffff';
+    context.lineCap = 'round';
+    context.lineWidth = 5;
+    context.beginPath();
+    context.moveTo(0, -15);
+    context.lineTo(0, 14);
+    context.moveTo(-16, -3);
+    context.lineTo(16, -3);
+    context.moveTo(-7, 13);
+    context.lineTo(7, 13);
+    context.stroke();
+    // A soft reflection across the top.
+    const shine = context.createLinearGradient(0, -face, 0, 0);
+    shine.addColorStop(0, '#ffffff26');
+    shine.addColorStop(1, '#ffffff00');
+    context.beginPath();
+    context.ellipse(
+      0,
+      -face * 0.52,
+      face * 0.78,
+      face * 0.5,
+      0,
+      0,
+      Math.PI * 2
+    );
+    context.fillStyle = shine;
+    context.fill();
+  });
+  return { back, rose, front, reach: face - 18 };
+}
+let dial: ReturnType<typeof paintDial> | undefined;
 
+/** A direction finder from the instrument panel: a turning rose with blips. */
+function drawRadar(current: Game) {
+  dial ??= paintDial();
+  const { reach } = dial;
+  const context = radarContext;
+  const middle = radar.width / 2;
+  context.setTransform(1, 0, 0, 1, 0, 0);
+  context.clearRect(0, 0, radar.width, radar.height);
+  context.drawImage(dial.back, 0, 0);
+  context.translate(middle, middle);
   context.save();
   context.rotate(-current.heading);
-  context.strokeStyle = '#f4f4f0';
-  context.fillStyle = '#f4f4f0';
-  context.textAlign = 'center';
-  context.textBaseline = 'middle';
-  context.font = '700 21px B612, sans-serif';
-  for (let i = 0; i < 36; i++) {
-    context.save();
-    context.rotate((i * Math.PI) / 18);
-    if (i % 9 === 0) {
-      context.fillStyle = i ? '#f4f4f0' : '#ffc20e';
-      context.fillText('NESW'[i / 9], 0, -face - 1);
-    } else {
-      context.globalAlpha = i % 3 ? 0.35 : 0.8;
-      context.lineWidth = i % 3 ? 1.6 : 2.6;
-      context.beginPath();
-      context.moveTo(0, -face - 9);
-      context.lineTo(0, -face + (i % 3 ? -2 : 3));
-      context.stroke();
-    }
-    context.restore();
-  }
+  context.drawImage(dial.rose, -middle, -middle);
   context.restore();
-
-  const reach = face - 18;
   for (const { kind, popped: done, x, y } of current.radar(230)) {
     // Things out of range sit on the rim, so there is always somewhere to go.
     const distance = Math.hypot(x, y);
@@ -388,28 +508,10 @@ function drawRadar(current: Game) {
     else context.fill();
   }
   context.globalAlpha = 1;
-  // The little aeroplane painted on the glass.
-  context.strokeStyle = '#ffffff';
-  context.lineCap = 'round';
-  context.lineWidth = 5;
-  context.beginPath();
-  context.moveTo(0, -15);
-  context.lineTo(0, 14);
-  context.moveTo(-16, -3);
-  context.lineTo(16, -3);
-  context.moveTo(-7, 13);
-  context.lineTo(7, 13);
-  context.stroke();
-  // A soft reflection across the top.
-  const shine = context.createLinearGradient(0, -face, 0, 0);
-  shine.addColorStop(0, '#ffffff26');
-  shine.addColorStop(1, '#ffffff00');
-  context.beginPath();
-  context.ellipse(0, -face * 0.52, face * 0.78, face * 0.5, 0, 0, Math.PI * 2);
-  context.fillStyle = shine;
-  context.fill();
+  context.drawImage(dial.front, -middle, -middle);
 }
 
+let dialTurn = 0;
 function drawOverlay() {
   requestAnimationFrame(drawOverlay);
   if (!game || document.hidden) return;
@@ -434,7 +536,9 @@ function drawOverlay() {
     (stick.firstChild as HTMLElement).style.transform =
       `translate(${drag.dx * k}px, ${drag.dy * k}px)`;
   }
-  if (game.mode === 'fly' || game.mode === 'takeoff') drawRadar(game);
+  // Every other frame is plenty for a needle.
+  if ((game.mode === 'fly' || game.mode === 'takeoff') && ++dialTurn % 2)
+    drawRadar(game);
 }
 
 // --- start --------------------------------------------------------------------------------
@@ -490,6 +594,8 @@ async function start() {
           showCard(id);
           if (!arrived) instance.select(id);
         },
+        onTrail,
+        onTrailEnd,
         onMode,
         onNight: (dark) => {
           if (skySetting() === 'live')

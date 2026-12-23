@@ -2,22 +2,15 @@ import {
   BackSide,
   Color,
   Mesh,
-  OrthographicCamera,
   PlaneGeometry,
-  RGBAFormat,
-  HalfFloatType,
-  DataUtils,
   Scene,
   ShaderMaterial,
   SphereGeometry,
   Vector3,
-  WebGLRenderTarget,
-  LinearFilter,
   type IUniform,
-  type Object3D,
-  type WebGLRenderer,
 } from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
+import { groundUniforms, mapGlsl, NOISE_CELLS } from './matte';
 
 /*
  * Sky dome and sea. Both use the same `skyColor()`, so the water reflects
@@ -235,88 +228,12 @@ export function skyScene() {
   return scene;
 }
 
-// --- ground ---------------------------------------------------------------------
-
-/** The square of sea the islands sit in: centre and half its side. */
-const MAP = { x: 0, z: -45, half: 300 };
-const SEABED = -9;
-
-/**
- * Looks straight down on the islands once and keeps their height: as a texture
- * for the sea (depth, surf) and as numbers for flying and the camera.
- */
-export function surveyGround(renderer: WebGLRenderer, ground: Object3D) {
-  const size = 1024;
-  const target = new WebGLRenderTarget(size, size, {
-    type: HalfFloatType,
-    format: RGBAFormat,
-    minFilter: LinearFilter,
-    magFilter: LinearFilter,
-    generateMipmaps: false,
-  });
-  const scene = new Scene();
-  scene.overrideMaterial = new ShaderMaterial({
-    vertexShader: /* glsl */ `
-      varying float vHeight;
-      void main() {
-        vec4 w = modelMatrix * vec4(position, 1.0);
-        vHeight = w.y;
-        gl_Position = projectionMatrix * viewMatrix * w;
-      }`,
-    fragmentShader: /* glsl */ `
-      varying float vHeight;
-      void main() { gl_FragColor = vec4(vHeight, 0.0, 0.0, 1.0); }`,
-  });
-  const { half } = MAP;
-  const camera = new OrthographicCamera(-half, half, half, -half, 1, 400);
-  camera.position.set(MAP.x, 200, MAP.z);
-  camera.up.set(0, 0, -1);
-  camera.lookAt(MAP.x, 0, MAP.z);
-  const parent = ground.parent;
-  scene.add(ground);
-  const color = renderer.getClearColor(new Color());
-  const alpha = renderer.getClearAlpha();
-  renderer.setClearColor(new Color(SEABED, 0, 0), 1);
-  // Clear colours are clamped on some drivers, so 0 counts as open sea too.
-  renderer.setRenderTarget(target);
-  renderer.autoClear = true;
-  renderer.render(scene, camera);
-  renderer.autoClear = false;
-  const raw = new Uint16Array(size * size * 4);
-  renderer.readRenderTargetPixels(target, 0, 0, size, size, raw);
-  renderer.setRenderTarget(null);
-  renderer.setClearColor(color, alpha);
-  parent?.add(ground);
-
-  const heights = new Float32Array(size * size);
-  for (let i = 0; i < heights.length; i++)
-    heights[i] = DataUtils.fromHalfFloat(raw[i * 4]);
-  const read = (column: number, row: number) =>
-    heights[
-      Math.min(Math.max(row, 0), size - 1) * size +
-        Math.min(Math.max(column, 0), size - 1)
-    ];
-  /** Height of the land at a point, or 0 over the sea. */
-  const heightAt = (x: number, z: number) => {
-    const u = ((x - MAP.x) / (2 * half) + 0.5) * size - 0.5;
-    const v = (0.5 - (z - MAP.z) / (2 * half)) * size - 0.5;
-    if (u < 0 || v < 0 || u > size - 1 || v > size - 1) return 0;
-    const i = Math.floor(u);
-    const j = Math.floor(v);
-    const a = read(i, j) + (read(i + 1, j) - read(i, j)) * (u - i);
-    const b = read(i, j + 1) + (read(i + 1, j + 1) - read(i, j + 1)) * (u - i);
-    return Math.max(a + (b - a) * (v - j), 0);
-  };
-  return { texture: target.texture, heightAt };
-}
-export type Survey = ReturnType<typeof surveyGround>;
-
 // --- sea -------------------------------------------------------------------------
 
-export function createSea(survey: Survey) {
+export function createSea() {
   const uniforms: Record<string, IUniform> = {
     ...sharedUniforms,
-    uGround: { value: survey.texture },
+    ...groundUniforms,
     uMirror: { value: 0 },
     uFar: { value: 1100 },
   };
@@ -346,27 +263,13 @@ export function createSea(survey: Survey) {
         ${skyGlsl}
         uniform vec3 uSunlight;
         uniform float uTime, uFar, uMirror;
-        uniform sampler2D uGround, tDiffuse;
+        uniform sampler2D uGround, uNoise, tDiffuse;
         varying vec3 vWorld;
         varying vec4 vMirror;
 
-        vec2 hash2(vec2 p) {
-          p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
-          return -1.0 + 2.0 * fract(sin(p) * 43758.5453);
-        }
-        /** Gradient noise with its slope: (value, d/dx, d/dy). */
-        vec3 noised(vec2 p) {
-          vec2 i = floor(p), f = fract(p);
-          vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-          vec2 du = 30.0 * f * f * (f * (f - 2.0) + 1.0);
-          vec2 ga = hash2(i), gb = hash2(i + vec2(1, 0)), gc = hash2(i + vec2(0, 1)), gd = hash2(i + vec2(1, 1));
-          float va = dot(ga, f), vb = dot(gb, f - vec2(1, 0)), vc = dot(gc, f - vec2(0, 1)), vd = dot(gd, f - vec2(1, 1));
-          return vec3(
-            va + u.x * (vb - va) + u.y * (vc - va) + u.x * u.y * (va - vb - vc + vd),
-            ga + u.x * (gb - ga) + u.y * (gc - ga) + u.x * u.y * (ga - gb - gc + gd)
-              + du * (u.yx * (va - vb - vc + vd) + vec2(vb, vc) - va)
-          );
-        }
+        ${mapGlsl}
+        /** Noise with its slope: (value, d/dx, d/dy). */
+        vec3 noised(vec2 p) { return texture2D(uNoise, p * ${(1 / NOISE_CELLS).toFixed(5)}).xyz; }
 
         void main() {
           vec3 toEye = cameraPosition - vWorld;
@@ -396,7 +299,7 @@ export function createSea(survey: Survey) {
             height *= 0.43;
           }
 
-          vec2 map = vec2((p.x - ${MAP.x.toFixed(1)}) / ${(MAP.half * 2).toFixed(1)} + 0.5, 0.5 - (p.y - ${MAP.z.toFixed(1)}) / ${(MAP.half * 2).toFixed(1)});
+          vec2 map = onMap(p);
           float ground = texture2D(uGround, map).r;
           bool charted = all(greaterThan(map, vec2(0.0))) && all(lessThan(map, vec2(1.0))) && ground != 0.0;
           float depth = charted ? max(-ground, 0.0) : 9.0;

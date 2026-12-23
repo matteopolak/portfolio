@@ -10,6 +10,7 @@ export interface ProjectEntry {
     tags: string[];
     repository: string;
     website?: string;
+    trail?: string[];
     aiFeature?: boolean;
     ai?: {
       usage: 'paired' | 'agent-orchestrated';
@@ -32,6 +33,8 @@ export interface Project {
   url: string;
   ai?: ProjectEntry['data']['ai'];
   usesAi: boolean;
+  /** A few short lines about it, for the home page. */
+  trail: string[];
   /** The original, unrendered markdown. */
   body: string;
 }
@@ -51,6 +54,7 @@ export function buildProjects(entries: ProjectEntry[]): Project[] {
       url: `${SITE_ORIGIN}/projects#${entry.id}`,
       ai: entry.data.ai,
       usesAi: entry.data.aiFeature === true,
+      trail: entry.data.trail ?? [],
       body: (entry.body ?? '').trim(),
     }));
 }

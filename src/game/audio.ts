@@ -101,6 +101,14 @@ export class Sound {
     );
   }
 
+  /** Through a ring; each one on a trail is a step higher. */
+  ring(step: number) {
+    const base = 523 * 2 ** ([0, 2, 4, 7, 9, 12][Math.min(step, 5)] / 12);
+    this.pop(0.15);
+    this.tone(base, 0.6, 'sine', 0.15, base);
+    this.tone(base * 1.5, 0.7, 'sine', 0.09, base * 1.5, 0.08);
+  }
+
   /** The plane hits the ground. */
   crash() {
     this.pop(1);

@@ -15,6 +15,19 @@ RAW = ROOT / "raw"
 THUMBS = ROOT.parent / "src" / "game" / "assets" / "thumbs"
 
 
+# Share of faces kept in the copy drawn from far away, and the size in metres
+# below which loose parts are left out of it.
+FAR = {
+    "trees": (0.16, 0),
+    "houses": (0.12, 0.5),
+    "windmill": (0.12, 0.6),
+    "campus": (0.12, 0.7),
+    "lighthouse": (0.12, 0.6),
+    "airfield": (0.1, 0.6),
+    "pier": (0.1, 0.6),
+}
+
+
 def build_one(slug):
     sys.path.insert(0, str(ROOT))
     import lib
@@ -34,6 +47,9 @@ def build_one(slug):
     import world
 
     objs = (getattr(prizes, name, None) or getattr(world, name))()
+    if slug in FAR:
+        keep, smallest = FAR[slug]
+        objs = [*objs, *(lib.far(obj, keep, smallest) for obj in objs)]
     for obj in objs:
         print(f"BUILT {slug}/{obj.name}: {len(obj.data.vertices)} verts, {len(obj.data.materials)} materials")
     lib.export(objs, RAW / "world" / f"{slug}.glb")

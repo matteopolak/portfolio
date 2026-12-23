@@ -18,6 +18,10 @@ export interface GameItem {
   colors: [string, string];
   /** Logo printed on the balloon (jobs). */
   logo?: string;
+  /** Under the name when it pops. */
+  subtitle: string;
+  /** One short line per ring of its trail; `*word*` stands out. */
+  lines: string[];
   /** Not in the sky: shown only when picked from the list. */
   unlisted?: boolean;
 }

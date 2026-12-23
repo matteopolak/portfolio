@@ -31,6 +31,8 @@ export interface Thing {
   /** 0..1 pop-in of the prize. */
   reveal: number;
   phase: number;
+  /** Flying ahead along its trail: where, and how much (0..1). */
+  lead: { at: Vector3; share: number; on: boolean };
   /** How much it bobs, and how far it is turned while on show. */
   calm: number;
   sway: number;
@@ -285,6 +287,7 @@ export function createThings(items: GameItem[], world: Models): Thing[] {
       popped: false,
       reveal: 0,
       phase: order * 1.7,
+      lead: { at: at.clone(), share: 0, on: false },
       calm: 1,
       sway: 0,
       view,
@@ -303,9 +306,13 @@ export function fillPrizes(things: Thing[], extras: Models) {
         )
       );
 }
-export function fillBubbles(things: Thing[], projects: Models) {
-  for (const { item, prize } of things)
-    // One model serves as both the bubble's content and the prize.
-    if (item.kind === 'project' && projects.has(item.id))
-      prize.add(sized(projects.create(item.id), 1.95));
+/** The models for the bubbles, to add when they are ready to be drawn. */
+export function fillBubbles(
+  things: Thing[],
+  projects: Models
+): [Thing, Group][] {
+  // One model serves as both the bubble's content and the prize.
+  return things
+    .filter(({ item }) => item.kind === 'project' && projects.has(item.id))
+    .map((thing) => [thing, sized(projects.create(thing.item.id), 1.95)]);
 }

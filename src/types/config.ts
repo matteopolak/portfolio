@@ -34,6 +34,8 @@ export interface Job {
   start: Date;
   end?: Date;
   achievements: string[];
+  /** What the rings of its trail say on the home page; `*word*` stands out. */
+  trail?: string[];
   enabled?: boolean;
 }
 

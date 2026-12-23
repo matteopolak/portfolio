@@ -169,9 +169,19 @@ const usage = { paired: 'Built with AI assistance.', 'agent-orchestrated': 'Buil
         <div class="notes__controls">
           <button type="button" data-step="-1" aria-label="Previous">←</button>
           <button type="button" class="notes__close" data-close>Keep flying</button>
+          <button type="button" class="notes__trail" data-fly>Fly its trail</button>
           <button type="button" data-step="1" aria-label="Next">→</button>
         </div>
       </div>
+
+      <div class="trail" id="trail" role="group" aria-label="Trail">
+        <strong data-trail-name></strong>
+        <span class="trail__rings" data-trail-rings aria-hidden="true"></span>
+        <span class="trail__links" data-trail-links></span>
+        <button type="button" data-trail-card>Read it all</button>
+        <button type="button" class="trail__leave" data-trail-leave aria-label="Leave the trail">×</button>
+      </div>
+      <p class="visually-hidden" id="trail-said" aria-live="polite"></p>
 
       <canvas class="dial" id="radar" width="300" height="300" aria-hidden="true"></canvas>
       <p class="toast" id="toast" role="status"></p>
