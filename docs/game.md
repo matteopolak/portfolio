@@ -33,7 +33,7 @@ In the browser:
 
 **Keeping it fast.** All scenery uses `matte()`, a Lambert material lit by the sky's colours. `fuse()` bakes the buildings of an island into one mesh. Buildings and plants have a light `_far` copy (made in `models/build.py`), used beyond `FAR` metres. Waves and grain read one noise texture. Later models are compiled and uploaded a piece per frame. Expect about 70 draw calls and 210,000 triangles in flight, shadows and reflections included.
 
-**Flying.** Input moves the stick, the stick moves the fins, the fins bank the plane, and the bank turns it. With nothing held it levels out. Touching the ground, the sea or something in `solids` breaks it into bricks, which rebuild it in the air.
+**Flying.** Input moves the stick, the stick moves the fins, the fins bank the plane, and the bank turns it. With nothing held it flies itself to the closest thing left to pop (`guide()`), so nobody gets lost; steering takes over at once and for a moment after. Touching the ground, the sea or something in `solids` breaks it into bricks, which rebuild it in the air.
 
 **Camera.** It moves with its subject and only eases its place beside it, so uneven frames do not turn into judder. `blocked()` checks the line between the camera and its subject against the ground and `solids`, and lifts the camera over whatever is in the way.
 

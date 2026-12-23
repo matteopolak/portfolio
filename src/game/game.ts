@@ -137,6 +137,10 @@ export class Game {
   private effects = new Effects(this.scene);
   private trail = new Trail();
   private leader?: Thing;
+  /** Where the plane heads when nobody steers, and the stick for it. */
+  private destination?: Thing;
+  private guided?: { x: number; y: number };
+  private steered = -9;
   private lastLeader?: Thing;
   /** When the last trail ended, so its model is not run into at once. */
   private trailEnd = -99;
@@ -607,10 +611,20 @@ export class Game {
     for (const thing of this.things) {
       if (!thing.group.visible) continue;
       const distance = thing.group.position.distanceTo(this.camera.position);
-      if (distance > 170 && thing !== this.hovered) continue;
+      if (
+        distance > 170 &&
+        thing !== this.hovered &&
+        thing !== this.destination
+      )
+        continue;
       const point = this.project(thing, thing.radius + 1.8);
       if (!point) continue;
-      out.push({ item: thing.item, x: point.x, y: point.y, near: distance });
+      out.push({
+        item: thing.item,
+        x: point.x,
+        y: point.y,
+        near: thing === this.destination ? 0 : distance,
+      });
     }
     out.sort((a, b) => a.near - b.near);
     const placed: Label[] = [];
@@ -1191,6 +1205,7 @@ export class Game {
     let turn = input.x;
     let climb = input.y;
     if (this.trail.active) {
+      this.guided = undefined;
       // Hands off, the plane drifts along the trail; steering comes first.
       this.trail.point(this.trail.along + 20 + this.speed * 0.45, step);
       step.sub(position);
@@ -1210,6 +1225,13 @@ export class Game {
         -1,
         1
       );
+    }
+    if (Math.abs(input.x) > 0.05 || Math.abs(input.y) > 0.05)
+      this.steered = this.clock;
+    if (!this.trail.active) this.guide(step);
+    if (this.guided) {
+      turn = this.guided.x;
+      climb = this.guided.y;
     }
     // A gentle hand back towards the islands.
     const dx = CENTRE.x - position.x;
@@ -1240,7 +1262,10 @@ export class Game {
     position.addScaledVector(this.forward(step), this.speed * dt);
 
     // A moment's grace after the arm or a card lets go.
-    if (this.modeTime > 1.2 && this.hitsSomething()) {
+    if (this.hitsSomething() && this.clock > this.steered + 4) {
+      // Nobody is at the stick, so it is not their crash: lift over it.
+      position.y += dt * 24;
+    } else if (this.modeTime > 1.2 && this.hitsSomething()) {
       this.crash();
       return;
     }
@@ -1255,11 +1280,67 @@ export class Game {
     for (const thing of this.things) {
       if (!thing.group.visible) continue;
       if (thing === this.lastLeader && this.clock < this.trailEnd + 6) continue;
-      const size = thing.popped ? thing.prizeRadius * 0.8 : thing.radius;
+      const size = thing.popped ? thing.prizeRadius * 0.8 : thing.radius + 1.5;
       if (thing.group.position.distanceTo(position) > size + 1.7) continue;
       this.pop(thing, true);
       break;
     }
+  }
+
+  /**
+   * Hands off, the plane flies itself to the closest thing left to pop and
+   * keeps clear of the ground. Any steering takes over for a moment.
+   */
+  private guide(step: Vector3) {
+    this.guided = undefined;
+    const { position } = this;
+    if (
+      !this.destination ||
+      this.destination.popped ||
+      this.clock < this.steered + 1.2
+    )
+      this.destination = this.nextThing();
+    if (this.clock < this.steered + 1.2) return;
+    const { destination } = this;
+    if (destination) step.copy(destination.group.position).sub(position);
+    else step.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)).multiplyScalar(60);
+    const far = Math.hypot(step.x, step.z);
+    const off = angleTo(this.yaw, Math.atan2(step.x, step.z));
+    // Too close to turn in: fly on, then come round again.
+    const tight = Math.abs(off) > 0.9 && far < 60;
+    let rise = Math.atan2(step.y, Math.max(far, 1)) / 0.5;
+    for (let reach = 8; reach < 90; reach += 8) {
+      const floor =
+        this.heightAt(
+          position.x + Math.sin(this.yaw) * reach,
+          position.z + Math.cos(this.yaw) * reach
+        ) + 13;
+      rise = Math.max(rise, Math.atan2(floor - position.y, reach) / 0.4);
+    }
+    this.guided = {
+      x: tight ? 0 : clamp(-off * 1.6, -0.8, 0.8),
+      y: clamp(rise, -0.7, 1),
+    };
+  }
+
+  /** The closest thing left, with a preference for what is ahead. */
+  private nextThing() {
+    let best: Thing | undefined;
+    let score = Infinity;
+    for (const thing of this.things) {
+      if (thing.popped || thing.item.unlisted) continue;
+      const { home } = thing;
+      const x = home.x - this.position.x;
+      const z = home.z - this.position.z;
+      const value =
+        Math.hypot(x, z) *
+        (1 + Math.abs(angleTo(this.yaw, Math.atan2(x, z))) * 0.5);
+      if (value < score) {
+        score = value;
+        best = thing;
+      }
+    }
+    return best;
   }
 
   private updateBricks(dt: number) {
