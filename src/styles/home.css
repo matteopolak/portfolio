@@ -1,0 +1,526 @@
+/*
+ * The home page. Without JavaScript it is a plain document: the list, then
+ * every card. `html.js` turns it into a full-screen game with a sidebar.
+ * The signs keep one palette (black, white, signal yellow) day and night;
+ * cards follow the site theme.
+ */
+html.home {
+  --board: 21rem;
+  --panel: 25rem;
+  --gap: 0.75rem;
+  background: var(--paper);
+}
+
+.home :is(h1, h2, h3, p) {
+  text-wrap: pretty;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.85rem 0.9rem;
+  color: #15171a;
+  background: #ffc20e;
+}
+
+.who h1 {
+  margin: 0;
+  font-size: 1.32rem;
+  font-weight: 700;
+  white-space: nowrap;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+
+.who p {
+  margin: 0;
+  font-size: 0.82rem;
+}
+
+.topbar nav {
+  display: flex;
+  gap: 0.2rem 0.75rem;
+  margin-left: auto;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.topbar a:hover {
+  color: inherit;
+  text-decoration-thickness: 0.18em;
+}
+
+.topbar :focus-visible {
+  outline-color: #15171a;
+  outline-offset: 2px;
+}
+
+.menu,
+.home:not(.js)
+  :is(
+    #game,
+    .labels,
+    .intro button,
+    .intro .keys,
+    .hud,
+    .panel__controls,
+    .toast
+  ) {
+  display: none;
+}
+
+.home:not(.js) :is(.topbar, .board, #main) {
+  max-width: 46rem;
+  margin-inline: auto;
+}
+
+.home .card {
+  padding: 1.25rem;
+  font-size: 0.94rem;
+  line-height: 1.5;
+}
+
+.home .body p:first-child {
+  margin-top: 1rem;
+}
+
+.home .post {
+  margin-top: 0.2rem !important;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.home .tags--big li {
+  padding: 0.4rem 0.75rem;
+  font-size: 0.98rem;
+}
+
+/* --- with JavaScript --------------------------------------------------------- */
+
+.home.js,
+.home.js body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  scrollbar-gutter: auto;
+}
+
+.home.js body {
+  /* The sky before (or without) WebGL. */
+  background: linear-gradient(#3f8bd6, #bfe0ee 62%, #2c86a0 62.2%, #155a80);
+}
+
+.home.js[data-site-theme='night'] body {
+  background: linear-gradient(#0a1226, #1c2a44 62%, #122238 62.2%, #0a1424);
+}
+
+#game {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 700ms ease;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  outline: none;
+}
+
+.is-ready #game {
+  opacity: 1;
+}
+
+.is-ready.is-flying #game {
+  cursor: crosshair;
+}
+
+.is-ready.is-over #game {
+  cursor: pointer;
+}
+
+.home.js .topbar {
+  position: fixed;
+  z-index: 4;
+  height: 4.3rem;
+  top: var(--gap);
+  left: var(--gap);
+  width: var(--board);
+  border-radius: 6px 6px 0 0;
+}
+
+.home.js .board {
+  position: fixed;
+  z-index: 3;
+  top: calc(var(--gap) + 4.3rem);
+  bottom: var(--gap);
+  left: var(--gap);
+  width: var(--board);
+  border-radius: 0 0 6px 6px;
+}
+
+.home.js .intro {
+  position: fixed;
+  z-index: 2;
+  bottom: clamp(1.5rem, 7vh, 4.5rem);
+  left: calc(
+    var(--board) + var(--gap) + (100vw - var(--board) - var(--gap)) / 2
+  );
+  display: grid;
+  justify-items: center;
+  width: min(29rem, calc(100vw - var(--board) - 4rem));
+  padding: 1.25rem 1.5rem 1.1rem;
+  border-radius: 6px;
+  color: #f4f4f0;
+  background: #15171a;
+  text-align: center;
+  transform: translateX(-50%);
+  transition:
+    opacity 250ms ease,
+    transform 250ms ease,
+    visibility 0s 250ms;
+}
+
+.home.js .intro p {
+  margin: 0;
+  font-size: 1.02rem;
+  line-height: 1.45;
+}
+
+.home.js .intro button {
+  margin: 1rem 0 0.85rem;
+  padding: 0.75rem 1.9rem;
+  border: 0;
+  border-radius: 4px;
+  color: #15171a;
+  background: #ffc20e;
+  font: 700 1.15rem/1.2 var(--font-sans);
+  cursor: pointer;
+}
+
+.home.js .intro button:hover {
+  background: #ffd658;
+}
+
+.home.js .intro button:disabled {
+  color: #c9ccd1;
+  background: #3a3d43;
+  cursor: progress;
+}
+
+.home.js .intro .keys {
+  color: #c3c7cc;
+  font-size: 0.78rem;
+}
+
+.keys b {
+  color: #f4f4f0;
+}
+
+.keys--touch {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .keys--touch {
+    display: block;
+  }
+
+  .keys--mouse {
+    display: none;
+  }
+}
+
+.is-started .intro,
+.has-card .intro,
+.no-game .intro {
+  visibility: hidden;
+  opacity: 0;
+  transform: translate(-50%, 1rem);
+}
+
+.home.js .panel {
+  position: fixed;
+  z-index: 5;
+  top: var(--gap);
+  right: var(--gap);
+  display: flex;
+  visibility: hidden;
+  flex-direction: column;
+  width: var(--panel);
+  max-height: calc(100% - var(--gap) * 2);
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--paper-bright);
+  opacity: 0;
+  transform: translateX(1.5rem);
+  transition:
+    opacity 220ms ease,
+    transform 320ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    visibility 0s 320ms;
+}
+
+.home.js.has-card .panel {
+  visibility: visible;
+  opacity: 1;
+  transform: none;
+  transition-delay: 0s;
+}
+
+.home.js .card {
+  display: none;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.home.js .card.is-open {
+  display: block;
+}
+
+.panel__controls {
+  display: flex;
+  flex: none;
+  gap: 0.4rem;
+  padding: 0.7rem 1.25rem;
+  border-top: 1px solid var(--soft-rule);
+}
+
+.panel__controls button {
+  min-width: 2.6rem;
+  padding: 0.55rem 0.8rem;
+  border: 0;
+  border-radius: 4px;
+  color: var(--ink);
+  background: color-mix(in oklch, var(--ink) 11%, var(--paper-bright));
+  font: 700 0.9rem/1.2 var(--font-sans);
+  cursor: pointer;
+}
+
+.panel__controls button:hover {
+  background: color-mix(in oklch, var(--ink) 20%, var(--paper-bright));
+}
+
+.panel__controls .panel__close {
+  margin-left: auto;
+  color: #15171a;
+  background: #ffc20e;
+}
+
+.panel__controls .panel__close:hover {
+  background: #ffd658;
+}
+
+.labels {
+  position: fixed;
+  z-index: 1;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  overflow: hidden;
+  border-radius: 3px;
+  color: #f4f4f0;
+  background: #15171ae0;
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  will-change: transform;
+}
+
+.label b {
+  padding: 0.25rem 0.4rem;
+  color: #15171a;
+  background: #ffc20e;
+}
+
+.label span {
+  padding: 0.25rem 0.5rem;
+}
+
+.hud {
+  position: fixed;
+  z-index: 2;
+  right: var(--gap);
+  bottom: var(--gap);
+  display: grid;
+  justify-items: end;
+  gap: 0.6rem;
+}
+
+#radar {
+  width: 8.1rem;
+  height: 8.1rem;
+  opacity: 0;
+  transition: opacity 300ms ease;
+}
+
+.is-flying #radar {
+  opacity: 1;
+}
+
+.hud__buttons {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.hud button,
+.menu {
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  border-radius: 4px;
+  color: #f4f4f0;
+  background: #15171a;
+  font: 700 0.8rem/1.2 var(--font-sans);
+  cursor: pointer;
+}
+
+.hud button:hover {
+  background: #34373d;
+}
+
+.hud button[aria-pressed='true'] {
+  color: #15171a;
+  background: #ffc20e;
+}
+
+.hud :focus-visible {
+  outline-offset: 2px;
+}
+
+.has-card .hud,
+.no-game .hud {
+  visibility: hidden;
+}
+
+.toast {
+  position: fixed;
+  z-index: 6;
+  top: 1.5rem;
+  left: 50%;
+  margin: 0;
+  padding: 0.7rem 1.1rem;
+  border-radius: 4px;
+  color: #15171a;
+  background: #ffc20e;
+  font-weight: 700;
+  opacity: 0;
+  transform: translate(-50%, -4rem);
+  transition:
+    transform 350ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 200ms ease;
+  pointer-events: none;
+}
+
+.toast.is-on {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+/* --- narrow screens: the list is a drawer and cards come up from the bottom --- */
+
+@media (max-width: 60rem) {
+  .home.js {
+    --board: min(22rem, 100vw);
+    --gap: 0px;
+  }
+
+  .home.js .topbar {
+    z-index: 7;
+    height: 3.55rem;
+    width: 100%;
+    padding: 0.6rem 0.75rem;
+    border-radius: 0;
+  }
+
+  .home.js .topbar nav {
+    gap: 0.9rem;
+    font-size: 0.78rem;
+  }
+
+  .who h1 {
+    font-size: 1.05rem;
+  }
+
+  .who p {
+    font-size: 0.74rem;
+  }
+
+  .home.js .menu {
+    display: block;
+    min-height: 2.4rem;
+  }
+
+  .home.js .board {
+    z-index: 6;
+    top: 3.55rem;
+    right: 0;
+    left: auto;
+    visibility: hidden;
+    width: var(--board);
+    border-radius: 0;
+    transform: translateX(100%);
+    transition:
+      transform 280ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      visibility 0s 280ms;
+  }
+
+  .home.js.has-menu .board {
+    visibility: visible;
+    transform: none;
+    transition-delay: 0s;
+  }
+
+  .home.js .row {
+    padding-block: 0.5rem;
+  }
+
+  .home.js .intro {
+    bottom: 4.5rem;
+    left: 50%;
+    width: min(26rem, calc(100vw - 1.5rem));
+  }
+
+  .home.js .panel {
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    max-width: 34rem;
+    max-height: 56%;
+    margin-inline: auto;
+    border-radius: 10px 10px 0 0;
+    transform: translateY(2rem);
+  }
+
+  .hud {
+    right: 0.6rem;
+    bottom: 0.6rem;
+  }
+
+  #radar {
+    width: 6.2rem;
+    height: 6.2rem;
+  }
+
+  .toast {
+    top: 4.4rem;
+    width: max-content;
+    max-width: calc(100vw - 1.5rem);
+  }
+}
+
+@media (max-width: 24rem) {
+  .home.js .topbar nav a:nth-child(3) {
+    display: none;
+  }
+}

@@ -4,17 +4,12 @@ All resume/portfolio content lives in `portfolio.toml` at the project root. It i
 
 ## How it works
 
-`portfolio.toml` → `src/lib/config.ts` (`?raw` import + `smol-toml` parse) → individual components.
+`portfolio.toml` → `src/lib/config.ts` (`?raw` import + `smol-toml` parse) → `src/game/items.ts` → the home page.
 
 ```
 portfolio.toml
     ├── src/lib/config.ts        # parse + filter (website)
-    │    ├── Header.astro        # name, contact, socials
-    │    ├── Experience.astro    # config.job[]
-    │    ├── Projects.astro      # config.project[]
-    │    ├── Education.astro     # config.education
-    │    ├── Skills.astro        # config.skills
-    │    └── Achievements.astro  # config.achievements.items
+    │    └── src/game/items.ts    # jobs, education, skills, contact → gates on the home page
     └── resume/resume.typ        # Typst resume template (→ resume GitHub release → /resume.pdf)
 ```
 

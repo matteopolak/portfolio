@@ -156,7 +156,7 @@ class LodestoneGameElement extends HTMLElement {
           display: block;
           margin: 2rem 0;
           color: #151515;
-          font-family: 'Open Sans Variable', 'Helvetica Neue', Arial, sans-serif;
+          font-family: B612, 'Helvetica Neue', Arial, sans-serif;
         }
         :host([mode='modal']) {
           position: relative;

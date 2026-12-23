@@ -6,7 +6,7 @@ The favicon pipeline turns one authored SVG into every raster fallback used by t
 
 ## How it works
 
-`src/assets/favicon.svg` is the source of truth. `scripts/generate-favicons.ts` uses Sharp to render the 32px browser icon, 180px Apple touch icon, 512px social image, root ICO fallback, and legacy WebP fallback. It compares bytes before writing so repeated runs do not touch unchanged files.
+`src/assets/favicon.svg` is the source of truth. `scripts/generate-favicons.ts` uses Sharp to render the 32px browser icon, 180px Apple touch icon, 512px icon, root ICO fallback, and legacy WebP fallback. It also turns `src/assets/social.webp` (a picture from the game) into the 1200x630 social preview. It compares bytes before writing so repeated runs do not touch unchanged files.
 
 The raster imports and SVG pass through Vite with inlining disabled. Vite emits content-hashed URLs, so changing the source also changes the URL seen by mobile icon caches. The root `/favicon.ico` remains available for clients that request it implicitly.
 

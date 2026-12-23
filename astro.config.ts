@@ -38,6 +38,9 @@ export default defineConfig({
         'd3-time-format',
         'dompurify',
         'marked',
+        'three',
+        'three/examples/jsm/loaders/GLTFLoader.js',
+        'three/examples/jsm/libs/meshopt_decoder.module.js',
       ],
     },
     server: {

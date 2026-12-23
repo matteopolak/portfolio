@@ -249,8 +249,8 @@ test('truncate flags cut text', () => {
 });
 
 test('resolveTheme finds by id, name or next', () => {
-  assert.equal(resolveTheme('Midnight', defaultTheme)?.id, 'midnight');
-  assert.equal(resolveTheme(' moss ', defaultTheme)?.id, 'moss');
+  assert.equal(resolveTheme('Night', defaultTheme)?.id, 'night');
+  assert.equal(resolveTheme(' day ', defaultTheme)?.id, 'day');
   assert.equal(resolveTheme('next', defaultTheme), themes[1]);
   assert.equal(resolveTheme('next', themes.at(-1)!), themes[0]);
   assert.equal(resolveTheme('nope', defaultTheme), undefined);
@@ -410,7 +410,7 @@ test('site tools run against the data', async () => {
     available: { id: string }[];
     current: { id: string };
   };
-  assert.equal(listing.current.id, 'ember');
+  assert.equal(listing.current.id, defaultTheme.id);
   assert.deepEqual(
     listing.available.map((t) => t.id),
     themes.map((t) => t.id)

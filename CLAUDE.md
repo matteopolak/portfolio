@@ -22,8 +22,8 @@ All portfolio content lives in a single `portfolio.toml` at the root. It is the 
 ```
 portfolio.toml
   → src/lib/config.ts (parsed at build time via smol-toml, exports typed config object)
-  → src/components/*.astro (each section reads from config)
-  → src/pages/index.astro (assembles components into the page)
+  → src/game/items.ts (turns the content into gates A1, B1, ... at build time)
+  → src/pages/index.astro (list, cards and the 3D game that shows them)
   → resume/resume.typ (separate Typst file reads portfolio.toml for PDF output)
 ```
 
@@ -68,13 +68,17 @@ The PDF resume (`pnpm resume`) must fit on a **single page**. When editing
 - `src/types/config.ts` — TypeScript types for the config shape
 - `src/lib/bold.ts` — parses `*word*` syntax into `<strong>` tags for rich text fields
 
+### The game
+
+The home page is a three.js flying game with a list beside it (`src/game/`, `docs/game.md`). Every card is server-rendered HTML; the page must keep working without WebGL and without JavaScript. Models are built by Blender scripts in `models/` (`docs/3d-models.md`) and committed as `src/game/assets/*.bin`. When you add a project, add a model named after its slug; when you add a job, add its colours and logo to `liveries` in `src/game/items.ts`.
+
 ### Blog
 
 Markdown posts go in `src/content/blog/`. Frontmatter requires `title` and `date` (YYYY-MM-DD); `description` is optional. The filename becomes the slug. Posts are sorted by date descending.
 
 ### Svelte islands
 
-Stateful UI (palette button, blog TOC, Bauhaus pattern, code workspace) is Svelte 5 in `src/components/svelte/`, mounted as SSR'd Astro islands. Keep workers, CodeMirror/LSP and anything covered by `node --test` in plain `.ts`, keep COOP/COEP headers, and never use `client:only` for content. See `docs/svelte-islands.md`. `pnpm check:seo` validates built-page metadata.
+Stateful UI outside the game (blog TOC, code workspace) is Svelte 5 in `src/components/svelte/`, mounted as SSR'd Astro islands. Keep workers, CodeMirror/LSP and anything covered by `node --test` in plain `.ts`, keep COOP/COEP headers, and never use `client:only` for content. See `docs/svelte-islands.md`. `pnpm check:seo` validates built-page metadata.
 
 ### Styling
 

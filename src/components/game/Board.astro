@@ -1,0 +1,244 @@
+---
+import { Image } from 'astro:assets';
+import type { BoardSection } from '../../game/items';
+
+interface Props {
+  sections: BoardSection[];
+  total: number;
+}
+const { sections, total } = Astro.props;
+---
+
+<nav class="board" id="board" aria-label="Everything on this site">
+  <div class="board__scroll">
+    {
+      sections.map((section) => (
+        <section>
+          <h2 class="board__heading">
+            <span class="sign" aria-hidden="true">{section.letter}</span>
+            {section.heading}
+          </h2>
+          <ul>
+            {section.entries.map((entry) => (
+              <li>
+                <a class="row" href={`#${entry.id}`} data-item={entry.id}>
+                  <span class="row__gate">{entry.gate}</span>
+                  <span class="row__mark">
+                    {entry.logo ? (
+                      <img src={entry.logo} alt="" width="22" height="22" />
+                    ) : entry.thumb ? (
+                      <Image src={entry.thumb} alt="" width={72} height={72} loading="lazy" />
+                    ) : (
+                      <i style={`background:${entry.colors[0]}`} />
+                    )}
+                  </span>
+                  <span class="row__text">
+                    <span class="row__label">{entry.label}</span>
+                    <span class="row__detail">{entry.detail}</span>
+                  </span>
+                  <span class="row__when">{entry.when}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))
+    }
+  </div>
+  <div class="board__foot">
+    <span role="status"><b data-count>0</b> of {total} popped</span>
+    <button type="button" data-reset hidden>Reset</button>
+  </div>
+</nav>
+
+<style>
+  .board {
+    display: flex;
+    flex-direction: column;
+    color: #f4f4f0;
+    background: #15171a;
+  }
+
+  .board__scroll {
+    flex: 1;
+    min-height: 0;
+    padding: 0 0.6rem 1rem;
+    overflow-y: auto;
+    scrollbar-color: #4a4e55 transparent;
+    scrollbar-width: thin;
+    overscroll-behavior: contain;
+  }
+
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .board__heading {
+    position: sticky;
+    z-index: 1;
+    top: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin: 0 -0.6rem;
+    padding: 1.1rem 0.9rem 0.5rem;
+    background: #15171a;
+    font-size: 1rem;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+
+  .sign {
+    display: grid;
+    width: 1.6rem;
+    height: 1.6rem;
+    place-items: center;
+    border-radius: 3px;
+    color: #15171a;
+    background: #ffc20e;
+    font-size: 1.05rem;
+  }
+
+  .row {
+    /* Clear the sticky heading when scrolled to. */
+    scroll-margin: 3.4rem 0 0.5rem;
+    display: grid;
+    grid-template-columns: 1.9rem 2.1rem minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.34rem 0.45rem 0.34rem 0.4rem;
+    border-radius: 4px;
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .row:hover {
+    color: inherit;
+    background: #2a2d32;
+  }
+
+  .row:focus-visible {
+    outline: 2px solid #ffc20e;
+    outline-offset: -2px;
+  }
+
+  .row[aria-current='true'] {
+    color: #15171a;
+    background: #ffc20e;
+  }
+
+  .row__gate {
+    color: #ffc20e;
+    font-size: 0.8rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .row[aria-current='true'] :is(.row__gate, .row__detail, .row__when) {
+    color: #15171a;
+  }
+
+  .row__mark {
+    display: grid;
+    width: 2.1rem;
+    height: 2.1rem;
+    place-items: center;
+  }
+
+  .row__mark img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  /* Logos were drawn for light backgrounds. */
+  .row__mark img[src$='.svg'] {
+    width: 1.9rem;
+    height: 1.9rem;
+    padding: 0.3rem;
+    border-radius: 50%;
+    background: #fffdf8;
+  }
+
+  .row__mark i {
+    width: 0.85rem;
+    height: 1rem;
+    border: 1px solid #ffffff59;
+    border-radius: 50% 50% 48% 48%;
+  }
+
+  .row__text {
+    display: grid;
+    min-width: 0;
+    line-height: 1.25;
+  }
+
+  .row__label,
+  .row__detail {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .row__label {
+    font-size: 0.86rem;
+    font-weight: 700;
+  }
+
+  .row__detail,
+  .row__when {
+    color: #b9bdc3;
+    font-size: 0.7rem;
+  }
+
+  .row__when {
+    white-space: nowrap;
+  }
+
+  /* A popped balloon leaves an outline. */
+  .row[data-popped] .row__label::after {
+    margin-left: 0.4rem;
+    color: #7fd69b;
+    font-size: 0.75rem;
+    content: '✓' / 'popped';
+  }
+
+  .row[data-popped][aria-current='true'] .row__label::after {
+    color: inherit;
+  }
+
+  .board__foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 2.9rem;
+    padding: 0.4rem 0.9rem;
+    border-top: 1px solid #3a3d43;
+    color: #d4d7db;
+    font-size: 0.8rem;
+  }
+
+  .board__foot b {
+    color: #ffc20e;
+  }
+
+  .board__foot button {
+    padding: 0.3rem 0.6rem;
+    border: 0;
+    border-radius: 3px;
+    color: #f4f4f0;
+    background: #34373d;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .board__foot button:hover {
+    background: #474b52;
+  }
+
+  :global(html:not(.js)) .board__foot {
+    display: none;
+  }
+</style>

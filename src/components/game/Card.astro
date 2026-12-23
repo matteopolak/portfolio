@@ -1,0 +1,159 @@
+---
+import type { ImageMetadata } from 'astro';
+import { Image } from 'astro:assets';
+
+interface Props {
+  id: string;
+  gate: string;
+  title: string;
+  /** Line under the title. */
+  meta?: string;
+  logo?: string;
+  thumb?: ImageMetadata;
+}
+const { id, gate, title, meta, logo, thumb } = Astro.props;
+---
+
+<article class="card" id={id} aria-labelledby={`${id}-title`} tabindex="-1">
+  <header>
+    <span class="gate">{gate}</span>
+    {logo && <img class="logo" src={logo} alt="" width="40" height="40" />}
+    {thumb && <Image class="thumb" src={thumb} alt="" width={240} height={240} loading="lazy" />}
+  </header>
+  <h3 id={`${id}-title`}>{title}</h3>
+  {meta && <p class="meta">{meta}</p>}
+  <slot />
+</article>
+
+<style>
+  .card {
+    color: var(--ink);
+    background: var(--paper-bright);
+  }
+
+  .card:focus {
+    outline: none;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 2.6rem;
+  }
+
+  .gate {
+    padding: 0.3rem 0.6rem;
+    border-radius: 4px;
+    color: #15171a;
+    background: #ffc20e;
+    font-size: 1.3rem;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+
+  .logo {
+    width: auto;
+    min-width: 2.5rem;
+    max-width: 5rem;
+    height: 2.35rem;
+    padding: 0.4rem;
+    border-radius: 4px;
+    object-fit: contain;
+    background: #fffdf8;
+  }
+
+  /* The 3D model stands in for the picture when the game is running. */
+  .thumb {
+    width: 7rem;
+    height: 7rem;
+    object-fit: contain;
+  }
+
+  :global(html.has-game) .thumb {
+    display: none;
+  }
+
+  h3 {
+    margin: 0.9rem 0 0;
+    font-size: 1.65rem;
+    font-weight: 700;
+    line-height: 1.12;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+  }
+
+  .meta {
+    margin: 0.35rem 0 0;
+    color: var(--muted);
+    font-size: 0.86rem;
+  }
+
+  .card :global(:is(ul, ol)) {
+    display: grid;
+    gap: 0.65rem;
+    margin: 1.1rem 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .card :global(ul.bullets > li) {
+    position: relative;
+    padding-left: 1.05rem;
+  }
+
+  .card :global(ul.bullets > li)::before {
+    position: absolute;
+    top: 0.52em;
+    left: 0;
+    width: 0.45rem;
+    height: 0.45rem;
+    border-radius: 50%;
+    background: var(--accent-1);
+    box-shadow: 0 0 0 1px color-mix(in oklch, var(--ink) 35%, transparent);
+    content: '';
+  }
+
+  .card :global(p:not(.meta)) {
+    margin: 1rem 0 0;
+  }
+
+  .card :global(.tags) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
+  .card :global(.tags li) {
+    padding: 0.2rem 0.5rem;
+    border: 1px solid color-mix(in oklch, var(--ink) 26%, transparent);
+    border-radius: 3px;
+    font-size: 0.78rem;
+  }
+
+  .card :global(.links) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .card :global(.links a) {
+    padding: 0.5rem 0.8rem;
+    border-radius: 4px;
+    color: var(--paper-bright);
+    background: var(--ink);
+    font-size: 0.85rem;
+    font-weight: 700;
+    text-decoration: none;
+  }
+
+  .card :global(.links a:hover) {
+    color: #15171a;
+    background: #ffc20e;
+  }
+
+  .card :global(.note) {
+    color: var(--muted);
+    font-size: 0.82rem;
+  }
+</style>

@@ -1,34 +1,3 @@
-<script lang="ts">
-  import { generateBauhausPattern } from '../../lib/bauhaus';
-  import BauhausPattern from './BauhausPattern.svelte';
-
-  interface Props {
-    seed: string;
-  }
-
-  const { seed }: Props = $props();
-
-  const completePatternSeed = (base: string, set: number) => {
-    for (let attempt = 0; attempt < 10_000; attempt += 1) {
-      const candidate = `demo-loader-${base}-${set}-${attempt}`;
-      const pattern = generateBauhausPattern({
-        columns: 6,
-        rows: 6,
-        seed: candidate,
-        density: 1,
-      });
-      if (pattern.shapes.every((shape) => shape.kind !== 'empty')) {
-        return candidate;
-      }
-    }
-    throw new Error(`Could not generate a complete loader pattern for ${base}`);
-  };
-
-  const patternSeeds = $derived(
-    Array.from({ length: 3 }, (_, set) => completePatternSeed(seed, set))
-  );
-</script>
-
 <div
   class="project-demo-loading"
   data-project-demo-loading
@@ -36,7 +5,7 @@
   aria-live="polite"
 >
   <div
-    class="project-demo-loading__mosaic"
+    class="project-demo-loading__balloon"
     data-project-demo-loading-progress
     role="progressbar"
     aria-label="Loading demo"
@@ -44,21 +13,13 @@
     aria-valuemax="100"
     aria-valuenow="0"
   >
-    {#each patternSeeds as patternSeed, index (patternSeed)}
-      <div
-        class="project-demo-loading__pattern"
-        style="--pattern-delay: {index * 2.4}s"
-        aria-hidden="true"
-      >
-        <BauhausPattern
-          columns={6}
-          rows={6}
-          seed={patternSeed}
-          density={1}
-          cropEdges={false}
-        />
-      </div>
-    {/each}
+    <svg viewBox="0 0 48 72" aria-hidden="true">
+      <path d="M24 53c-3 6 4 8 0 17" />
+      <path
+        d="M24 2c11 0 19 9 19 21 0 14-10 25-19 27C15 48 5 37 5 23 5 11 13 2 24 2Zm-4 51 4-4 4 4Z"
+      />
+      <path d="M13 21c0-6 3-10 8-12" />
+    </svg>
   </div>
   <p data-project-demo-loading-label>Loading demo…</p>
 </div>
@@ -93,74 +54,33 @@
     pointer-events: none;
   }
 
-  .project-demo-loading__mosaic {
-    position: relative;
-    width: 5.4rem;
-    aspect-ratio: 1;
+  .project-demo-loading__balloon svg {
+    display: block;
+    width: 3.4rem;
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    transform-origin: 50% 100%;
+    animation: project-demo-bob 2.4s ease-in-out infinite alternate;
   }
 
-  .project-demo-loading__pattern {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
+  .project-demo-loading__balloon path:nth-child(2) {
+    fill: var(--accent-1);
+    stroke: none;
   }
 
-  .project-demo-loading__pattern :global(.pattern-region) {
-    opacity: 0;
-    pointer-events: none;
-    transform: scale(0.82);
-    animation: project-demo-cell-cycle 7.2s ease-in-out infinite both;
-    animation-delay: calc(var(--pattern-delay) + var(--cell-delay, 0ms));
+  .project-demo-loading__balloon path:nth-child(3) {
+    stroke: #fff;
+    stroke-width: 3;
   }
 
-  .project-demo-loading__pattern
-    :global(.pattern-region[data-column='0'][data-row='0']) {
-    --cell-delay: 0ms;
-  }
-
-  .project-demo-loading__pattern
-    :global(.pattern-region[data-column='2'][data-row='0']),
-  .project-demo-loading__pattern
-    :global(.pattern-region[data-column='0'][data-row='2']) {
-    --cell-delay: 70ms;
-  }
-
-  .project-demo-loading__pattern
-    :global(.pattern-region[data-column='4'][data-row='0']),
-  .project-demo-loading__pattern
-    :global(.pattern-region[data-column='2'][data-row='2']),
-  .project-demo-loading__pattern
-    :global(.pattern-region[data-column='0'][data-row='4']) {
-    --cell-delay: 140ms;
-  }
-
-  .project-demo-loading__pattern
-    :global(.pattern-region[data-column='4'][data-row='2']),
-  .project-demo-loading__pattern
-    :global(.pattern-region[data-column='2'][data-row='4']) {
-    --cell-delay: 210ms;
-  }
-
-  .project-demo-loading__pattern
-    :global(.pattern-region[data-column='4'][data-row='4']) {
-    --cell-delay: 280ms;
-  }
-
-  @keyframes project-demo-cell-cycle {
-    0%,
-    3% {
-      opacity: 0;
-      transform: scale(0.82);
+  @keyframes project-demo-bob {
+    from {
+      transform: translateY(3px) rotate(-5deg);
     }
-    10%,
-    25% {
-      opacity: 1;
-      transform: none;
-    }
-    33%,
-    100% {
-      opacity: 0;
-      transform: scale(0.94);
+    to {
+      transform: translateY(-3px) rotate(5deg);
     }
   }
 
@@ -190,13 +110,8 @@
       transition: none;
     }
 
-    .project-demo-loading__pattern :global(.pattern-region) {
+    .project-demo-loading__balloon svg {
       animation: none;
-    }
-
-    .project-demo-loading__pattern:first-child :global(.pattern-region) {
-      opacity: 1;
-      transform: none;
     }
   }
 </style>

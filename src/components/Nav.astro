@@ -1,214 +1,133 @@
 ---
-import { ArrowDown } from '@lucide/astro';
-import PaletteButton from './svelte/PaletteButton.svelte';
+import config from '../lib/config';
+
 const { pathname } = Astro.url;
-
 const links = [
-  { name: 'Portfolio', href: '/' },
-  { name: 'Blog', href: '/blog' },
+  { name: 'Fly', href: '/' },
   { name: 'Projects', href: '/projects' },
+  { name: 'Blog', href: '/blog' },
+  { name: 'Playgrounds', href: '/playground' },
 ];
-
-const isActive = (href: string) =>
-  href === '/'
-    ? pathname === '/' || pathname.startsWith('/index')
-    : pathname.startsWith(href);
+const isActive = (href: string) => href !== '/' && pathname.startsWith(href);
 ---
 
 <nav class="site-nav" aria-label="Primary navigation">
-  <PaletteButton client:load transition:persist="site-palette" />
-  <a
-    class="site-nav__mark"
-    href="/"
-    aria-label="Matthew Polak, home"
-    data-astro-history="push"
-  >
-    <svg viewBox="0 0 56 56" aria-hidden="true">
-      <defs>
-        <clipPath id="nav-m-clip">
-          <path d="M5 51V5H15L28 23L41 5H51V51H40V22L28 39L16 22V51Z" />
-        </clipPath>
-      </defs>
-      <g clip-path="url(#nav-m-clip)">
-        <rect width="56" height="56" fill="var(--paper)" />
-        <circle class="mark-2" cx="48" cy="48" r="52" />
-        <circle class="mark-1" cx="48" cy="48" r="34" />
-        <circle class="mark-3" cx="48" cy="48" r="17" />
-      </g>
-    </svg>
-  </a>
-  <div class="site-nav__links">
-    {
-      links.map(({ name, href }) => (
-        <a
-          href={href}
-          data-astro-history="push"
-          aria-current={isActive(href) ? 'page' : undefined}
-          class:list={['site-nav__link', { 'is-active': isActive(href) }]}
-        >
-          <span class="site-nav__label" data-text={name}>
+  <div class="site-nav__inner">
+    <a class="site-nav__name" href="/" data-astro-reload>{config.name}</a>
+    <div class="site-nav__links">
+      {
+        links.map(({ name, href }) => (
+          <a
+            href={href}
+            data-astro-history="push"
+            data-astro-reload={href === '/' ? true : undefined}
+            aria-current={isActive(href) ? 'page' : undefined}
+          >
             {name}
-          </span>
-        </a>
-      ))
-    }
+          </a>
+        ))
+      }
+      <a href="/resume.pdf">Résumé</a>
+    </div>
+    <button type="button" data-night-toggle aria-pressed="false">Night</button>
   </div>
-  <a
-    href="/resume.pdf"
-    class="site-nav__resume"
-  >
-    Résumé <ArrowDown aria-hidden="true" />
-  </a>
 </nav>
+
+<script>
+  import { chooseTheme, currentTheme, SITE_THEME_EVENT } from '../lib/theme-client';
+  import { themes } from '../lib/themes';
+
+  const button = () => document.querySelector<HTMLButtonElement>('[data-night-toggle]');
+  const show = () => button()?.setAttribute('aria-pressed', String(currentTheme().dark));
+  // Delegated: view transitions replace the button on every navigation.
+  document.addEventListener('click', (event) => {
+    if ((event.target as Element).closest('[data-night-toggle]'))
+      chooseTheme(themes.find(({ dark }) => dark !== currentTheme().dark)!);
+  });
+  document.addEventListener(SITE_THEME_EVENT, show);
+  document.addEventListener('astro:page-load', show);
+  show();
+</script>
 
 <style>
   .site-nav {
+    background: #15171a;
+  }
+
+  .site-nav__inner {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0.75rem;
-    padding: 0.65rem 0;
+    gap: 0.4rem 1.5rem;
+    width: min(100% - 2rem, 72rem);
+    margin-inline: auto;
+    padding: 0.7rem 0;
   }
 
-  .site-nav__mark {
-    display: grid;
-    width: 3.25rem;
-    aspect-ratio: 1;
-    padding: 0.65rem;
-    flex: 0 0 auto;
-    place-items: center;
-    background: var(--ink);
+  .site-nav__name {
+    padding: 0.45rem 0.75rem;
+    border-radius: 3px;
+    color: #15171a;
+    background: #ffc20e;
+    font-weight: 700;
+    line-height: 1.2;
+    text-decoration: none;
   }
 
-  .site-nav__mark svg {
-    display: block;
-    width: 100%;
-    height: auto;
-  }
-
-  .mark-1 {
-    fill: var(--accent-1);
-    transition: fill 500ms ease;
-  }
-
-  .mark-2 {
-    fill: var(--accent-2);
-    transition: fill 500ms ease;
-  }
-
-  .mark-3 {
-    fill: var(--accent-3);
-    transition: fill 500ms ease;
+  .site-nav__name:hover {
+    color: #15171a;
+    background: #ffd658;
   }
 
   .site-nav__links {
     display: flex;
+    flex: 1;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0;
+    gap: 0.15rem;
+    font-size: 0.88rem;
   }
 
-  .site-nav__link,
-  .site-nav__resume {
-    position: relative;
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    padding: 0.55rem 0.75rem;
-    border-radius: var(--radius-sm);
-    font-size: 0.78rem;
-    font-weight: 700;
-    line-height: 1.1;
+  .site-nav :is(.site-nav__links a, button) {
+    padding: 0.45rem 0.65rem;
+    border: 0;
+    border-radius: 3px;
+    color: #f4f4f0;
+    background: none;
+    font: 700 0.88rem/1.2 var(--font-sans);
     text-decoration: none;
+    cursor: pointer;
   }
 
-  /* Reserve the active (bolder) width so toggling weight never shifts siblings. */
-  .site-nav__label {
-    display: inline-flex;
-    flex-direction: column;
-    align-items: center;
+  .site-nav :is(.site-nav__links a, button):hover {
+    color: #f4f4f0;
+    background: #34373d;
   }
 
-  .site-nav__label::after {
-    display: block;
-    height: 0;
-    overflow: hidden;
-    font-weight: 800;
-    pointer-events: none;
-    user-select: none;
-    visibility: hidden;
-    content: attr(data-text) / '';
+  .site-nav :is([aria-current], [aria-pressed='true']) {
+    color: #15171a;
+    background: #ffc20e;
   }
 
-  .site-nav__link.is-active {
-    font-weight: 800;
-    color: var(--ink);
-  }
-
-  .site-nav__link.is-active::after {
-    position: absolute;
-    bottom: -0.1rem;
-    left: 50%;
-    width: 0.42rem;
-    aspect-ratio: 1;
-    border-radius: 50%;
-    background: var(--accent-1);
-    transform: translateX(-50%);
-    content: '';
-  }
-
-  .site-nav__link:nth-child(2).is-active::after {
-    background: var(--accent-2);
-  }
-
-  .site-nav__link:nth-child(3).is-active::after {
-    background: var(--accent-3);
-  }
-
-  .site-nav__link:not(.is-active):hover {
-    color: var(--ink);
-    background: color-mix(in oklch, var(--ink) 8%, var(--paper));
-  }
-
-  .site-nav__resume {
-    margin-left: auto;
-    padding: 0.65rem 0.8rem;
-    color: var(--accent-3-on);
-    background: var(--accent-3);
-  }
-
-  .site-nav__resume:hover {
-    color: var(--accent-1-on);
-    background: var(--accent-1);
-  }
-
-  .site-nav__resume :global(svg) {
-    width: 0.9rem;
-    height: 0.9rem;
-    stroke-width: 3;
+  .site-nav :focus-visible {
+    outline-color: #ffc20e;
+    outline-offset: 2px;
   }
 
   @media (max-width: 44rem) {
-    .site-nav {
-      gap: 0.85rem;
-    }
-
-    .site-nav__mark {
-      width: 2.75rem;
-      padding: 0.55rem;
+    .site-nav__inner {
+      justify-content: space-between;
     }
 
     .site-nav__links {
-      gap: 0;
+      flex: 1 0 100%;
+      order: 1;
+      margin-inline: -0.5rem;
     }
 
-    .site-nav__link,
-    .site-nav__resume {
-      font-size: 0.68rem;
-    }
-
-    .site-nav__resume {
-      padding: 0.55rem 0.6rem;
+    .site-nav__links a {
+      padding-inline: 0.5rem;
+      font-size: 0.82rem;
     }
   }
-
-
 </style>

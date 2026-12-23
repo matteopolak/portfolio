@@ -8,14 +8,13 @@ const meta = getPageMeta('/playground');
 
 <Layout title={meta.title} description={meta.description}>
   <header class="page-intro">
-    <span class="page-intro__index page-intro__index--projects" aria-hidden="true"></span>
     <h1>{meta.heading}</h1>
   </header>
   <ol class="editorial-list">
     {
       playgroundPages.map((demo, index) => (
         <li class="editorial-item">
-          <span class="editorial-item__number">{String(index + 1).padStart(2, '0')}</span>
+          <span class="editorial-item__number">{`P${index + 1}`}</span>
           <div>
             <h2 class="editorial-item__heading">
               <a class="editorial-item__title" href={demo.path} data-astro-reload>

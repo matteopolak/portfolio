@@ -4,8 +4,8 @@
   "description": "Portfolio, projects and blog of Matthew Polak, software engineer.",
   "start_url": "/",
   "display": "browser",
-  "background_color": "#fdf7e5",
-  "theme_color": "#fdf7e5",
+  "background_color": "#eceff1",
+  "theme_color": "#eceff1",
   "icons": [
     { "src": "/favicon.webp", "sizes": "512x512", "type": "image/webp" }
   ]

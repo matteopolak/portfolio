@@ -2,7 +2,6 @@
 import '../styles/global.css';
 import Head from '../components/Head.astro';
 import Nav from '../components/Nav.astro';
-import BauhausField from '../components/BauhausField.astro';
 import { ClientRouter } from 'astro:transitions';
 
 import config from '../lib/config';
@@ -38,9 +37,8 @@ const documentTitle = buildDocumentTitle(config.name, title, isHome);
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
+    <Nav />
     <div class="site-shell">
-      <BauhausField showHero={!isHome} />
-      <Nav />
       <main id="main" class="site-main" tabindex="-1">
         <slot />
       </main>

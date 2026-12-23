@@ -9,7 +9,6 @@ const meta = getPageMeta('/blog');
 
 <Layout title={meta.title} description={meta.description}>
   <header class="page-intro">
-    <span class="page-intro__index page-intro__index--blog" aria-hidden="true"></span>
     <h1>{meta.heading}</h1>
   </header>
   <ol class="editorial-list">
@@ -17,7 +16,7 @@ const meta = getPageMeta('/blog');
       posts.map((post, index) => (
         <li class="editorial-item">
           <span class="editorial-item__number">
-            {String(index + 1).padStart(2, '0')}
+            {`${posts.length - index}`}
           </span>
           <div>
             <h2 class="editorial-item__heading">

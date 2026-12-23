@@ -1,6 +1,5 @@
 jobs/
 docs/*
-!docs/bauhaus-grid-state.md
 !docs/code-workspace.md
 !docs/jai-formatter.md
 !docs/playground-pages.md
@@ -81,3 +80,10 @@ resume/*.pdf
 jobs/
 /src/generated/favicons/
 .lighthouseci/
+
+# raw Blender exports, packed into src/game/assets by models/pack.ts
+models/raw/
+models/.venv/
+models/__pycache__/
+!docs/3d-models.md
+!docs/game.md

@@ -1,5 +1,5 @@
 /*
- * The site's curated colour themes (see docs/theme-switching.md). Each theme
+ * The site's two colour themes, day and night (see docs/site-design.md). Each
  * has paper and ink, a muted grey, and three accents: a fill, the text colour
  * to use on that fill (`on`) and the colour for accent-coloured text on paper
  * (`text`). Every pair is checked for WCAG AAA by tests/palette-contrast.test.ts.
@@ -33,101 +33,31 @@ export const THEME_STORAGE_KEY = 'site-theme';
 
 export const themes: readonly Theme[] = [
   {
-    id: 'ember',
-    name: 'Ember',
+    id: 'day',
+    name: 'Day',
     dark: false,
-    paper: '#fdf7e5',
-    paperBright: '#fffdf6',
-    ink: '#171717',
-    muted: '#4b4f5e',
+    paper: '#eceff1',
+    paperBright: '#ffffff',
+    ink: '#15171a',
+    muted: '#43484e',
     accents: [
-      { fill: '#9a2e16', on: '#fffdf6', text: '#972d16', light: '#d9b0a6' },
-      { fill: '#e0a526', on: '#141414', text: '#694e12', light: '#e4b142' },
-      { fill: '#0d5e65', on: '#fffdf6', text: '#0d5b62', light: '#9ebfc1' },
+      { fill: '#ffc20e', on: '#15171a', text: '#614700', light: '#ffc20e' },
+      { fill: '#0f4c81', on: '#ffffff', text: '#0f4c81', light: '#a9c6e0' },
+      { fill: '#93200f', on: '#ffffff', text: '#93200f', light: '#e8b4ad' },
     ],
   },
   {
-    id: 'moss',
-    name: 'Moss',
-    dark: false,
-    paper: '#f4f6ec',
-    paperBright: '#fbfcf6',
-    ink: '#14201a',
-    muted: '#44503f',
-    accents: [
-      { fill: '#2a6034', on: '#fffdf6', text: '#285c32', light: '#aabfae' },
-      { fill: '#f2b134', on: '#141414', text: '#684c16', light: '#f2b134' },
-      { fill: '#7a3b6e', on: '#fffdf6', text: '#793a6d', light: '#cbb3c6' },
-    ],
-  },
-  {
-    id: 'slate',
-    name: 'Slate',
-    dark: false,
-    paper: '#eef1f5',
-    paperBright: '#f8fafc',
-    ink: '#10151c',
-    muted: '#444c59',
-    accents: [
-      { fill: '#1d3a6e', on: '#fffdf6', text: '#1d3a6e', light: '#b0bacc' },
-      { fill: '#de9256', on: '#141414', text: '#6b4629', light: '#e6ad80' },
-      { fill: '#91aa97', on: '#141414', text: '#465248', light: '#aabeaf' },
-    ],
-  },
-  {
-    id: 'midnight',
-    name: 'Midnight',
+    id: 'night',
+    name: 'Night',
     dark: true,
-    paper: '#16171c',
-    paperBright: '#1d1f26',
-    ink: '#f3efe4',
-    muted: '#b5b8c4',
+    paper: '#15171a',
+    paperBright: '#1f2226',
+    ink: '#f4f4f0',
+    muted: '#b9bdc3',
     accents: [
-      { fill: '#ff8a73', on: '#141414', text: '#ff8b74', light: '#ffa08e' },
-      { fill: '#f5c85a', on: '#141414', text: '#f5c85a', light: '#f5c85a' },
-      { fill: '#5fd0c4', on: '#141414', text: '#5fd0c4', light: '#5fd0c4' },
-    ],
-  },
-  {
-    id: 'cotton',
-    name: 'Cotton',
-    dark: true,
-    paper: '#1d1a24',
-    paperBright: '#26222f',
-    ink: '#f6f2f8',
-    muted: '#bdb6c9',
-    accents: [
-      { fill: '#5bcefa', on: '#141414', text: '#5bcefa', light: '#5bcefa' },
-      { fill: '#f5a9b8', on: '#141414', text: '#f5a9b8', light: '#f5a9b8' },
-      { fill: '#ffffff', on: '#141414', text: '#ffffff', light: '#ffffff' },
-    ],
-  },
-  {
-    id: 'dusk',
-    name: 'Dusk',
-    dark: false,
-    paper: '#faf5f8',
-    paperBright: '#fffcfd',
-    ink: '#1a1220',
-    muted: '#5a4a62',
-    accents: [
-      { fill: '#a8005c', on: '#fffdf6', text: '#a30059', light: '#e2abc9' },
-      { fill: '#6b3f8c', on: '#fffdf6', text: '#6a3e8b', light: '#c5b4d2' },
-      { fill: '#1f3f9e', on: '#fffdf6', text: '#1f3f9e', light: '#aebadc' },
-    ],
-  },
-  {
-    id: 'prism',
-    name: 'Prism',
-    dark: false,
-    paper: '#fbf8ef',
-    paperBright: '#fffdf7',
-    ink: '#16161a',
-    muted: '#4d4d57',
-    accents: [
-      { fill: '#af0000', on: '#fffdf6', text: '#aa0000', light: '#e5abab' },
-      { fill: '#f5d800', on: '#141414', text: '#5d5200', light: '#f5d800' },
-      { fill: '#1746cf', on: '#fffdf6', text: '#1644c9', light: '#a7b9ed' },
+      { fill: '#ffc20e', on: '#15171a', text: '#ffc20e', light: '#ffc20e' },
+      { fill: '#8ec5f4', on: '#15171a', text: '#8ec5f4', light: '#8ec5f4' },
+      { fill: '#ff9b8a', on: '#15171a', text: '#ff9b8a', light: '#ff9b8a' },
     ],
   },
 ];

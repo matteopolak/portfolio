@@ -39,19 +39,11 @@ function createIco(png: Buffer) {
   return Buffer.concat([header, png]);
 }
 
-/** Default 1200x630 social preview: the monogram on the site's paper colour. */
+/** Default 1200x630 social preview: a picture taken in the game (docs/game.md). */
 async function renderSocialImage() {
-  const mark = await renderPng(440);
-  return sharp({
-    create: {
-      width: 1200,
-      height: 630,
-      channels: 4,
-      background: '#fdf7e5',
-    },
-  })
-    .composite([{ input: mark, gravity: 'center' }])
-    .png({ compressionLevel: 9 })
+  return sharp(resolve(root, 'src/assets/social.webp'))
+    .resize(1200, 630)
+    .jpeg({ quality: 86, mozjpeg: true })
     .toBuffer();
 }
 
@@ -68,7 +60,7 @@ const outputs: [string, Buffer][] = [
   [resolve(generatedDirectory, 'favicon-32x32.png'), favicon32],
   [resolve(generatedDirectory, 'apple-touch-icon.png'), appleTouchIcon],
   [resolve(generatedDirectory, 'icon-512.png'), icon512],
-  [resolve(generatedDirectory, 'og-image.png'), socialImage],
+  [resolve(generatedDirectory, 'og-image.jpg'), socialImage],
   [resolve(publicDirectory, 'favicon.ico'), createIco(favicon32)],
   [resolve(publicDirectory, 'favicon.webp'), legacyWebp],
 ];
