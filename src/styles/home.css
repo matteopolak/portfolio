@@ -197,7 +197,7 @@ html.home {
   }
 }
 
-/* --- take off: a soap bubble like the ones to pop --- */
+/* --- take off: letters over the smoke of a climbing plane --- */
 
 .home.js .intro {
   position: absolute;
@@ -211,142 +211,74 @@ html.home {
   transition: transform 340ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-.bubble {
-  position: relative;
-  display: grid;
-  width: 11.4rem;
-  height: 11.4rem;
+.takeoff {
+  width: min(30rem, 100vw);
   padding: 0;
-  place-items: center;
   border: 0;
-  border-radius: 50%;
-  color: #ffffff;
+  border-radius: 2rem;
   background: none;
-  font: 700 1.55rem/1.1 var(--font-sans);
   cursor: pointer;
   pointer-events: auto;
-  animation: bubble-float 6s ease-in-out infinite;
+  filter: drop-shadow(0 0.5rem 0.7rem #08284d59);
+  animation: takeoff-float 6s ease-in-out infinite;
   transition: transform 260ms cubic-bezier(0.3, 1.8, 0.5, 1);
 }
 
-.bubble .letters {
-  position: relative;
-  width: 118%;
-  transition: transform 260ms cubic-bezier(0.3, 1.8, 0.5, 1);
+.takeoff .plane {
+  transition: transform 420ms cubic-bezier(0.3, 1.4, 0.5, 1);
 }
 
-.bubble:hover .letters {
-  transform: rotate(-3deg);
+.takeoff:hover .plane {
+  transform: translate(9px, -8px);
 }
 
-.bubble__skin {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  border-radius: 50%;
-  background:
-    radial-gradient(ellipse 34% 20% at 32% 20%, #ffffffe6, #ffffff00 100%),
-    radial-gradient(ellipse 12% 7% at 70% 82%, #ffffffb3, #ffffff00 100%),
-    radial-gradient(circle, #0f3f7340 40%, #cfefff1f 62%, #ffffff66 71%);
-  box-shadow:
-    inset 0 0 1.1rem #ffffff73,
-    inset 0 0 0 1.5px #ffffff8c,
-    0 1.2rem 2.4rem -0.8rem #08284d66;
-  animation: bubble-wobble 5s ease-in-out infinite;
+.takeoff:hover {
+  transform: scale(1.05);
 }
 
-/* The colours of a thin film, sliding round the rim. */
-.bubble__skin::before {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: conic-gradient(
-    #ff9ed2,
-    #ffe08a,
-    #9dffd0,
-    #8fd0ff,
-    #c9a4ff,
-    #ff9ed2
-  );
-  opacity: 0.75;
-  mask: radial-gradient(circle, #0000 52%, #000 71%);
-  animation: bubble-film 11s linear infinite;
-  content: '';
-}
-
-.bubble:hover {
-  transform: scale(1.09);
-}
-
-.bubble:active {
+.takeoff:active {
   transform: scale(0.95);
 }
 
-.home .bubble:focus-visible {
+.home .takeoff:focus-visible {
   outline: 3px solid #ffffff;
   outline-offset: 5px;
 }
 
-.bubble:disabled {
+.takeoff:disabled {
   cursor: progress;
 }
 
-.bubble:disabled .letters {
+.takeoff:disabled .letters {
   opacity: 0.55;
 }
 
-@keyframes bubble-float {
+@keyframes takeoff-float {
   50% {
     translate: 0 -0.6rem;
   }
 }
 
-@keyframes bubble-wobble {
-  0%,
-  100% {
-    border-radius: 50% 50% 50% 50% / 50% 50% 50% 50%;
-  }
-
-  25% {
-    border-radius: 53% 47% 49% 51% / 48% 52% 48% 52%;
-  }
-
-  60% {
-    border-radius: 47% 53% 52% 48% / 53% 48% 52% 47%;
-  }
-}
-
-@keyframes bubble-film {
-  to {
-    rotate: 1turn;
-  }
-}
-
-.is-started .bubble,
-.has-card .bubble,
-.no-game .bubble {
+.is-started .takeoff,
+.has-card .takeoff,
+.no-game .takeoff {
   visibility: hidden;
 }
 
-.is-started .bubble {
-  animation: bubble-pop 300ms ease-out;
+.is-started .takeoff {
+  animation: takeoff-leave 300ms ease-out;
 }
 
-@keyframes bubble-pop {
+@keyframes takeoff-leave {
   from {
     visibility: visible;
     opacity: 1;
   }
 
-  35% {
-    opacity: 0.9;
-    scale: 1.22;
-  }
-
   to {
     visibility: visible;
     opacity: 0;
-    scale: 1.65;
+    translate: 3rem -3rem;
   }
 }
 
@@ -714,17 +646,10 @@ html.home {
     width: 6.8rem;
     height: 6.8rem;
   }
-
-  .bubble {
-    width: 9.4rem;
-    height: 9.4rem;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .bubble,
-  .bubble__skin,
-  .bubble__skin::before,
+  .takeoff,
   .home.js.is-ring .card [data-piece] {
     animation: none;
   }

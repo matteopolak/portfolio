@@ -1,7 +1,8 @@
 ---
 /*
  * "Take off" as foil balloon letters: hand-drawn strokes on a baseline of 60,
- * inked three times to look inflated. The words themselves are in the button,
+ * inked three times to look inflated, over the smoke of a plane climbing away.
+ * The words themselves are in the button,
  * for screen readers and anyone without the picture.
  */
 const letters: { d: string; x: number; y: number; turn: number }[] = [
@@ -17,7 +18,26 @@ const place = ({ x, y, turn }: (typeof letters)[number]) =>
   `translate(${x} ${y}) rotate(${turn} 22 40)`;
 ---
 
-<svg class="letters" viewBox="-12 -14 336 98" aria-hidden="true">
+<svg class="letters" viewBox="-122 -62 556 192" aria-hidden="true">
+  <path
+    class="smoke"
+    d="M-26 92 C70 118 240 124 338 34 L342 39 C262 138 84 146 -28 114 C-44 109 -42 88 -26 92 Z"
+  />
+  <g class="plane">
+    <g transform="translate(378 6) rotate(-30)">
+      <path class="gear" d="M10 9 L13 20 M-34 6 L-36 11" />
+      <circle class="tyre" cx="13" cy="21" r="5" />
+      <path
+        class="hull"
+        d="M-44 -19 Q-37 -22 -33 -17 L-25 -6 L-8 -10 L-3 -17 Q8 -20 15 -17 L20 -8 L31 -6 Q37 -4 37 2 Q36 9 28 10 L4 11 Q-22 8 -41 1 Q-44 -1 -43 -5 Z"
+      />
+      <path class="glass" d="M-2 -8 L2 -14 Q8 -15.5 12 -14 L15 -8 Z" />
+      <path class="tail" d="M-46 -3 L-31 -3" />
+      <path class="spar" d="M-15 -20 L22 -20" />
+      <path class="wing" d="M-15 -20 L22 -20" />
+      <ellipse class="prop" cx="41" cy="2" rx="3" ry="17" />
+    </g>
+  </g>
   <g class="ink">
     {letters.map((letter) => <path d={letter.d} transform={place(letter)} />)}
   </g>
@@ -42,6 +62,55 @@ const place = ({ x, y, turn }: (typeof letters)[number]) =>
     fill: none;
     stroke-linecap: round;
     stroke-linejoin: round;
+  }
+
+  .smoke {
+    fill: #ffffff;
+    opacity: 0.9;
+  }
+
+  .hull,
+  .glass,
+  .gear,
+  .tail,
+  .spar {
+    stroke: #12305a;
+  }
+
+  .hull {
+    fill: #ffc20e;
+    stroke-width: 4;
+  }
+
+  .glass {
+    fill: #bfe6ff;
+    stroke-width: 2;
+  }
+
+  .gear {
+    stroke-width: 3;
+  }
+
+  .tail {
+    stroke-width: 5;
+  }
+
+  .tyre {
+    fill: #12305a;
+  }
+
+  .spar {
+    stroke-width: 11;
+  }
+
+  .wing {
+    stroke: #ffd24a;
+    stroke-width: 4.5;
+  }
+
+  .prop {
+    fill: #ffffff;
+    opacity: 0.75;
   }
 
   .ink {

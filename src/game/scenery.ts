@@ -244,7 +244,13 @@ export function createScenery(world: Models) {
     });
   }
   const plants: { mesh: InstancedMesh; total: number }[] = [];
-  for (const [species, spots] of beds) {
+  for (const [species, bedSpots] of beds) {
+    // Mixed evenly across the islands, so drawing only the first part of the
+    // list thins every island instead of clearing the last ones.
+    const spots = bedSpots
+      .map((spot, index) => ({ spot, order: (index * 0.618034) % 1 }))
+      .sort((a, b) => a.order - b.order)
+      .map(({ spot }) => spot);
     const node = world.node(species);
     node.traverse((child) => {
       if (!(child instanceof Mesh)) return;
