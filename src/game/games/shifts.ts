@@ -52,8 +52,13 @@ const back = (u: number) => {
   return 1 + 2.4 * v ** 3 + 1.4 * v ** 2;
 };
 
-function cutter({ g }: Pen, { g: { canvas }, by, l, t }: Sheet): Cut {
+/** The sheet is only painted if any of it is shown. */
+function cutter(p: Pen, sheet: () => Sheet): Cut {
+  const { g } = p;
+  let made: Sheet | undefined;
   return (x, y, w, h, put) => {
+    const { by, l, t, g: from } = (made ??= sheet());
+    const { canvas } = from;
     const sx = Math.round(by * (x - l));
     const sy = Math.round(by * (y - t));
     const sw = Math.round(by * (x + w - l)) - sx;
@@ -1260,8 +1265,8 @@ export const waters: Readonly<
  */
 export function drawShift(
   p: Pen,
-  before: Sheet,
-  after: Sheet,
+  before: () => Sheet,
+  after: () => Sheet,
   u: number,
   {
     title,

@@ -175,11 +175,69 @@ export function word(color: string) {
   return value;
 }
 
+/** Discs of these sizes are kept, one sheet for each color. */
+const LEAST = 4;
+const MOST = 50;
+/** So many colors at once: each is less than a megabyte. */
+const COLORS = 24;
+/** How often a color has to be asked for until it gets a sheet. */
+const OFTEN = 80;
+const WIDE = 512;
+const HIGH = 460;
+interface Discs {
+  asked: number;
+  /** When it was needed last, counted in discs. */
+  used: number;
+  canvas?: HTMLCanvasElement;
+}
+interface Spot {
+  x: number;
+  y: number;
+  size: number;
+}
+const discs = new Map<string, Discs>();
+let asked = 0;
+
+/** By twice the radius: half steps while that can be seen. */
+const halves = (r: number) => (r < 16 ? Math.round(r * 2) : Math.round(r) * 2);
+/** Where each size is, the same on every sheet; the big ones come first. */
+const spots = new Map<number, Spot>();
+for (let r = MOST, x = 0, y = 0, high = 0; r >= LEAST; r -= r > 16 ? 1 : 0.5) {
+  const size = Math.ceil(r) * 2;
+  if (x + size > WIDE) [x, y, high] = [0, y + high + 1, 0];
+  spots.set(halves(r), { x, y, size });
+  x += size + 1;
+  high = Math.max(high, size);
+}
+
+/**
+ * A sheet with all sizes of the disc in this color. All at once: a canvas that
+ * is changed after it was drawn somewhere is copied as a whole every time.
+ */
+function sheetOf(color: string) {
+  let it = discs.get(color);
+  if (!it) discs.set(color, (it = { asked: 0, used: 0 }));
+  it.used = ++asked;
+  if (it.canvas || ++it.asked < OFTEN) return it.canvas;
+  const made = [...discs.values()].filter(({ canvas }) => canvas);
+  if (made.length >= COLORS) {
+    const oldest = made.reduce((a, b) => (a.used < b.used ? a : b));
+    Object.assign(oldest, { canvas: undefined, asked: 0 });
+  }
+  it.canvas = makeCanvas(WIDE, HIGH);
+  const p = new Pen(context(it.canvas));
+  for (const [twice, { x, y, size }] of spots)
+    p.ellipse(x + size / 2, y + size / 2, twice / 2, twice / 2, color);
+  return it.canvas;
+}
+
 export class Pen {
   /** Where it draws; swapped for a while by what paints on a sheet aside. */
   g: CanvasRenderingContext2D;
   /** How many positions there are in one pixel. */
   fine = 1;
+  /** Whether discs may come from a sheet, a hair bigger or smaller. */
+  protected readonly stamps: boolean = true;
 
   constructor(g: CanvasRenderingContext2D) {
     this.g = g;
@@ -266,8 +324,24 @@ export class Pen {
     }
   }
 
+  /** Smoke is hundreds of these a frame, so big ones are painted only once. */
   disc(cx: number, cy: number, r: number, color: string) {
-    this.ellipse(cx, cy, r, r, color);
+    const spot = this.stamps && spots.get(halves(r));
+    // Colors that are see-through come in too many kinds.
+    const canvas = spot && color.length === 7 && sheetOf(color);
+    if (!spot || !canvas) return this.ellipse(cx, cy, r, r, color);
+    const { x, y, size } = spot;
+    this.g.drawImage(
+      canvas,
+      x,
+      y,
+      size,
+      size,
+      this.snap(cx) - size / 2,
+      this.snap(cy) - size / 2,
+      size,
+      size
+    );
   }
 
   line(
