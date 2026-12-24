@@ -3,7 +3,7 @@
  * and jumps as far as it can, and turns into a light for the rest of the way.
  */
 import { art, K } from './parts.ts';
-import type { Pen } from './pix.ts';
+import { makeSprite, type Palette, type Pen, type Sprite } from './pix.ts';
 
 export const petKinds = ['dog', 'cat', 'rabbit', 'duck'] as const;
 export type PetKind = (typeof petKinds)[number];
@@ -43,8 +43,9 @@ export interface Pet {
   /** On a ladder, and how upright it is by now. */
   climb: boolean;
   up: number;
-  /** The place on the trail it goes to next. */
+  /** The place on the trail it goes to next, and how fast it runs there. */
   next: number;
+  pace: number;
 }
 
 export const makePet = (
@@ -73,6 +74,7 @@ export const makePet = (
   climb: false,
   up: 0,
   next: -1,
+  pace: 0,
 });
 
 /** Returns true when that has won it over. */
@@ -96,6 +98,8 @@ interface Step {
   x: number;
   y: number;
   how: How;
+  /** Where he really was, when he hopped over this part. */
+  high?: number;
   /** What moves under it. */
   on?: Ride;
 }
@@ -108,13 +112,34 @@ export class Trail {
   private steps: Step[] = [];
   /** How many have been forgotten: a place on the trail keeps its number. */
   private first = 0;
+  /** The floor he is hopping over. Nobody has to hop along with that. */
+  hop?: number;
 
   clear() {
+    this.hop = undefined;
     this.first += this.steps.length;
     this.steps = [];
   }
 
-  add(x: number, y: number, how: How, on?: Ride) {
+  /** `under` is the floor right below him. */
+  add(x: number, y: number, how: How, on?: Ride, under?: number) {
+    const from = this.steps.at(-1);
+    if (how !== 'air' || on) {
+      if (how === 'climb') this.leap();
+      this.hop = undefined;
+    } else {
+      if (this.hop === undefined && from?.how === 'walk' && !from.on)
+        this.hop = from.y;
+      if (this.hop !== undefined && this.hop === under) {
+        // Still over the same floor: as good as walking on it.
+        if (from && Math.abs(from.x - x) >= 3)
+          this.push({ x, y: under, how: 'walk', high: y });
+        else if (from?.high !== undefined) from.high = y;
+        return;
+      }
+      this.leap();
+      this.hop = undefined;
+    }
     const step = on ? { x: x - on.x, y: y - on.y, how, on } : { x, y, how };
     const last = this.steps.at(-1);
     if (
@@ -126,8 +151,27 @@ export class Trail {
       if (last.how !== how) Object.assign(last, step);
       return;
     }
+    this.push(step);
+  }
+
+  private push(step: Step) {
     this.steps.push(step);
     if (this.steps.length > 900) this.first += this.steps.splice(0, 300).length;
+  }
+
+  /** He went on to somewhere else: that takes a run-up and a jump after all. */
+  private leap() {
+    const { steps, hop } = this;
+    const edge = steps.at(-1);
+    if (hop === undefined || edge?.high === undefined) return;
+    const up = hop - edge.high;
+    for (let i = steps.length - 1; i >= 0; i--) {
+      const step = steps[i];
+      const u = 1 - Math.abs(step.x - edge.x) / 26;
+      if (step.high === undefined || u <= 0) break;
+      step.y = Math.max(step.high, hop - up * u * (2 - u));
+      step.how = 'air';
+    }
   }
 
   get end() {
@@ -178,6 +222,9 @@ export class Trail {
 /** Along the trail; false if it has lost it. */
 function track(pet: Pet, on: Around, gap: number) {
   const { trail, me } = on;
+  // Where he is, or will be when this hop is over.
+  const foot = trail.hop ?? me.y;
+  const stands = trail.hop !== undefined || me.air === 0;
   // Cuts off every detour that ends where it is.
   const here = trail.join(pet.x, pet.y, pet.climb ? 4 : 7);
   if (here > pet.next && !pet.air) pet.next = here;
@@ -197,11 +244,11 @@ function track(pet: Pet, on: Around, gap: number) {
   const beside =
     !pet.air &&
     !pet.climb &&
-    Math.abs(me.y - pet.y) < 2 &&
+    Math.abs(foot - pet.y) < 2 &&
     Math.abs(me.x - pet.x) < gap;
   // Never halfway onto the floor.
   const level = Math.abs(last.y - pet.y) < 1;
-  const rests = beside || (level && (far < 5 || (pet.idle > 0 && far < 14)));
+  const rests = beside || (level && (far < 3 || (pet.idle > 0 && far < 14)));
   const { x, y } = pet;
   if (rests) {
     const step = trail.at(pet.next);
@@ -214,25 +261,30 @@ function track(pet: Pet, on: Around, gap: number) {
         Math.min(under.x + under.w - 6, pet.x)
       );
       pet.x += Math.max(-0.8, Math.min(0.8, inside - pet.x));
-      pet.y = me.y;
+      pet.y = foot;
     } else if (step?.rides && !beside) {
       pet.x += Math.max(-4, Math.min(4, step.x - pet.x));
       pet.y += Math.max(-4, Math.min(4, step.y - pet.y));
     }
-    if (beside && !under && me.air === 0)
-      pet.y += Math.max(-0.5, Math.min(0.5, me.y - pet.y));
+    if (beside && !under && stands)
+      pet.y += Math.max(-0.5, Math.min(0.5, foot - pet.y));
     // Makes room if it ended up right where he is.
-    if (beside && !under && Math.abs(me.x - pet.x) < 11 && me.air === 0) {
+    if (beside && !under && Math.abs(me.x - pet.x) < 11 && stands) {
       const way = pet.x === me.x ? -me.facing : Math.sign(pet.x - me.x);
       const ahead = pet.x + way * 6;
       if (on.floor(ahead, pet.y + 1) && !on.solid(ahead, pet.y - 4))
         pet.x += way * 0.7;
     }
     pet.air = false;
+    pet.pace = 0;
     pet.idle++;
   } else {
     pet.idle = 0;
-    let left = Math.min(pet.climb ? 3.4 : 5.4, 1 + far * 0.045);
+    // Picks up speed and slows down like something that weighs a little.
+    const want = Math.min(pet.climb ? 3.4 : 5.4, 0.3 + far * 0.1);
+    pet.pace += Math.max(-0.4, Math.min(0.3, (want - pet.pace) * 0.15));
+    if (pet.air) pet.pace = Math.max(2.4, pet.pace);
+    let left = pet.pace;
     while (left > 0 && pet.next <= goal) {
       const step = trail.at(pet.next);
       if (!step) break;
@@ -357,135 +409,227 @@ export function stepPet(pet: Pet, on: Around) {
 // --- Looks -----------------------------------------------------------------
 
 interface Look {
-  body: ReturnType<typeof art>;
-  /** Where the head is on the body, from its feet. */
-  head: ReturnType<typeof art>;
+  body: () => Sprite;
+  /** With its eyes closed as well. */
+  head: (closed: boolean) => Sprite;
+  /** The middle of the body over its legs, and where the neck is on the head. */
+  mid: readonly [number, number];
+  neck: readonly [number, number];
+  /** Where the neck is on the animal, from its feet. */
   at: readonly [number, number];
   legs: string;
+  paws: string;
   /** How far apart they are, and how long. */
   span: number;
   leg: number;
-  /** Small enough for thin legs. */
-  thin?: boolean;
 }
+
+/** The outline is part of these. */
+const drawn = (rows: readonly string[], palette: Palette) => {
+  let made: Sprite | undefined;
+  return () => (made ??= makeSprite(rows, palette, null));
+};
+/** `K` and `e` are the eyes; closed, only the lower lid is left. */
+const head = (rows: readonly string[], palette: Palette, fur = 'w') => {
+  const open = drawn(rows, palette);
+  const lid = rows.findLastIndex((row) => row.includes('K'));
+  const shut = drawn(
+    rows.map((row, y) => (y === lid ? row : row.replace(/[Ke]/gu, fur))),
+    palette
+  );
+  return (closed: boolean) => (closed ? shut() : open());
+};
 
 const looks: Record<PetKind, Look> = {
   dog: {
-    legs: '#c87a3c',
-    span: 4,
-    leg: 4,
-    at: [6, -9],
-    body: art(18, 11, 9, 10, (p) => {
-      p.round(1, 1, 16, 9, 4, K);
-      p.round(2, 2, 14, 7, 3, '#d98a48');
-      p.round(3, 2, 10, 3, 1, '#f0ac6a');
-      p.rect(5, 7, 9, 2, '#fff0d8');
-      // A collar with a tag.
-      p.rect(13, 2, 2, 6, '#e23d3d');
-      p.rect(13, 7, 2, 2, '#ffc93d');
-    }),
-    head: art(17, 14, 6, 10, (p) => {
-      p.round(2, 1, 11, 11, 4, K);
-      p.round(3, 2, 9, 9, 3, '#e89a56');
-      p.round(9, 5, 7, 6, 2, K);
-      p.round(9, 6, 6, 4, 1, '#fff0d8');
-      p.rect(14, 5, 2, 2, K);
-      p.rect(8, 4, 2, 3, K);
-      p.rect(8, 4, 1, 1, '#ffffff');
-      p.round(1, 1, 5, 9, 2, K);
-      p.round(2, 2, 3, 7, 1, '#8a4a24');
-    }),
+    legs: '#d98a48',
+    paws: '#fff0d8',
+    span: 3.5,
+    leg: 3,
+    mid: [6, 6],
+    neck: [4, 5],
+    at: [4, -7],
+    // A beagle: a dark saddle, a white chest and belly, and a red collar.
+    body: drawn(
+      [
+        '..kkkkkkkk..',
+        '.kbmbbbmlrk.',
+        'kobbbbbbolrk',
+        'koobbbooowyk',
+        'kddoooowwwwk',
+        '.kkkkkkkkkk.',
+      ],
+      {
+        k: K,
+        b: '#54301f',
+        m: '#7c4a2c',
+        o: '#d98a48',
+        l: '#f4b878',
+        d: '#a8602e',
+        w: '#fff0d8',
+        s: '#dcc09c',
+        r: '#e23d3d',
+        y: '#ffc93d',
+      }
+    ),
+    head: head(
+      [
+        '..kkkkk...',
+        '.kmollwk..',
+        'kmbkolwok.',
+        'kbbkoKwkkk',
+        'kbbkoKwwnn',
+        'kdbkowwwsk',
+        '.kkkkkkkk.',
+      ],
+      {
+        k: K,
+        K: '#17111f',
+        b: '#6a3a22',
+        m: '#8f5634',
+        o: '#d98a48',
+        l: '#f4b878',
+        d: '#54301f',
+        w: '#fff0d8',
+        s: '#dcc09c',
+        n: '#17111f',
+      }
+    ),
   },
   cat: {
     legs: '#6a667e',
+    paws: '#fff4ec',
     span: 3,
     leg: 3,
-    thin: true,
+    mid: [5.5, 5],
+    neck: [4, 6],
     at: [4, -6],
-    body: art(12, 7, 6, 6, (p) => {
-      p.round(0, 0, 12, 7, 3, K);
-      p.round(1, 1, 10, 5, 2, '#5c586e');
-      p.rect(3, 1, 6, 1, '#8a869c');
-      for (const x of [3, 5, 7]) p.rect(x, 1, 1, 2, '#3a3648');
-      p.rect(8, 4, 3, 2, '#fff4ec');
-    }),
-    head: art(11, 11, 5, 8, (p) => {
-      // Two pointed ears.
-      for (const x of [0, 6]) {
-        p.rect(x + 1, 0, 2, 5, K);
-        p.rect(x, 1, 4, 5, K);
-        p.rect(x + 1, 1, 1, 3, '#6a667e');
-        p.rect(x + 2, 2, 1, 2, '#f0a0b0');
+    body: drawn(
+      [
+        '..kkkkkkk..',
+        '.kltltltgk.',
+        'kggtgtgtggk',
+        'kgggggggwwk',
+        '.kdddggwwk.',
+        '..kkkkkkk..',
+      ],
+      {
+        k: K,
+        l: '#9a96ac',
+        g: '#6a667e',
+        t: '#3a3648',
+        d: '#4e4a60',
+        w: '#fff4ec',
       }
-      p.round(0, 3, 10, 8, 3, K);
-      p.round(1, 4, 8, 6, 2, '#6a667e');
-      p.rect(3, 4, 4, 1, '#a09cb2');
-      p.rect(4, 8, 4, 2, '#fff4ec');
-      for (const x of [3, 7]) {
-        p.rect(x, 6, 1, 2, '#b8f07a');
-        p.rect(x + 1, 6, 1, 2, K);
-      }
-      p.rect(6, 8, 1, 1, '#f08a9a');
-    }),
+    ),
+    head: head(
+      [
+        '.k...k...',
+        'kpk.kpk..',
+        'kgkkkgkk.',
+        'kgtltggk.',
+        'kgeggegk.',
+        'kgKwgKwpk',
+        '.kwwwwwk.',
+        '..kkkkk..',
+      ],
+      {
+        k: K,
+        K: '#17111f',
+        p: '#f0a0b0',
+        g: '#6a667e',
+        l: '#9a96ac',
+        t: '#3a3648',
+        e: '#b8f07a',
+        w: '#fff4ec',
+      },
+      'g'
+    ),
   },
   rabbit: {
     legs: '#d8d0dc',
-    span: 3,
-    leg: 2,
-    at: [4, -7],
-    body: art(15, 11, 7.5, 10, (p) => {
-      p.disc(2, 6, 3, K);
-      p.disc(2, 6, 2, '#ffffff');
-      p.round(2, 1, 12, 10, 5, K);
-      p.round(3, 2, 10, 8, 4, '#efe8f2');
-      p.round(4, 6, 6, 4, 2, '#cfc4d8');
-      p.rect(5, 2, 5, 1, '#ffffff');
-    }),
-    head: art(12, 17, 5, 13, (p) => {
-      for (const x of [1, 5]) {
-        p.round(x, 0, 4, 10, 2, K);
-        p.rect(x + 1, 1, 2, 8, '#efe8f2');
-        p.rect(x + 2, 2, 1, 6, '#f4a8b8');
+    paws: '#ffffff',
+    span: 2,
+    leg: 3,
+    mid: [5.5, 6],
+    neck: [3, 9],
+    at: [3, -6],
+    body: drawn(
+      [
+        '....kkkk...',
+        '..kkhhwwkk.',
+        'kkwhwwwwwwk',
+        'kwkwwwwwwwk',
+        '.kkswwwswwk',
+        '..kssssswk.',
+        '...kkkkkk..',
+      ],
+      { k: K, h: '#ffffff', w: '#efe8f2', s: '#cfc4d8' }
+    ),
+    head: head(
+      [
+        '.k..k...',
+        'kwkkwk..',
+        'kpwkpwk.',
+        'kpwkpwk.',
+        'kwwkwwk.',
+        'kwwwwwwk',
+        'kwwwwKwk',
+        'kswwwKwp',
+        '.kswbwwk',
+        '..kkkkk.',
+      ],
+      {
+        k: K,
+        K: '#17111f',
+        w: '#f8f2fa',
+        s: '#cfc4d8',
+        p: '#f4a8b8',
+        b: '#f8c0cc',
       }
-      p.round(0, 7, 11, 9, 4, K);
-      p.round(1, 8, 9, 7, 3, '#f8f2fa');
-      p.rect(6, 10, 2, 3, K);
-      p.rect(6, 10, 1, 1, '#ffffff');
-      p.rect(9, 11, 1, 1, '#f08a9a');
-      p.rect(4, 13, 2, 1, '#f8c0cc');
-    }),
+    ),
   },
   duck: {
     legs: '#f0802c',
-    span: 2,
+    paws: '#f0802c',
+    span: 1,
     leg: 3,
-    at: [4, -8],
-    body: art(18, 11, 9, 10, (p) => {
-      p.poly(
-        [
-          [0, 1],
-          [6, 5],
-          [3, 9],
-        ],
-        K
-      );
-      p.round(1, 3, 16, 8, 4, K);
-      p.round(2, 4, 14, 6, 3, '#ffd23d');
-      p.rect(2, 3, 2, 3, '#ffd23d');
-      p.round(5, 4, 7, 4, 2, '#e8a42c');
-      p.rect(6, 4, 5, 1, '#fff0a0');
-      p.rect(12, 4, 3, 2, '#fff0a0');
-    }),
-    head: art(15, 11, 4, 8, (p) => {
-      p.round(0, 0, 10, 10, 4, K);
-      p.round(1, 1, 8, 8, 3, '#ffdc50');
-      p.rect(2, 1, 4, 1, '#fff4b0');
-      p.round(8, 4, 7, 4, 1, K);
-      p.rect(8, 5, 6, 1, '#ff9a3c');
-      p.rect(8, 6, 5, 1, '#d86a1c');
-      p.rect(5, 3, 2, 3, K);
-      p.rect(5, 3, 1, 1, '#ffffff');
-    }),
+    mid: [5, 6],
+    neck: [3, 5],
+    at: [3, -7],
+    body: drawn(
+      [
+        'kk....kkk.',
+        'kykkkkyyyk',
+        'kyyhhhhyyk',
+        '.kyohhyyyk',
+        '.kyyooyyyk',
+        '..koyyyok.',
+        '...kkkkk..',
+      ],
+      { k: K, y: '#ffd23d', h: '#fff0a0', o: '#e8a42c' }
+    ),
+    head: head(
+      [
+        '.kkkk...',
+        'khhyyk..',
+        'khyKykk.',
+        'kyyKyeek',
+        'koyyyffk',
+        '.koyykk.',
+        '..kkk...',
+      ],
+      {
+        k: K,
+        K: '#17111f',
+        h: '#fff4b0',
+        y: '#ffdc50',
+        o: '#e8a42c',
+        e: '#ff9a3c',
+        f: '#d86a1c',
+      },
+      'y'
+    ),
   },
 };
 const heart = art(9, 8, 4.5, 4, (p) => {
@@ -516,7 +660,7 @@ export function drawPet(p: Pen, pet: Pet, x: number, y: number) {
   const { g } = p;
   const { t, kind } = pet;
   if (pet.light > 0) {
-    p.disc(x, y - 6, 4 + (t % 6 < 3 ? 1 : 0), '#8fffe0');
+    p.disc(x, y - 6, 3 + (t % 6 < 3 ? 1 : 0), '#8fffe0');
     p.disc(x, y - 6, 2, '#ffffff');
     return;
   }
@@ -529,120 +673,132 @@ export function drawPet(p: Pen, pet: Pet, x: number, y: number) {
   const u = sits ? Math.min(1, (pet.idle - 150) / 14) : 0;
   const down = u * u * (3 - 2 * u);
   const low = sleeps ? look.leg : look.leg * 0.5 * down;
-  const stride = t * (Math.abs(pet.vx) > 2 ? 0.55 : 0.36);
-  const bob = going && !pet.air ? Math.abs(Math.sin(stride)) * 1.4 : 0;
-  const breath = Math.sin(t / (sleeps ? 26 : 15)) * 0.5;
+  const stride = t * (Math.abs(pet.vx) > 2 ? 0.6 : 0.42);
+  const bob = going && !pet.air ? Math.abs(Math.sin(stride)) * 1.1 : 0;
+  const breath = Math.sin(t / (sleeps ? 26 : 15)) * 0.4;
   g.save();
   g.translate(p.snap(x), p.snap(y));
   g.scale(pet.facing, 1);
   // Paws to the rungs, nose to where it is going.
   if (pet.up > 0.02) {
-    g.translate(3 * pet.up, -7 * pet.up);
+    g.translate(2 * pet.up, -5 * pet.up);
     g.rotate(-1.35 * pet.up);
   }
   // Tail first: it is behind everything.
-  const wag =
-    kind === 'dog'
-      ? Math.sin(t * (pet.joy || pet.tame ? 0.5 : 0.2)) * (pet.joy ? 5 : 3)
-      : Math.sin(t / 17) * 3;
-  const base = -look.leg - 4 - bob + low;
+  const base = -look.leg - 3 - bob + low;
   if (kind === 'dog') {
-    p.line(-7, base, -12 + wag * 0.3, base - 6 + Math.abs(wag) * 0.4, K, 4);
-    p.line(
-      -7,
-      base,
-      -12 + wag * 0.3,
-      base - 6 + Math.abs(wag) * 0.4,
-      '#f0ac6a',
-      2
-    );
-  } else if (kind === 'cat')
+    // Up like a flag, with a white tip.
+    const wag =
+      Math.sin(t * (pet.joy || pet.tame ? 0.5 : 0.2)) * (pet.joy ? 3 : 1.6);
+    const at = (i: number) =>
+      [-5 - i * 0.55 + (wag * i * i) / 36, base - 1 - i] as const;
+    for (const [w, colors] of [
+      [3, [K, K]],
+      [1, ['#7c4a2c', '#fff0d8']],
+    ] as const)
+      for (let i = 0; i < 6; i++) {
+        const [tx, ty] = at(i);
+        p.rect(tx - w / 2, ty - w / 2, w, w, colors[i > 3 ? 1 : 0]);
+      }
+  } else if (kind === 'cat') {
+    const wag = Math.sin(t / 17) * 3;
     for (const [w, c] of [
       [3, K],
-      [1, '#8a869c'],
+      [1, '#9a96ac'],
     ] as const)
       for (let i = 0; i < 9; i++)
         p.rect(
-          -4 - Math.sin(i / 3) * 4 - w / 2 + (wag * i) / 16,
+          -4 - Math.sin(i / 3) * 3 - w / 2 + (wag * i) / 16,
           base + 1 - i * 0.8 - w / 2,
           w,
           w,
-          c
+          i > 6 && w === 1 ? '#3a3648' : c
         );
+  }
   // Four legs, or two.
   const pairs = kind === 'duck' ? [0] : [-look.span, look.span];
+  const paw = kind === 'duck' ? 3 : 2;
   if (!sleeps)
     for (const back of [true, false])
       for (const lx of pairs) {
         const turn = stride + (lx < 0 ? 0 : 1.9) + (back ? Math.PI : 0);
         const swing = pet.air
           ? lx < 0
-            ? -3
-            : 3
+            ? -2
+            : 2
           : going
-            ? Math.sin(turn) * 3
+            ? Math.sin(turn) * 2.2
             : 0;
-        const up = going && !pet.air ? Math.max(0, Math.cos(turn)) * 2 : 0;
+        const up = going && !pet.air ? Math.max(0, Math.cos(turn)) * 1.6 : 0;
         const from = -look.leg - bob + low;
-        p.line(
-          lx + (back ? 1 : -1),
-          from,
-          lx + swing + (back ? 1 : -1),
-          -1 - up,
-          K,
-          look.thin ? 3 : 4
-        );
-        p.line(
-          lx + (back ? 1 : -1),
-          from,
-          lx + swing + (back ? 1 : -1),
-          -1 - up,
-          look.legs,
-          look.thin ? 1 : 2
-        );
+        const hip = lx + (back ? look.span / 4 : -look.span / 4);
+        const foot = hip + swing;
+        p.line(hip, from, foot, -1 - up, K, 3);
+        p.rect(foot - 1.5, -2 - up, paw + 2, 2, K);
+        p.line(hip, from, foot, -1 - up, look.legs, 1);
+        p.rect(foot - 0.5, -1 - up, paw, 1, look.paws);
       }
   const lean = pet.air ? Math.max(-0.3, Math.min(0.3, pet.vy * 0.07)) : 0;
+  const piece = (
+    made: Sprite,
+    [ox, oy]: readonly [number, number],
+    px: number,
+    py: number,
+    turn: number,
+    tall = 1
+  ) => {
+    g.save();
+    g.translate(p.snap(px), p.snap(py));
+    if (turn) g.rotate(turn);
+    if (tall !== 1) g.scale(1, tall);
+    // There is a pixel of nothing around every sprite.
+    g.drawImage(made, -ox - 1, -oy - 1);
+    g.restore();
+  };
   // A cat sits upright.
   const upright = kind === 'cat' ? down : 0;
-  const sit = down * (kind === 'cat' ? -0.85 : -0.32);
-  look.body(
-    p,
+  piece(
+    look.body(),
+    look.mid,
     upright * 2,
-    -look.leg + 1 - bob + low - upright * 3.5,
-    lean + sit,
-    1,
-    1 + breath * 0.04
+    -look.leg + 1 - bob + low - upright * 3,
+    lean - down * (kind === 'cat' ? 0.85 : 0.3),
+    1 + breath * 0.05
   );
   if (upright > 0.5) {
     // On its haunches, front paws together.
-    p.round(-6, -6, 9, 7, 3, K);
-    p.round(-5, -5, 7, 5, 2, '#5c586e');
-    p.rect(-3, -5, 3, 1, '#8a869c');
-    p.box(3, -3, 5, 4, '#fff4ec', K);
+    p.round(-5, -5, 8, 6, 2, K);
+    p.round(-4, -4, 6, 4, 1, '#6a667e');
+    p.rect(-3, -4, 3, 1, '#9a96ac');
+    p.box(2, -2, 5, 3, '#fff4ec', K);
   }
-  if (kind === 'duck' && pet.air) {
-    // Flaps all the way down.
-    const flap = Math.sin(t * 0.9) * 4;
-    p.line(-1, base, -8, base - 3 - flap, K, 4);
-    p.line(-1, base, -8, base - 3 - flap, '#fff0a0', 2);
+  if (kind === 'duck') {
+    // The wing: folded, and flapping all the way down.
+    const flap = pet.air ? Math.sin(t * 0.9) * 3 - 1 : 0;
+    const w = base - 1;
+    if (pet.air) {
+      p.line(0, w, -5, w - 1 - flap, K, 4);
+      p.line(0, w, -5, w - 1 - flap, '#fff0a0', 2);
+    }
   }
   const [hx, hy] = look.at;
-  look.head(
-    p,
+  const headY =
+    hy - bob + low * (sleeps ? 0.8 : 0.3) + breath - down * 1.5 - upright * 3;
+  piece(
+    look.head(sleeps),
+    look.neck,
     hx - down,
-    hy - bob + low * (sleeps ? 1.6 : 0.4) + breath - down * 2 - upright * 3,
+    headY,
     sleeps
-      ? 0.35
+      ? 0.2
       : pet.joy
         ? Math.sin(t * 0.35) * 0.16
         : (going ? Math.sin(stride * 2) * 0.05 : 0) + lean * 0.5
   );
-  if (sleeps && kind !== 'duck')
-    p.rect(hx + 1, hy + low * 1.6 - 3 + breath, 5, 2, K);
   g.restore();
   if (sleeps) {
     const u = (t % 90) / 90;
-    p.text('z', x + pet.facing * 8 + u * 6, y - 22 - u * 10, '#d8d0ec', {
+    p.text('z', x + pet.facing * 7 + u * 6, y - 14 - u * 10, '#d8d0ec', {
       alpha: 1 - u,
       outline: K,
     });
@@ -657,7 +813,7 @@ export function drawPet(p: Pen, pet: Pet, x: number, y: number) {
       heart(
         p,
         x + Math.sin(u * 6 + i * 2) * 6,
-        y - 20 - u * 18,
+        y - 15 - u * 18,
         0,
         0.6 + u * 0.5
       );

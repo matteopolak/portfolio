@@ -43,6 +43,7 @@ import {
 } from './actors.ts';
 import type { Arena, Boss } from './bosses/index.ts';
 import { extras, loadExtras } from './extras.ts';
+import { bangs, drawParty } from './party.ts';
 import { BANNER, drawBanner, type Banner } from './banner.ts';
 import { drawBossBar, redEdge, skull } from './hud.ts';
 import { isTool, items, pause, tools, wares, type Tool } from './items.ts';
@@ -1676,7 +1677,7 @@ export class Game {
       const at = aside && !wide ? 0.68 : down;
       const left = Math.max(0, Math.min(MAP_W * T - this.w, x - this.w * part));
       this.cam.y += this.ride.pace;
-      const u = Math.min(1, this.ride.t / 40);
+      const u = this.ride.grip;
       this.cam.x += (left - this.cam.x) * (0.06 + 0.1 * u);
       this.cam.y += (y - this.h * at - this.cam.y) * (0.05 + 0.15 * u);
       return;
@@ -2578,16 +2579,27 @@ export class Game {
     this.shots = this.shots.filter((s) => s.life > 0);
   }
 
+  /** The floor right below, if it is near and nothing on it hurts. */
+  private below(x: number, y: number) {
+    const top = Math.ceil(y / T) * T;
+    for (let at = top; at < top + 8 * T; at += T) {
+      const on = this.tile(x, at - T / 2);
+      if (on === Tile.spikes || on === Tile.liquid) return;
+      if (this.ground.floor(x, at + 1)) return at;
+    }
+  }
+
   private stepPets() {
     const { me } = this;
     if (this.jump || this.play?.inside) return;
-    if (!this.play && !me.dead)
-      this.track.add(
-        me.x,
-        me.y,
-        me.climbing ? 'climb' : me.on || me.air === 0 ? 'walk' : 'air',
-        me.on
-      );
+    if (!this.play && !me.dead) {
+      const how = me.climbing
+        ? 'climb'
+        : me.on || me.air === 0
+          ? 'walk'
+          : 'air';
+      this.track.add(me.x, me.y, how, me.on, this.below(me.x, me.y));
+    }
     let n = 0;
     for (const pet of this.pets) {
       if (!pet.tame && Math.abs(pet.x - me.x) + Math.abs(pet.y - me.y) > 600)
@@ -2927,6 +2939,8 @@ export class Game {
     if (play.phase === 'end' && !own) {
       // Jumps for joy, or gets knocked back.
       const won = play.match.over === 'won';
+      if (won && bangs(play.rules.title, play.cheer) && !this.calm)
+        this.sound.bounce();
       if (won && play.t < 130) {
         const hop = Math.abs(Math.sin(play.t / 11));
         me.y -= hop * 13;
@@ -3237,7 +3251,22 @@ export class Game {
     const { pen, w, touch } = this;
     const { x, y } = this.corner(play);
     const { match, phase } = play;
-    if (phase === 'open' || phase === 'close' || phase === 'again') return;
+    // What is left of the party fades when it goes on.
+    const leaves = phase === 'close' || phase === 'again';
+    const fade = leaves ? 1 - play.t / 18 : 1;
+    if (phase === 'open' || fade <= 0) return;
+    const { cheer } = play;
+    if (cheer && !this.calm) {
+      const { round } = play.old ?? match;
+      const view = { l: -x, t: -y, r: w - x, b: this.h - y };
+      pen.g.save();
+      pen.g.globalAlpha = fade;
+      pen.at(x, y, () =>
+        drawParty(pen, play.rules.title, cheer, view, round.mark?.())
+      );
+      pen.g.restore();
+    }
+    if (leaves) return;
     pen.at(x, y, () => match.drawPops(pen));
     const over = phase === 'end';
     if (over) {

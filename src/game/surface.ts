@@ -29,7 +29,7 @@ export const camp = {
   start: 46,
   shop: 122,
   mail: 268,
-  pets: { dog: -34, cat: 290 },
+  pets: { dog: -34, cat: 206 },
   shrines: { jobs: 322, projects: 366, wins: 410 },
 };
 /** The board with the keys on it: a plank for every row, on two posts. */
