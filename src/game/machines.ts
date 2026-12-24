@@ -3,6 +3,7 @@
  * with their bottom middle at (0, 0), in about 220 by 130 pixels. Whatever
  * moves starts and ends behind something, and loops without a jump.
  */
+import { grabber } from './props.ts';
 import {
   art,
   ball,
@@ -567,14 +568,7 @@ export function shopify(p: Pen, s: MachineState) {
     p.rect(x - 1, -106, 1, y + 104, '#8d93a6');
     p.rect(x + 1, -106, 1, y + 104, '#5a5468');
     const shut = carrying ? span(u, 0.14, 0.17) - span(u, 0.74, 0.77) : 0;
-    const grip = 17 - shut * 4;
-    p.box(x - 9, y - 9, 18, 6, '#ffc93d', K, '#fff0a8');
-    p.line(x - 8, y - 4, x - grip, y + 3, K, 3);
-    p.line(x + 8, y - 4, x + grip, y + 3, K, 3);
-    p.line(x - 8, y - 4, x - grip, y + 3, '#d7dbe6');
-    p.line(x + 8, y - 4, x + grip, y + 3, '#d7dbe6');
-    for (const side of [-1, 1])
-      p.box(x + side * grip - 2, y + 2, 4, 9, '#d7dbe6', K);
+    grabber(p, x, y - 10, 0.8 - shut * 0.8);
   };
   // Down into the truck behind its side, but down in front of the shelves.
   if (x < -20) claw();
