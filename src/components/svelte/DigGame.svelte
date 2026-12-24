@@ -133,17 +133,17 @@
       if (wish) dig?.();
       return;
     }
-    waiting = game.waiting;
-    shopping = game.shopping;
-    riding = game.riding;
-    ending = game.ending;
-    flying = game.flying;
+    waiting = game.trips.waiting;
+    shopping = game.stall.shopping;
+    riding = game.voyage.riding;
+    ending = game.voyage.ending;
+    flying = game.voyage.flying;
     if (touch) {
-      usable = game.usable;
-      inHand = game.inHand;
+      usable = game.hands.usable;
+      inHand = game.hands.inHand;
     }
-    const { x, y } = game.title;
-    sky = !game.shopping && y > -0.1 && y < 1.1 && x > -0.3 && x < 1.3;
+    const { x, y } = game.hud.title;
+    sky = !game.stall.shopping && y > -0.1 && y < 1.1 && x > -0.3 && x < 1.3;
     if (sky) hang({ x, y });
   }
 
@@ -176,21 +176,21 @@
   }
 
   function start() {
-    soon(() => game?.begin());
+    soon(() => game?.trips.begin());
     refocus();
   }
 
-  const visit = (kind: HallKind) => soon(() => game?.visit(kind));
+  const visit = (kind: HallKind) => soon(() => game?.trips.visit(kind));
 
   /** He takes the book out first, if he can. */
   function take(id = '') {
-    if (game && !open && !map && !play) game.read(id);
+    if (game && !open && !map && !play) game.logbook.read(id);
     else show(id);
   }
 
   function show(id = '') {
     if (!open) {
-      const at = game?.bookAt;
+      const at = game?.logbook.bookAt;
       hands = at && {
         x: at.x * canvas.clientWidth,
         y: at.y * canvas.clientHeight,
@@ -201,7 +201,7 @@
     if (front) front.paused = true;
     if (game) {
       game.paused = true;
-      game.releaseAll();
+      game.controls.releaseAll();
     }
     history.replaceState(null, '', `#${id || 'log'}`);
   }
@@ -211,17 +211,17 @@
     if (front) front.paused = false;
     if (game) {
       game.paused = false;
-      game.shut();
+      game.logbook.shut();
       refocus();
     }
     history.replaceState(null, '', location.pathname + location.search);
   }
 
   function unfold() {
-    if (!game || open || game.riding) return;
+    if (!game || open || game.voyage.riding) return;
     game.paused = true;
-    game.releaseAll();
-    map = game.map();
+    game.controls.releaseAll();
+    map = game.atlas.map();
   }
 
   function fold() {
@@ -239,7 +239,7 @@
   function key(event: KeyboardEvent, down: boolean) {
     // Escape makes some pages take the keys away from a frame inside them.
     if (event.code === 'Escape') refocus();
-    if (game && event.isTrusted) game.pad = false;
+    if (game && event.isTrusted) game.controls.pad = false;
     if (open || map || event.ctrlKey || event.metaKey || event.altKey) return;
     const { target } = event;
     // Links and buttons keep their own keys.
@@ -254,19 +254,21 @@
       event.preventDefault();
       return start();
     }
-    if (game.play) return playing(event, down);
-    if (game.shopping) return choosing(event, down);
+    if (game.arcade.play) return playing(event, down);
+    if (game.stall.shopping) return choosing(event, down);
     if (down && !event.repeat && event.code === 'KeyL') return take();
     if (down && !event.repeat && event.code === 'KeyM') return unfold();
-    if (down && !event.repeat && event.code === 'KeyB') return game.shop();
+    if (down && !event.repeat && event.code === 'KeyB')
+      return game.stall.shop();
     if (down && !event.repeat && event.code === 'KeyN') return mute();
-    if (down && !event.repeat && event.code === 'KeyH') return game.home();
-    if (down && game.waiting && event.code === 'Enter') return start();
+    if (down && !event.repeat && event.code === 'KeyH')
+      return game.trips.home();
+    if (down && game.trips.waiting && event.code === 'Enter') return start();
     const action = keys[event.code];
     if (!action) return;
     event.preventDefault();
-    if (!down) game.release(action);
-    else if (!event.repeat) game.press(action);
+    if (!down) game.controls.release(action);
+    else if (!event.repeat) game.controls.press(action);
   }
 
   /** At the shop: the arrows to choose, the use keys to buy, Q to leave. */
@@ -289,8 +291,8 @@
           : undefined;
     if (!action) return;
     event.preventDefault();
-    if (down) game?.press(action);
-    else game?.release(action);
+    if (down) game?.controls.press(action);
+    else game?.controls.release(action);
   }
 
   /** In a minigame the menu keys steer, and everything else is the button. */
@@ -298,7 +300,7 @@
     if (!game) return;
     if (event.code === 'Escape' || event.code === 'KeyQ') {
       event.preventDefault();
-      if (down) game.quit();
+      if (down) game.arcade.quit();
       return;
     }
     if (down && !event.repeat && event.code === 'KeyN') return mute();
@@ -319,8 +321,8 @@
                 : undefined;
     if (!action) return;
     event.preventDefault();
-    if (!down) game.release(action);
-    else if (!event.repeat) game.press(action);
+    if (!down) game.controls.release(action);
+    else if (!event.repeat) game.controls.press(action);
   }
 
   function mute() {
@@ -450,7 +452,9 @@
 
     window.addEventListener('keydown', (event) => key(event, true), { signal });
     window.addEventListener('keyup', (event) => key(event, false), { signal });
-    window.addEventListener('blur', () => game?.releaseAll(), { signal });
+    window.addEventListener('blur', () => game?.controls.releaseAll(), {
+      signal,
+    });
     window.addEventListener('hashchange', follow, { signal });
     canvas.addEventListener(
       'wheel',
@@ -459,7 +463,7 @@
         if (event.ctrlKey) return;
         event.preventDefault();
         const unit = event.deltaMode === 1 ? 16 : 1;
-        game?.scroll(
+        game?.camera.scroll(
           event.deltaX * unit * 0.45,
           event.deltaY * unit * 0.45,
           true
@@ -491,7 +495,7 @@
       'pointerdown',
       (event) => {
         if (!game) return;
-        if (event.pointerType === 'mouse') game.pad = false;
+        if (event.pointerType === 'mouse') game.controls.pad = false;
         canvas.setPointerCapture(event.pointerId);
         if (event.pointerType !== 'mouse' && !waiting) {
           const first = [...fingers.values()][0];
@@ -499,12 +503,17 @@
           fingers.set(event.pointerId, { x, y, at });
           if (pinch) return;
           const together = first && (at - first.at < 260 || !walk?.moved);
-          if (fingers.size === 2 && together && !game.play && !shopping) {
+          if (
+            fingers.size === 2 &&
+            together &&
+            !game.arcade.play &&
+            !shopping
+          ) {
             clearTimeout(hold);
             hold = drag = walk = undefined;
             digs = false;
-            game.steer(0, 0);
-            game.digAt(...place(event), false);
+            game.controls.steer(0, 0);
+            game.controls.digAt(...place(event), false);
             pinch = { far: apart(), zoom: game.screen.zoom };
             return;
           }
@@ -518,15 +527,15 @@
           if (!walk && near)
             return walkFrom(event.pointerId, event.clientX, event.clientY);
         }
-        if (game.point(...place(event), true)) return;
+        if (game.controls.point(...place(event), true)) return;
         if (event.pointerType === 'mouse' && event.button === 0) {
           digs = true;
-          return game.digAt(...place(event), true);
+          return game.controls.digAt(...place(event), true);
         }
         if (event.pointerType === 'mouse' && event.button === 2) {
           const [x, y] = place(event);
-          game.cursor = { x, y };
-          return game.press('throw');
+          game.controls.cursor = { x, y };
+          return game.controls.press('throw');
         }
         if (event.button > 1) return;
         drag = { x: event.clientX, y: event.clientY };
@@ -537,7 +546,7 @@
             hold = undefined;
             drag = undefined;
             digs = true;
-            game?.digAt(...at, true);
+            game?.controls.digAt(...at, true);
           }, 190);
       },
       { signal }
@@ -556,9 +565,9 @@
         if (walk?.id === event.pointerId) return walkTo(event);
         // Where the mouse is, the keys should go too.
         if (event.pointerType === 'mouse' && !document.hasFocus()) refocus();
-        if (event.pointerType === 'mouse' || game.play || digs) {
+        if (event.pointerType === 'mouse' || game.arcade.play || digs) {
           const [x, y] = place(event);
-          game.cursor = { x, y };
+          game.controls.cursor = { x, y };
         }
         if (!drag) return;
         const dx = event.clientX - drag.x;
@@ -577,11 +586,11 @@
           if (!waiting) {
             drag = undefined;
             digs = true;
-            return game.digAt(...place(event), true);
+            return game.controls.digAt(...place(event), true);
           }
         }
         const share = (game.width / canvas.clientWidth) * 1.3;
-        game.scroll(-dx * share, -dy * share, false);
+        game.camera.scroll(-dx * share, -dy * share, false);
         drag = { x: event.clientX, y: event.clientY };
       },
       { signal }
@@ -600,26 +609,27 @@
           if (walk?.id === event.pointerId) {
             const still = !walk.moved && type === 'pointerup';
             walk = undefined;
-            game?.steer(0, 0);
+            game?.controls.steer(0, 0);
             if (!still || !game) return;
             // Not pushed at all: a tap like any other.
-            if (game.point(...place(event), true))
-              game.point(...place(event), false);
+            if (game.controls.point(...place(event), true))
+              game.controls.point(...place(event), false);
             else {
-              game.tapAt(...place(event));
-              game.digAt(...place(event), false);
+              game.controls.tapAt(...place(event));
+              game.controls.digAt(...place(event), false);
               lift();
             }
             return;
           }
           drag = undefined;
-          if (!game || game.point(...place(event), false)) return;
-          if (hold && type === 'pointerup') game.tapAt(...place(event));
+          if (!game || game.controls.point(...place(event), false)) return;
+          if (hold && type === 'pointerup')
+            game.controls.tapAt(...place(event));
           clearTimeout(hold);
           hold = undefined;
           digs = false;
-          game.release('throw');
-          game.digAt(...place(event), false);
+          game.controls.release('throw');
+          game.controls.digAt(...place(event), false);
           // A finger that is gone points at nothing.
           if (event.pointerType !== 'mouse') lift();
         },
@@ -627,7 +637,8 @@
       );
     const lift = () =>
       setTimeout(() => {
-        if (game && !digs && !game.play) game.cursor = undefined;
+        if (game && !digs && !game.arcade.play)
+          game.controls.cursor = undefined;
       }, 200);
     canvas.addEventListener('contextmenu', (e) => e.preventDefault(), {
       signal,
@@ -666,7 +677,7 @@
     if (document.fullscreenElement) return void document.exitFullscreen();
     const ask = document.documentElement.requestFullscreen;
     const cannot = () =>
-      game?.say(
+      game?.hud.say(
         window === window.parent
           ? 'Add this page to your home screen'
           : 'Not from inside this frame'
@@ -681,7 +692,7 @@
       label: 'back to the surface',
       key: 'H',
       act() {
-        game?.home();
+        game?.trips.home();
         refocus();
       },
     },
@@ -691,7 +702,7 @@
       label: 'shop',
       key: 'B',
       act() {
-        game?.shop();
+        game?.stall.shop();
         refocus();
       },
     },
@@ -738,7 +749,7 @@
     // A dialog took over.
     if (open || map) {
       walk = undefined;
-      return game.steer(0, 0);
+      return game.controls.steer(0, 0);
     }
     const reach = 26 * px;
     let { x, y } = walk;
@@ -757,7 +768,7 @@
       dy: dy * short,
       moved: walk.moved || far > 8,
     };
-    game.steer(walk.dx / reach, walk.dy / reach);
+    game.controls.steer(walk.dx / reach, walk.dy / reach);
   }
 
   /** Copies a sprite of the game. */
@@ -777,7 +788,7 @@
     const down = (event: PointerEvent) => {
       event.preventDefault();
       node.setPointerCapture(event.pointerId);
-      if (!game?.aims) return;
+      if (!game?.tools.aims) return;
       game.sound.wake();
       stick = { x: event.clientX, y: event.clientY, dx: 0, dy: 0 };
     };
@@ -789,14 +800,14 @@
       const short = Math.min(1, reach() / (far || 1));
       stick = { ...stick, dx: dx * short, dy: dy * short };
       // A small wobble is still a plain tap.
-      game.aim =
+      game.controls.aim =
         far > 8 ? { x: stick.dx / reach(), y: stick.dy / reach() } : undefined;
     };
     const up = (event: PointerEvent) => {
       if (!stick) return;
       stick = undefined;
-      if (event.type === 'pointerup' && game?.aims) game.toss();
-      if (game) game.aim = undefined;
+      if (event.type === 'pointerup' && game?.tools.aims) game.tools.toss();
+      if (game) game.controls.aim = undefined;
     };
     node.addEventListener('pointerdown', down);
     node.addEventListener('pointermove', move);
@@ -810,9 +821,9 @@
     const down = (event: PointerEvent) => {
       event.preventDefault();
       node.setPointerCapture(event.pointerId);
-      game?.press(action);
+      game?.controls.press(action);
     };
-    const up = () => game?.release(action);
+    const up = () => game?.controls.release(action);
     node.addEventListener('pointerdown', down);
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
       node.addEventListener(type, up);
@@ -835,7 +846,7 @@
   <h1>{name}</h1>
   <nav aria-label="Primary navigation">
     {#if play}
-      <button type="button" onclick={() => game?.quit()}
+      <button type="button" onclick={() => game?.arcade.quit()}
         >{touch ? 'leave' : 'leave (Q)'}</button
       >
     {:else}
@@ -921,7 +932,7 @@
       {#if !flying}<button
           type="button"
           onclick={() => {
-            game?.descend();
+            game?.voyage.descend();
             refocus();
           }}
         >
@@ -1000,15 +1011,15 @@
   <GameMap
     {map}
     {px}
-    draw={(node) => game?.drawMap(node)}
+    draw={(node) => game?.atlas.drawMap(node)}
     onclose={fold}
     onwarp={(id) => {
-      if (id) game?.warp(id);
-      else game?.home();
+      if (id) game?.trips.warp(id);
+      else game?.trips.home();
       fold();
     }}
     onhall={(kind) => {
-      game?.visit(kind);
+      game?.trips.visit(kind);
       fold();
     }}
     onrestart={() => {
@@ -1037,7 +1048,7 @@
   from={hands}
   onpick={show}
   onwarp={(id) => {
-    game?.warp(id);
+    game?.trips.warp(id);
     close();
   }}
 />

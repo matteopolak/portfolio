@@ -1,0 +1,44 @@
+/* The camp on the surface. */
+import { camp } from '../surface.ts';
+import { goodsLeft } from '../items.ts';
+import { GROUND } from '../measures.ts';
+import { System, type Frame } from './system.ts';
+
+export class Yard extends System {
+  /** The camp, with what stands and burns there. */
+  drawCamp({ x, y, w, t }: Frame) {
+    const { pen, art } = this;
+    if (y < GROUND)
+      pen.at(this.cave.ex - x, GROUND - y, () =>
+        this.game.surface.camp(pen, art, t, {
+          goods: goodsLeft(this.save),
+          mail: this.flag.up,
+          touch: this.controls.touch,
+          pad: this.controls.pad,
+          left: x - this.cave.ex,
+          right: x - this.cave.ex + w,
+        })
+      );
+  }
+
+  /** The flag of the mailbox. */
+  private readonly flag = { up: 0, v: 0 };
+
+  tick() {
+    const { flag, me: who } = this;
+    // The flag of the mailbox flicks up for him, and swings a little.
+    const by =
+      Math.abs(who.x - this.cave.ex - camp.mail) < 16 &&
+      Math.abs(who.y - GROUND) < 40 &&
+      !this.trips.waiting;
+    if (by) flag.v = (flag.v + (1 - flag.up) * 0.09) * 0.84;
+    // Then tips over, falls faster and faster, and bounces on its stop.
+    else if (flag.up > 0 || flag.v > 0)
+      flag.v -= 0.003 + 0.011 * Math.max(0, Math.min(1, 1.1 - flag.up));
+    flag.up += flag.v;
+    if (flag.up < 0) {
+      const again = flag.v < -0.035;
+      Object.assign(flag, { up: 0, v: again ? -flag.v * 0.52 : 0 });
+    }
+  }
+}

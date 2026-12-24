@@ -58,7 +58,7 @@ export function watchPad({ game, menu, map, log }: Host) {
     const pad = navigator.getGamepads().find((each) => each?.connected);
     if (!pad) {
       frame = 0;
-      for (const action of was) game()?.release(action);
+      for (const action of was) game()?.controls.release(action);
       was = new Set();
       return;
     }
@@ -79,7 +79,8 @@ export function watchPad({ game, menu, map, log }: Host) {
         : '';
     const it = game();
     const fresh = [...now].filter((action) => !was.has(action));
-    if (it && (fresh.length || extra) && !it.pad) it.pad = true;
+    if (it && (fresh.length || extra) && !it.controls.pad)
+      it.controls.pad = true;
 
     if (menu()) {
       // What was held on the way in counts only once it is let go.
@@ -102,19 +103,20 @@ export function watchPad({ game, menu, map, log }: Host) {
       menus = true;
     } else if (it) {
       menus = false;
-      if (it.play && fresh.includes('use')) it.quit();
-      else if (it.shopping && fresh.includes('use')) it.shop();
+      if (it.arcade.play && fresh.includes('use')) it.arcade.quit();
+      else if (it.stall.shopping && fresh.includes('use')) it.stall.shop();
       else {
-        for (const action of fresh) it.press(action);
-        for (const action of was) if (!now.has(action)) it.release(action);
+        for (const action of fresh) it.controls.press(action);
+        for (const action of was)
+          if (!now.has(action)) it.controls.release(action);
       }
       const far = Math.hypot(ax, ay);
-      it.aim = far > DEAD ? { x: ax, y: ay } : undefined;
-      if (extra && extra !== system && !it.play)
+      it.controls.aim = far > DEAD ? { x: ax, y: ay } : undefined;
+      if (extra && extra !== system && !it.arcade.play)
         (extra === 'map' ? map : log)();
       // Pressing the right stick calls the shop.
       const call = !!pad.buttons[11]?.pressed;
-      if (call && !called && !it.play) it.shop();
+      if (call && !called && !it.arcade.play) it.stall.shop();
       called = call;
     }
     was = now;
@@ -122,7 +124,7 @@ export function watchPad({ game, menu, map, log }: Host) {
   };
 
   const start = () => {
-    game()?.welcome();
+    game()?.controls.welcome();
     if (!frame) frame = requestAnimationFrame(look);
   };
   window.addEventListener('gamepadconnected', start);
