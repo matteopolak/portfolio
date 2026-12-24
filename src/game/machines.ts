@@ -12,7 +12,6 @@ import {
   column,
   crate,
   curtain,
-  ease,
   figure,
   inside,
   K,
@@ -21,6 +20,7 @@ import {
   span,
   panel,
 } from './parts.ts';
+import { drawBasket, drawQuasi } from './art-b.ts';
 import { flames } from './machines-projects.ts';
 import { hash, type Pen } from './pix.ts';
 import type { MachineState } from './types.ts';
@@ -69,15 +69,75 @@ function bubble(
   );
 }
 
-/** Points up; the bottom of the root is where it is held. */
-const tooth = art(11, 14, 5.5, 13, (p) => {
-  const half = [1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 4];
-  half.forEach((h, y) => p.rect(5 - h, y, h * 2 + 1, 1, K));
-  half.forEach((h, y) => {
-    if (!y) return;
-    p.rect(6 - h, y, h * 2 - 1, 1, '#efe6c0');
-    if (h > 1) p.rect(4 + h, y, 1, 1, '#b8a878');
-  });
+/** What it sits on, polished by many years of sitting. */
+const boulder = art(148, 44, 74, 43, (p) => {
+  const [dark, low, mid, light] = ['#2c2a34', '#454350', '#625f6c', '#8a8794'];
+  const top = (x: number) => {
+    const u = (x - 74) / 73;
+    return 6 + Math.abs(u) ** 3.4 * 34 + Math.round(hash(x >> 2, 3) * 2);
+  };
+  for (let x = 1; x < 147; x++) {
+    const y = Math.round(top(x));
+    if (y > 42) continue;
+    p.rect(x, y - 1, 1, 45 - y, K);
+    p.rect(x, y, 1, 43 - y, low);
+    p.rect(x, y, 1, Math.max(0, 9 - Math.abs(x - 60) / 9), mid);
+    p.rect(x, y, 1, 1, x < 96 ? light : mid);
+    p.rect(x, 36 + (hash(x >> 1, 5) > 0.5 ? 1 : 0), 1, 7, dark);
+  }
+  // Cracks and chips.
+  for (const [x, y, dx, dy] of [
+    [28, 22, 8, 10],
+    [36, 32, -5, 7],
+    [98, 14, 6, 12],
+    [104, 26, 10, 6],
+    [70, 24, -6, 12],
+  ]) {
+    p.line(x, y, x + dx, y + dy, dark, 2);
+    p.line(x + 1, y, x + dx + 1, y + dy, mid);
+  }
+  for (let i = 0; i < 16; i++) {
+    const x = 14 + hash(i, 1) * 118;
+    p.rect(x, top(x) + 5 + hash(i, 2) * 20, 3, 1, i % 2 ? mid : dark);
+  }
+  // Moss where nobody sits.
+  for (let i = 0; i < 22; i++) {
+    const x = i < 12 ? 6 + i * 2 : 120 + (i - 12) * 2;
+    const y = Math.min(40, top(x));
+    p.rect(x, y - 1, 3, 3 + hash(i, 7) * 4, i % 3 ? '#4f7a34' : '#7fae48');
+  }
+});
+/** One page on a crooked stand. */
+const lectern = art(44, 60, 22, 59, (p) => {
+  p.rect(19, 30, 6, 28, K);
+  p.rect(20, 30, 4, 28, '#6b4128');
+  p.rect(20, 30, 1, 28, '#a9713f');
+  for (const s of [-1, 1]) p.line(22, 50, 22 + s * 10, 58, K, 4);
+  for (const s of [-1, 1]) p.line(22, 50, 22 + s * 9, 57, '#8a5a34', 2);
+  p.round(3, 2, 38, 42, 3, K);
+  p.round(4, 3, 36, 40, 2, '#6b4128');
+  p.rect(5, 4, 34, 1, '#a9713f');
+  p.rect(6, 41, 32, 3, K);
+  p.rect(6, 40, 32, 3, '#a9713f');
+  // The page, with a torn corner.
+  p.rect(7, 6, 30, 34, '#b8a888');
+  p.rect(7, 6, 29, 33, CREAM);
+  p.poly(
+    [
+      [30, 6],
+      [37, 6],
+      [37, 13],
+    ],
+    '#6b4128'
+  );
+  p.poly(
+    [
+      [30, 6],
+      [30, 12],
+      [36, 13],
+    ],
+    '#d8c8a8'
+  );
 });
 
 /* quasi: something with too many eyes eats an expression and says the answer. */
@@ -89,53 +149,30 @@ export function quasi(p: Pen, s: MachineState) {
   const u = at - n;
   const eating = n < src.length;
   // Opens for the bite, snaps shut, then two small chews.
-  const open = eating
+  const jaw = eating
     ? u < 0.45
-      ? span(u, 0.1, 0.42) * 22
+      ? span(u, 0.1, 0.42)
       : u < 0.54
-        ? 22 * (1 - (u - 0.45) / 0.09)
-        : Math.abs(Math.sin((u - 0.54) * 13.6)) * 5
+        ? 1 - (u - 0.45) / 0.09
+        : Math.abs(Math.sin((u - 0.54) * 13.6)) * 0.22
     : n === 6
-      ? Math.sin(Math.min(1, u * 1.2) * Math.PI) * 15
+      ? Math.sin(Math.min(1, u * 1.2) * Math.PI) * 0.8
       : 0;
-  const up = Math.round(open * 0.3);
-  const jaw = Math.round(open * 0.7);
-  const breath = Math.round(Math.sin(s.t * 1.6));
-  const m = -46 - up;
-  const low = -46 + jaw;
-  const skin = ['#4c3350', '#75506c', '#a07a88'] as const;
-
-  // The lump of its back and shoulders, sitting on the ground.
-  inside(p, -80, -80, 160, 80, () => {
-    ball(p, 0, -4, 70, 36 + breath, skin);
-    for (let i = 0; i < 14; i++) {
-      const a = hash(i, 5) * 110 - 55;
-      p.disc(a, -6 - hash(i, 6) * 18, 1 + hash(i, 7) * 2, '#5d3f5a');
-    }
-  });
-  // The jaw, hanging from the cheeks.
-  p.rect(-49, m - 2, 98, low - m + 14, K);
-  p.rect(-48, m - 2, 96, low - m + 14, '#5d3f5a');
-  inside(p, -60, low + 6, 120, 60, () =>
-    ball(p, 0, low + 6, 48, 24, ['#4c3350', '#75506c', '#75506c'])
-  );
-  // Throat and tongue.
-  p.rect(-43, m - 2, 86, low - m + 17, '#2a0f1e');
-  p.ellipse(0, low + 11, 26, 5 + open * 0.16, '#a83a58');
-  p.rect(-1, low + 7, 2, 6, '#7c2440');
-  // What is being eaten is tossed up in front of everything, comes down, and
-  // is behind the teeth for the last bit.
+  const seat = -23;
   const v = Math.min(1, u / 0.45);
   const spot = (i: number) =>
-    [-105 + (i % 3) * 8, -44 + Math.floor(i / 3) * 13] as const;
+    [-104 + (i % 3) * 9, -44 + Math.floor(i / 3) * 14] as const;
+  /** The letter it eats comes off the page, and gets lost in its mouth. */
   const food = () => {
-    // Starts as large as it is on the page, in its own place there.
-    const near = 0.55 + v * 0.45 + Math.sin(v * Math.PI) * 0.8;
+    const near =
+      (0.55 + v * 0.35 + Math.sin(v * Math.PI) * 0.8) *
+      (1 - span(u, 0.42, 0.5));
+    if (near < 0.05) return;
     const [fx, fy] = spot(n);
     p.g.save();
     p.g.translate(
       p.snap(fx * (1 - v)),
-      p.snap(fy + (-32 - fy) * v * v - Math.sin(v * Math.PI) * 78)
+      p.snap(fy + (seat - 31 - fy) * v * v - Math.sin(v * Math.PI) * 66)
     );
     p.g.rotate(v * 6.28);
     p.g.scale(near, near);
@@ -143,67 +180,22 @@ export function quasi(p: Pen, s: MachineState) {
     p.text(src[n], 0, -6, '#5a3a5a', { align: 'center' });
     p.g.restore();
   };
-  if (eating && v > 0.9 && u < 0.52) food();
-  // Lower teeth are part of the jaw. Each fits into a gap between two upper
-  // ones, and with the mouth shut the gums are one tooth apart.
-  p.rect(-46, low + 13, 92, 4, '#c2607a');
-  for (let i = 0; i < 7; i++)
-    tooth(p, -33 + i * 11, low + 14, 0, i % 3 ? 1 : 0.8);
-  // The skull lifts as the jaw drops.
-  inside(p, -70, m - 80, 140, 80, () => {
-    ball(p, 0, m - 10, 55, 48, skin);
-    for (let i = 0; i < 12; i++) {
-      const a = hash(i, 1) * 90 - 45;
-      const b = m - 8 - hash(i, 2) * 34;
-      p.disc(a, b, 1 + hash(i, 3) * 2, '#5d3f5a');
-    }
+  inside(p, -80, -44, 160, 44, () => boulder(p, 0, 12));
+  // Watches what flies towards it, or else whoever comes near.
+  const [fx] = spot(eating ? n : 0);
+  const looks = eating && u < 0.45;
+  drawQuasi(p, 0, seat, {
+    look: looks
+      ? { x: (fx / 104) * (1 - v), y: v < 0.5 ? -0.6 : 0.4 }
+      : { x: s.dx / 70, y: s.dy / 60 },
+    jaw,
+    lids: eating && u > 0.5 ? 0.62 : n === 5 ? 0.4 : 1,
+    mood: n >= 6 ? 0.9 : n === 5 ? 0.5 : Math.hypot(s.dx, s.dy) < 60 ? 0.3 : 0,
+    ears: looks ? 1 : 0,
+    t: s.t,
   });
-  p.rect(-50, m - 5, 100, 6, K);
-  p.rect(-49, m - 5, 98, 5, '#c2607a');
-  p.rect(-49, m - 5, 98, 1, '#e08a9a');
-  for (let i = 0; i < 8; i++)
-    tooth(p, -38.5 + i * 11, m, Math.PI, i % 3 === 1 ? 1 : 0.85);
-  // Eyes: each blinks when it likes, all of them watch whoever comes near.
-  const dx = Math.max(-1, Math.min(1, s.dx / 70));
-  const dy = Math.max(-1, Math.min(1, s.dy / 60));
-  (
-    [
-      [-25, -21, 13, 0],
-      [13, -26, 17, 1.7],
-      [38, -14, 7, 3.1],
-      [-8, -44, 8, 4.4],
-      [-43, -10, 5, 5.2],
-    ] as const
-  ).forEach(([ex, ey, r, k]) => {
-    const y = m + ey;
-    const phase = (s.t * 0.31 + k * 0.23) % 1;
-    const shut = Math.max(0, 1 - Math.abs(phase - 0.5) / 0.03);
-    p.disc(ex, y, r + 2, '#4c3350');
-    p.disc(ex, y, r + 1, K);
-    p.disc(ex, y, r, '#efe6c8');
-    for (let i = 0; i < 3; i++)
-      p.line(
-        ex + (i - 1) * r * 0.5,
-        y + r * 0.86,
-        ex + (i - 1) * r * 0.3,
-        y + r * 0.55,
-        '#d07a7a'
-      );
-    const ix = ex + dx * r * 0.42;
-    const iy = y + dy * r * 0.36;
-    p.disc(ix, iy, r * 0.52, '#3f6a2c');
-    p.disc(ix, iy, r * 0.42, '#8fc048');
-    p.rect(ix - Math.max(1, r * 0.1), iy - r * 0.38, r * 0.22, r * 0.76, K);
-    p.rect(ix - r * 0.34, iy - r * 0.34, 2, 2, '#ffffff');
-    const lid = Math.max(shut, 0.22 + (eating && u > 0.45 ? 0.2 : 0));
-    inside(p, ex - r - 1, y - r - 1, r * 2 + 2, (r * 2 + 2) * lid, () => {
-      p.disc(ex, y, r + 1, K);
-      p.disc(ex, y, r, '#8a6078');
-    });
-  });
-  // The page it eats from, losing a line with every bite.
-  p.box(-114, -46, 34, 46, '#645a5e', K, '#9a9084');
-  p.box(-111, -52, 28, 34, CREAM, K, '#ffffff');
+  // The page it eats from, losing a letter with every bite.
+  lectern(p, -95, 0);
   src.forEach((c, i) => {
     // The next one is written while it swallows, letter by letter.
     const ink = eating ? (i > n ? 1 : 0) : (at - 5.2 - i * 0.3) * 5;
@@ -214,15 +206,14 @@ export function quasi(p: Pen, s: MachineState) {
       alpha: Math.min(1, ink),
     });
   });
-  if (eating && v <= 0.9) food();
-  // Swallows, then says what it came to.
-  if (n === 5) p.ellipse(0, -22 + ease(u) * 14, 16, 6, '#8a6078');
+  if (eating && u < 0.5) food();
+  // Says what it came to.
   if (n >= 6) {
-    const v = (at - 6) / 2;
+    const w = (at - 6) / 2;
     p.g.save();
-    p.g.globalAlpha = Math.min(1, v * 8, (1 - v) * 4);
-    bubble(p, 62, -98 - v * 8, 26, 20, 70);
-    p.text('7', 75, -94 - v * 8, '#5a3a5a', { align: 'center' });
+    p.g.globalAlpha = Math.min(1, w * 8, (1 - w) * 4);
+    bubble(p, 52, -112 - w * 8, 28, 22, 58);
+    p.text('7', 66, -107 - w * 8, '#5a3a5a', { align: 'center' });
     p.g.restore();
   }
   lever(p, 92, s);
@@ -289,7 +280,7 @@ export function basket(p: Pen, s: MachineState) {
   const rest = 1 - span(t, 0.08, 0.13) + span(t, 0.83, 0.89);
   const x = -52 + along * 118;
   const line = -104 + 26 * ((x + 72) / 162) * (1 - (x + 72) / 162);
-  const y = line + 10 + dip * 52 + rest * 52;
+  const y = line + 18 + dip * 44 + rest * 44;
   const speed = Math.sin(go * Math.PI) - Math.sin(back * Math.PI);
   const turn = along * 14;
 
@@ -357,8 +348,9 @@ export function basket(p: Pen, s: MachineState) {
   // The basket swings back when it moves off.
   const sway = -speed * 6 + Math.sin(s.t * 3) * (along % 1 ? 1 : 0);
   const bx = x + sway;
-  p.line(x, line - 2, bx - 9, y + 2, '#5a3a1c');
-  p.line(x, line - 2, bx + 9, y + 2, '#5a3a1c');
+  p.line(x, line - 2, bx, y - 13, K, 3);
+  p.line(x, line - 2, bx, y - 13, '#c08a50');
+  drawBasket(p, bx, y + 17, { empty: true });
   if (t > 0.47 && t < 0.99) {
     // Comes up from behind the counter, and at the other end flies out of the
     // basket into the client's mouth.
@@ -401,28 +393,6 @@ export function basket(p: Pen, s: MachineState) {
         p.text('GET', nx, ny + 11 - h, '#3568c8', { align: 'center' });
       });
   }
-  p.poly(
-    [
-      [bx - 14, y + 3],
-      [bx + 14, y + 3],
-      [bx + 10, y + 17],
-      [bx - 10, y + 17],
-    ],
-    K
-  );
-  p.poly(
-    [
-      [bx - 12, y + 4],
-      [bx + 12, y + 4],
-      [bx + 9, y + 16],
-      [bx - 9, y + 16],
-    ],
-    '#b07a3c'
-  );
-  for (let i = 0; i < 3; i++)
-    for (let k = 0; k < 5; k++)
-      if ((i + k) % 2) p.rect(bx - 9 + k * 4, y + 6 + i * 3, 3, 2, '#dba566');
-  p.rect(bx - 14, y + 2, 28, 3, '#e8b878');
   // The counter in front of it.
   p.box(40, -28, 72, 28, '#a9713f', K, '#dba566', '#6b4128');
   for (let i = 0; i < 5; i++) p.rect(45 + i * 14, -22, 9, 18, '#8a5a34');
