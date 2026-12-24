@@ -94,7 +94,7 @@ export class Surface {
       }
       p.rect(x - 1, base - 1, 2, 6, '#4a2d58');
     }
-    const tx = ex - camX + camp.start + 18;
+    const tx = ex - camX + camp.start;
     const scale = w >= 340 ? 3 : 2;
     const ty = base - (h > 330 ? 176 : 150);
     p.head(name, tx, ty + 3, '#3b2350', {

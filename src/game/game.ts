@@ -236,6 +236,8 @@ export class Game {
   private hint = '';
   private near = -1;
   private cam = { x: 0, y: 0 };
+  /** What the camera follows: trails a few pixels behind the hero. */
+  private focus = { x: 0, y: 0 };
   /** Where the camera has been scrolled to, if it left the hero. */
   private tour?: { x: number; y: number };
   private ambient: [number, number, number] = [1, 1, 1];
@@ -490,6 +492,7 @@ export class Game {
   }
 
   private snap() {
+    this.focus = { x: this.me.x, y: this.me.y };
     const target = this.target();
     this.cam.x = target.x;
     this.cam.y = target.y;
@@ -689,19 +692,25 @@ export class Game {
       this.ambient[i] += (dark[i] - this.ambient[i]) * 0.04;
 
     const target = this.target();
-    const pull = this.tour ? 0.18 : 0.11;
-    this.cam.x += (target.x - this.cam.x) * pull;
-    this.cam.y += (target.y - this.cam.y) * pull;
+    // Tight sideways, or it would still drift one way after turning around.
+    this.cam.x += (target.x - this.cam.x) * (this.tour ? 0.18 : 0.25);
+    this.cam.y += (target.y - this.cam.y) * (this.tour ? 0.18 : 0.12);
   }
 
   private target() {
-    const { me, tour, w, h } = this;
-    const x = tour ? tour.x - w / 2 : me.x + me.facing * 18 - w / 2;
-    const above = me.y <= GROUND + 6;
-    // On phones the buttons take the bottom, so look a little lower there.
+    const { me, focus, tour, w, h } = this;
+    // Only follows once the hero has walked or jumped a little way, and never
+    // looks ahead: the picture must not move before the hero does.
+    focus.x = Math.max(me.x - 10, Math.min(me.x + 10, focus.x));
+    focus.y = Math.max(me.y - 8, Math.min(me.y + 8, focus.y));
+    const x = (tour ? tour.x : focus.x) - w / 2;
+    // On phones the buttons take the bottom, so look a little lower there. The
+    // view shifts bit by bit on the way down from the surface.
+    const deep = Math.max(0, Math.min(1, (focus.y - GROUND) / 160));
+    const share = h > w ? 0.62 : 0.76;
     const y = tour
       ? tour.y - h / 2
-      : me.y - h * (above ? (h > w ? 0.62 : 0.76) : 0.56);
+      : focus.y - h * (share + (0.56 - share) * deep);
     return {
       x: Math.max(0, Math.min(MAP_W * T - w, x)),
       y: Math.min((SKY + ROWS * REGION_H) * T - h * 0.9, y),
