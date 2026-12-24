@@ -54,9 +54,14 @@ export const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(
 );
 
 export function makeCanvas(w: number, h: number) {
+  const wide = Math.max(1, Math.round(w));
+  const high = Math.max(1, Math.round(h));
+  // The painter of the cave works where there is no document.
+  if (typeof document === 'undefined')
+    return new OffscreenCanvas(wide, high) as unknown as HTMLCanvasElement;
   const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.round(w));
-  canvas.height = Math.max(1, Math.round(h));
+  canvas.width = wide;
+  canvas.height = high;
   return canvas;
 }
 

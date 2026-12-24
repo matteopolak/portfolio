@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { openStudio } from '../../game/studio.ts';
   import { onMount } from 'svelte';
   import { fade, scale } from 'svelte/transition';
   import type { Game } from '../../game/game.ts';
@@ -299,10 +300,11 @@
     const { signal } = abort;
     touch = matchMedia('(pointer: coarse)').matches;
 
+    // The painter gets going while the game is still on its way.
+    openStudio();
     const boot = async () => {
-      const [{ Game }, sketches] = await Promise.all([
+      const [{ Game }] = await Promise.all([
         import('../../game/game.ts'),
-        import('../../game/sketch.ts'),
         document.fonts.load('10px "Dig Text"'),
         document.fonts.load('20px "Dig Head"'),
       ]);
@@ -348,7 +350,6 @@
         next.start();
         if (import.meta.env.DEV) Object.assign(window, { dig: next });
       };
-      sketch = sketches.drawSketch;
       const resize = () => {
         if (!game) return;
         const size = game.resize();
@@ -364,6 +365,7 @@
       ready = true;
       document.documentElement.classList.add('digging');
       follow();
+      sketch = (await import('../../game/sketch.ts')).drawSketch;
     };
     void boot();
 

@@ -4,7 +4,6 @@
  * frame with its bottom middle at (0, 0) and may use about 200 by 130 pixels.
  */
 import * as last from './machines-more.ts';
-import * as scenes from './scenes.ts';
 import * as more from './machines-projects.ts';
 import { axum, basket, owl, quasi, shopify, wary } from './machines.ts';
 import { CREAM, K } from './parts.ts';
@@ -45,7 +44,6 @@ export const regions: readonly Region[] = [
         lines: ['8 in 10 failed tests were fine.', 'Now it is 1 or 2 in 100'],
       },
     ],
-    scene: scenes.microsoft,
     // The eval line: answers roll past a judge that stamps them.
     machine: more.judge,
     output: { glyphs: ['ok', 'pass', '+1'], color: '#5ec26a' },
@@ -78,7 +76,6 @@ export const regions: readonly Region[] = [
         lines: ['Graphics and multiplayer,', 'all built from scratch'],
       },
     ],
-    scene: scenes.minecraft,
     // A crafting table that puts a pickaxe together.
     machine: more.minecraft,
     output: { glyphs: ['◆', '◆', '◆'], color: '#62d9e2' },
@@ -111,7 +108,6 @@ export const regions: readonly Region[] = [
         lines: ['3 in 10 shop workflows broke', 'on phones. Now they work'],
       },
     ],
-    scene: scenes.shopify,
     machine: shopify,
     output: { glyphs: ['+12', '+30', 'SKU'], color: '#9adf8a' },
   },
@@ -140,7 +136,6 @@ export const regions: readonly Region[] = [
       },
       { medium: 'stone', lines: ['Take 1 before 2,', '2 before 3'] },
     ],
-    scene: scenes.uoplan,
     // A timetable that shuffles its courses until nothing overlaps.
     machine: more.uoplan,
     output: { glyphs: ['A+', '3 cr', 'A+'], color: '#ffd98a' },
@@ -171,7 +166,6 @@ export const regions: readonly Region[] = [
       },
       { medium: 'neon', lines: ['Jump on the beat'] },
     ],
-    scene: scenes.bronify,
     // A hoop between two speakers, with the karaoke on its backboard.
     machine: more.bronify,
     output: { glyphs: ['♪', '♫', '+3'], color: '#ffc93d' },
@@ -206,7 +200,6 @@ export const regions: readonly Region[] = [
         lines: ['One noisy customer', "can't slow the others"],
       },
     ],
-    scene: scenes.solace,
     // The broker: one queue in, every subscriber gets a copy. Mail rides inside
     // the pipes, and only ever starts or ends behind a box or the hub.
     machine: more.solace,
@@ -236,7 +229,6 @@ export const regions: readonly Region[] = [
         lines: ['Work that changes nothing', 'gets thrown out'],
       },
     ],
-    scene: scenes.owl,
     machine: owl,
     output: { glyphs: ['1', '0', '1', '1', '0'], color: '#ffc93d' },
   },
@@ -270,7 +262,6 @@ export const regions: readonly Region[] = [
         lines: ['Small enough for chips', 'with hardly any memory'],
       },
     ],
-    scene: scenes.wary,
     machine: wary,
     output: { glyphs: ['Ok(())', 'valid', 'Ok(())'], color: '#5ec26a' },
   },
@@ -302,7 +293,6 @@ export const regions: readonly Region[] = [
         lines: ['The GPU tries thousands', 'of ellipses for you'],
       },
     ],
-    scene: scenes.splat,
     // The canvas gets closer to the painting with every pass.
     machine: more.splat,
     output: { glyphs: ['●', '●', '●', '●'], color: '#e0508a' },
@@ -336,7 +326,6 @@ export const regions: readonly Region[] = [
         lines: ['It learned by looking', 'at photos of food'],
       },
     ],
-    scene: scenes.grill,
     // A camera over a pizza that calls out the ingredients.
     machine: more.grill,
     output: { glyphs: ['basil', 'tomato', 'cheese'], color: '#8fe06a' },
@@ -368,7 +357,6 @@ export const regions: readonly Region[] = [
         lines: ['Reads the message where', 'it lies, without a copy'],
       },
     ],
-    scene: scenes.axumCodec,
     machine: axum,
     output: { glyphs: ['{ }', '0xa1', '---'], color: '#ffe08a' },
   },
@@ -396,7 +384,6 @@ export const regions: readonly Region[] = [
       },
       { medium: 'wood', lines: ['Rotten planks!', 'Keep moving'] },
     ],
-    scene: scenes.miner,
     // A slot machine for hashes: it wins on leading zeros.
     machine: more.miner,
     output: { glyphs: ['₿', '000000', '₿'], color: '#ffc93d' },
@@ -426,7 +413,6 @@ export const regions: readonly Region[] = [
       },
       { medium: 'neon', lines: ['Not looking at it?', 'Then it is not drawn'] },
     ],
-    scene: scenes.ira,
     // The same cube as wires, then faces, then lit.
     machine: more.ira,
     output: { glyphs: ['▲', '▲', '▲'], color: '#80f0ff' },
@@ -455,7 +441,6 @@ export const regions: readonly Region[] = [
         lines: ['Asks for pages, serves them,', 'all written from scratch'],
       },
     ],
-    scene: scenes.basket,
     machine: basket,
     output: { glyphs: ['200', '304', '200'], color: '#ecc88c' },
   },
@@ -486,7 +471,6 @@ export const regions: readonly Region[] = [
       },
       { medium: 'screen', lines: ['Broken things get', 'fixed 30% sooner'] },
     ],
-    scene: scenes.ciena,
     // Endless logs printed out; errors get picked and filed.
     machine: last.ciena,
     output: { glyphs: ['test', 'deps', 'code'], color: '#ff8a80' },
@@ -515,7 +499,6 @@ export const regions: readonly Region[] = [
       },
       { medium: 'paper', lines: ['Jelly holds your weight.', 'Briefly.'] },
     ],
-    scene: scenes.crave,
     // A pot of recipes: the ones nearest to your taste float up.
     machine: more.crave,
     output: { glyphs: ['♥', '.98', '♥'], color: '#ffb0c8' },
@@ -545,7 +528,6 @@ export const regions: readonly Region[] = [
       },
       { medium: 'paper', lines: ['it is watching'] },
     ],
-    scene: scenes.quasi,
     machine: quasi,
     output: { glyphs: ['tok', '??', ';'], color: '#d8ff9a' },
   },
@@ -577,7 +559,6 @@ export const regions: readonly Region[] = [
       },
       { medium: 'stone', lines: ['Mind the ceiling'] },
     ],
-    scene: scenes.moonqwake,
     // A lander with a seismograph; hitting it starts a quake.
     machine: last.moonqwake,
     output: { glyphs: ['M 4.2', 'M 5.5', 'M 3.1'], color: '#ffb48a' },
@@ -607,7 +588,6 @@ export const regions: readonly Region[] = [
       },
       { medium: 'neon', lines: ['Listen, then jump'] },
     ],
-    scene: scenes.noteboard,
     // A sequencer: the bar sweeps over the tiles and they light up.
     machine: last.noteboard,
     output: { glyphs: ['♪', '♫', '♪'], color: '#ff9ae0' },
@@ -640,7 +620,6 @@ export const regions: readonly Region[] = [
         lines: ['Ask for your stats', 'right inside Discord'],
       },
     ],
-    scene: scenes.statpixel,
     // The renderer: numbers in, a card out of the slot.
     machine: last.statpixel,
     output: { glyphs: ['+128', '+0.4', 'GG'], color: '#ffd98a' },
@@ -672,7 +651,6 @@ export const regions: readonly Region[] = [
         lines: ['A two-dimensional language', 'nobody should use'],
       },
     ],
-    scene: scenes.baerscript,
     // The sequence itself, carved in rising and falling pillars.
     machine: last.baerscript,
     output: { glyphs: ['4', '2', '1'], color: '#f0d898' },
@@ -703,7 +681,6 @@ export const regions: readonly Region[] = [
       },
       { medium: 'paper', lines: ['Good names', "don't last"] },
     ],
-    scene: scenes.nameIndex,
     // A flap board that spells a word and says if it is free.
     machine: last.nameIndex,
     output: { glyphs: ['free', 'taken', 'free'], color: '#fff4dc' },
@@ -736,7 +713,6 @@ export const regions: readonly Region[] = [
         lines: ['Ask in Discord, and it', 'plays, with effects'],
       },
     ],
-    scene: scenes.jukebox,
     // The jukebox: bubbles, a spinning record and a queue.
     machine: last.jukebox,
     output: { glyphs: ['♪', '♫', '♪'], color: '#ff9ad0' },
@@ -766,7 +742,6 @@ export const regions: readonly Region[] = [
       },
       { medium: 'screen', lines: ['Past performance', 'is just a platform'] },
     ],
-    scene: scenes.stockPredict,
     // The model: price goes in, a dotted line comes out.
     machine: last.stock,
     output: { glyphs: ['+4.0%', '$$', '+9.9%'], color: '#9affb0' },
@@ -787,7 +762,6 @@ export const regions: readonly Region[] = [
     gimmick: 'ledge',
     platform: ['#ffb070', '#c8503c', '#5a2430'],
     signs: [{ medium: 'stone', lines: ['Make them run', 'into each other'] }],
-    scene: scenes.core,
     // The way out, once the conflict is resolved.
     machine: last.core,
     output: { glyphs: ['merged', 'main', '✓'], color: '#ffc93d' },

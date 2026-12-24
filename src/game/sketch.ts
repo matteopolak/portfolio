@@ -2,6 +2,7 @@
 import { BAYER, context, makeCanvas, Pen, random, rgb } from './pix.ts';
 import { regionById } from './regions.ts';
 import { texture } from './textures.ts';
+import { walls } from './walls.ts';
 
 const SKETCH_W = 208;
 const SKETCH_H = 136;
@@ -13,7 +14,7 @@ export function drawSketch(
   t: number
 ) {
   const region = regionById.get(id);
-  if (!region) return false;
+  if (!region || !walls[id]) return false;
   const work = makeCanvas(640, 256);
   const g = context(work);
   const back = g.createImageData(640, 256);
@@ -43,7 +44,7 @@ export function drawSketch(
   for (const c of id) seed = seed * 31 + c.charCodeAt(0);
   // The scene is transparent where the wall shows, so it goes on top.
   const scene = makeCanvas(640, 256);
-  region.scene?.(new Pen(context(scene)), random(seed), 304);
+  walls[id](new Pen(context(scene)), random(seed), 304);
   g.drawImage(scene, 0, 0, 640, 224, 0, 0, 640, 224);
   pen.at(x0 + SKETCH_W / 2, 224, () =>
     region.machine(pen, {

@@ -16,13 +16,13 @@ import {
   STAGE,
   theatre,
 } from './art-halls.ts';
-import { BAYER, context, makeCanvas, Pen, random, rgb, T } from './pix.ts';
+import { BAYER, context, makeCanvas, Pen, rgb, T } from './pix.ts';
 import { lettering, MARGIN, RISE } from './lettering.ts';
 import { drawLogo, logos } from './logos.ts';
 import { regionById } from './regions.ts';
-import { texture } from './textures.ts';
 import type { HallKind } from './generate.ts';
 import type { Region } from './types.ts';
+import { SHOW_H, SHOW_W } from './wall.ts';
 
 export interface Exhibit {
   id: string;
@@ -209,40 +209,10 @@ export const halls: Record<HallKind, Region> = {
 };
 for (const hall of Object.values(halls)) regionById.set(hall.id, hall);
 
-/** A piece of the region's own back wall, to stand its machine in front of. */
-const backdrops = new Map<string, HTMLCanvasElement>();
-export const WIDE = 236;
-export const HIGH = 142;
-export function backdrop(region: Region) {
-  let canvas = backdrops.get(region.id);
-  if (canvas) return canvas;
-  canvas = makeCanvas(WIDE, HIGH);
-  const g = context(canvas, true);
-  const image = g.createImageData(WIDE, HIGH);
-  const ramp = region.back.map(rgb);
-  const wall = texture(region.backTexture);
-  const x0 = 304 - WIDE / 2;
-  const y0 = 224 - HIGH;
-  for (let y = 0; y < HIGH; y++)
-    for (let x = 0; x < WIDE; x++) {
-      const step = Math.round(wall(x + x0, y + y0));
-      image.data.set(
-        [...ramp[Math.max(0, Math.min(4, step))], 255],
-        (y * WIDE + x) * 4
-      );
-    }
-  g.putImageData(image, 0, 0);
-  const scene = makeCanvas(640, 256);
-  let seed = 7;
-  for (const c of region.id) seed = seed * 31 + c.charCodeAt(0);
-  region.scene?.(new Pen(context(scene)), random(seed), 304);
-  g.drawImage(scene, -x0, -y0);
-  // The room is dark, the display is lit from above.
-  g.fillStyle = 'rgba(10,7,14,0.22)';
-  g.fillRect(0, 0, WIDE, HIGH);
-  backdrops.set(region.id, canvas);
-  return canvas;
-}
+/** The room's own back walls, to stand the displays in front of. */
+const shows = new Map<string, CanvasImageSource>();
+export const hangShow = (id: string, picture: CanvasImageSource) =>
+  void shows.set(id, picture);
 
 const plates = new Map<string, HTMLCanvasElement>();
 /** The name in big letters on a cloth in the colours of its room. */
@@ -321,7 +291,7 @@ export function drawExhibit(
   const [dark, , light] = hallColors[kind];
   const w = e.w;
   const foot = 36;
-  const h = e.region ? Math.round(HIGH * e.scale) : 126;
+  const h = e.region ? Math.round(SHOW_H * e.scale) : 126;
   const left = x - w / 2;
   const top = y - foot - h;
   const { g } = p;
@@ -336,7 +306,8 @@ export function drawExhibit(
     g.translate(p.snap(x), p.snap(y - foot + 1));
     g.scale(e.scale, e.scale);
     p.fine = fine * e.scale;
-    g.drawImage(backdrop(region), -WIDE / 2, -HIGH);
+    const wall = shows.get(region.id);
+    if (wall) g.drawImage(wall, -SHOW_W / 2, -SHOW_H);
     region.machine(p, { t, run: 1e6, count: 1, beat: t / 0.5, dx, dy: 0 });
     p.fine = fine;
     g.restore();
