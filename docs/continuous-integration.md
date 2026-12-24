@@ -6,13 +6,13 @@
 
 ## How it works
 
-The workflow runs one read-only Ubuntu job with Node.js 24.21.0 (from `.node-version`), pnpm 12.7.0 (from `packageManager` in `package.json`), Python 3, and Typst 0.15.1. It installs the exact dependency versions from `pnpm-lock.yaml`, then checks formatting, lint rules, types (`pnpm check`, which runs `astro check` over every TypeScript and Astro file), the Lodestone and Jai test suites, and the complete static Astro production build. `actions/setup-node` keys its pnpm-store cache from `pnpm-lock.yaml`, and a newer run on the same ref cancels an obsolete in-progress run.
+The workflow runs one read-only Ubuntu job with Node.js 24.21.0 (from `.node-version`), pnpm 12.7.0 (from `packageManager` in `package.json`), Python 3, and Typst 0.15.1. It installs the exact dependency versions from `pnpm-lock.yaml`, then checks formatting, lint rules, types (`pnpm check`, which runs `astro check` over every TypeScript and Astro file), every test (`pnpm test`), and the complete static Astro production build. `actions/setup-node` keys its pnpm-store cache from `pnpm-lock.yaml`, and a newer run on the same ref cancels an obsolete in-progress run.
 
 The production build also exercises the prerendered pages, sitemap and robots endpoints, and the release-backed Lodestone, Quasi, BaerScript and Jai asset synchronization used by `prebuild`.
 
 ## How to change it
 
-Add repository-wide checks as named steps in `.github/workflows/ci.yml`. Prefer invoking package scripts instead of duplicating commands in YAML so local and CI validation remain identical. If a new test family is added, expose it as a package script and call it before the production build.
+Add repository-wide checks as named steps in `.github/workflows/ci.yml`. Prefer invoking package scripts instead of duplicating commands in YAML so local and CI validation remain identical. `pnpm test` picks up any new `tests/**/*.test.ts` by itself.
 
 Node comes from `.node-version` (via `node-version-file`) and pnpm from the `packageManager` field, so `pnpm/action-setup` takes no `version:`. Keep the Node version within the `engines` range. Bump pnpm by editing `packageManager` (`pnpm@X.Y.Z+sha512.<hex>`, the hex is `npm view pnpm@X.Y.Z dist.integrity` converted from base64) and re-running `pnpm install`.
 

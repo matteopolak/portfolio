@@ -31,7 +31,7 @@ export const LINT_DOCS =
 /** Where a lint's rule is documented: the server's per-rule link, else the rules section. */
 export function lintDocs(diagnostic: Diagnostic): string {
   const href = diagnostic.codeDescription?.href;
-  return typeof href === 'string' && /^https:\/\//u.test(href)
+  return typeof href === 'string' && href.startsWith('https://')
     ? href
     : LINT_DOCS;
 }
