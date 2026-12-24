@@ -109,11 +109,11 @@ const ends: Readonly<Record<string, readonly [Way, string, string?]>> = {
   'Buy low, sell high': ['melt', 'the market melted down'],
   'Load balancer': ['blast', 'the servers went down'],
   'Fix it together': ['glitch', 'too many typos'],
-  'Peer to peer': ['short', 'nobody hears anybody'],
+  'Peer to peer': ['dark', 'nobody hears anybody'],
   'Snap the dish': ['jam', 'the camera came apart'],
   'Getting warmer': ['swallow', 'completely lost'],
   'Hands off my data': ['glitch', 'they got in'],
-  'Stay tuned': ['short', 'only noise is left'],
+  'Stay tuned': ['dark', 'only noise is left'],
 };
 const endOf = (title: string) =>
   ends[title] ?? (['blast', 'it broke'] as const);
@@ -270,14 +270,21 @@ export function drawWreck(
   title: string,
   sheet: HTMLCanvasElement,
   t: number,
-  { l, r, top }: { l: number; r: number; top: number },
+  {
+    l,
+    r,
+    top,
+    bottom = FLOOR,
+  }: Record<'l' | 'r' | 'top', number> & {
+    bottom?: number;
+  },
   tones: readonly string[]
 ) {
   const { g } = p;
   const [way, , tint = '#3aa0c0'] = endOf(title);
   const cut = cutter(p, sheet);
   const whole = (dx = 0, dy = 0) =>
-    cut(l, top, r - l, FLOOR - top, (l + r) / 2 + dx, (FLOOR + top) / 2 + dy);
+    cut(l, top, r - l, bottom - top, (l + r) / 2 + dx, (bottom + top) / 2 + dy);
   const shiver = (power: number) => Math.sin(t * 2.7) * power;
   const [mx, my] = [120, 74];
   g.save();
@@ -569,7 +576,7 @@ export function drawWreck(
     const steps = [0, 0.3, 0.1, 0.5, 0.25, 0.7, 0.45, 0.84];
     const now = Math.min(steps.length - 1, Math.floor(t / 6));
     g.globalAlpha = steps[now];
-    p.rect(l, top, r - l, FLOOR - top + 60, '#0a070e');
+    p.rect(l, top, r - l, bottom - top + 60, '#0a070e');
   }
   g.restore();
 }

@@ -3045,7 +3045,7 @@ export class Game {
       aside(pen, 'game', paint),
       broken,
       chamber
-        ? { l: view.l, r: view.r, top: view.t }
+        ? { l: view.l, r: view.r, top: view.t, bottom: view.b }
         : { l: -24, r: PW + 24, top: -80 },
       this.region(play.id).rock
     );
