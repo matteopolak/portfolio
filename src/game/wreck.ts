@@ -725,21 +725,6 @@ export function drawFate(
     }
     at += w;
   }
-  if (won && !calm)
-    for (let i = 0; i < 46; i++) {
-      // Bits of paper, turning over as they fall.
-      const age = t - 8 - hash(i, 1) * 70;
-      const y = -30 + age * (0.8 + hash(i, 2) * 0.7);
-      if (age < 0 || y > floor + 60) continue;
-      const flat = Math.abs(Math.cos(age / 7 + i));
-      p.rect(
-        x + (hash(i, 3) - 0.5) * 260 + Math.sin(age / 13 + i) * 7,
-        y,
-        4,
-        1 + flat * 3,
-        ['#ffd35c', '#8fe06a', '#7ad3e8', '#ff9ac4', '#fff4dc'][i % 5]
-      );
-    }
   const show = Math.min(1, Math.max(0, (t - 34) / 14));
   if (!show || !line) return;
   const w = p.width(line) + 16;

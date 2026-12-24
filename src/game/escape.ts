@@ -260,7 +260,7 @@ const CLEAR = 14;
 /** The engines are out: how long it hangs there before it goes off. */
 const HANG = 46;
 /** How long the view stays with the explosion. */
-const WATCH = 44;
+const WATCH = 64;
 /** Ticks until it runs hot. */
 const HOT = 60 * 13;
 
@@ -335,16 +335,28 @@ export class Ride {
         { mad: 0.7, spin: 0.5, up: 0.5 }[this.phase as string] ?? 0.62;
       return { x: this.x, y: this.y, down };
     }
-    if (this.phase === 'fly' && this.t < WATCH)
-      return { ...this.blast, down: 0.5 };
-    return {
-      ...this.hero,
-      down: this.phase === 'drift' ? 0.26 : this.phase === 'fly' ? 0.45 : 0.55,
-    };
+    const { blast, hero } = this;
+    if (this.phase === 'fly') {
+      // From the blast over to him, without a jump at either end.
+      const u = ease(Math.min(1, this.t / WATCH));
+      return {
+        x: blast.x + (hero.x - blast.x) * u,
+        y: blast.y + (hero.y - blast.y) * u,
+        down: 0.5 - 0.24 * ease(this.t / FLY),
+      };
+    }
+    return { ...hero, down: this.phase === 'drift' ? 0.26 : 0.55 };
+  }
+  /** How closely the view follows, from 0 to 1: softly after a change. */
+  get grip() {
+    const { phase, t } = this;
+    return phase === 'fly' || phase === 'drift' ? 1 : Math.min(1, t / 40);
   }
   /** What the camera has to keep up with. */
   get pace() {
     if (this.phase === 'fall') return this.hero.vy;
+    // Lets go of it bit by bit once it loops.
+    if (this.phase === 'spin') return this.vy * Math.max(0, 1 - this.t / 60);
     return this.phase === 'up' || this.phase === 'cruise' ? this.vy : 0;
   }
   /** About to fail. */
@@ -441,7 +453,14 @@ export class Ride {
         sound.swing();
       }
     } else if (this.phase === 'fall') this.fall(yard);
-    for (const s of [...this.stones, ...this.wreck, ...this.sparks]) {
+    // What is left of it flies on, until nothing of it is in the picture.
+    for (const s of this.wreck) {
+      s.t++;
+      s.x += s.vx;
+      s.y += s.vy;
+      s.a += s.va;
+    }
+    for (const s of [...this.stones, ...this.sparks]) {
       s.t++;
       s.x += s.vx;
       s.y += s.vy;
@@ -458,13 +477,14 @@ export class Ride {
       off.t++;
       // Still burning, so it goes where it points.
       const push = off.t < 70 ? 0.32 : 0;
-      off.vx = (off.vx + Math.sin(off.a) * push) * 0.985;
-      off.vy = (off.vy - Math.cos(off.a) * push) * 0.985;
+      const slow = push ? 0.985 : 1;
+      off.vx = (off.vx + Math.sin(off.a) * push) * slow;
+      off.vy = (off.vy - Math.cos(off.a) * push) * slow;
       off.x += off.vx;
       off.y += off.vy;
       off.a += off.va;
       if (off.t < 110 && off.t % 2) this.fume(off.x, off.y, 6, 40, 0.2);
-      if (off.t > 260) this.off = undefined;
+      if (off.t > 600) this.off = undefined;
     }
     for (const s of this.smoke) {
       s.t++;
@@ -820,11 +840,11 @@ export class Ride {
       const at = this.spot(x, y);
       const [dx, dy] = [at.x - this.x, at.y - this.y];
       const far = Math.hypot(dx, dy) || 1;
-      const push = 3.5 + hash(kind, 7) * 4;
+      const push = 5 + hash(kind, 7) * 3;
       return {
         ...at,
         vx: (dx / far) * push + (hash(kind, 8) - 0.5) * 2,
-        vy: (dy / far) * push - 2.2,
+        vy: (dy / far) * push - 1,
         a: this.a,
         va: (hash(kind, 9) - 0.5) * 0.34,
         t: 0,

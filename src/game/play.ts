@@ -37,6 +37,8 @@ export interface Stage {
   score: number;
   goal: number;
   lives: number;
+  /** Ticks since it was won, for whatever celebrates. */
+  won: number;
   /** One more point, with a word at (x, y); enough of them win. */
   good: (x: number, y: number, text?: string) => void;
   /** One heart less; none left loses. */
@@ -73,6 +75,8 @@ export interface Round {
   front?: (pen: Pen) => void;
   /** Left out, he stands at a desk at `stand`. */
   hero?: () => Actor;
+  /** Where the thing is that throws the confetti, if it has its own. */
+  mark?: () => { x: number; y: number };
   /** The keys it would hold right now. */
   bot: () => readonly Key[];
 }
@@ -141,6 +145,7 @@ export class Match {
       score: 0,
       goal: rules.goal,
       lives: rules.lives,
+      won: 0,
       good(x, y, text = '+1') {
         if (over()) return;
         this.score++;
@@ -177,6 +182,7 @@ export class Match {
     // Afterwards all that still moves slows down, and stops.
     if (this.over) {
       const t = ++this.after;
+      if (this.over === 'won') this.stage.won = t;
       if (t > 90 || t % Math.ceil((t + 1) / 24)) return;
     }
     this.stage.t++;
@@ -231,6 +237,8 @@ export class Play {
   old?: Match;
   /** Ticks since it broke down; stays there until it is put back. */
   broken = 0;
+  /** Ticks since it was won, until all of that has faded. */
+  cheer = 0;
   /** Ticks in this phase. */
   t = 0;
   done = false;
@@ -297,6 +305,7 @@ export class Play {
 
   step(input: Input) {
     this.t++;
+    if (this.cheer) this.cheer++;
     const go = input.hit.size > 0 || input.click;
     if (this.phase === 'open') {
       if (this.t >= this.length) this.to('ready');
@@ -308,6 +317,7 @@ export class Play {
       this.match.step(input);
       if (!this.match.over) return;
       this.ended(this.match.over === 'won');
+      if (this.match.over === 'won') this.cheer = 1;
       this.to('end');
     } else if (this.phase === 'end') {
       this.match.step(input);
@@ -325,7 +335,7 @@ export class Play {
     } else if (this.phase === 'again') {
       if (this.t < AGAIN) return;
       this.old = undefined;
-      this.broken = 0;
+      this.broken = this.cheer = 0;
       this.to('ready');
     } else if (this.t >= this.length) this.done = true;
   }

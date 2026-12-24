@@ -21,6 +21,7 @@ import {
   housings,
   posts,
 } from './props.ts';
+import { SALVOS, salvoAngle } from './party.ts';
 import { PH, PW, type Key, type Rules, type View } from './play.ts';
 import { songs } from './songs.ts';
 
@@ -1484,6 +1485,7 @@ export const hoops: Rules = {
       return (v - 2.6) / 2.7;
     };
     return {
+      mark: () => seen,
       step({ held, mouse }) {
         back++;
         aimed++;
@@ -1982,6 +1984,7 @@ export const cannon: Rules = {
     };
     plan();
     return {
+      mark: () => from,
       step({ held, hit, click, mouse }) {
         shot++;
         fresh++;
@@ -2065,9 +2068,10 @@ export const cannon: Rules = {
           1 -
           Math.exp(-fresh / 5) * Math.cos(fresh / 4) +
           Math.sin(s.t / 12) * 0.03;
-        drawTarget(p, x, y, c, Math.sin(s.t / 20) * 0.08, grow);
+        const { won } = s;
+        if (!won) drawTarget(p, x, y, c, Math.sin(s.t / 20) * 0.08, grow);
         const m = muzzle(angle);
-        for (let t = 4; t < 22; t += 4)
+        for (let t = 4; t < 22 && !won; t += 4)
           p.rect(
             m.x + Math.cos(angle) * V * t - 1,
             m.y - Math.sin(angle) * V * t + (G * t * t) / 2 - 1,
@@ -2084,15 +2088,19 @@ export const cannon: Rules = {
           p.rect(bx - 2, by - 3, 2, 2, '#ffffff');
         }
         // Fills up with the next colour.
+        // Won: it swings up, and fires confetti over everything.
+        const up = ease(Math.min(1, won / 28));
+        const salvo = SALVOS.findLastIndex((at) => won >= at);
+        const since = salvo < 0 ? shot : won - SALVOS[salvo];
         drawCannon(
           p,
           from.x,
           PH,
-          -angle,
-          shot / 26,
-          c,
-          0.2 + 0.8 * Math.min(1, fresh / 16),
-          fired
+          -(angle + (salvoAngle(won) - angle) * up),
+          since / 26,
+          won ? cs[(salvo + 1) % cs.length] : c,
+          0.2 + 0.8 * Math.min(1, (salvo < 0 ? fresh : since) / 16),
+          salvo < 0 ? fired : cs[salvo % cs.length]
         );
       },
     };
