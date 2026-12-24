@@ -759,7 +759,7 @@ export const pipes: Rules = {
     const [C, R] = [7, 4];
     const size = TILE;
     const [ox, oy] = [22, 6];
-    const open = new Array<number>(C * R).fill(0);
+    const open = Array.from({ length: C * R }, () => 0);
     const from = s.int(1, 2);
     const ends = [0, s.int(1, 2), 3];
     // A path for everyone, along what is there where they meet.

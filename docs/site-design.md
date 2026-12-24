@@ -74,7 +74,7 @@ The design has no environment variables or runtime flags. Colours are theme toke
 --soft-rule: color-mix(in oklch, var(--ink) 22%, transparent);
 ```
 
-The default theme (Ember) is a brick red, ochre and deep teal on warm paper, with the same tokens in every theme: `--paper`, `--paper-bright`, `--ink`, `--muted`, and `--accent-1..3` with `-on`, `-text` and `-light` variants. Rule: text on an accent fill uses that accent's `-on` colour; coloured text, glyphs and focus rings on paper use `-text`. The target is WCAG AAA (7:1 text, 4.5:1 large text) with AA as a hard floor; `tests/palette-contrast.test.ts` (`pnpm test:palette`) checks every pair for every theme, including the editor theme. The favicon and the generated OG image do not change with the theme. The main portfolio interface uses OKLCH consistently; standalone SVG assets and the isolated Lodestone embed shell retain their existing color values.
+The default theme (Ember) is a brick red, ochre and deep teal on warm paper, with the same tokens in every theme: `--paper`, `--paper-bright`, `--ink`, `--muted`, and `--accent-1..3` with `-on`, `-text` and `-light` variants. Rule: text on an accent fill uses that accent's `-on` colour; coloured text, glyphs and focus rings on paper use `-text`. The target is WCAG AAA (7:1 text, 4.5:1 large text) with AA as a hard floor; `tests/palette-contrast.test.ts` (part of `pnpm test`) checks every pair for every theme, including the editor theme. The favicon and the generated OG image do not change with the theme. The main portfolio interface uses OKLCH consistently; standalone SVG assets and the isolated Lodestone embed shell retain their existing color values.
 
 `prefers-reduced-motion: reduce` disables the occasional rotation of complete four-dot groups.
 
