@@ -849,7 +849,7 @@ export const hoops: Rules = {
           ball.vy += G;
           ball.x += ball.vx;
           ball.y += ball.vy;
-          if (above && ball.y >= hoop.y && Math.abs(ball.x - hoop.x) < 11.5) {
+          if (above && ball.y >= hoop.y && Math.abs(ball.x - hoop.x) < 13) {
             ball.in = true;
             net = 24;
             ball.vx *= 0.2;
@@ -859,7 +859,7 @@ export const hoops: Rules = {
             !ball.in &&
             above &&
             ball.y > hoop.y - 2 &&
-            Math.abs(Math.abs(ball.x - hoop.x) - 14) < 2.5
+            Math.abs(Math.abs(ball.x - hoop.x) - 15) < 2
           ) {
             ball.vy *= -0.5;
             s.sound.clink();
@@ -890,7 +890,7 @@ export const hoops: Rules = {
           return;
         }
         if (!held.has('go')) fresh = true;
-        if (held.has('go') && fresh) power += 0.0135;
+        if (held.has('go') && fresh) power += 0.009;
         else if (power) {
           const v = speed(power > 1 ? 2 - power : power);
           ball = { ...from, vx: v * ux, vy: -v * uy - G / 2, in: false };
@@ -899,7 +899,7 @@ export const hoops: Rules = {
         }
         if (power > 2) power = 0.01;
       },
-      bot: () => (!ball && fresh && power < need() - 0.006 ? ['go'] : []),
+      bot: () => (!ball && fresh && power < need() - 0.004 ? ['go'] : []),
       draw(p) {
         p.rect(0, 0, PW, PH, '#34183c');
         for (let y = 0; y < 4; y++)
