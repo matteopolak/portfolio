@@ -507,7 +507,7 @@ export class Game {
     }
     this.core = world.places.find(({ id }) => id === 'core') as Place;
     const bay = world.places.find((place) => place.bay) as Place;
-    this.ride = new Ride(bay.machine * T, bay.floor * T);
+    this.ride = new Ride(bay.machine * T, bay.floor * T, this.ex + camp.pad);
     this.behind = { x: (bay.x + 8) * T, y: bay.floor * T };
     for (const lair of lairs) {
       const home = world.places.find((p) => p.lair === lair) as Place;
@@ -1519,6 +1519,7 @@ export class Game {
         y: me.y,
         facing: me.facing,
       });
+    if (!this.riding) this.ride.land();
     if (this.play) this.stepPlay(this.play);
     else if (this.riding) this.stepRide(this.ride);
     else if (this.door) this.stepDoor(this.door);
@@ -1616,11 +1617,16 @@ export class Game {
 
     if (this.away) return;
     if (this.riding) {
-      const { x, y, down } = this.ride.focus;
-      const left = Math.max(0, Math.min(MAP_W * T - this.w, x - this.w / 2));
+      const { x, y, down, aside } = this.ride.focus;
+      // Room for the text: beside it, or over it on a phone held upright.
+      const wide = this.w > this.h * 1.15;
+      const part = aside && wide ? 0.25 : 0.5;
+      const at = aside && !wide ? 0.68 : down;
+      const left = Math.max(0, Math.min(MAP_W * T - this.w, x - this.w * part));
+      this.cam.y += this.ride.pace;
       const u = Math.min(1, this.ride.t / 40);
       this.cam.x += (left - this.cam.x) * (0.06 + 0.1 * u);
-      this.cam.y += (y - this.h * down - this.cam.y) * (0.05 + 0.15 * u);
+      this.cam.y += (y - this.h * at - this.cam.y) * (0.05 + 0.15 * u);
       return;
     }
     const target = this.target();
@@ -3341,6 +3347,11 @@ export class Game {
         if (use) this.shop();
         return;
       }
+      if (this.save.merged && Math.abs(at - camp.pad) < 66) {
+        this.hint = 'Climb on';
+        if (use) this.board(true);
+        return;
+      }
       if (Math.abs(at - camp.mail) < 16 || Math.abs(at - camp.trophies) < 34) {
         const mail = at > 0;
         this.hint = mail ? 'Write to me' : 'Hackathon wins';
@@ -3456,17 +3467,22 @@ export class Game {
   }
   /** Up in the sky, where the contact details are shown. */
   get ending() {
-    return this.ride.phase === 'drift';
+    return this.flying || this.ride.phase === 'drift';
   }
 
-  private board() {
+  private board(launch = false) {
     this.releaseAll();
     this.banner = undefined;
     this.hint = '';
     this.game = false;
     this.aim = undefined;
     this.smashed.clear();
-    this.ride.begin(this.me);
+    this.ride.begin(this.me, launch);
+  }
+
+  /** On the way through space, still in the drill. */
+  get flying() {
+    return this.ride.phase === 'cruise' && this.ride.t > 40;
   }
 
   /** Down again from up there. */
@@ -3507,6 +3523,7 @@ export class Game {
       for (const f of this.foes) if (ride.gone(f.x, f.y - 6)) f.dead = true;
     }
     if (ride.phase !== 'over') return;
+    const { launch } = ride;
     // All of it back where it was.
     this.terrain.forget(ride.cut.keys());
     ride.restore(this.world.tiles);
@@ -3524,8 +3541,10 @@ export class Game {
     this.place = undefined;
     this.burst(x, GROUND, 14, ['#fff4dc', '#c8b89a'], 1.6);
     this.banner = {
-      title: 'Reverted',
-      line: 'The cave is back to how it was',
+      title: launch ? 'Back on earth' : 'Reverted',
+      line: launch
+        ? 'And here comes another one'
+        : 'The cave is back to how it was',
       cloth: ['#2e7d4f', '#fff4dc'],
       t: 0,
     };
@@ -4226,6 +4245,8 @@ export class Game {
         !lost(pet.x, pet.y)
       )
         drawPet(pen, pet, pet.x - x, pet.y - y);
+    if (this.save.merged && seen(this.ex + camp.pad, GROUND - 80, 200))
+      this.ride.drawPad(pen, x, y, t);
     if (this.riding || seen(this.ride.x, this.ride.y, 120)) {
       this.ride.draw(pen, x, y, t, this.doll);
       lights.push(...this.ride.lights());

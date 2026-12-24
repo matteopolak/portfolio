@@ -44,6 +44,7 @@
   /** In the big drill, and then up in the sky. */
   let riding = $state(false);
   let ending = $state(false);
+  let flying = $state(false);
   /** Something to use here, and something to throw. */
   let usable = $state(false);
   let inHand = $state.raw<HTMLCanvasElement>();
@@ -119,6 +120,7 @@
     shopping = game.shopping;
     riding = game.riding;
     ending = game.ending;
+    flying = game.flying;
     if (touch) {
       usable = game.usable;
       inHand = game.inHand;
@@ -801,7 +803,12 @@
     {/if}
   </div>
   {#if ending}
-    <section class="ending" aria-label="Contact" out:fade={{ duration: 200 }}>
+    <section
+      class="ending"
+      class:flying
+      aria-label="Contact"
+      out:fade={{ duration: 200 }}
+    >
       <h2>{name}</h2>
       <p>Software engineer. Say hi!</p>
       <ul>
@@ -817,15 +824,15 @@
           </li>
         {/each}
       </ul>
-      <button
-        type="button"
-        onclick={() => {
-          game?.descend();
-          refocus();
-        }}
-      >
-        {#if !touch}<kbd>space</kbd>{/if}Back down to earth
-      </button>
+      {#if !flying}<button
+          type="button"
+          onclick={() => {
+            game?.descend();
+            refocus();
+          }}
+        >
+          {#if !touch}<kbd>space</kbd>{/if}Back down to earth
+        </button>{/if}
     </section>
   {/if}
   {#if ready && !waiting && !play && !open && !map && !shopping && !riding}
@@ -1032,6 +1039,15 @@
     text-align: center;
     text-shadow: var(--line);
     pointer-events: none;
+  }
+  /* Beside the drill, or over it. */
+  .ending.flying {
+    inset: 26% 3% auto 44%;
+  }
+  @media (max-aspect-ratio: 1.15) {
+    .ending.flying {
+      inset: 7% 0 auto;
+    }
   }
   .ending > * {
     animation: rise 0.5s steps(8) backwards;

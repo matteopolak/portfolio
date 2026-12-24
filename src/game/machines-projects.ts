@@ -1333,7 +1333,8 @@ export function splat(p: Pen, s: MachineState) {
     turn,
     Math.min(1, fired),
     next.c,
-    1 - span(u, 0.5, 0.6) * 0.7
+    1 - span(u, 0.5, 0.6) * 0.7,
+    n < shots && u > 0.5 ? next.c : last.c
   );
   // How far off it still is.
   p.box(56, -120, 56, 26, '#241d33', K, '#5a5468');

@@ -188,66 +188,160 @@ export function magnet(
   g.restore();
 }
 
-const barrel = art(54, 28, 16, 14, (p) => {
-  // Thicker at the back, a collar, a tube and a flared mouth.
-  const tube = (x: number, w: number, r: number) => {
-    p.rect(x - 1, 14 - r - 1, w + 2, r * 2 + 2, K);
-    const bands = [
-      '#d8f4ff',
-      '#8ccaee',
-      '#5a9ac8',
-      '#5a9ac8',
-      '#41789f',
-      '#2c5878',
-    ];
-    for (let i = 0; i < r * 2; i++)
-      p.rect(x, 14 - r + i, w, 1, bands[Math.floor((i / (r * 2)) * 6)]);
-  };
-  tube(16, 26, 7);
-  tube(8, 12, 10);
-  tube(22, 4, 9);
-  tube(42, 9, 10);
-  p.rect(51, 5, 1, 18, K);
-  p.rect(45, 5, 1, 18, '#2c5878');
-  for (const y of [7, 19]) p.rect(12, y, 2, 2, '#ffc93d');
-  p.disc(4, 14, 4, K);
-  p.disc(4, 14, 3, '#ffc93d');
-  p.rect(2, 12, 2, 2, '#fff0a8');
-});
-const wheel = art(23, 23, 11.5, 11.5, (p) => {
-  p.disc(11.5, 11.5, 11.5, K);
-  p.disc(11.5, 11.5, 10.5, '#c08a50');
-  p.disc(11.5, 11.5, 8, K);
-  p.disc(11.5, 11.5, 7, '#5c3823');
-  for (let i = 0; i < 3; i++) {
-    const [x, y] = [Math.cos(i * 1.047) * 9, Math.sin(i * 1.047) * 9];
-    p.line(11.5 - x, 11.5 - y, 11.5 + x, 11.5 + y, '#dba566', 2);
+type Ramp = readonly [string, string, string, string, string, string];
+const TUBE: Ramp = [
+  '#a8e4ec',
+  '#4fb0c0',
+  '#2f8298',
+  '#235f78',
+  '#1a4258',
+  '#2c6478',
+];
+const BRASS: Ramp = [
+  '#fff4c0',
+  '#ffcf50',
+  '#e09c30',
+  '#b06c24',
+  '#743c20',
+  '#a86830',
+];
+/** Half as thick as this, from its back to its mouth. */
+const bore = (x: number) =>
+  x < 13
+    ? 4 + 8 * Math.sin((x / 13) * 1.9)
+    : x < 46
+      ? 11.4 - (x - 13) * 0.115
+      : 8 + ((x - 46) / 8) ** 1.6 * 5;
+const barrel = art(66, 32, 22, 16, (p) => {
+  const ring = (x: number) =>
+    (x > 11 && x < 16) || (x > 28 && x < 31) || x > 51;
+  const half = (x: number) => Math.round(bore(x) + (ring(x) ? 1 : 0));
+  // The knob at its back.
+  p.disc(4, 16, 4.6, K);
+  p.disc(4, 16, 3.6, BRASS[2]);
+  p.disc(3, 15, 1.8, BRASS[0]);
+  for (let x = 0; x < 55; x++)
+    for (const d of [-1, 0, 1]) {
+      const h = half(Math.max(0, Math.min(54, x + d))) + (d ? 0 : 1);
+      p.rect(8 + x, 16 - h, 1, h * 2, K);
+    }
+  p.rect(62, 5, 2, 22, K);
+  for (let x = 0; x < 55; x++) {
+    const h = half(x);
+    const tones = ring(x) ? BRASS : TUBE;
+    for (let y = -h; y < h; y++) {
+      const v = (y + h) / (h * 2);
+      p.rect(
+        8 + x,
+        16 + y,
+        1,
+        1,
+        tones[
+          v < 0.1
+            ? 1
+            : v < 0.24
+              ? 0
+              : v < 0.42
+                ? 1
+                : v < 0.62
+                  ? 2
+                  : v < 0.8
+                    ? 3
+                    : v < 0.93
+                      ? 4
+                      : 5
+        ]
+      );
+    }
   }
-  p.disc(11.5, 11.5, 3.5, K);
-  p.disc(11.5, 11.5, 2.5, '#ffc93d');
+  // Rivets on the thick part.
+  for (const y of [11, 16, 21]) {
+    p.rect(27, y, 2, 2, TUBE[4]);
+    p.rect(27, y, 1, 1, TUBE[0]);
+  }
 });
-const carriage = art(48, 30, 24, 30, (p) => {
-  const side = [
-    [5, 26],
-    [14, 6],
-    [30, 6],
-    [44, 26],
-  ] as const;
-  p.poly(
+const wheel = art(29, 29, 14.5, 14.5, (p) => {
+  const c = 14.5;
+  p.disc(c, c, 14.5, K);
+  p.disc(c, c, 13.5, '#7c86a0');
+  p.disc(c - 0.5, c - 0.5, 12.5, '#b98452');
+  p.disc(c, c, 10, K);
+  // What is between the spokes is open.
+  for (let y = 5; y < 24; y++)
+    for (let x = 5; x < 24; x++)
+      if (Math.hypot(x + 0.5 - c, y + 0.5 - c) < 9) p.g.clearRect(x, y, 1, 1);
+  for (let i = 0; i < 4; i++) {
+    const [x, y] = [Math.cos(i * 0.785) * 10, Math.sin(i * 0.785) * 10];
+    p.line(c - x, c - y, c + x, c + y, K, 4);
+  }
+  for (let i = 0; i < 4; i++) {
+    const [x, y] = [Math.cos(i * 0.785) * 10.5, Math.sin(i * 0.785) * 10.5];
+    p.line(c - x, c - y, c + x, c + y, '#dcae74', 2);
+  }
+  p.disc(c, c, 4.5, K);
+  p.disc(c, c, 3.5, BRASS[2]);
+  p.disc(c - 1, c - 1, 1.6, BRASS[0]);
+});
+/** Two cheeks of wood with a long tail, pointing right. */
+const carriage = art(74, 34, 44, 33, (p) => {
+  const shape = (d: number) =>
     [
-      [2, 29],
-      [12, 3],
-      [32, 3],
-      [47, 29],
-    ],
-    K
-  );
-  p.poly(side, '#8a5a34');
-  p.rect(14, 6, 16, 1, '#dba566');
-  for (let y = 12; y < 26; y += 6)
-    p.rect(12 - (y - 12) / 3, y, 21 + y * 0.6, 1, '#5c3823');
-  p.rect(8, 23, 32, 3, '#5c3823');
+      [2 - d, 31 + d],
+      [6 - d, 25 - d],
+      [30, 10 - d],
+      [38, 2 - d],
+      [52 + d, 2 - d],
+      [60 + d, 18],
+      [60 + d, 24 + d],
+      [28, 25 + d],
+      [12, 32 + d],
+    ] as const;
+  p.poly(shape(1), K);
+  p.poly(shape(0), '#8f6040');
+  p.line(8, 25, 31, 11, '#dcae74', 2);
+  p.line(31, 11, 39, 3, '#dcae74', 2);
+  p.line(13, 30, 29, 23, '#5c3823', 2);
+  p.rect(29, 22, 30, 2, '#5c3823');
+  // Iron straps.
+  for (const [x, y, h] of [
+    [21, 16, 11],
+    [51, 3, 20],
+  ]) {
+    p.rect(x, y, 4, h, K);
+    p.rect(x + 1, y, 2, h, '#8e98b0');
+    p.rect(x + 1, y + 3, 1, 1, '#ffffff');
+  }
 });
+
+/** The glass it is loaded from: round, with a wave in it when it is shaken. */
+function flask(
+  p: Pen,
+  x: number,
+  y: number,
+  load: string,
+  full: number,
+  wave: number
+) {
+  p.rect(x - 4, y - 14, 8, 6, K);
+  p.rect(x - 3, y - 13, 6, 4, BRASS[2]);
+  p.rect(x - 3, y - 13, 6, 1, BRASS[0]);
+  p.disc(x, y, 10, K);
+  p.disc(x, y, 9, '#33465a');
+  for (let dx = -8; dx < 8; dx++) {
+    const h = Math.sqrt(64 - (dx + 0.5) ** 2);
+    const top = Math.max(
+      -h,
+      8 - full * 14 + Math.sin(dx * 0.6 + wave * 9) * wave * 2.4
+    );
+    if (top >= h) continue;
+    p.rect(x + dx, y + top, 1, h - top, load);
+    p.rect(x + dx, y + top, 1, 1, 'rgba(255,255,255,0.55)');
+    if (dx > 3) p.rect(x + dx, y + top, 1, h - top, 'rgba(20,10,40,0.25)');
+  }
+  p.line(x - 6, y - 2, x - 3, y - 6, '#ffffff', 2);
+  p.rect(x - 6, y + 2, 1, 2, 'rgba(255,255,255,0.7)');
+}
+
 /**
  * The paint cannon on its wheels, standing at (x, y), aimed along `turn`.
  * `shot` goes from 0 to 1 after a shot, `load` is the colour in its tank.
@@ -259,46 +353,73 @@ export function drawCannon(
   turn: number,
   shot: number,
   load: string,
-  full = 1
+  full = 1,
+  /** The colour it fired last. */
+  fired = load
 ) {
-  const left = Math.cos(turn) < 0;
-  const way = left ? -1 : 1;
-  const kick =
-    shot < 1
-      ? Math.sin(Math.min(1, shot * 1.6) * Math.PI) * (1 - shot * 0.4)
-      : 0;
-  const back = kick * -3 * way;
+  const way = Math.cos(turn) < 0 ? -1 : 1;
   const { g } = p;
-  // A glass tank with what it is loaded with, behind the barrel.
-  p.box(x + back - way * 17 - 7, y - 47, 14, 20, '#26323e', K, '#d7dbe6');
-  p.rect(x + back - way * 17 - 5, y - 30 - 13 * full, 10, 13 * full, load);
-  p.rect(x + back - way * 17 - 4, y - 44, 1, 12, 'rgba(255,255,255,0.6)');
-  p.box(x + back - way * 17 - 4, y - 50, 8, 4, '#ffc93d', K);
-  carriage(p, x + back, y - 3, 0, way, 1);
+  // Jumps back at once, and rolls to where it was.
+  const after = (u: number, fast: number) =>
+    u >= 1 ? 0 : u < fast ? u / fast : (1 - (u - fast) / (1 - fast)) ** 2;
+  const kick = after(shot, 0.12);
+  const roll = after(shot, 0.3) * 5;
+  const nose = Math.sin(kick * Math.PI) * 0.05;
   g.save();
-  g.translate(p.snap(x + back), p.snap(y - 31));
-  g.rotate(turn);
-  if (left) g.scale(1, -1);
-  // Swells as it fires, and the mouth smokes in that colour.
-  barrel(p, -kick * 7, 0, 0, 1 - kick * 0.1, 1 + kick * 0.14);
+  g.translate(p.snap(x - roll * way), y);
+  if (way < 0) g.scale(-1, 1);
+  const aim = way < 0 ? Math.PI - turn : turn;
+  flask(p, -23, -31 - kick * 2, load, full, kick);
+  carriage(p, 0, -2);
+  // A hose from the glass to its back.
+  const [bx, by] = [-Math.cos(aim) * (12 + kick * 8), -31 - Math.sin(aim) * 12];
+  p.line(-21, -23, -15, -20, K, 5);
+  p.line(-15, -20, bx, by, K, 5);
+  p.line(-21, -23, -15, -20, load, 3);
+  p.line(-15, -20, bx, by, load, 3);
+  g.save();
+  g.translate(0, -31);
+  g.rotate(aim - nose);
+  // Swells and gets shorter, then longer, as the paint goes through.
+  const push = shot < 1 ? Math.sin(shot * 14) * (1 - shot) ** 3 : 0;
+  barrel(p, -kick * 9, 0, 0, 1 - push * 0.1, 1 + push * 0.16);
+  // Wet paint around its mouth.
+  const lip = 41 - kick * 9;
+  for (const [dy, long] of [
+    [-10, 3],
+    [-5, 2],
+    [1, 4],
+    [6, 5],
+  ])
+    p.rect(lip - 2, dy, long, 4, fired);
   if (shot < 1) {
-    g.globalAlpha = 1 - shot;
-    for (let i = 0; i < 7; i++) {
-      const a = (i - 3) * 0.32;
-      const far = 38 + shot * (14 + (i % 3) * 6);
-      const size = Math.round(4 - shot * 3);
-      p.rect(
-        Math.cos(a) * far,
-        Math.sin(a) * far * 0.8,
-        size,
-        size,
-        i % 2 ? load : '#fff4dc'
-      );
+    // A crown of paint, thrown forwards.
+    const out = 1 - (1 - shot) ** 3;
+    const thin = (1 - shot) ** 0.7;
+    const drops = Array.from({ length: 9 }, (_, i) => {
+      const a = (i - 4) * 0.27;
+      const far = out * (18 + ((i * 7) % 5) * 5);
+      return [
+        lip + 2 + Math.cos(a) * far,
+        Math.sin(a) * (6 + far) + shot * shot * 12,
+        (i % 2 ? 3.4 : 5) * thin,
+      ];
+    });
+    for (const [dx, dy, r] of drops) p.disc(dx, dy, r + 1, K);
+    if (shot < 0.45)
+      p.ellipse(lip + 3 + out * 6, 0, 8 * thin + 1, 11 * thin + 1, K);
+    for (const [dx, dy, r] of drops) p.disc(dx, dy, r, fired);
+    if (shot < 0.45) {
+      p.ellipse(lip + 3 + out * 6, 0, 8 * thin, 11 * thin, fired);
+      p.ellipse(lip + 3 + out * 6, -2, 4 * thin, 6 * thin, '#ffffff');
     }
   }
   g.restore();
-  for (const side of [-13, 13])
-    wheel(p, x + side + back, y - 10, (back + x) / 9);
+  p.disc(0, -31, 4, K);
+  p.disc(0, -31, 3, BRASS[2]);
+  p.rect(-2, -33, 2, 2, BRASS[0]);
+  wheel(p, 4, -14.5, -roll / 13);
+  g.restore();
 }
 
 const targets = new Map<string, ReturnType<typeof art>>();
@@ -313,23 +434,35 @@ export function drawTarget(
 ) {
   let it = targets.get(color);
   if (!it) {
-    it = art(31, 31, 15.5, 15.5, (q) => {
-      for (const [r, c] of [
-        [15.5, K],
-        [14.5, color],
-        [11.5, K],
-        [10.5, '#fff4dc'],
-        [7.5, K],
-        [6.5, color],
-        [3.5, K],
-        [2.5, '#fff4dc'],
-      ] as const)
-        q.disc(15.5, 15.5, r, c);
-      // Lit from the top left.
-      for (let i = 0; i < 8; i++) {
-        const a = Math.PI + 0.25 + i * 0.15;
-        q.rect(15 + Math.cos(a) * 13, 15 + Math.sin(a) * 13, 1, 1, '#ffffff');
-      }
+    it = art(35, 35, 17.5, 17.5, (q) => {
+      // Only rings and a cross: what is painted already shows between them.
+      const ring = (out: number, into: number, c: string) => {
+        for (let i = 0; i < 35 * 35; i++) {
+          const [px, py] = [i % 35, Math.floor(i / 35)];
+          const d = Math.hypot(px - 17, py - 17);
+          if (d <= out && d > into) q.rect(px, py, 1, 1, c);
+        }
+      };
+      ring(16.4, 10.6, K);
+      ring(15.4, 14.4, '#ffffff');
+      ring(14.4, 11.6, color);
+      ring(6.4, -1, K);
+      ring(5.4, -1, '#ffffff');
+      ring(4.2, -1, color);
+      for (const [px, py, w, h] of [
+        [16, 0, 3, 5],
+        [16, 30, 3, 5],
+        [0, 16, 5, 3],
+        [30, 16, 5, 3],
+      ])
+        q.rect(px, py, w, h, K);
+      for (const [px, py, w, h] of [
+        [17, 1, 1, 3],
+        [17, 31, 1, 3],
+        [1, 17, 3, 1],
+        [31, 17, 3, 1],
+      ])
+        q.rect(px, py, w, h, '#ffffff');
     });
     targets.set(color, it);
   }

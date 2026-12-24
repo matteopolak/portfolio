@@ -21,6 +21,7 @@ const bands: [number, string][] = [
 
 /** Things on the ground, as distances from the entrance. */
 export const camp = {
+  pad: -400,
   trophies: -262,
   tent: -194,
   fire: -150,
@@ -165,7 +166,7 @@ export class Surface {
     const base = GROUND - camY;
     const far = p.snap(camX * 0.15);
     const near = p.snap(camX * 0.4);
-    drawSky(p, camX, w, this.room.h, base, t);
+    drawSky(p, camX - (ex + camp.start - w / 2), w, this.room.h, base, t);
     const sun = Math.round(w * 0.37);
     p.disc(sun, base - 62, 24, '#ffe9a8');
     p.disc(sun, base - 62, 20, '#fff6d6');

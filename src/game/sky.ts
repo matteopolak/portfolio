@@ -111,6 +111,7 @@ const now = (t: number, every: number, long: number, first: number) => {
 
 export function drawSky(
   p: Pen,
+  /** How far to the side of the camp this is. */
   camX: number,
   w: number,
   h: number,
@@ -164,7 +165,7 @@ export function drawSky(
   // A satellite that blinks on its way over.
   const sat = now(t, 47, 26, 9);
   if (sat.u < 1) {
-    const x = -20 + sat.u * (w + 40);
+    const x = -20 + sat.u * (w + 40) - camX * 0.05;
     const y = base - 188 + Math.sin(sat.u * 3.14) * -14;
     const it = satellite();
     g.save();
@@ -196,7 +197,7 @@ export function drawSky(
   // it came out, spreads and thins out, also long after the rocket is gone.
   const { n: launch, u: flown } = now(t, 73, 9, 31);
   if (flown < 1.7) {
-    const x0 = (0.12 + hash(launch, 8) * 0.2) * w;
+    const x0 = (0.12 + hash(launch, 8) * 0.2) * w - camX * 0.15;
     const way = (v: number) => ({
       x: x0 + v * v * 90,
       y: base - 6 - v ** 1.7 * (room + 150),
@@ -223,21 +224,23 @@ export function drawSky(
     }
   }
 
-  // A balloon that takes its time.
-  const { u: ride } = now(t, 120, 96, -14);
-  if (ride < 1)
-    balloon(
-      p,
-      w + 30 - ride * (w + 60),
-      base - 108 + Math.sin(t * 0.5) * 4,
-      Math.sin(t * 0.7) * 0.04
-    );
+  // A balloon that takes its time, over a place of its own.
+  const span = 2400;
+  balloon(
+    p,
+    w * 0.78 + 1100 - ((t * 2.4 + 1100) % span) - camX * 0.4,
+    base - 108 + Math.sin(t * 0.5) * 4,
+    Math.sin(t * 0.7) * 0.04
+  );
 
   // Birds in a V, each flapping on its own.
   const { n: flock, u: go } = now(t, 34, 19, 5);
   if (go < 1) {
     const way = flock % 2 ? 1 : -1;
-    const lead = way > 0 ? -70 + go * (w + 140) : w + 70 - go * (w + 140);
+    const lead =
+      way > 0
+        ? -70 + go * (w + 140) - camX * 0.3
+        : w + 70 - go * (w + 140) - camX * 0.3;
     const high = base - 74 - hash(flock, 9) * 22 - go * 16;
     for (let i = 0; i < 7; i++) {
       const side = i % 2 ? 1 : -1;
