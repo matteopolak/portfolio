@@ -249,8 +249,8 @@ const things: readonly (readonly [number, number, number, Draw])[] = [
     },
   ],
   [-5200, 0.92, 0.27, (p, x, y) => giant(p, x, y)],
-  [-6050, 0.8, 0.2, (p, x, y) => spiral(p, x, y, 0.3)],
-  [-6250, 0.12, 0.22, (p, x, y) => ice(p, x, y)],
+  [-5880, 0.82, 0.2, (p, x, y) => spiral(p, x, y, 0.3)],
+  [-6880, 0.12, 0.22, (p, x, y) => ice(p, x, y)],
 ];
 
 const bands = [

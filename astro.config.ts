@@ -5,12 +5,13 @@ import tailwindcss from '@tailwindcss/vite';
 import { transformerMetaHighlight } from '@shikijs/transformers';
 import { satteri } from '@astrojs/markdown-satteri';
 import { jaiHastPlugin } from './src/lib/jai-hast-plugin.ts';
+import { preloadIslands } from './src/lib/preload-islands.ts';
 import { headingAnchorPlugin } from './src/lib/heading-anchor-plugin.ts';
 
 export default defineConfig({
   site: 'https://matteopolak.com',
   output: 'static',
-  integrations: [svelte(), mdx()],
+  integrations: [svelte(), mdx(), preloadIslands()],
   vite: {
     plugins: [tailwindcss()],
     optimizeDeps: {

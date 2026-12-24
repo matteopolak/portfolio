@@ -18,9 +18,11 @@ interface Props {
   noindex?: boolean;
   /** Of the browser around the page. */
   themeColor?: string;
+  /** Whether the page uses the site's text font right away. */
+  textFont?: boolean;
 }
 
-const { title, pageTitle, description, type = 'website', publishedTime, noindex = false, themeColor = '#fdf7e5' } = Astro.props;
+const { title, pageTitle, description, type = 'website', publishedTime, noindex = false, themeColor = '#fdf7e5', textFont = true } = Astro.props;
 const canonicalUrl = new URL(canonicalPathname(Astro.url.pathname), Astro.site);
 const socialImageUrl = new URL(ogImageUrl, Astro.site);
 const personId = new URL('/#person', Astro.site).href;
@@ -130,7 +132,7 @@ const originTrialToken = import.meta.env.PUBLIC_WEBMCP_ORIGIN_TRIAL_TOKEN?.trim(
   name="robots"
   content={noindex ? 'noindex, nofollow' : 'index, follow, max-image-preview:large'}
 />
-<link rel="preload" href={openSansUrl} as="font" type="font/woff2" crossorigin="anonymous" />
+{textFont && <link rel="preload" href={openSansUrl} as="font" type="font/woff2" crossorigin="anonymous" />}
 <link rel="icon" type="image/svg+xml" sizes="any" href={faviconSvgUrl} />
 <link rel="icon" type="image/png" sizes="32x32" href={favicon32Url} />
 <link rel="shortcut icon" href="/favicon.ico" />

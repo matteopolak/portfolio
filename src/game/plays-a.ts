@@ -1298,7 +1298,7 @@ const ballArt = figure(
 );
 export const hoops: Rules = {
   title: 'Crunch time',
-  how: ['Hold space for power, let go to shoot.'],
+  how: ['↑ ↓ or the pointer aims.', 'Hold for power, let go to shoot.'],
   goal: 6,
   lives: 4,
   start: (s) => {
@@ -1306,7 +1306,12 @@ export const hoops: Rules = {
     /** Of the ball, and half the ring. */
     const R = 5;
     const RING = 12;
-    const [ux, uy] = [0.6, 0.8];
+    /** How steep he throws: this much to begin with, and between these two. */
+    let angle = 0.927;
+    const [LOW, HIGH] = [0.35, 1.45];
+    /** Where the pointer was: it only aims when it moves. */
+    let pointed = { x: 0, y: 0 };
+    let aimed = 0;
     const from = { x: 34, y: 124 };
     interface Ball {
       x: number;
@@ -1473,13 +1478,26 @@ export const hoops: Rules = {
     };
     const speed = (u: number) => 2.6 + u * 2.7;
     const need = () => {
+      const [ux, uy] = [Math.cos(angle), Math.sin(angle)];
       const [d, h] = [hoop.x - from.x, from.y - hoop.y];
       const v = Math.sqrt((G * d * d) / (2 * ux * ux * (d * (uy / ux) - h)));
       return (v - 2.6) / 2.7;
     };
     return {
-      step({ held }) {
+      step({ held, mouse }) {
         back++;
+        aimed++;
+        const was = angle;
+        if (held.has('up')) angle += 0.014;
+        if (held.has('down')) angle -= 0.014;
+        if (mouse && Math.hypot(mouse.x - pointed.x, mouse.y - pointed.y) > 1) {
+          pointed = { x: mouse.x, y: mouse.y };
+          angle = Math.atan2(from.y - mouse.y, mouse.x - from.x);
+          // Behind him is as steep as it gets.
+          if (angle < -1.6) angle = HIGH;
+        }
+        angle = clamp(angle, LOW, HIGH);
+        if (angle !== was) aimed = 0;
         if (!live()) {
           seen.x += (hoop.x - seen.x) * 0.14;
           seen.y += (hoop.y - seen.y) * 0.14;
@@ -1507,8 +1525,8 @@ export const hoops: Rules = {
           const v = speed(power > 1 ? 2 - power : power);
           balls.push({
             ...from,
-            vx: v * ux,
-            vy: -v * uy - G / 2,
+            vx: v * Math.cos(angle),
+            vy: -v * Math.sin(angle) - G / 2,
             spin: 0.14,
             in: false,
             done: false,
@@ -1548,17 +1566,18 @@ export const hoops: Rules = {
         p.rect(x + 18 + jolt, y - 18, 2, 13, '#c83a34');
         p.box(x + RING - 1, y + 1, 8, 4, '#a83028', K, '#f0503c');
         const u = power > 1 ? 2 - power : power;
-        if (power && !live()) {
-          // The first half of the way.
-          const v = speed(u);
-          for (let i = 1; i < 11; i++) {
+        if (!live() && back > 8) {
+          // The first half of the way; faint until he puts power in it.
+          const v = speed(power ? u : 0.45);
+          const [ux, uy] = [Math.cos(angle), Math.sin(angle)];
+          for (let i = 2; i < (power ? 11 : 8); i++) {
             const t = i * 3;
             p.rect(
               from.x + v * ux * t - 1,
               from.y - v * uy * t + (G * t * t) / 2 - 1,
               2,
               2,
-              '#ffe08a'
+              power ? '#ffe08a' : aimed < 30 ? '#ffffff' : '#e8d4d0'
             );
           }
         }

@@ -766,46 +766,58 @@ function attempt(seed: number): World | undefined {
 /** Every tile a hero could stand in: no digging, no items, small jumps. */
 export function reachable(world: World) {
   const { tiles } = world;
-  const get = (x: number, y: number) =>
-    x < 0 || x >= MAP_W || y >= MAP_H
-      ? Tile.bedrock
-      : y < 0
-        ? Tile.air
-        : tiles[at(x, y)];
-  const platform = new Set(
-    world.runs.flatMap((r) =>
-      Array.from({ length: r.length }, (_, i) => at(r.x + i, r.y))
-    )
-  );
-  const free = (x: number, y: number) =>
-    !isSolid(get(x, y)) &&
-    get(x, y) !== Tile.spikes &&
-    get(x, y) !== Tile.liquid;
-  const holds = (x: number, y: number) =>
-    get(x, y) === Tile.ladder ||
-    isSolid(get(x, y + 1)) ||
-    get(x, y + 1) === Tile.ledge ||
-    get(x, y + 1) === Tile.ladder ||
-    platform.has(at(x, y + 1));
+  const size = MAP_W * MAP_H;
+  const platform = new Uint8Array(size + MAP_W);
+  for (const run of world.runs)
+    platform.fill(1, at(run.x, run.y), at(run.x, run.y) + run.length);
+  /** Where he can be, and in which row he ends up when he is let go there. */
+  const free = new Uint8Array(size);
+  const lands = new Int16Array(size).fill(-1);
+  for (let y = MAP_H - 1; y >= 0; y--)
+    for (let x = 0; x < MAP_W; x++) {
+      const i = at(x, y);
+      const tile = tiles[i];
+      if (isSolid(tile) || tile === Tile.spikes || tile === Tile.liquid)
+        continue;
+      free[i] = 1;
+      const under = y + 1 < MAP_H ? tiles[i + MAP_W] : Tile.bedrock;
+      if (
+        tile === Tile.ladder ||
+        isSolid(under) ||
+        under === Tile.ledge ||
+        under === Tile.ladder ||
+        platform[i + MAP_W]
+      )
+        lands[i] = y;
+      else if (y + 1 < MAP_H) lands[i] = lands[i + MAP_W];
+    }
+  const flags = new Uint8Array(size);
+  const queue: number[] = [];
   const seen = new Set<number>();
-  const queue: [number, number][] = [];
   const land = (x: number, start: number) => {
-    let y = start;
-    while (y < MAP_H && free(x, y) && !holds(x, y)) y++;
-    if (y >= MAP_H || !free(x, y) || seen.has(at(x, y))) return;
+    const y = lands[at(x, start)];
+    if (y < 0 || flags[at(x, y)]) return;
+    flags[at(x, y)] = 1;
     seen.add(at(x, y));
-    queue.push([x, y]);
+    queue.push(at(x, y));
   };
+  const open = (x: number, y: number) =>
+    x >= 0 && x < MAP_W && y >= 0 && y < MAP_H && free[at(x, y)] === 1;
   land(world.entrance + 3, SKY - 1);
   while (queue.length) {
-    const [x, y] = queue.pop() as [number, number];
+    const here = queue.pop() as number;
+    const x = here % MAP_W;
+    const y = (here - x) / MAP_W;
     for (const dy of [-1, 1])
-      if (get(x, y) === Tile.ladder || get(x, y + dy) === Tile.ladder)
-        if (free(x, y + dy)) land(x, y + dy);
+      if (
+        tiles[here] === Tile.ladder ||
+        tiles[here + dy * MAP_W] === Tile.ladder
+      )
+        if (open(x, y + dy)) land(x, y + dy);
     // Straight up, then sideways, then down.
-    for (let up = 0; up <= 3 && free(x, y - up); up++)
+    for (let up = 0; up <= 3 && open(x, y - up); up++)
       for (const way of [-1, 1])
-        for (let dx = 1; dx <= 3 && free(x + way * dx, y - up); dx++)
+        for (let dx = 1; dx <= 3 && open(x + way * dx, y - up); dx++)
           land(x + way * dx, y - up);
   }
   return seen;

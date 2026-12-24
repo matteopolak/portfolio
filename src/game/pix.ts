@@ -65,8 +65,12 @@ export function makeCanvas(w: number, h: number) {
  * pixel by pixel could otherwise show up for a frame before the graphics card
  * has them.
  */
-export function context(canvas: HTMLCanvasElement, steady = false) {
-  const g = canvas.getContext('2d', { willReadFrequently: steady });
+export function context(
+  canvas: HTMLCanvasElement,
+  steady = false,
+  alpha = true
+) {
+  const g = canvas.getContext('2d', { willReadFrequently: steady, alpha });
   if (!g) throw new Error('No 2D canvas');
   g.imageSmoothingEnabled = false;
   return g;

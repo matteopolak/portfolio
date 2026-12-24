@@ -1,7 +1,7 @@
 ---
 import { getCollection } from 'astro:content';
-import digHeadUrl from '../assets/fonts/dig-head.woff2?url';
-import digTextUrl from '../assets/fonts/dig-text.woff2?url';
+import digHeadUrl from '../assets/fonts/dig-head.woff2?url&no-inline';
+import digTextUrl from '../assets/fonts/dig-text.woff2?url&no-inline';
 import '../styles/dig-fonts.css';
 import Head from '../components/Head.astro';
 import DigGame from '../components/svelte/DigGame.svelte';
@@ -39,10 +39,24 @@ const sections = buildLogBook({
       title={documentTitle(config.name, meta.title, true)}
       pageTitle={meta.title}
       themeColor="#2b2c62"
+      textFont={false}
       description={meta.description}
     />
     <link rel="preload" href={digTextUrl} as="font" type="font/woff2" crossorigin="anonymous" />
     <link rel="preload" href={digHeadUrl} as="font" type="font/woff2" crossorigin="anonymous" />
+    <!-- The pages behind the links are fetched as soon as one is pointed at. -->
+    <script
+      is:inline
+      type="speculationrules"
+      set:html={JSON.stringify({
+        prefetch: [
+          {
+            where: { and: [{ href_matches: '/*' }, { not: { href_matches: '/*.pdf' } }] },
+            eagerness: 'moderate',
+          },
+        ],
+      })}
+    />
   </head>
   <body>
     <main>
