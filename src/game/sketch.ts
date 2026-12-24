@@ -3,8 +3,8 @@ import { BAYER, context, makeCanvas, Pen, random, rgb } from './pix.ts';
 import { regionById } from './regions.ts';
 import { texture } from './textures.ts';
 
-export const SKETCH_W = 208;
-export const SKETCH_H = 136;
+const SKETCH_W = 208;
+const SKETCH_H = 136;
 
 export function drawSketch(
   canvas: HTMLCanvasElement,

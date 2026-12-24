@@ -17,7 +17,17 @@ import { drawChart } from './chart.ts';
 import { texture } from './textures.ts';
 import { plays } from './plays-b.ts';
 import { Sound } from './audio.ts';
-import { Conflict, makeBoss, type Arena, type Boss } from './bosses.ts';
+import {
+  APART,
+  BOOK,
+  drawBook,
+  drawBot,
+  drawJump,
+  away,
+  type Book,
+  type Jump,
+} from './actors.ts';
+import { Conflict, makeBoss, type Arena, type Boss } from './bosses/index.ts';
 import { BANNER, drawBanner, type Banner } from './banner.ts';
 import { drawBossBar, drawSpeech, redEdge, skull } from './hud.ts';
 import { isTool, items, pause, tools, wares, type Tool } from './items.ts';
@@ -64,7 +74,6 @@ import {
   rgb,
   T,
   type Rgb,
-  type Sprite,
 } from './pix.ts';
 import {
   BEAT,
@@ -82,6 +91,25 @@ import { paintSign } from './signs.ts';
 import { inks, loadSprites, type Sprites } from './sprites.ts';
 import { camp, Surface } from './surface.ts';
 import { drawDesk } from './props.ts';
+import {
+  fossils,
+  MH,
+  MW,
+  newSave,
+  pack,
+  trophyIds,
+  trophyNames,
+  unpack,
+  type Action,
+  type Bit,
+  type Events,
+  type Machine,
+  type Prop,
+  type Room,
+  type Save,
+  type Shrine,
+  type Wall,
+} from './state.ts';
 import { Terrain } from './terrain.ts';
 import { Doll, type Pose } from './hero.ts';
 import {
@@ -94,123 +122,7 @@ import {
   wayOut,
   type Exhibit,
 } from './halls.ts';
-import type { Fixture, Region, Sign } from './types.ts';
-
-export type Action =
-  | 'left'
-  | 'right'
-  | 'up'
-  | 'down'
-  | 'jump'
-  | 'run'
-  | 'dig'
-  | 'use'
-  | 'read'
-  /** Uses the tool in his hand, or takes the next one. */
-  | 'throw'
-  | 'switch';
-
-const playKey = (action: Action): Key | undefined =>
-  ['run', 'read', 'throw', 'switch'].includes(action)
-    ? undefined
-    : action === 'jump' || action === 'dig' || action === 'use'
-      ? 'go'
-      : (action as Key);
-
-export interface Save {
-  commits: number;
-  items: Fixture[];
-  /** Regions that have been entered, and whose machine has been run. */
-  seen: string[];
-  run: string[];
-  trophies: string[];
-  /** Regions whose game has been won. */
-  won: string[];
-  merged: boolean;
-  /** Which of the big ones have been beaten. */
-  beaten: string[];
-  /** Animals that follow him, and the tool in his hand. */
-  pets: string[];
-  tool?: string;
-  /** Which cave it is, and what has been seen of it, for the map. */
-  seed: number;
-  known: string;
-}
-
-export interface Events {
-  save(save: Save): void;
-  /** Opens the log book, at an entry if there is one. */
-  log(entry?: string): void;
-  map(): void;
-  /** A minigame opens or closes. */
-  play?(on: boolean): void;
-  /** After every picture, for what the page itself shows over it. */
-  drawn?(): void;
-}
-
-const newSave = (): Save => ({
-  commits: 0,
-  items: [],
-  seen: [],
-  run: [],
-  trophies: [],
-  won: [],
-  merged: false,
-  beaten: [],
-  pets: [],
-  seed: Math.floor(Math.random() * 1e6),
-  known: '',
-});
-
-const trophyIds = [
-  'guard-uottahack-8',
-  'uottatype-uottahack-7',
-  'mound-hack-the-hill-2',
-  'wonderbyte-alicehacks',
-  'moonqwake-space-apps',
-  'localeyes-maphacks-2',
-  'datadefender-all-in',
-  'hackthefeed-hack-the-hill',
-];
-const trophyNames: Record<string, string> = {
-  'guard-uottahack-8': 'Guard, uOttaHack 8',
-  'uottatype-uottahack-7': 'uOttaType, uOttaHack 7',
-  'mound-hack-the-hill-2': 'Mound, Hack the Hill 2',
-  'wonderbyte-alicehacks': 'Wonderbyte, AliceHacks',
-  'moonqwake-space-apps': '1st place, NASA Space Apps',
-  'localeyes-maphacks-2': 'LocalEyes, MapHacks 2',
-  'datadefender-all-in': 'DataDefender, All IN',
-  'hackthefeed-hack-the-hill': 'HackTheFeed, Hack the Hill',
-};
-/** Smaller public repositories, left in the walls. */
-const fossils = [
-  'tcd',
-  'typetui',
-  'iterum',
-  'creditcard',
-  'zod-to-cli',
-  'matchmaker',
-  'axum-template',
-  'hth3',
-  'log4j-ts',
-];
-
-/** The map is uncovered in squares of two by two tiles. */
-const MW = MAP_W / 2;
-const MH = Math.ceil(MAP_H / 2);
-const pack = (bits: Uint8Array) => btoa(String.fromCharCode(...bits));
-function unpack(text: string) {
-  const bits = new Uint8Array(Math.ceil((MW * MH) / 8));
-  try {
-    const raw = atob(text);
-    // Shorter in a save from before there were lairs.
-    if (raw.length <= bits.length)
-      for (let i = 0; i < raw.length; i++) bits[i] = raw.charCodeAt(i);
-  } catch {
-    // Starts with nothing uncovered.
-  }
-  return bits;
-}
+import type { Fixture, Region } from './types.ts';
 
 /** What comes off a shot where it hits. */
 const SPARKS: Partial<Record<Shot['look'], string[]>> = {
@@ -228,89 +140,12 @@ const friends: Record<PetKind, string> = {
   duck: 'A friend! It listens to your bugs',
 };
 
-interface Bit {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  life: number;
-  color: string;
-  size: number;
-  text?: string;
-  /** Worth picking up. */
-  value: number;
-  /** Falls through the ground. */
-  ghost: boolean;
-  hurts?: boolean;
-  /** A heart. */
-  heals?: boolean;
-}
-
-interface Prop {
-  kind: 'commit' | 'chest' | 'item' | 'trophy' | 'fossil' | 'lamp';
-  x: number;
-  y: number;
-  region: Region;
-  what?: string;
-  done: boolean;
-}
-
-/** What the map shows of one room. */
-export interface Room {
-  id: string;
-  name: string;
-  /** Its box, as shares of the map. */
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  seen: boolean;
-  run: boolean;
-  here: boolean;
-}
-
-interface Shrine {
-  kind: HallKind | Lair;
-  x: number;
-  y: number;
-  /** The one inside the hall. */
-  out: boolean;
-  near: number;
-  turn: number;
-}
-
-interface Jump {
-  t: number;
-  to: { x: number; y: number };
-  facing: number;
-  /** The hero's pixels, from his feet, and when each comes loose. */
-  dots: { x: number; y: number; color: string; wait: number; spin: number }[];
-  /** The way there: of the view, and from where he stood. */
-  path?: {
-    from: { x: number; y: number };
-    to: { x: number; y: number };
-    x: number;
-    y: number;
-  };
-  /** How many ticks it takes, and how many are over. */
-  trip: number;
-  gone: number;
-  light?: { x: number; y: number };
-}
-
-/** Ticks to come apart, and as many to be put together again. */
-const APART = 48;
-/** Until the log book is open in his hands. */
-const BOOK = 42;
-
-interface Wall {
-  sprite: Sprite;
-  x: number;
-  y: number;
-  medium: Sign['medium'];
-  /** What it hangs from the roof by. */
-  ropes: { x: number; y: number; h: number }[];
-}
+const playKey = (action: Action): Key | undefined =>
+  ['run', 'read', 'throw', 'switch'].includes(action)
+    ? undefined
+    : action === 'jump' || action === 'dig' || action === 'use'
+      ? 'go'
+      : (action as Key);
 
 /** Where the board starts in the picture of a sign, below its hooks. */
 const boardTop = {
@@ -321,18 +156,6 @@ const boardTop = {
   stone: 4,
   stencil: 8,
 };
-
-interface Machine {
-  place: Place;
-  region: Region;
-  x: number;
-  y: number;
-  since: number;
-  count: number;
-  cooldown: number;
-  /** Middle of the teleporter. */
-  pad: number;
-}
 
 /** On his feet again. */
 const still = {
@@ -644,7 +467,7 @@ export class Game {
         makePet(
           kind,
           home
-            ? home.pad - (side as number) * 26
+            ? home.pad + (side as number) * 30
             : this.ex + camp.pets[kind as 'dog'],
           home ? home.y : GROUND,
           tame
@@ -666,7 +489,7 @@ export class Game {
     // A gate must be somewhere: look everywhere, and then closer to things.
     if (isLair(kind))
       for (const room of [1, 0.6, 0])
-        for (let off = 120; off < 460; off += 6)
+        for (let off = 150; off < 460; off += 6)
           spots.push({ off, room }, { off: -off, room });
     for (const { off, room } of spots) {
       const x = machine.x + side * off;
@@ -847,7 +670,16 @@ export class Game {
       const at = jump
         ? { x: jump.to.x, y: jump.to.y - this.h * 0.2 }
         : { x: this.cam.x + this.w / 2, y: this.cam.y + this.h / 2 };
-      this.terrain.prepare(at.x, at.y, jump ? 9 : 5);
+      if (jump && !jump.path)
+        this.terrain.sketch(
+          this.cam,
+          { x: jump.to.x - this.w / 2, y: jump.to.y - this.h * 0.7 },
+          this.w,
+          this.h,
+          6
+        );
+      const idle = this.terrain.prepare(at.x, at.y, jump ? 9 : 5);
+      if (idle && this.ticks % 8 === 0 && !this.play) this.warming.next();
     };
     this.frame = requestAnimationFrame(loop);
   }
@@ -994,7 +826,7 @@ export class Game {
     if (this.book) Object.assign(this.book, { t: BOOK + 4, way: -1.5 });
   }
 
-  private stepBook(book: NonNullable<Game['book']>) {
+  private stepBook(book: Book) {
     const { me } = this;
     me.vx = me.vy = 0;
     if (me.swing > 0) me.swing--;
@@ -1012,38 +844,6 @@ export class Game {
       x: (me.x + me.facing * 9 - cam.x) / this.w,
       y: (me.y - 13 - cam.y) / this.h,
     };
-  }
-
-  /** He holds it up to his own face, so from here it is mostly cover. */
-  private drawBook(book: NonNullable<Game['book']>, px: number, py: number) {
-    const { pen, me } = this;
-    const { g } = pen;
-    const up = ease(book.t / 12);
-    const open = ease((book.t - 12) / 12);
-    g.save();
-    g.translate(px + me.facing * (2 + 7 * up), py - 7 - 5 * up);
-    // Drawn for looking right: the spine is away from him.
-    g.scale(me.facing, 1);
-    g.rotate(0.1 + 0.28 * open);
-    const lift = Math.round(open * 3);
-    const wide = Math.round(open * 2);
-    // The far cover, the pages in between, and the cover on this side.
-    pen.box(-4 - wide, -5 - lift, 9 + wide, 11, '#562a20', inks.k);
-    for (let i = lift; i > 0; i--)
-      pen.rect(-3 - wide, -4 - i, 7 + wide, 9, i % 2 ? '#fff4dc' : '#d8c8a8');
-    // A page goes over now and then.
-    const turn = (book.t - 26) / 12;
-    if (turn > 0 && turn < 1) {
-      const rise = Math.round(Math.sin(turn * Math.PI) * 3);
-      pen.rect(-3 - wide, -4 - lift - rise, 7 + wide, rise, '#ffffff');
-    }
-    pen.box(-4, -5, 9, 11, '#6e3a2c', inks.k, '#965440', '#562a20');
-    pen.rect(-4 - wide, -4, wide + 1, 9, '#fff4dc');
-    // The same gem as on the page's book.
-    pen.rect(-1, -2, 4, 2, '#5ec26a');
-    pen.rect(0, 0, 2, 1, '#2e7d4f');
-    pen.rect(-1, -2, 2, 1, '#b8f0b0');
-    g.restore();
   }
 
   releaseAll() {
@@ -1269,81 +1069,29 @@ export class Game {
     this.burst(me.x, me.y - 8, 14, ['#8fffe0', '#fff4dc'], 2);
   }
 
-  /** On the way, so that nothing at either end takes any notice yet. */
+  /**
+   * Draws every machine and display once where nobody sees it, one at a time:
+   * their parts are painted the first time, and that should not hold up a trip.
+   */
+  private readonly warming = this.warm();
+  private *warm() {
+    const pen = new Pen(context(makeCanvas(1, 1)));
+    for (const { region } of this.machines)
+      yield region.machine(pen, {
+        t: 0,
+        run: 1e6,
+        count: 1,
+        beat: 0,
+        dx: 0,
+        dy: 0,
+      });
+    for (const kind of Object.keys(exhibits) as HallKind[])
+      for (const e of exhibits[kind])
+        yield drawExhibit(pen, kind, e, 0, 0, 0, false, 0);
+  }
+
   private get away() {
-    const { jump } = this;
-    return !!jump?.path && jump.gone < jump.trip;
-  }
-
-  private drawBot(x: number, y: number, t: number) {
-    const { bot, pen, g, art } = this;
-    pen.at(pen.snap(bot.x - x), pen.snap(bot.y - y), () => {
-      g.rotate(Math.max(-0.35, Math.min(0.35, bot.vx * 0.13)));
-      // Two blades on a mast, seen from the side.
-      const blade = Math.round(Math.abs(Math.cos(t * 26)) * 6) + 1;
-      pen.rect(-1, -9, 2, 4, inks.k);
-      pen.rect(-blade - 1, -10, blade * 2 + 2, 3, inks.k);
-      pen.rect(-blade, -9, blade * 2, 1, '#d7dbe6');
-      pen.rect(-1, -9, 2, 1, '#ffc93d');
-      // Turns around like a sprite does, by getting narrow for a moment.
-      const wide = Math.max(0.25, Math.abs(bot.turn));
-      g.scale(bot.turn < 0 ? -wide : wide, 1);
-      const { width, height } = art.bot;
-      g.drawImage(art.bot, -width / 2, -height / 2);
-      const flame = 1 + (Math.floor(t * 14) % 3);
-      pen.rect(-1, 5, 2, flame, '#8fffe0');
-    });
-  }
-
-  /** Every pixel of him falls into one point, or comes back out of it. */
-  private drawJump(jump: Jump, x: number, y: number) {
-    const { me, pen, g } = this;
-    if (this.away) {
-      const { light } = jump;
-      if (!light) return;
-      const beat = Math.sin(this.ticks / 3);
-      pen.disc(light.x - x, light.y - y, 6 + beat, '#8fffe0');
-      pen.disc(light.x - x, light.y - y, 4, '#ffffff');
-      return;
-    }
-    const v = jump.t < APART ? jump.t / APART : 2 - jump.t / APART;
-    const px = me.x - x;
-    const py = me.y - y;
-    const core = -11;
-    if (this.calm) {
-      g.save();
-      g.globalAlpha = 1 - v;
-      this.doll.draw(pen, px, py, { flip: me.facing < 0 });
-      g.restore();
-    } else
-      for (const dot of jump.dots) {
-        const u = Math.max(0, Math.min(1, (v - dot.wait) / 0.5));
-        const pull = u * u * (3 - 2 * u);
-        const flare = Math.sin(u * Math.PI) * 9;
-        const angle = Math.atan2(dot.y - core, dot.x) + dot.spin * pull;
-        const far = Math.hypot(dot.x, dot.y - core) * (1 - pull) + flare;
-        const size = 1 - pull * 0.5;
-        pen.rect(
-          px + (u ? Math.cos(angle) * far : dot.x),
-          py + (u ? core + Math.sin(angle) * far : dot.y),
-          size,
-          size,
-          pull > 0.6 ? '#8fffe0' : dot.color
-        );
-      }
-    const glow = Math.max(0, (v - 0.35) / 0.65);
-    if (glow > 0) {
-      pen.disc(px, py + core, glow * 5, '#8fffe0');
-      pen.disc(px, py + core, glow * 3, '#ffffff');
-    }
-    // Two rings of light run up and down him.
-    for (const way of [0, 1]) {
-      const at = (jump.t / 26 + way * 0.5) % 1;
-      g.save();
-      g.globalAlpha = Math.sin(at * Math.PI) * 0.8;
-      pen.rect(px - 9, py - at * 26, 18, 1, '#8fffe0');
-      g.restore();
-    }
+    return away(this.jump);
   }
 
   /** How many rows of tiles the map shows: down to just under the last room. */
@@ -3898,14 +3646,18 @@ export class Game {
       for (const light of this.fight.lights())
         lights.push({ ...light, color: rgb(light.color), power: 0.7 });
     }
-    if (this.jump) this.drawJump(this.jump, x, y);
+    if (this.jump)
+      drawJump(pen, this.jump, me, this.doll, x, y, {
+        ticks: this.ticks,
+        calm: this.calm,
+      });
     else this.drawHero(x, y);
     if (this.play && !this.play.rules.chamber && this.play.shown === 1)
       pen.at(this.play.at.x - PW / 2 - x, this.play.at.y - PH - y, () =>
         this.play?.match.round.front?.(pen)
       );
     if (this.has('bot') && !this.waiting && seen(this.bot.x, this.bot.y))
-      this.drawBot(x, y, t);
+      drawBot(pen, art, this.bot, this.bot.x - x, this.bot.y - y, t);
     for (const b of this.bits) this.drawBit(b, x, y);
     for (const s of this.shots) {
       drawShot(pen, s, s.x - x, s.y - y);
@@ -4176,7 +3928,7 @@ export class Game {
       blink: this.ticks % 210 < 8,
       spin: me.spin,
     });
-    if (this.book) this.drawBook(this.book, px, py);
+    if (this.book) drawBook(this.pen, this.book, me.facing, px, py);
     else if (this.has('shield') && me.shield <= 0)
       pen.sprite(art.shield, px + me.facing * 5, py - 2, { flip });
   }

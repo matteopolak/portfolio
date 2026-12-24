@@ -1,6 +1,7 @@
 /* A controller, read once a frame while there is one. In a menu it stands in for
  * the arrow keys, Enter and Escape. */
-import type { Action, Game } from './game.ts';
+import type { Game } from './game.ts';
+import type { Action } from './state.ts';
 
 interface Host {
   game: () => Game | undefined;

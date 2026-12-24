@@ -70,7 +70,7 @@ export function context(canvas: HTMLCanvasElement, steady = false) {
 
 export type Palette = Readonly<Record<string, string>>;
 
-export const TEXT_FONT = '10px "Dig Text"';
+const TEXT_FONT = '10px "Dig Text"';
 /** One font pixel is one screen pixel at this size; `scale` multiplies it. */
 const HEAD_SIZE = 56 / 3;
 
@@ -81,6 +81,39 @@ export const corner = (w: number, h: number) => {
   const small = Math.min(w, h);
   return small < 6 ? 0 : small < 13 ? 1 : small < 26 ? 2 : 3;
 };
+interface Label {
+  picture: HTMLCanvasElement;
+  wide: number;
+  /** From its top to the line it stands on. */
+  up: number;
+}
+/** Text with an outline is written nine times, so it is kept as a picture. */
+const labels = new Map<string, Label>();
+function outlined(
+  text: string,
+  font: string,
+  wide: number,
+  color: string,
+  outline: string,
+  fine: number
+): Label {
+  const up = Math.ceil(parseFloat(font)) + 2;
+  const picture = makeCanvas(
+    Math.ceil(wide + 5) * fine,
+    Math.ceil(up * 1.5) * fine
+  );
+  const g = context(picture);
+  g.scale(fine, fine);
+  g.font = font;
+  g.fillStyle = outline;
+  for (let dx = -1; dx <= 1; dx++)
+    for (let dy = -1; dy <= 1; dy++)
+      if (dx || dy) g.fillText(text, 2 + dx, up + dy);
+  g.fillStyle = color;
+  g.fillText(text, 2, up);
+  return { picture, wide, up };
+}
+
 export class Pen {
   readonly g: CanvasRenderingContext2D;
   /** How many positions there are in one pixel. */
@@ -274,24 +307,37 @@ export class Pen {
       alpha,
     }: { align?: Align; outline?: string; alpha?: number }
   ) {
-    const { g } = this;
+    const { g, fine } = this;
     g.save();
     if (alpha !== undefined) g.globalAlpha = alpha;
     g.font = font;
     g.textBaseline = 'alphabetic';
-    const w = g.measureText(text).width;
+    const key = outline && `${text}|${font}|${color}|${outline}|${fine}`;
+    const known = key ? labels.get(key) : undefined;
+    const w = known ? known.wide : g.measureText(text).width;
     const left = this.snap(
       align === 'center' ? x - w / 2 : align === 'right' ? x - w : x
     );
     const y = this.snap(base);
-    if (outline) {
-      g.fillStyle = outline;
-      for (let dx = -1; dx <= 1; dx++)
-        for (let dy = -1; dy <= 1; dy++)
-          if (dx || dy) g.fillText(text, left + dx, y + dy);
+    if (!key || !outline) {
+      g.fillStyle = color;
+      g.fillText(text, left, y);
+    } else {
+      const label = known ?? outlined(text, font, w, color, outline, fine);
+      if (!known && document.fonts.check(font, text)) {
+        // Numbers that go up would fill it for ever.
+        if (labels.size > 400) labels.clear();
+        labels.set(key, label);
+      }
+      const { picture, up } = label;
+      g.drawImage(
+        picture,
+        left - 2,
+        y - up,
+        picture.width / fine,
+        picture.height / fine
+      );
     }
-    g.fillStyle = color;
-    g.fillText(text, left, y);
     g.restore();
   }
 

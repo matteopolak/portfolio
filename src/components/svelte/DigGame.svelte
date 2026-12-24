@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { scale } from 'svelte/transition';
-  import type { Action, Game, Save } from '../../game/game.ts';
+  import type { Game } from '../../game/game.ts';
+  import type { Action, Save } from '../../game/state.ts';
   import { watchPad } from '../../game/gamepad.ts';
   import { direction } from '../../game/menu.ts';
   import GameMap from './GameMap.svelte';
@@ -873,9 +874,11 @@
     gap: calc(var(--px) * 5);
   }
   .hud.touch {
-    bottom: calc(var(--px) * 8 + env(safe-area-inset-bottom));
-    left: 50%;
-    translate: -50% 0;
+    /* The bottom belongs to the thumbs. */
+    top: calc(var(--px) * 25);
+    right: calc(var(--px) * 9);
+    bottom: auto;
+    left: auto;
   }
   .hud button {
     display: flex;

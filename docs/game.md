@@ -8,32 +8,53 @@ The home page is a platformer: a cave with a region for every job and nearly eve
 
 `src/pages/index.astro` builds the log book's pages on the server with `src/lib/log-book.ts` (from `portfolio.toml`, `src/content/projects/` and `src/data/hackathon-wins.ts`) and mounts one island, `DigGame.svelte`. Without JavaScript the log book is a plain page under a sky. With it, the island loads `src/game/`, and the log book becomes a dialog.
 
-| File                                                                  | What it does                                                                             |
-| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `game.ts`                                                             | The loop, the hero, items, machines, banner, camera, drawing order                       |
-| `generate.ts`, `rooms.ts`, `caves.ts`                                 | Map layout: rooms, tunnels, handmade chambers and halls; pure, tested                    |
-| `regions.ts`, `types.ts`                                              | Every region: colours, signs, scenery, machine                                           |
-| `terrain.ts`, `textures.ts`                                           | Paints walls and ground per chunk; region borders are looked up with noise so they blend |
-| `light.ts`                                                            | Dithered darkness, multiplied over the picture                                           |
-| `hero.ts`                                                             | The robot, put together from pixel parts, in every pose                                  |
-| `machines.ts`, `machines-projects.ts`, `machines-more.ts`, `parts.ts` | The machine of every region, and the shared pieces they are made of                      |
-| `play.ts`, `plays-a.ts`, `plays-b.ts`, `songs.ts`                     | The minigames' frame, the minigames, and tunes for the jukebox                           |
-| `props.ts`, `buttons.ts`                                              | What minigames stand on; mouse and controller in hints                                   |
-| `halls.ts`, `lettering.ts`                                            | Shrines and exhibits; every name in letters of its own                                   |
-| `strip.ts`                                                            | The walk through the cave on top of the other pages (`CaveStrip.svelte`)                 |
-| `gamepad.ts`                                                          | Reads a controller, and lets it stand in for keys in menus                               |
-| `menu.ts`                                                             | Arrows, WASD and hjkl for menus                                                          |
-| `logos.ts`                                                            | The companies' logos, for signs, banners and displays                                    |
-| `platforms.ts`                                                        | What the `X` tiles do in each region (`Gimmick`)                                         |
-| `foes.ts`                                                             | Enemies and the merge conflict at the bottom                                             |
-| `surface.ts`, `camp.ts`, `sky.ts`                                     | The surface: camp, shop and mailbox, and what goes on in the sky                         |
-| `signs.ts`, `sprites.ts`, `sketch.ts`, `audio.ts`, `pix.ts`           | Signs, sprites, log book pictures, sounds, pixel drawing                                 |
+| File                                                                  | What it does                                                                                      |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `game.ts`                                                             | The loop, the hero, digging, items, machines, camera, drawing order                               |
+| `state.ts`, `actors.ts`                                               | The save and the kinds of things in the cave; the drone, his book, how he comes apart to teleport |
+| `banner.ts`, `hud.ts`, `chart.ts`                                     | The banner of a room; pain, health bars and speech; the parchment map                             |
+| `generate.ts`, `rooms.ts`, `caves.ts`                                 | Map layout: rooms, tunnels, handmade chambers and halls; pure, tested                             |
+| `regions.ts`, `types.ts`                                              | Every region: colours, signs, scenery, machine                                                    |
+| `scenes.ts`, `scenery.ts`                                             | The back wall of every room, and the pieces they share                                            |
+| `terrain.ts`, `textures.ts`                                           | Paints walls and ground per chunk; region borders are looked up with noise so they blend          |
+| `light.ts`                                                            | Dithered darkness, multiplied over the picture                                                    |
+| `hero.ts`                                                             | The robot, put together from pixel parts, in every pose                                           |
+| `machines.ts`, `machines-projects.ts`, `machines-more.ts`, `parts.ts` | The machine of every region, and the shared pieces they are made of                               |
+| `play.ts`, `plays-a.ts`, `plays-b.ts`, `songs.ts`                     | The minigames' frame, the minigames, and tunes for the jukebox                                    |
+| `props.ts`, `buttons.ts`                                              | What minigames stand on; mouse and controller in hints                                            |
+| `halls.ts`, `lettering.ts`                                            | Shrines and exhibits; every name in letters of its own                                            |
+| `strip.ts`                                                            | The walk through the cave on top of the other pages (`CaveStrip.svelte`)                          |
+| `gamepad.ts`                                                          | Reads a controller, and lets it stand in for keys in menus                                        |
+| `menu.ts`                                                             | Arrows, WASD and hjkl for menus                                                                   |
+| `logos.ts`                                                            | The companies' logos, for signs, banners and displays                                             |
+| `platforms.ts`                                                        | What the `X` tiles do in each region (`Gimmick`)                                                  |
+| `foes.ts`, `pets.ts`, `shots.ts`                                      | Creatures, animals that can be tamed, and everything that flies through the air                   |
+| `bosses/`, `lairs.ts`                                                 | The big fights, one file each on top of `boss.ts`, and where they happen                          |
+| `items.ts`, `market.ts`                                               | What the shop sells, and the shop that comes to him                                               |
+| `surface.ts`, `camp.ts`, `sky.ts`                                     | The surface: camp, shop and mailbox, and what goes on in the sky                                  |
+| `signs.ts`, `sprites.ts`, `sketch.ts`, `audio.ts`, `pix.ts`           | Signs, sprites, log book pictures, sounds, pixel drawing                                          |
 
-Everything is pixel art at about 480 by 270 pixels, scaled up by whole device pixels. Sprites may move and turn smoothly, but are never drawn as vectors: bake them with `art`, `figure` or `spinner` from `parts.ts`. The cave's seed, what has been uncovered, commits, items and won games are kept in `localStorage` under `dig-save`.
+Everything is pixel art at about 480 by 270 pixels, scaled up by whole device pixels. Sprites may move and turn smoothly, but are never drawn as vectors: bake them with `art`, `figure` or `spinner` from `parts.ts`. The cave's seed, what has been uncovered, commits, items, animals, beaten bosses and won games are kept in `localStorage` under `dig-save`.
 
 The page opens on the surface without the hero. Links to GitHub, LinkedIn and email hang under the name; Play, or any key of the game, puts him together (`begin`). They are page elements that follow the camera (`title`, `Events.drawn`). The corner shows how deep he is, and buttons for the surface (H), the map and the sound.
 
-Controls: arrows or WASD, Shift or a double tap to run, Space to jump and again in the air, the left mouse button to dig towards the pointer (X does it straight ahead), E to use things and to start a machine and its game, R to read about it, M for the map, L for the log book, N to mute, H to go back to the surface, Q or Escape to leave a game. Escape can make a page around the game take the keyboard away, so `refocus` in `DigGame.svelte` takes it back. The map (`GameMap.svelte`) can be dragged and zoomed, shows what has been uncovered and dims the rest, with a `?` on rooms not visited yet; visited rooms can be teleported to. Restart, on the map, clears the save and digs a new cave. Scrolling, or dragging with the middle button or a finger, moves the camera down past the jobs without playing. Space on the way down a ladder lets go, up catches it again, and running works on ladders. Teleporting flies the camera from one place to the other; terrain that is not painted yet is drawn roughly on the way (`rough`), so it never stops. Paint flies to the mouse cursor, or straight ahead without a mouse. Touch screens get buttons, and holding a finger still digs there, while a short tap on a machine starts it; with paint, holding the use button brings up a stick to aim. A controller works everywhere, menus included (`gamepad.ts`); hints switch to its buttons once it is used. `#<entry id>` in the URL opens the log book there, for example `/#owl`.
+Controls: arrows or WASD, Shift or a double tap to run, Space to jump and again in the air, the left mouse button to dig towards the pointer (X does it straight ahead), F or the right button to use the tool in his hand, Q to change it, B to call the shop, Down to roll while running, E to use things and to start a machine and its game, R to read about it, M for the map, L for the log book, N to mute, H to go back to the surface, Q or Escape to leave a game. Escape can make a page around the game take the keyboard away, so `refocus` in `DigGame.svelte` takes it back. The map (`GameMap.svelte`) can be dragged and zoomed, shows what has been uncovered and dims the rest, with a `?` on rooms not visited yet; visited rooms can be teleported to. Restart, on the map, clears the save and digs a new cave. Scrolling, or dragging with the middle button or a finger, moves the camera down past the jobs without playing. Space on the way down a ladder lets go, up catches it again, and running works on ladders. Teleporting flies the camera from one place to the other; terrain that is not painted yet is drawn roughly on the way (`rough`), so it never stops. With nothing else to do, the game paints those rough pictures and every machine's parts ahead of time (`warm`). Tools and paint fly to the mouse cursor, or straight ahead without a mouse. Touch screens get buttons, and holding a finger still digs there, while a short tap on a machine starts it; holding the throw button brings up a stick to aim. A controller works everywhere, menus included (`gamepad.ts`); hints switch to its buttons once it is used. `#<entry id>` in the URL opens the log book there, for example `/#owl`.
+
+### Moving
+
+Down rolls when he runs (`tumble`), dives when he is in the air and moving, and slams straight down when he is not, which breaks the floor. He slides down walls and kicks off them. Rolling and diving hurt creatures, and nothing hurts him in the first half of a roll.
+
+### Danger, tools and animals
+
+Creatures in the first rows of rooms only bump into him. From the row `DANGER` on they are tougher, shoot and charge after a "!", and he can die; the corner shows a skull there. Hearts grow back above that row. Tools (`tools` in `items.ts`) are thrown at the pointer. The pick sends shots back when it hits them in time. The dog, the cat, the rabbit and the duck follow him once they have been stroked, and stay in the save.
+
+### Bosses
+
+Three rooms have a gate with a skull to a lair (`gates` in `lairs.ts`); the merge conflict waits at the very bottom. Each one beaten is worth a heart, and none is needed to see the portfolio.
+
+An attack is a generator that yields once a tick (`moves` lists them for the stage), so it reads from top to bottom. The rules: `warn` marks where it will hit well before it does, the body winds up with it, and nothing hits without a mark or a wind-up. A stage ends at a mark on the health bar, with an animation (`shift`) in which nothing hurts. After its bigger attacks a boss is dazed and takes double damage. `Conflict` is not hurt by him at all, only by running into itself. `pnpm test:game` plays every boss through all of its stages.
+
+In development `dig.visit('bug')`, `'leak'` and `'daemon'` go to the lairs.
 
 ### Minigames
 
@@ -56,6 +77,8 @@ The page has no `ClientRouter`, so leaving it is a full load and always ends the
 **Add a room.** Add it to `rooms.ts`; the legend and the rules that keep rooms reachable are at the top of the file.
 
 **Change text.** Signs are in `regions.ts` and should stay at two short lines that are true according to `portfolio.toml` or the project's file. Log book text comes from those sources directly.
+
+**Add a boss.** Extend `Boss` in a new file in `bosses/`, add its id to `lairs` in `generate.ts`, a line to `gates` and a scene in `lairs.ts`, and a case to `makeBoss`.
 
 In development the running game is `window.dig`; `dig.warp('owl')` goes to a region.
 

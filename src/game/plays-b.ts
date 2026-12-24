@@ -1,5 +1,5 @@
 /* Minigames for the other half of the projects. */
-import { column, art, CREAM, ease, figure, inside, K } from './parts.ts';
+import { arrow, column, art, CREAM, ease, figure, inside, K } from './parts.ts';
 import { hash, noise, type Pen } from './pix.ts';
 import { board, posts } from './props.ts';
 import { PH, PW, type Actor, type Key, type Rules, type View } from './play.ts';
@@ -1862,20 +1862,6 @@ const PADS = [
   ['down', '#6ad880', 392, '#2f8a4a', '#c8ffd0'],
   ['right', '#5ab8f8', 523, '#2a68a8', '#c8ecff'],
 ] as const;
-/** An arrow of big pixels, pointing like the key. */
-const arrow = (p: Pen, x: number, y: number, way: number, c: string) => {
-  for (let i = 0; i < 5; i++) {
-    const [w, off] = [i * 2 + 2, i - 5];
-    if (way === 0) p.rect(x + off, y - i - 1, 1, w, c);
-    if (way === 1) p.rect(x - i - 1, y + off, w, 1, c);
-    if (way === 2) p.rect(x - i - 1, y - off - 1, w, 1, c);
-    if (way === 3) p.rect(x - off - 1, y - i - 1, 1, w, c);
-  }
-  if (way === 0) p.rect(x, y - 2, 5, 4, c);
-  if (way === 1) p.rect(x - 2, y, 4, 5, c);
-  if (way === 2) p.rect(x - 2, y - 5, 4, 5, c);
-  if (way === 3) p.rect(x - 5, y - 2, 5, 4, c);
-};
 const echo: Rules = {
   title: 'Play it back',
   how: ['Listen, then play the same tune', 'with the arrows. It gets longer'],

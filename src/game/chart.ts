@@ -15,7 +15,7 @@ const FAINT = '#a8814f';
 /** Pixels per tile. */
 const S = 4;
 /** Rows of sky over the ground. */
-export const OVER = 6;
+const OVER = 6;
 
 const wash = (hex: string, by: number) => {
   const paper = [238, 214, 160];

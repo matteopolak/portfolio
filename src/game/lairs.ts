@@ -133,7 +133,7 @@ function shrine(p: Pen, r: () => number) {
   }
 }
 
-export const homes: Record<Lair, Region> = {
+const homes: Record<Lair, Region> = {
   bug: {
     ...base,
     id: 'lair-bug',
