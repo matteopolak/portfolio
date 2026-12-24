@@ -6,7 +6,7 @@
  */
 import { art, ease, fire, K } from '../engine/parts.ts';
 import { crest, roller } from './art-daemon-conflict.ts';
-import { hash, type Pen } from '../engine/pix.ts';
+import { context, hash, makeCanvas, Pen } from '../engine/pix.ts';
 import type { Shot } from '../cast/shots.ts';
 import type { Foe } from '../cast/foes.ts';
 import type { FoeSprite } from '../world/types.ts';
@@ -317,8 +317,8 @@ export abstract class Boss {
     g.translate(x, y);
     if (this.tilt) g.rotate(this.tilt);
     if (this.squash !== 1) g.scale(1 / this.squash, this.squash);
-    if (this.flash > 0 && this.flash % 4 < 2) g.filter = 'brightness(2.2)';
-    this.paint(p, 0, 0, t);
+    if (this.flash > 0 && this.flash % 4 < 2) this.bright(p, t);
+    else this.paint(p, 0, 0, t);
     g.restore();
     if (this.dazed > 0) {
       // Stars go around its head, or around all of them.
@@ -333,6 +333,31 @@ export abstract class Boss {
         }
     }
   }
+
+  /**
+   * Itself, lit up: painted aside and brightened there all at once. A filter
+   * would go over every single piece of it.
+   */
+  private bright(p: Pen, t: number) {
+    const { width, height } = p.g.canvas;
+    this.aside ??= new Pen(context(makeCanvas(1, 1)));
+    const { aside } = this;
+    const { canvas } = aside.g;
+    canvas.width = width;
+    canvas.height = height;
+    aside.g.imageSmoothingEnabled = false;
+    aside.fine = p.fine;
+    aside.g.setTransform(p.g.getTransform());
+    this.paint(aside, 0, 0, t);
+    aside.g.resetTransform();
+    aside.g.globalAlpha = 1;
+    aside.g.globalCompositeOperation = 'source-atop';
+    aside.g.fillStyle = 'rgba(255,248,226,0.6)';
+    aside.g.fillRect(0, 0, width, height);
+    p.g.resetTransform();
+    p.g.drawImage(canvas, 0, 0);
+  }
+  private aside?: Pen;
 
   /** Where it will hit: over everything, and not touched by the dark. */
   drawMarks(p: Pen, camX: number, camY: number, t: number) {

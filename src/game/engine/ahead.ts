@@ -38,12 +38,15 @@ export class Ahead {
       this.work(performance.now() + Math.max(SHORT, left), near());
     };
     if ('requestIdleCallback' in window)
-      requestIdleCallback(work, { timeout: 400 });
+      requestIdleCallback(work, { timeout: 100 });
     else setTimeout(work);
   }
 
   private work(until: number, at: { x: number; y: number }) {
-    if (this.needs.length) return this.nearest(this.needs, at)?.run();
+    while (this.needs.length) {
+      this.nearest(this.needs, at)?.run();
+      if (performance.now() > until) return;
+    }
     // Single pieces first: what is put together from them is quick then.
     while (makeOne()) if (performance.now() > until) return;
     this.nearest(this.jobs, at)?.run();
