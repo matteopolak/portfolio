@@ -1,6 +1,9 @@
 /*
  * The back wall of every region, 640 by 256 pixels with the floor at y = 224.
- * Painted once, when somebody comes near. `mx` is the machine's middle.
+ * Painted once, when somebody comes near. `mx` is the machine's middle, 304.
+ *
+ * The machine is what to look at, and hides what is behind it. So there is one
+ * thing or two on each side of it, no two alike, and bare wall in between.
  */
 import { CREAM, crate, K, monitor, type Tone } from './parts.ts';
 import { hash, noise, type Pen } from './pix.ts';
@@ -36,7 +39,7 @@ const FLOOR = 224;
 
 /** Offices over a city at dusk. */
 export function microsoft(p: Pen, r: Random) {
-  for (let x = 16; x < 640; x += 104) {
+  for (const x of [40, 508]) {
     p.round(x - 4, 54, 78, 84, 5, '#131a2a');
     p.round(x - 3, 55, 76, 82, 4, '#5d7699');
     p.round(x, 58, 70, 76, 3, '#131a2a');
@@ -83,170 +86,268 @@ export function microsoft(p: Pen, r: Random) {
     p.round(x - 8, 136, 86, 6, 2, '#131a2a');
     p.rect(x - 6, 137, 82, 2, '#9fb4cb');
   }
-  for (let x = 0; x < 640; x += 104) {
-    desk(p, x + 14, FLOOR, 66, 30, ['#2c3a56', '#54698a', '#8fa8c4']);
-    monitor(p, x + 34, 171, 32, 21, r() > 0.5 ? '#1f4a66' : '#1c4a40');
-    p.rect(x + 47, 191, 6, 3, K);
-    for (let k = 0; k < 4; k++)
-      p.rect(x + 39 + (k % 2) * 3, 176 + k * 3, 6 + r() * 12, 1, '#7ac0d8');
-    p.round(x + 22, 188, 6, 6, 1, '#c8d4e0');
-    chair(p, x + 92, FLOOR, ['#22304a', '#3c5478', '#6a88b0'], -1);
-    if (x % 208) plant(p, x + 6, FLOOR, 26, x);
-  }
-}
-
-/** Shelves up to the roof with everything a shop could sell. */
-export function shopify(p: Pen, r: Random) {
-  const rail: Wood = ['#3a1c0c', '#7c431b', '#c0702c', '#f0a860'];
-  for (let x = 6; x < 640; x += 86) {
-    // Braces behind, then uprights with holes.
-    for (const y of [66, 110, 154])
-      for (const way of [0, 1])
-        p.line(x + 4 + way * 68, y, x + 72 - way * 68, y + 40, '#24465e');
-    for (const y of [98, 142, 186]) {
-      p.round(x - 1, y, 78, 6, 1, rail[0]);
-      p.rect(x, y + 1, 76, 3, rail[2]);
-      p.rect(x, y + 1, 76, 1, rail[3]);
-      p.rect(x, y + 4, 76, 1, rail[1]);
-      for (let i = 0; i < 4; i++)
-        if (r() > 0.2) {
-          const z = 13 + Math.floor(r() * 3) * 3;
-          crate(
-            p,
-            x + 4 + i * 18 - (z > 16 ? 1 : 0),
-            y,
-            z,
-            Math.floor(r() * 8)
-          );
-        }
-    }
-    for (const side of [x - 3, x + 74]) {
-      p.round(side, 56, 6, 168, 2, K);
-      p.rect(side + 1, 57, 4, 166, '#2f5a7a');
-      p.rect(side + 1, 57, 1, 166, '#5a90b4');
-      for (let k = 62; k < 218; k += 6) p.rect(side + 3, k, 1, 3, K);
-      p.round(side - 2, 219, 10, 5, 1, K);
-      p.rect(side - 1, 220, 8, 2, '#2f5a7a');
-    }
-    p.round(x + 26, 58, 24, 13, 2, K);
-    p.round(x + 27, 59, 22, 11, 1, '#3a5e3a');
-    p.text(
-      `${'ABCDEFGH'[Math.floor(x / 86)]}${1 + Math.floor(r() * 8)}`,
-      x + 38,
-      59,
-      '#c8e0b8',
-      { align: 'center' }
-    );
-    // Whole pallets on the floor.
-    timber(p, [x + 6, 221], [x + 70, 221], 5, rail, x);
-    for (let i = 0; i < 3; i++)
-      if (r() > 0.25) crate(p, x + 8 + i * 21, 218, 19, Math.floor(r() * 8));
-  }
-  for (let x = 90; x < 640; x += 172)
-    lamp(p, x, 44, ['#1f5a38', '#2e7d4f', '#8adf9a']);
-}
-
-/** Post on its way through pipes. */
-export function solace(p: Pen, r: Random) {
-  const teal: Tone = ['#1a4a54', '#2b6f78', '#6cc0b8'];
-  const blue: Tone = ['#1a4056', '#2a5f74', '#64a8c4'];
-  const steel: Tone = ['#4e6068', '#8a9aa0', '#dce8e8'];
-  for (const [y, tone] of [
-    [68, teal],
-    [102, blue],
-    [148, teal],
+  const metal: Tone = ['#2c3a56', '#54698a', '#8fa8c4'];
+  // On the left somebody writes code on a wide screen, next to a terminal.
+  desk(p, 44, FLOOR, 92, 30, metal);
+  p.rect(94, 191, 6, 3, K);
+  p.round(86, 192, 22, 2, 1, K);
+  monitor(p, 70, 163, 54, 28, '#141c30');
+  p.rect(73, 166, 9, 22, '#1c2640');
+  for (const [y, dent, a, b, c] of [
+    [168, 0, 9, 6, '#c08aff'],
+    [171, 3, 5, 12, '#7ac0d8'],
+    [174, 3, 14, 0, '#9adf8a'],
+    [177, 6, 8, 7, '#ffc070'],
+    [180, 3, 11, 4, '#7ac0d8'],
+    [183, 0, 4, 0, '#c08aff'],
   ] as const) {
-    pipe(p, 0, y, 640, 15, tone);
-    for (let x = 20; x < 640; x += 74) flange(p, x + 3, y + 7.5, 15, steel);
-    // Glass in between, so that the letters can be seen.
-    for (let x = 34 + r() * 20; x < 620; x += 74) {
-      p.round(x, y + 2, 34, 11, 4, K);
-      p.round(x + 1, y + 3, 32, 9, 3, '#12313c');
-      p.rect(x + 4, y + 4, 24, 1, '#5aa0a8');
-      const lx = x + 5 + r() * 12;
-      p.round(lx, y + 4, 12, 8, 1, '#0b1c24');
-      p.rect(lx + 1, y + 5, 10, 6, CREAM);
-      p.line(lx + 2, y + 5, lx + 5, y + 8, '#a89a88');
-      p.line(lx + 9, y + 5, lx + 6, y + 8, '#a89a88');
-      p.rect(lx + 8, y + 8, 2, 2, '#c84a4a');
-    }
+    p.rect(75, y, 3, 1, '#4a5a80');
+    p.rect(84 + dent, y, a, 1, c);
+    p.rect(86 + dent + a, y, b, 1, '#b8c4dc');
   }
-  for (let x = 60; x < 640; x += 140) {
-    pipe(p, x, 30, 194, 17, ['#184450', '#245a68', '#5cb0ac'], true);
-    for (const y of [92, 180]) flange(p, x + 8.5, y, 17, steel, true);
-    valve(p, x + 8.5, 134, '#c84a40', '#ff9a80');
-    gauge(p, x + 34, 60, r() * 6);
-  }
-  for (let x = 14; x < 640; x += 60) {
-    p.round(x, 190, 40, 34, 9, '#0b1c24');
-    p.round(x + 1, 191, 38, 33, 8, '#143c48');
-    p.round(x + 1, 191, 35, 31, 8, '#1f5260');
-    p.round(x + 6, 192, 22, 2, 1, '#4a94a0');
-    p.round(x + 7, 199, 26, 5, 2, '#0b1c24');
-    p.rect(x + 9, 203, 22, 1, '#4a94a0');
-    p.text(
-      pick(['orders', 'audit', 'stock', 'chat', 'email'], r),
-      x + 20,
-      209,
-      '#8fd0c8',
-      { align: 'center' }
-    );
-  }
+  p.round(52, 186, 6, 8, 1, '#c8d4e0');
+  p.rect(58, 188, 2, 4, '#c8d4e0');
+  chair(p, 148, FLOOR, ['#22304a', '#3c5478', '#6a88b0'], -1);
+  plant(p, 24, FLOOR, 28, 5);
+  // On the right a tall screen with a chart, and a laptop with a chat.
+  desk(p, 500, FLOOR, 92, 30, metal);
+  p.rect(519, 190, 5, 4, K);
+  monitor(p, 508, 155, 28, 36, '#12283a');
+  for (const [k, h] of [7, 12, 9, 17, 22].entries())
+    p.rect(512 + k * 4, 186 - h, 3, h, k > 3 ? '#8fe0a0' : '#4f9ac4');
+  p.rect(511, 187, 22, 1, '#8fa8c4');
+  p.poly(
+    [
+      [552, 193],
+      [584, 193],
+      [588, 170],
+      [556, 170],
+    ],
+    K
+  );
+  p.poly(
+    [
+      [555, 191],
+      [582, 191],
+      [585, 172],
+      [558, 172],
+    ],
+    '#2a2048'
+  );
+  p.round(560, 174, 14, 5, 2, '#8a9ad8');
+  p.round(567, 181, 15, 5, 2, '#58b890');
+  p.round(544, 191, 42, 3, 1, '#a8b8d0');
 }
 
-/** Racks and racks of machines that all write logs. */
+/** The corner of a store room: one tall rack, one low one and a fork lift. */
+export function shopify(p: Pen, _r: Random) {
+  const rail: Wood = ['#3a1c0c', '#7c431b', '#c0702c', '#f0a860'];
+  /** Boards at `ys`, and on each what is told: where, how big, which kind. */
+  const rack = (
+    x: number,
+    w: number,
+    top: number,
+    boards: readonly (readonly [
+      y: number,
+      ...(readonly [number, number, number])[],
+    ])[]
+  ) => {
+    p.line(x + 4, top + 12, x + w - 4, 214, '#24465e');
+    p.line(x + w - 4, top + 12, x + 4, 214, '#24465e');
+    for (const [y, ...on] of boards) {
+      p.round(x - 1, y, w + 2, 6, 1, rail[0]);
+      p.rect(x, y + 1, w, 3, rail[2]);
+      p.rect(x, y + 1, w, 1, rail[3]);
+      p.rect(x, y + 4, w, 1, rail[1]);
+      for (const [dx, size, kind] of on) crate(p, x + dx, y, size, kind);
+    }
+    for (const side of [x - 3, x + w - 3]) {
+      p.round(side, top, 6, FLOOR - top, 2, K);
+      p.rect(side + 1, top + 1, 4, FLOOR - top - 2, '#2f5a7a');
+      p.rect(side + 1, top + 1, 1, FLOOR - top - 2, '#5a90b4');
+      for (let k = top + 6; k < 218; k += 8) p.rect(side + 3, k, 1, 3, K);
+    }
+  };
+  rack(46, 96, 84, [
+    [116, [8, 22, 1], [62, 16, 3]],
+    [166, [34, 26, 0]],
+    [214, [8, 20, 5], [58, 26, 7]],
+  ]);
+  rack(560, 70, 132, [
+    [160, [22, 20, 2]],
+    [214, [8, 26, 1], [42, 18, 4]],
+  ]);
+  // The fork lift waits with a box on its fork.
+  p.rect(480, 158, 3, 60, K);
+  p.rect(486, 158, 3, 60, K);
+  p.rect(481, 158, 1, 60, '#8d93a6');
+  p.rect(479, 160, 11, 3, '#5a5468');
+  p.round(490, 188, 48, 26, 5, K);
+  p.round(491, 189, 46, 24, 4, '#c87a1c');
+  p.round(491, 189, 43, 17, 4, '#f0a83a');
+  p.rect(494, 190, 34, 1, '#ffe08a');
+  p.round(518, 180, 16, 12, 3, K);
+  p.round(519, 181, 14, 10, 2, '#5a5468');
+  for (const [a, b] of [
+    [494, 498],
+    [530, 526],
+  ])
+    p.line(a, 190, b, 160, K, 3);
+  p.round(492, 156, 40, 5, 2, K);
+  p.rect(494, 157, 36, 1, '#8d93a6');
+  p.line(504, 188, 509, 178, '#8d93a6', 2);
+  p.disc(510, 177, 3, K);
+  for (const [x, size] of [
+    [500, 8],
+    [528, 7],
+  ]) {
+    p.disc(x, FLOOR - size, size, K);
+    p.disc(x, FLOOR - size, size - 2, '#3a3448');
+    p.disc(x, FLOOR - size, 2.6, '#c8d0de');
+  }
+  p.round(454, 218, 30, 4, 1, K);
+  p.rect(455, 219, 28, 1, '#a8b4c8');
+  crate(p, 456, 218, 24, 6);
+  for (const x of [94, 520]) lamp(p, x, 44, ['#1f5a38', '#2e7d4f', '#8adf9a']);
+}
+
+/**
+ * Post on its way through pipes. All of it is as dark as the wall and none of
+ * it lies where one could want to jump: only the machine's pipes are lit.
+ */
+export function solace(p: Pen, _r: Random) {
+  const far: Tone = ['#143a44', '#1a4650', '#255862'];
+  const collar: Tone = ['#1c4650', '#2a5a64', '#3c727a'];
+  /** Down along the wall, and away through it with a bend. */
+  const down = (x: number, to: number, way: number) => {
+    pipe(p, x, 30, to - 30, 15, far, true);
+    for (let k = 0; k <= 20; k++) {
+      const a = (k / 20) * (Math.PI / 2);
+      p.disc(
+        x + 7.5 + way * (1 - Math.cos(a)) * 14,
+        to + Math.sin(a) * 14,
+        7.5,
+        K
+      );
+    }
+    for (let k = 0; k <= 20; k++) {
+      const a = (k / 20) * (Math.PI / 2);
+      const [cx, cy] = [
+        x + 7.5 + way * (1 - Math.cos(a)) * 14,
+        to + Math.sin(a) * 14,
+      ];
+      p.disc(cx, cy, 6.5, far[1]);
+      p.disc(cx - 2, cy - 2, 1.5, far[2]);
+    }
+    p.round(x + (way > 0 ? 24 : -17), to + 2, 8, 24, 3, K);
+    p.round(x + (way > 0 ? 25 : -16), to + 3, 6, 22, 2, collar[1]);
+    flange(p, x + 7.5, to - 34, 15, collar, true);
+  };
+  down(70, 128, 1);
+  down(560, 96, -1);
+  // One window in the left pipe, with a letter on its way.
+  p.round(71, 48, 13, 30, 4, K);
+  p.round(72, 49, 11, 28, 3, '#0e2a34');
+  p.rect(74, 58, 7, 9, '#a8a08c');
+  p.line(74, 58, 77, 62, '#6a6458');
+  p.line(80, 58, 77, 62, '#6a6458');
+  p.rect(73, 51, 1, 22, '#3c727a');
+  // A tank in the corner, with what is in it on a gauge.
+  p.round(494, 164, 58, 60, 14, '#0b1c24');
+  p.round(495, 165, 56, 59, 13, '#143c48');
+  p.round(495, 165, 51, 57, 13, '#1b4854');
+  p.round(503, 167, 32, 2, 1, '#356a74');
+  p.rect(495, 184, 56, 1, '#0b1c24');
+  p.rect(495, 210, 56, 1, '#0b1c24');
+  gauge(p, 523, 197, 4);
+  valve(p, 116, 186, '#7a3c3a', '#a8605a');
+  p.rect(115, 194, 2, 30, '#0b1c24');
+}
+
+/** Four machines that write logs, each of another age. */
 export function ciena(p: Pen, r: Random) {
-  for (let x = 6; x < 640; x += 58) {
+  for (const [n, x] of [34, 92, 498, 566].entries()) {
     p.round(x, 72, 47, 150, 5, '#0c0a16');
     p.round(x + 1, 73, 45, 148, 4, '#1c1830');
     p.round(x + 1, 73, 42, 146, 4, '#2c2644');
     p.round(x + 5, 74, 32, 2, 1, '#5a5280');
-    for (let i = 0; i < 6; i++) p.round(x + 7 + i * 6, 79, 4, 2, 1, '#0c0a16');
-    for (let y = 85; y < 210; y += 12) {
-      p.round(x + 4, y, 37, 10, 2, '#0c0a16');
-      p.round(x + 5, y + 1, 35, 8, 1, '#1d1832');
-      p.rect(x + 6, y + 1, 33, 1, '#3a3458');
-      const kind = Math.floor(r() * 4);
-      if (kind === 3) {
-        // A fan behind its grille.
-        for (const cx of [x + 11, x + 20]) {
-          p.disc(cx, y + 5, 3, '#0c0a16');
-          p.disc(cx, y + 5, 2, '#4a4468');
-          p.rect(cx - 1, y + 4, 2, 2, '#0c0a16');
-        }
-      } else
-        for (let i = 0; i < 5; i++)
-          if (r() > 0.35)
-            p.rect(
-              x + 8 + i * 4,
-              y + 4,
-              2,
-              2,
-              ['#5ec26a', '#ffc93d', '#7ad3e8', '#e23d3d'][
-                Math.floor(r() * 3.3)
-              ]
-            );
-      p.round(x + 30, y + 3, 8, 4, 1, '#3e3860');
-      p.rect(x + 31, y + 3, 5, 1, '#6a6294');
-    }
     for (const fx of [x + 5, x + 36]) p.round(fx, 219, 6, 5, 1, '#0c0a16');
-    // What comes out at the bottom.
-    for (let i = 0; i < 3; i++)
-      p.cable(
-        x + 10 + i * 9,
-        212,
-        x + 52 + i * 5,
-        220,
-        5 + i * 2,
-        ['#a84a64', '#4a88a0', '#7a5ab0'][i]
-      );
+    const slot = (y: number, h: number) => {
+      p.round(x + 4, y, 37, h, 2, '#0c0a16');
+      p.round(x + 5, y + 1, 35, h - 2, 1, '#1d1832');
+      p.rect(x + 6, y + 1, 33, 1, '#3a3458');
+    };
+    if (n === 0)
+      // Disks, one above the other, with a light each.
+      for (let y = 84; y < 206; y += 20) {
+        slot(y, 16);
+        for (let i = 0; i < 6; i++)
+          p.rect(x + 8 + i * 5, y + 4, 3, 8, '#3e3860');
+        p.rect(x + 8 + Math.floor(r() * 6) * 5, y + 10, 3, 2, '#5ec26a');
+      }
+    else if (n === 1)
+      // Three big fans behind a round grille.
+      for (const y of [86, 128, 170]) {
+        slot(y, 38);
+        p.disc(x + 22, y + 19, 15, '#0c0a16');
+        p.disc(x + 22, y + 19, 13, '#2c2644');
+        for (let i = 0; i < 5; i++) {
+          const a = i * 1.257 + y;
+          p.line(
+            x + 22,
+            y + 19,
+            x + 22 + Math.cos(a) * 11,
+            y + 19 + Math.sin(a) * 11,
+            '#4a4468',
+            4
+          );
+        }
+        p.disc(x + 22, y + 19, 3, '#6a6294');
+      }
+    else if (n === 2) {
+      // Tape, from one reel to the other.
+      slot(86, 62);
+      for (const y of [103, 131]) {
+        p.disc(x + 22, y, 12, '#0c0a16');
+        p.disc(x + 22, y, 11, '#6a6294');
+        p.disc(x + 22, y, 7, '#3e3860');
+        for (let i = 0; i < 3; i++)
+          p.disc(
+            x + 22 + Math.cos(i * 2.1) * 7,
+            y + Math.sin(i * 2.1) * 7,
+            2,
+            '#0c0a16'
+          );
+        p.disc(x + 22, y, 2, '#c8c0e0');
+      }
+      slot(156, 22);
+      for (let i = 0; i < 3; i++)
+        p.round(x + 9 + i * 10, 162, 7, 9, 2, i ? '#3e3860' : '#a84a64');
+      slot(184, 26);
+    } else {
+      // A screen with a line of text left on it, and switches.
+      slot(86, 44);
+      p.round(x + 8, 91, 28, 28, 3, '#0c1a1c');
+      for (const [k, w] of [16, 9, 19, 6].entries())
+        p.rect(x + 11, 96 + k * 5, w, 1, '#4a9a80');
+      for (const y of [138, 162, 186]) {
+        slot(y, 18);
+        for (let i = 0; i < 4; i++) {
+          p.rect(x + 9 + i * 8, y + 5, 3, 8, '#0c0a16');
+          p.rect(x + 9 + i * 8, y + (r() > 0.5 ? 5 : 9), 3, 4, '#a89ad0');
+        }
+      }
+    }
   }
+  // What comes out at the bottom of one.
+  for (const [i, c] of ['#a84a64', '#4a88a0', '#7a5ab0'].entries())
+    p.cable(118 + i * 7, 214, 148 + i * 9, 222, 5 + i * 2, c);
   const cs = ['#ff7a9a', '#ffc070', '#7ad3e8', '#b08aff'];
   p.round(-4, 40, 648, 9, 3, '#0c0a16');
   p.rect(0, 41, 640, 3, '#5a5280');
   for (let x = 6; x < 640; x += 12) p.rect(x, 45, 7, 2, '#2c2644');
-  for (let i = 0; i < 20; i++) {
-    const x = r() * 600;
+  for (let i = 0; i < 6; i++) {
+    const x = 30 + i * 96 + r() * 30;
     const to = x + 50 + r() * 130;
     const sag = 8 + r() * 16;
     const c = cs[i % 4];
@@ -271,8 +372,8 @@ export function minecraft(p: Pen, r: Random) {
   p.g.restore();
   p.rect(500, 48, 32, 32, '#fff0a8');
   p.rect(504, 52, 24, 24, '#fffbe0');
-  for (let i = 0; i < 8; i++) {
-    const x = Math.floor(r() * 75) * 8;
+  for (let i = 0; i < 4; i++) {
+    const x = (4 + i * 20 + Math.floor(r() * 6)) * 8;
     const y = 40 + Math.floor(r() * 5) * 8;
     const w = 32 + Math.floor(r() * 4) * 8;
     p.rect(x, y + 8, w, 8, '#d3eaf6');
@@ -298,50 +399,65 @@ export function minecraft(p: Pen, r: Random) {
       p.rect(x, y, 8, 3, d);
       if (hash(x, k) > 0.5) p.rect(x + 2, y + 3, 3, 2, d);
     }
-  for (let x = 24; x < 640; x += 88 + Math.floor(r() * 4) * 16) {
-    for (let y = 172; y < FLOOR; y += 4)
-      for (let i = 0; i < 4; i++)
+  /** A tree out of blocks: rows of leaves over a trunk, from `top` on. */
+  const tree = (
+    x: number,
+    top: number,
+    wide: number,
+    rows: readonly number[],
+    bark: readonly string[],
+    [light, mid, dark, deep]: readonly string[]
+  ) => {
+    for (let y = top + 24; y < FLOOR; y += 4)
+      for (let i = 0; i < wide; i++)
         p.rect(
-          x + 14 + i * 4,
+          x - wide * 2 + i * 4,
           y,
           4,
           4,
-          i === 0
-            ? '#8f6a42'
-            : i === 3
-              ? '#4a3120'
-              : hash(x + i, y) > 0.6
-                ? '#5a3d24'
-                : '#735031'
+          bark[i === 0 ? 0 : i === wide - 1 ? 3 : hash(x + i, y) > 0.6 ? 2 : 1]
         );
-    for (const [a, b, w] of [
-      [4, 120, 36],
-      [-4, 128, 52],
-      [-12, 144, 68],
-      [-12, 160, 68],
-    ] as const)
-      for (let i = 0; i < w; i += 4)
-        for (let j = 0; j < 16; j += 4) {
-          if (hash(x + a + i, b + j, 5) > 0.95) continue;
-          const lit = (b + j - 120) / 60 + i / w / 2 + r() * 0.5;
-          p.rect(
-            x + a + i,
-            b + j,
-            4,
-            4,
-            lit < 0.45
-              ? '#7ccc68'
-              : lit < 0.8
-                ? '#58b558'
-                : lit < 1.25
-                  ? '#3f9a48'
-                  : '#2b7038'
-          );
-        }
-  }
+    rows.forEach((half, j) => {
+      for (let i = -half; i < half; i++) {
+        if (hash(x + i, j, 5) > 0.95) continue;
+        const lit = j / rows.length + i / half / 4 + 0.2 + r() * 0.4;
+        p.rect(
+          x + i * 4,
+          top + j * 4,
+          4,
+          4,
+          lit < 0.45 ? light : lit < 0.75 ? mid : lit < 1.1 ? dark : deep
+        );
+      }
+    });
+  };
+  const oak = ['#8f6a42', '#735031', '#5a3d24', '#4a3120'];
+  // An oak, a spruce, and a birch a little further on.
+  tree(78, 122, 4, [4, 5, 7, 7, 8, 9, 9, 9, 9, 8, 8, 7], oak, [
+    '#7ccc68',
+    '#58b558',
+    '#3f9a48',
+    '#2b7038',
+  ]);
+  tree(
+    520,
+    92,
+    3,
+    [1, 1, 2, 3, 4, 2, 3, 5, 6, 3, 5, 6, 7, 4, 6, 8, 9, 9],
+    ['#6a4a30', '#523722', '#40291a', '#33200f'],
+    ['#5aa078', '#3f8460', '#2f6a4c', '#22503a']
+  );
+  tree(
+    600,
+    138,
+    2,
+    [2, 4, 4, 5, 5, 5, 4, 4],
+    ['#f0f0e8', '#d8d8d0', '#4a4a48', '#a8a8a0'],
+    ['#b4dc78', '#94c860', '#78ac50', '#5c8a40']
+  );
   // Flowers and tall grass, also in blocks.
   for (let x = 4; x < 640; x += 12) {
-    if (r() > 0.6) continue;
+    if (r() > 0.25) continue;
     const c = pick(['#e8503c', '#ffd84a', '#f0f0ff'], r);
     p.rect(x + 2, 216, 2, 8, '#2f7d3b');
     if (r() > 0.55) p.rect(x, 212, 6, 4, c);
@@ -352,8 +468,9 @@ export function minecraft(p: Pen, r: Random) {
 /** The university: columns, tall windows and a library. */
 export function uoplan(p: Pen, r: Random) {
   const stone: Tone = ['#5e5644', '#8a806a', '#b8ae94'];
-  for (let x = 21; x < 640; x += 78) {
-    if (r() > 0.4)
+  // A window on one side, a book case on the other.
+  for (const x of [58, 492]) {
+    if (x < 300)
       archWindow(
         p,
         x + 22,
@@ -375,64 +492,49 @@ export function uoplan(p: Pen, r: Random) {
         }
       );
     else
-      for (let k = 0; k < 4; k++) {
-        ledge(p, x + 14, 108 + k * 28, 50, [
+      for (let k = 0; k < 3; k++) {
+        ledge(p, x + 14, 116 + k * 34, 68, [
           '#2a1c12',
           '#4a3220',
           '#6b4a2c',
           '#96704a',
         ]);
-        books(p, x + 17, 107 + k * 28, 44, r);
+        books(p, x + 18, 115 + k * 34, 60 - k * 12, r);
       }
   }
-  for (let x = 21; x < 640; x += 78) pillar(p, x, 50, FLOOR, 16, stone, x);
+  for (const x of [22, 156, 470, 612]) pillar(p, x, 50, FLOOR, 16, stone, x);
 }
 
 /** A full house. */
 export function bronify(p: Pen, r: Random, mx: number) {
-  const shirts: readonly Tone[] = [
-    ['#4a2e48', '#5f3e5c', '#7a5474'],
-    ['#54344a', '#6e465e', '#8c5e76'],
-    ['#3c2c4a', '#50405f', '#6a587c'],
-    ['#5c3a42', '#7a5054', '#9a6c68'],
-  ];
-  const skins = ['#8a5c54', '#6a4448', '#a87868', '#7a5050'];
-  for (let row = 0; row < 5; row++) {
-    const y = 108 + row * 16;
-    for (let x = (row % 2) * 7 - 4; x < 640; x += 14) {
-      const [dark, mid, light] = pick(shirts, r);
-      const skin = pick(skins, r);
-      const up = r();
-      const dy = Math.floor(r() * 3);
-      p.round(x - 1, y + 6 + dy, 12, 18, 4, dark);
-      p.round(x - 1, y + 6 + dy, 9, 18, 4, mid);
-      p.rect(x + 1, y + 7 + dy, 4, 1, light);
-      p.disc(x + 5, y + 2 + dy, 4, dark);
-      p.disc(x + 5, y + 3 + dy, 3.4, skin);
-      if (r() > 0.5) p.round(x + 1, y - 2 + dy, 8, 4, 2, dark);
-      else if (r() > 0.6) {
-        // A cap, turned to one side.
-        p.round(x + 1, y - 2 + dy, 8, 4, 2, '#8a5a3a');
-        p.rect(x + 7, y + 1 + dy, 4, 1, '#8a5a3a');
-      }
-      if (up > 0.8)
-        for (const side of up > 0.9 ? [-1, 1] : [1]) {
-          p.line(
-            x + 5 + side * 5,
-            y + 9 + dy,
-            x + 5 + side * 7,
-            y - 3 + dy,
-            mid,
-            2
-          );
-          p.disc(x + 5 + side * 7, y - 4 + dy, 1.6, skin);
+  // The crowd is only heads in the dark; a few of them wave or hold a card.
+  for (const [y, c, light] of [
+    [122, '#33203a', '#3e2944'],
+    [144, '#412a42', '#4f354e'],
+    [166, '#513549', '#644458'],
+  ] as const)
+    for (let x = (y % 3) * 6 - 8; x < 640; x += 17) {
+      const dy = Math.floor(r() * 5);
+      p.round(x, y + 8 + dy, 15, 24, 5, c);
+      p.disc(x + 7, y + 3 + dy, 4.6, c);
+      p.rect(x + 4, y - 1 + dy, 4, 1, light);
+      p.rect(x + 2, y + 8 + dy, 6, 1, light);
+      const does = r();
+      if (does > 0.93)
+        for (const side of [-1, 1]) {
+          p.line(x + 7 + side * 6, y + 11, x + 7 + side * 8, y - 3, c, 3);
+          p.disc(x + 7 + side * 8, y - 4, 2, light);
         }
-      if (up < 0.03) {
-        p.round(x - 5, y - 14, 20, 11, 2, '#2c1828');
-        p.round(x - 4, y - 13, 18, 9, 1, '#a88a78');
-        p.rect(x + 1, y - 9, 8, 1, '#5c2238');
-      }
     }
+  for (const [x, y, c] of [
+    [112, 126, '#8a5a4a'],
+    [548, 112, '#7a5a78'],
+  ] as const) {
+    p.rect(x + 11, y + 14, 2, 14, '#33203a');
+    p.round(x, y, 24, 15, 2, '#2c1828');
+    p.round(x + 1, y + 1, 22, 13, 1, c);
+    p.disc(x + 12, y + 7, 4, '#2c1828');
+    p.disc(x + 12, y + 7, 3, '#d08540');
   }
   p.round(-8, 178, 656, 50, 4, '#2c1020');
   p.rect(0, 180, 640, 3, '#c0607a');
@@ -442,32 +544,31 @@ export function bronify(p: Pen, r: Random, mx: number) {
     p.rect(x, 187, 1, 37, '#3c1426');
     p.rect(x + 1, 187, 1, 37, '#743048');
   }
-  // Plaques, as many as fit before the wall starts over.
-  for (let x = 24; x < 560; x += 128)
-    if (Math.abs(x + 40 - mx) > 120) {
-      p.round(x + 4, 193, 72, 24, 6, '#2c1020');
-      p.round(x + 5, 194, 70, 22, 5, '#d08540');
-      p.round(x + 7, 196, 66, 18, 4, '#4a1a30');
-      if (Math.floor(x / 128) % 2) {
-        // Two notes under one beam.
-        p.rect(x + 36, 199, 9, 2, '#ffc070');
-        for (const nx of [36, 44]) {
-          p.rect(x + nx, 199, 1, 10, '#ffc070');
-          p.ellipse(x + nx - 1, 209, 2, 1.6, '#ffc070');
-        }
-      } else {
-        p.disc(x + 40, 205, 7, '#ffc070');
-        p.rect(x + 40, 198, 1, 14, '#4a1a30');
-        p.rect(x + 33, 205, 14, 1, '#4a1a30');
-        for (const dy of [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5]) {
-          const bend = Math.round(2 + (dy * dy) / 12);
-          p.rect(x + 39 - bend, 205 + dy, 1, 1, '#4a1a30');
-          p.rect(x + 41 + bend, 205 + dy, 1, 1, '#4a1a30');
-        }
+  // A plaque on each side.
+  for (const x of [36, 510]) {
+    p.round(x + 4, 193, 72, 24, 6, '#2c1020');
+    p.round(x + 5, 194, 70, 22, 5, '#d08540');
+    p.round(x + 7, 196, 66, 18, 4, '#4a1a30');
+    if (x > mx) {
+      // Two notes under one beam.
+      p.rect(x + 36, 199, 9, 2, '#ffc070');
+      for (const nx of [36, 44]) {
+        p.rect(x + nx, 199, 1, 10, '#ffc070');
+        p.ellipse(x + nx - 1, 209, 2, 1.6, '#ffc070');
+      }
+    } else {
+      p.disc(x + 40, 205, 7, '#ffc070');
+      p.rect(x + 40, 198, 1, 14, '#4a1a30');
+      p.rect(x + 33, 205, 14, 1, '#4a1a30');
+      for (const dy of [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5]) {
+        const bend = Math.round(2 + (dy * dy) / 12);
+        p.rect(x + 39 - bend, 205 + dy, 1, 1, '#4a1a30');
+        p.rect(x + 41 + bend, 205 + dy, 1, 1, '#4a1a30');
       }
     }
+  }
   // Spotlights on a truss, with beams that get wider and weaker.
-  for (let x = 40; x < 640; x += 130)
+  for (const x of [94, 300, 536])
     for (const [w, a] of [
       [50, 0.05],
       [34, 0.05],
@@ -486,7 +587,7 @@ export function bronify(p: Pen, r: Random, mx: number) {
   p.rect(0, 38, 640, 2, '#3c3648');
   for (let x = 0; x < 640; x += 10)
     p.line(x, x % 20 ? 31 : 38, x + 10, x % 20 ? 38 : 31, '#5a5468');
-  for (let x = 40; x < 640; x += 65) {
+  for (const x of [94, 300, 536]) {
     p.round(x - 4, 38, 18, 13, 4, K);
     p.round(x - 3, 39, 16, 11, 3, '#6a6480');
     p.rect(x, 40, 9, 1, '#b8b2cc');
@@ -525,7 +626,7 @@ export function owl(p: Pen, r: Random) {
       grow(nx, ny, d + 1);
     }
   };
-  for (let x = 90; x < 640; x += 200) {
+  for (const x of [88, 540]) {
     trunk(p, x, 178, FLOOR, 13, wood, x);
     grow(x, 182, 0);
   }
@@ -555,13 +656,11 @@ export function owl(p: Pen, r: Random) {
     );
   }
   // Sawn trunks in a pile, end on.
-  for (let x = 6; x < 640; x += 38) {
-    if (Math.abs(((x - 90 + 640) % 200) - 100) > 78) continue;
-    for (const [dx, dy] of [
-      [0, 0],
-      [16, 0],
-      [8, 13],
-    ]) {
+  for (const [x, ...pile] of [
+    [124, [0, 0], [16, 0], [8, 13]],
+    [474, [0, 0], [16, 0]],
+  ] as const) {
+    for (const [dx, dy] of pile) {
       const [cx, cy] = [x + 8 + dx, 215 - dy];
       p.disc(cx, cy, 9, K);
       p.disc(cx, cy, 8, '#6d4054');
@@ -575,25 +674,33 @@ export function owl(p: Pen, r: Random) {
 
 /** Behind bars: what got caught. */
 export function wary(p: Pen, _r: Random) {
-  // Calm on purpose: a lot goes on in front of it. Three doors in the wall,
-  // hardly lighter than the wall itself, and a rail.
-  for (const x of [23, 253, 483]) {
-    p.round(x, 92, 108, 132, 26, '#1b2126');
-    p.round(x + 4, 96, 100, 128, 23, '#333d44');
-    p.round(x + 8, 100, 92, 124, 20, '#272f35');
-    p.round(x + 9, 101, 90, 123, 19, '#2e383e');
-    p.disc(x + 54, 158, 21, '#222a2f');
-    p.disc(x + 54, 158, 19, '#36424a');
-    p.disc(x + 54, 158, 15, '#2a3339');
-    for (const turn of [0, 1, 2]) {
-      const a = (turn * Math.PI) / 3 + 0.3;
-      const [dx, dy] = [Math.cos(a) * 19, Math.sin(a) * 19];
-      p.line(x + 54 - dx, 158 - dy, x + 54 + dx, 158 + dy, '#404d55', 3);
-    }
-    p.disc(x + 54, 158, 5, '#4a5860');
-    for (const by of [116, 200])
-      for (const bx of [x + 18, x + 88]) p.disc(bx, by, 2, '#3e4a52');
+  // Calm on purpose: a lot goes on in front of it. A door in the wall, hardly
+  // lighter than the wall itself, a window with bars, a vent, and a rail.
+  const x = 250;
+  p.round(x, 92, 108, 132, 26, '#1b2126');
+  p.round(x + 4, 96, 100, 128, 23, '#333d44');
+  p.round(x + 8, 100, 92, 124, 20, '#272f35');
+  p.round(x + 9, 101, 90, 123, 19, '#2e383e');
+  p.disc(x + 54, 158, 21, '#222a2f');
+  p.disc(x + 54, 158, 19, '#36424a');
+  p.disc(x + 54, 158, 15, '#2a3339');
+  for (const turn of [0, 1, 2]) {
+    const a = (turn * Math.PI) / 3 + 0.3;
+    const [dx, dy] = [Math.cos(a) * 19, Math.sin(a) * 19];
+    p.line(x + 54 - dx, 158 - dy, x + 54 + dx, 158 + dy, '#404d55', 3);
   }
+  p.disc(x + 54, 158, 5, '#4a5860');
+  for (const by of [116, 200])
+    for (const bx of [x + 18, x + 88]) p.disc(bx, by, 2, '#3e4a52');
+  p.round(48, 104, 74, 52, 8, '#1b2126');
+  p.round(51, 107, 68, 46, 6, '#333d44');
+  p.round(55, 111, 60, 38, 4, '#1a2126');
+  p.round(80, 116, 15, 15, 7, '#59676e');
+  p.disc(91, 121, 6, '#1a2126');
+  for (let x = 64; x < 112; x += 11) p.rect(x, 111, 3, 38, '#3e4a52');
+  p.round(506, 86, 70, 34, 6, '#1b2126');
+  p.round(508, 88, 66, 30, 5, '#333d44');
+  for (let y = 93; y < 114; y += 5) p.rect(514, y, 54, 2, '#1b2126');
   p.rect(0, 214, 640, 10, '#22292e');
   p.rect(0, 214, 640, 1, '#8a7434');
 }
@@ -655,18 +762,18 @@ export function splat(p: Pen, r: Random) {
     }
   };
   p.g.save();
-  for (let i = 0; i < 34; i++) {
-    p.g.globalAlpha = 0.38 + r() * 0.3;
+  for (let i = 0; i < 11; i++) {
+    p.g.globalAlpha = 0.3 + r() * 0.2;
     blob(
-      Math.floor(r() * 640),
-      Math.floor(46 + r() * 150),
-      5 + Math.floor(r() * 9),
+      Math.floor(20 + i * 58 + r() * 24),
+      Math.floor(56 + r() * 110),
+      6 + Math.floor(r() * 9),
       pick(cs, r)
     );
   }
   p.g.restore();
   const wood: Wood = ['#3a2414', '#6a4426', '#94663c', '#c89a64'];
-  for (let x = 30; x < 640; x += 112) {
+  for (const x of [66, 506]) {
     timber(p, [x + 29, 78], [x + 29, 212], 5, wood, x);
     timber(p, [x + 16, 84], [x - 1, 223], 5, wood, x + 1);
     timber(p, [x + 42, 84], [x + 59, 223], 5, wood, x + 2);
@@ -678,7 +785,7 @@ export function splat(p: Pen, r: Random) {
     p.g.rect(x, 90, 58, 47);
     p.g.clip();
     // A sun over hills, or just more splats.
-    if (r() > 0.5) {
+    if (x < 300) {
       const [a, b, c] = [pick(cs, r), pick(cs, r), pick(cs, r)];
       p.rect(x, 90, 58, 47, b[2]);
       p.disc(x + 16 + r() * 26, 104, 8, a[1]);
@@ -694,8 +801,8 @@ export function splat(p: Pen, r: Random) {
         );
     p.g.restore();
     timber(p, [x - 6, 141], [x + 64, 141], 5, wood, x + 3);
-    // Tins underneath, running over.
-    for (const tx of [x + 12, x + 32]) {
+    // A tin underneath, running over, or brushes in a jar.
+    for (const tx of x < 300 ? [x + 20] : []) {
       const [dark, mid, light] = pick(cs, r);
       p.round(tx, 208, 15, 16, 2, K);
       p.round(tx + 1, 209, 13, 14, 1, '#8d93a6');
@@ -706,73 +813,82 @@ export function splat(p: Pen, r: Random) {
       p.rect(tx + 9, 209, 3, 7, mid);
     }
   }
+  for (const [dx, long, c] of [
+    [-5, 24, '#d0608a'],
+    [0, 30, '#5a9ac8'],
+    [5, 22, '#e0a848'],
+  ] as const) {
+    p.line(596, 212, 596 + dx, 212 - long, '#94663c', 2);
+    p.round(594 + dx, 204 - long, 5, 9, 2, c);
+  }
+  p.round(587, 202, 19, 22, 4, K);
+  p.round(588, 203, 17, 20, 3, '#8fb0c0');
+  p.rect(590, 205, 2, 14, '#d8eef4');
 }
 
-/** A busy kitchen. */
+/** A kitchen: a range on the left, a fridge and one shelf on the right. */
 export function grill(p: Pen, r: Random) {
-  p.round(-4, 60, 648, 7, 3, K);
-  p.rect(0, 61, 640, 2, '#a8a2bc');
-  p.rect(0, 63, 640, 3, '#5a5468');
-  for (let x = 12; x < 640; x += 26) {
-    p.cable(x - 2, 64, x + 2, 64, 6, K, 2);
-    const kind = Math.floor(r() * 4);
-    if (kind === 0) {
-      // A pan, seen from below.
-      p.round(x - 2, 70, 5, 14, 2, K);
-      p.rect(x - 1, 71, 2, 13, '#8a5a34');
-      p.disc(x, 92, 11, K);
-      p.disc(x, 92, 10, '#3a3546');
-      p.disc(x - 1, 91, 8.4, '#544e64');
-      p.disc(x - 2, 90, 5, '#6e6882');
-      p.rect(x - 6, 85, 3, 1, '#a8a2bc');
-    } else if (kind === 1) {
-      // A slice with slots.
-      p.round(x - 2, 70, 4, 18, 1, K);
-      p.rect(x - 1, 71, 2, 16, '#c08a50');
-      p.round(x - 6, 87, 12, 18, 3, K);
-      p.round(x - 5, 88, 10, 16, 2, '#a8adb8');
-      p.rect(x - 4, 89, 1, 13, '#e8ecf4');
-      for (const dx of [-2, 0, 2]) p.rect(x + dx, 92, 1, 9, K);
-    } else if (kind === 2) {
-      // A ladle.
-      p.rect(x - 1, 70, 3, 26, K);
-      p.rect(x, 70, 1, 26, '#d7dbe6');
-      p.ellipse(x, 100, 8, 6, K);
-      p.ellipse(x, 100, 7, 5, '#8d93a6');
-      p.ellipse(x - 2, 98, 4, 2, '#e8ecf4');
-    } else {
-      // A string of garlic and peppers.
-      for (let k = 0; k < 5; k++) {
-        const [cx, cy] = [x + (k % 2 ? 3 : -3), 74 + k * 6];
-        p.disc(cx, cy, 4, K);
-        p.disc(cx, cy, 3, k % 3 ? '#e8dcc0' : '#c8402c');
-        p.rect(cx - 2, cy - 2, 2, 1, k % 3 ? '#ffffff' : '#ff9a80');
-      }
-    }
+  range(p, 46, FLOOR, ['#5a5f6c', '#8a8f9c', '#d4d8e0']);
+  saucepan(p, 70, FLOOR - 58, 13, ['#6e2c26', '#a84a3c', '#e8886a']);
+  // Three things on a short rail over it.
+  p.round(48, 84, 78, 5, 2, K);
+  p.rect(50, 85, 74, 1, '#a8a2bc');
+  p.rect(50, 86, 74, 2, '#5a5468');
+  p.round(62, 88, 5, 14, 2, K);
+  p.rect(63, 89, 2, 13, '#8a5a34');
+  p.disc(64, 110, 11, K);
+  p.disc(64, 110, 10, '#3a3546');
+  p.disc(63, 109, 8.4, '#544e64');
+  p.disc(62, 108, 5, '#6e6882');
+  p.round(87, 88, 4, 16, 1, K);
+  p.rect(88, 89, 2, 14, '#c08a50');
+  p.round(83, 103, 12, 18, 3, K);
+  p.round(84, 104, 10, 16, 2, '#a8adb8');
+  for (const x of [86, 88, 90]) p.rect(x, 108, 1, 9, K);
+  p.rect(109, 88, 3, 24, K);
+  p.rect(110, 88, 1, 24, '#d7dbe6');
+  p.ellipse(110, 116, 8, 6, K);
+  p.ellipse(110, 116, 7, 5, '#8d93a6');
+  p.ellipse(108, 114, 4, 2, '#e8ecf4');
+  // A fridge with round shoulders, a note and two magnets on it.
+  p.round(564, 128, 50, 96, 10, K);
+  p.round(565, 129, 48, 93, 9, '#4f8a88');
+  p.round(565, 129, 44, 91, 9, '#7ab8b0');
+  p.round(572, 131, 28, 2, 1, '#d0f0e8');
+  p.rect(565, 160, 48, 2, K);
+  for (const [y, h] of [
+    [144, 11],
+    [168, 20],
+  ]) {
+    p.round(570, y, 4, h, 1, K);
+    p.rect(571, y + 1, 1, h - 2, '#f0f4f8');
   }
-  const steel: Tone = ['#5a5f6c', '#8a8f9c', '#d4d8e0'];
-  const coats: readonly Tone[] = [
-    ['#6e2c26', '#a84a3c', '#e8886a'],
-    ['#7a4a1c', '#b87a34', '#f0bc70'],
-    ['#34506a', '#5a80a0', '#a0c4dc'],
-  ];
-  for (let x = 6; x < 640; x += 106) {
-    range(p, x, FLOOR, steel);
-    if (r() > 0.25) saucepan(p, x + 24, FLOOR - 58, 13, pick(coats, r));
-    if (r() > 0.4) saucepan(p, x + 62, FLOOR - 58, 9, pick(coats, r));
-    // Boards and a pot of herbs in the gap.
-    p.round(x + 91, FLOOR - 32, 12, 32, 3, K);
-    p.round(x + 92, FLOOR - 31, 10, 30, 2, '#b98a52');
-    p.rect(x + 94, FLOOR - 29, 1, 26, '#dcb47c');
-    p.disc(x + 97, FLOOR - 26, 1.6, K);
+  p.rect(584, 170, 18, 20, '#f4ecd8');
+  for (const [k, w] of [12, 9, 13].entries())
+    p.rect(586, 175 + k * 4, w, 1, '#a89a88');
+  p.disc(593, 170, 2, '#d8584a');
+  p.disc(600, 146, 2.6, '#ffc93d');
+  // Oil, a bowl and a pot of herbs on the shelf.
+  const board: Wood = ['#3a2414', '#6a4426', '#94663c', '#c89a64'];
+  ledge(p, 470, 132, 78, board);
+  p.round(478, 112, 9, 20, 3, K);
+  p.round(480, 104, 5, 10, 1, K);
+  p.round(479, 113, 7, 18, 2, '#a8a03c');
+  p.rect(481, 105, 3, 8, '#c8c060');
+  p.rect(480, 115, 1, 12, '#f0eca0');
+  for (let k = 0; k < 9; k++) {
+    const half = 12 - Math.round(k * k * 0.09);
+    p.rect(507 - half, 123 + k, half * 2, 1, K);
+    p.rect(508 - half, 123 + k, half * 2 - 2, 1, k < 2 ? '#fff4dc' : '#c86a4a');
   }
+  plant(p, 534, 132, 14, Math.floor(r() * 9));
 }
 
 /** Props that hold the mountain up, gold in between. */
 export function miner(p: Pen, r: Random) {
   // Seams of gold, in lumps.
-  for (let i = 0; i < 9; i++) {
-    let [x, y] = [r() * 640, 60 + r() * 120];
+  for (let i = 0; i < 4; i++) {
+    let [x, y] = [30 + i * 150 + r() * 50, 70 + r() * 70];
     for (let k = 0; k < 9; k++) {
       x += 4 + r() * 6;
       y += (r() - 0.45) * 8;
@@ -783,12 +899,12 @@ export function miner(p: Pen, r: Random) {
       p.rect(x - 1, y - 1, 1, 1, '#fff0a8');
     }
   }
-  for (let n = 0, x = 26; x < 660; x += 104, n++) {
+  for (const [n, x] of [42, 494].entries()) {
     const lean = (hash(n, 1) - 0.5) * 7;
     const far = 78 + (hash(n, 2) - 0.5) * 8;
     // Planks hold the rock back between the props, a few are missing.
     for (let k = 0; k < 7; k++) {
-      if (hash(n, k, 5) > 0.62) continue;
+      if (hash(n, k, 5) > 0.4) continue;
       const y = 74 + k * 20 + (hash(n, k) - 0.5) * 4;
       timber(
         p,
@@ -863,7 +979,8 @@ export function miner(p: Pen, r: Random) {
   p.rect(0, 217, 640, 4, K);
   p.rect(0, 218, 640, 1, '#d7dbe6');
   p.rect(0, 219, 640, 1, '#6a6f7e');
-  for (const x of [66, 540]) {
+  const x = 506;
+  {
     // The heap first, then the side of the cart in front of it.
     const coins = Array.from({ length: 34 }, () => {
       const u = r() * 2 - 1;
@@ -911,37 +1028,45 @@ export function basket(p: Pen, r: Random) {
   hills(p, 208, 26, ['#416a3c', '#507e48', '#6c9c58'], 11);
   const wood: Wood = ['#2e1a0c', '#4a2e18', '#6b4526', '#94663c'];
   // A fence between the trees.
-  for (let x = -4; x < 640; x += 30)
+  for (const x of [440, 470, 500, 530])
     timber(p, [x, 188], [x, FLOOR], 6, wood, x);
   for (const y of [196, 210])
-    for (let x = -10; x < 640; x += 60)
+    for (const x of [434, 480])
       timber(
         p,
         [x, y + (hash(x, y) - 0.5) * 4],
-        [x + 64, y + (hash(x, y, 2) - 0.5) * 4],
+        [x + 58, y + (hash(x, y, 2) - 0.5) * 4],
         5,
         wood,
         x + y
       );
-  for (let x = 43; x < 660; x += 92) {
-    trunk(p, x, 140, FLOOR, 10, wood, x);
+  // An apple tree, and a younger one with lemons.
+  for (const [x, size, fruit] of [
+    [82, 30, '#d8443a'],
+    [588, 21, '#f0c83c'],
+  ] as const) {
+    trunk(p, x, 140, FLOOR, size / 3, wood, x);
     leaves(
       p,
       x,
-      112 + r() * 10,
-      25 + r() * 6,
+      size > 25 ? 108 : 122,
+      size,
       ['#2c5230', '#3f6f3c', '#568c48', '#86b85c'],
       x
     );
     for (let i = 0; i < 7; i++) {
-      const [ax, ay] = [x - 20 + r() * 40, 98 + r() * 34];
+      const [ax, ay] = [
+        x - size * 0.7 + r() * size * 1.4,
+        (size > 25 ? 92 : 112) + r() * size,
+      ];
       p.disc(ax, ay, 3, '#4a1814');
-      p.disc(ax, ay, 2.4, '#d8443a');
+      p.disc(ax, ay, 2.4, fruit);
       p.rect(ax - 1, ay - 2, 1, 1, '#ffb0a0');
       p.rect(ax, ay - 4, 1, 2, '#2e1a0c');
     }
   }
-  for (let x = 50; x < 640; x += 150) {
+  {
+    const x = 104;
     for (let k = 0; k < 12; k++) {
       const half = 32 + k * 0.6 + Math.sin(k * 2 + x) * 0.8;
       for (let i = -Math.round(half); i < half; i++) {
@@ -975,7 +1100,7 @@ export function basket(p: Pen, r: Random) {
     p.disc(x + 58, 214, 4, '#4a1814');
     p.disc(x + 58, 214, 3, '#d8443a');
   }
-  for (let i = 0; i < 160; i++) {
+  for (let i = 0; i < 70; i++) {
     const x = r() * 640;
     const h = 3 + r() * 5;
     p.line(
@@ -993,75 +1118,79 @@ export function basket(p: Pen, r: Random) {
 /** A sweet shop. */
 export function crave(p: Pen, r: Random) {
   const board: Wood = ['#5a3040', '#c08060', '#ffe8cc', '#ffffff'];
-  for (let x = 8; x < 640; x += 92)
-    for (const y of [96, 136, 176]) {
-      ledge(p, x, y, 80, board);
-      for (let i = 0; i < 5; i++) {
-        const k = Math.floor(r() * 5);
-        const q = x + 9 + i * 15;
-        if (k === 0) {
-          // A jar of sweets.
-          p.round(q - 6, y - 17, 12, 16, 4, '#5a3040');
-          p.round(q - 5, y - 16, 10, 14, 3, '#f8e8e0');
-          for (let n = 0; n < 9; n++)
-            p.disc(
-              q - 3 + (n % 3) * 3,
-              y - 4 - Math.floor(n / 3) * 3,
-              1.6,
-              ['#e0508a', '#ffc93d', '#6ac8a0', '#7ab0f0'][Math.floor(r() * 4)]
-            );
-          p.rect(q - 4, y - 14, 1, 9, '#ffffff');
-          p.round(q - 5, y - 20, 10, 5, 2, '#5a3040');
-          p.rect(q - 4, y - 19, 8, 2, '#e06a6a');
-        } else if (k === 1) {
-          // A cupcake in a folded case.
-          for (let n = 0; n < 7; n++) {
-            const half = 4 + Math.round((6 - n) * 0.35);
-            p.rect(q - half - 1, y - 7 + n, half * 2 + 2, 1, '#5a3040');
-            for (let s = -half; s < half; s++)
-              p.rect(
-                q + s,
-                y - 7 + n,
-                1,
-                1,
-                (s + 20) % 3 ? '#e08a70' : '#a8503c'
-              );
-          }
-          for (const [dy, half] of [
-            [8, 7],
-            [11, 5.4],
-            [14, 3.4],
-          ]) {
-            p.ellipse(q, y - dy, half, 3, '#5a3040');
-            p.ellipse(q, y - dy, half - 1, 2.4, '#ffb8d4');
-            p.rect(q - half / 2, y - dy - 2, half * 0.7, 1, '#fff0f6');
-          }
-          p.disc(q, y - 18, 2.4, '#5a3040');
-          p.disc(q, y - 18, 1.7, '#e23d3d');
-        } else if (k === 2) {
-          p.ellipse(q, y - 6, 8, 6, '#5a3040');
-          p.ellipse(q, y - 6, 7, 5, '#c07838');
-          p.ellipse(q - 1, y - 7, 5.4, 3.4, '#e0a058');
-          for (const dx of [-4, 0, 3])
-            p.line(q + dx, y - 9, q + dx + 1, y - 6, '#fff0cc');
-        } else if (k === 3) {
-          // A ring with icing.
-          p.disc(q, y - 7, 7, '#5a3040');
-          p.disc(q, y - 7, 6, '#d08a4a');
-          p.disc(q, y - 8, 5, pick(['#e0508a', '#8a5a3c', '#fff0d8'], r));
-          p.disc(q, y - 7, 2, '#5a3040');
-          for (let n = 0; n < 5; n++)
+  // What is on which board: a jar, a cupcake, a loaf and a ring.
+  for (const [x, y, wide, ...on] of [
+    [44, 108, 84, [16, 0], [40, 0], [66, 3]],
+    [44, 154, 84, [24, 2], [58, 1]],
+    [478, 122, 70, [16, 1], [36, 3], [56, 2]],
+  ] as const) {
+    ledge(p, x, y, wide, board);
+    for (const [dx, k] of on) {
+      const q = x + dx;
+      if (k === 0) {
+        // A jar of sweets.
+        p.round(q - 6, y - 17, 12, 16, 4, '#5a3040');
+        p.round(q - 5, y - 16, 10, 14, 3, '#f8e8e0');
+        for (let n = 0; n < 9; n++)
+          p.disc(
+            q - 3 + (n % 3) * 3,
+            y - 4 - Math.floor(n / 3) * 3,
+            1.6,
+            ['#e0508a', '#ffc93d', '#6ac8a0', '#7ab0f0'][Math.floor(r() * 4)]
+          );
+        p.rect(q - 4, y - 14, 1, 9, '#ffffff');
+        p.round(q - 5, y - 20, 10, 5, 2, '#5a3040');
+        p.rect(q - 4, y - 19, 8, 2, '#e06a6a');
+      } else if (k === 1) {
+        // A cupcake in a folded case.
+        for (let n = 0; n < 7; n++) {
+          const half = 4 + Math.round((6 - n) * 0.35);
+          p.rect(q - half - 1, y - 7 + n, half * 2 + 2, 1, '#5a3040');
+          for (let s = -half; s < half; s++)
             p.rect(
-              q + Math.cos(n * 1.3) * 3.6,
-              y - 8 + Math.sin(n * 1.3) * 3,
+              q + s,
+              y - 7 + n,
               1,
               1,
-              '#ffe08a'
+              (s + 20) % 3 ? '#e08a70' : '#a8503c'
             );
         }
+        for (const [dy, half] of [
+          [8, 7],
+          [11, 5.4],
+          [14, 3.4],
+        ]) {
+          p.ellipse(q, y - dy, half, 3, '#5a3040');
+          p.ellipse(q, y - dy, half - 1, 2.4, '#ffb8d4');
+          p.rect(q - half / 2, y - dy - 2, half * 0.7, 1, '#fff0f6');
+        }
+        p.disc(q, y - 18, 2.4, '#5a3040');
+        p.disc(q, y - 18, 1.7, '#e23d3d');
+      } else if (k === 2) {
+        p.ellipse(q, y - 6, 8, 6, '#5a3040');
+        p.ellipse(q, y - 6, 7, 5, '#c07838');
+        p.ellipse(q - 1, y - 7, 5.4, 3.4, '#e0a058');
+        for (const dx of [-4, 0, 3])
+          p.line(q + dx, y - 9, q + dx + 1, y - 6, '#fff0cc');
+      } else if (k === 3) {
+        // A ring with icing.
+        p.disc(q, y - 7, 7, '#5a3040');
+        p.disc(q, y - 7, 6, '#d08a4a');
+        p.disc(q, y - 8, 5, pick(['#e0508a', '#8a5a3c', '#fff0d8'], r));
+        p.disc(q, y - 7, 2, '#5a3040');
+        for (let n = 0; n < 5; n++)
+          p.rect(
+            q + Math.cos(n * 1.3) * 3.6,
+            y - 8 + Math.sin(n * 1.3) * 3,
+            1,
+            1,
+            '#ffe08a'
+          );
       }
     }
-  for (let x = 24; x < 640; x += 120) {
+  }
+  {
+    const x = 36;
     p.round(x, 192, 104, 34, 6, '#5a3040');
     p.round(x + 1, 193, 102, 33, 5, '#c86a8a');
     for (let i = 0; i < 4; i++) {
@@ -1076,22 +1205,52 @@ export function crave(p: Pen, r: Random) {
     for (let i = 0; i < 11; i++)
       p.round(x + i * 10, 194, 7, 4 + Math.floor(hash(x, i) * 6), 3, '#fff0d8');
   }
+  // A machine that gives a gum ball for a coin.
+  p.round(574, 134, 46, 44, 20, '#5a3040');
+  p.round(575, 135, 44, 42, 19, '#f8e8f0');
+  for (let i = 0; i < 46; i++) {
+    const [dx, dy] = [(r() - 0.5) * 36, r() * 22];
+    if (Math.hypot(dx, dy) < 19)
+      p.disc(
+        597 + dx,
+        154 + dy,
+        2.6,
+        pick(['#e0508a', '#ffc93d', '#6ac8a0', '#7ab0f0', '#f07f4a'], r)
+      );
+  }
+  p.round(582, 140, 4, 14, 2, '#ffffff');
+  p.round(586, 128, 22, 9, 3, '#5a3040');
+  p.round(587, 129, 20, 7, 2, '#e06a6a');
+  for (let k = 0; k < 50; k++) {
+    const half = k < 4 ? 20 : k < 26 ? 16 : k < 44 ? 5 : 15;
+    p.rect(596 - half, 174 + k, half * 2 + 2, 1, '#5a3040');
+    if (!k || k === 49) continue;
+    p.rect(597 - half, 174 + k, half * 2, 1, '#b8485a');
+    p.rect(597 - half, 174 + k, half * 1.5, 1, '#e06a6a');
+  }
+  p.round(589, 180, 16, 16, 3, '#5a3040');
+  p.disc(597, 188, 5, '#d8d4e0');
+  p.rect(594, 187, 7, 2, '#5a3040');
 }
 
 /** A house that parses, but should not. */
 export function quasi(p: Pen, r: Random) {
   const gold: Tone = ['#4a3c22', '#7c6a40', '#b8a468'];
   const wood: Wood = ['#141014', '#2a2224', '#3e3432', '#5a4c44'];
-  for (let i = 0; i < 9; i++) {
-    const [w, h] = [38 + r() * 14, 34 + r() * 16];
-    const x = 20 + i * 70 + w / 2;
-    const y = 74 + r() * 46 + h / 2;
-    const tilt = (r() - 0.5) * 0.34;
+  // Three that watch: a wide one, a small round one, and one asleep.
+  for (const [i, [x, y, w, h, tilt]] of (
+    [
+      [74, 112, 58, 44, -0.12],
+      [508, 96, 40, 40, 0.1],
+      [582, 128, 40, 54, -0.07],
+    ] as const
+  ).entries()) {
     p.line(x, y - h / 2 - 12, x - w / 4, y - h / 2, K);
     p.line(x, y - h / 2 - 12, x + w / 4, y - h / 2, K);
     p.disc(x, y - h / 2 - 12, 2, gold[2]);
     const oval = i % 3 === 1;
-    const look = (r() - 0.5) * 9;
+    const look = i ? -3 : 4;
+    const shut = i === 2;
     for (let dy = -h; dy < h; dy++)
       for (let dx = -w; dx < w; dx++) {
         const a = dx * Math.cos(tilt) + dy * Math.sin(tilt);
@@ -1120,25 +1279,27 @@ export function quasi(p: Pen, r: Random) {
           const lid = (b * b) / 56 + (a * a) / 150;
           const iris = Math.hypot(a - look, b);
           c =
-            lid > 1
-              ? noise(dx / 5, dy / 5, i) > 0.55
-                ? '#2a2028'
-                : '#211a20'
-              : iris < 1.8
-                ? K
-                : iris < 4.4
-                  ? '#5a8c54'
-                  : iris < 5.2
-                    ? '#2c4a2c'
-                    : lid > 0.82
-                      ? '#a89a88'
-                      : '#e4dcc4';
+            shut && Math.abs(b - 4 + (a * a) / 60) < 1
+              ? '#a89a88'
+              : lid > 1 || shut
+                ? noise(dx / 5, dy / 5, i) > 0.55
+                  ? '#2a2028'
+                  : '#211a20'
+                : iris < 1.8
+                  ? K
+                  : iris < 4.4
+                    ? '#5a8c54'
+                    : iris < 5.2
+                      ? '#2c4a2c'
+                      : lid > 0.82
+                        ? '#a89a88'
+                        : '#e4dcc4';
         }
         p.rect(Math.round(x + dx), Math.round(y + dy), 1, 1, c);
       }
   }
   // Doors that lean, each its own way.
-  for (let x = 34; x < 640; x += 128) {
+  for (const x of [40, 520]) {
     const lean = 8 + hash(x, 1) * 6;
     for (let y = 160; y < FLOOR; y++) {
       const v = (FLOOR - y) / 64;
@@ -1174,15 +1335,16 @@ export function quasi(p: Pen, r: Random) {
     p.rect(x + 39, 195, 1, 1, '#fff0a8');
     p.rect(x + 40, 201, 1, 3, K);
   }
-  for (let i = 0; i < 16; i++)
+  for (let i = 0; i < 5; i++)
     p.text(
       [';', '??', 'nil', '=>', '~'][i % 5],
-      r() * 620,
-      48 + r() * 120,
+      30 + i * 126 + r() * 40,
+      60 + r() * 100,
       '#5a5054'
     );
   // Webs in the corners up there.
-  for (let x = 90; x < 640; x += 210) {
+  {
+    const x = 440;
     for (let k = 0; k < 5; k++) {
       const a = 0.1 + k * 0.36;
       p.line(x, 34, x + Math.cos(a) * 34, 34 + Math.sin(a) * 30, '#4c4448');
@@ -1204,7 +1366,7 @@ export function quasi(p: Pen, r: Random) {
 
 /** The moon, with a view of home. */
 export function moonqwake(p: Pen, r: Random) {
-  for (let i = 0; i < 240; i++) {
+  for (let i = 0; i < 130; i++) {
     const [x, y] = [r() * 640, 34 + r() * 150];
     const c = pick(['#ffffff', '#9aa4d0', '#5d6590'], r);
     p.rect(x, y, 1, 1, c);
@@ -1244,20 +1406,26 @@ export function moonqwake(p: Pen, r: Random) {
   hills(p, 190, 42, ['#14162a', '#1d2038', '#32365a'], 4);
   hills(p, 212, 26, ['#22253e', '#2e3250', '#50567e'], 8);
   // Craters, lit at the far rim.
-  for (let i = 0; i < 14; i++) {
-    const [x, y, w] = [r() * 640, 204 + r() * 16, 7 + r() * 14];
+  for (let i = 0; i < 6; i++) {
+    const [x, y, w] = [20 + i * 104 + r() * 50, 204 + r() * 16, 7 + r() * 14];
     p.ellipse(x, y - 1, w + 2, 4, '#6a7098');
     p.ellipse(x, y, w + 1, 3.4, '#1a1c30');
     p.ellipse(x + 1, y + 1, w - 1, 2, '#262a44');
   }
-  for (let i = 0; i < 26; i++) {
+  for (let i = 0; i < 9; i++) {
     const [x, y] = [r() * 640, 208 + r() * 14];
     const s = 1.5 + r() * 2.5;
     p.disc(x, y, s, '#1a1c30');
     p.disc(x - 0.5, y - 0.5, s * 0.7, '#6a7098');
   }
   // Somebody has been here before.
-  for (const x of [110, 560]) {
+  p.rect(562, 184, 2, 36, '#e0dcec');
+  p.rect(564, 185, 22, 13, '#c84a5a');
+  p.rect(564, 185, 22, 1, '#ff9a90');
+  for (let k = 0; k < 5; k++) p.rect(566 + k * 4, 197 + (k % 2), 3, 1, K);
+  p.disc(574, 191, 3, CREAM);
+  {
+    const x = 104;
     for (const side of [-1, 1]) {
       p.line(x + side * 8, 200, x + side * 17, 219, K, 3);
       p.line(x + side * 8, 200, x + side * 17, 219, '#a8a2bc');
@@ -1283,68 +1451,94 @@ export function moonqwake(p: Pen, r: Random) {
   }
 }
 
-/** Sheet music all over, and keys to walk along. */
-export function noteboard(p: Pen, r: Random) {
+/** Where the band keeps its things: a piano, a guitar and one line of music. */
+export function noteboard(p: Pen, _r: Random) {
   const wave = (x: number) => Math.sin(x / 70) * 7;
-  for (const y of [78, 142]) {
-    for (let i = 0; i < 5; i++)
-      for (let x = 0; x < 640; x++)
-        p.rect(x, Math.round(y + i * 8 + wave(x + y)), 1, 1, '#7a68b4');
-    for (let x = 30; x < 630; x += 34 + r() * 26) {
-      const n = y + Math.floor(r() * 7) * 4 + wave(x + y);
-      const c = pick(['#e0c8ff', '#ffb8dc', '#a8d8ff', '#ffe0a0'], r);
-      const head = (hx: number, hy: number) => {
-        for (let k = -4; k <= 3; k++) {
-          const half = Math.round(
-            5.6 * Math.sqrt(Math.max(0, 1 - ((k + 0.5) / 4.4) ** 2))
-          );
-          p.rect(hx - half - k * 0.5 - 1, hy + k, half * 2 + 2, 1, '#241a44');
-          p.rect(hx - half - k * 0.5, hy + k, half * 2, 1, c);
-        }
-        p.rect(hx - 2, hy - 3, 3, 1, '#ffffff');
-      };
-      const pair = r() > 0.5;
-      const m = pair ? y + Math.floor(r() * 7) * 4 + wave(x + y) : n;
-      const top = Math.min(n, m) - 20;
-      p.rect(x + 3, top, 4, n - top, '#241a44');
-      p.rect(x + 4, top, 2, n - top, c);
-      if (pair) {
-        p.rect(x + 23, top - 3, 4, m - top + 3, '#241a44');
-        p.rect(x + 24, top - 3, 2, m - top + 3, c);
-        for (let k = 0; k < 22; k++) {
-          p.rect(x + 4 + k, top - 1 - k * 0.14, 1, 6, '#241a44');
-          p.rect(x + 4 + k, top - k * 0.14, 1, 4, c);
-        }
-        head(x + 20, m);
-      } else {
-        for (let k = 0; k < 11; k++)
-          p.rect(x + 6 + Math.sin(k / 4) * 5, top + k, 3, 1, c);
-      }
-      head(x, n);
-      if (pair) x += 20;
+  for (let i = 0; i < 5; i++)
+    for (let x = 0; x < 640; x++)
+      p.rect(x, Math.round(72 + i * 8 + wave(x)), 1, 1, '#4c3c86');
+  const head = (hx: number, hy: number, c: string) => {
+    for (let k = -4; k <= 3; k++) {
+      const half = Math.round(
+        5.6 * Math.sqrt(Math.max(0, 1 - ((k + 0.5) / 4.4) ** 2))
+      );
+      p.rect(hx - half - k * 0.5 - 1, hy + k, half * 2 + 2, 1, '#241a44');
+      p.rect(hx - half - k * 0.5, hy + k, half * 2, 1, c);
     }
+  };
+  // One on its own, two under a beam.
+  for (const [x, step, c, to] of [
+    [70, 20, '#c0a0e8', 0],
+    [128, 12, '#e09ac0', 0],
+    [500, 24, '#8ab8e0', 16],
+    [590, 8, '#e0c088', 0],
+  ] as const) {
+    const y = 72 + step + wave(x);
+    p.rect(x + 3, y - 22, 4, 22, '#241a44');
+    p.rect(x + 4, y - 22, 2, 22, c);
+    if (to) {
+      const y2 = 72 + to + wave(x + 22);
+      p.rect(x + 25, y - 26, 4, y2 - y + 26, '#241a44');
+      p.rect(x + 26, y - 26, 2, y2 - y + 26, c);
+      for (let k = 0; k < 24; k++)
+        p.rect(x + 4 + k, y - 23 - k * 0.14, 1, 5, c);
+      head(x + 22, y2, c);
+    } else
+      for (let k = 0; k < 11; k++)
+        p.rect(x + 6 + Math.sin(k / 4) * 5, y - 22 + k, 3, 1, c);
+    head(x, y, c);
   }
-  p.round(-4, 190, 648, 8, 2, '#100c1c');
-  p.rect(0, 191, 640, 2, '#7a3a5c');
-  p.rect(0, 193, 640, 2, '#4c2040');
-  for (let x = 0; x < 640; x += 14) {
-    p.round(x, 192, 14, 32, 3, '#1c1c2c');
-    p.rect(x + 1, 195, 12, 26, '#f0ece0');
-    p.round(x + 1, 216, 12, 7, 2, '#c4bcb0');
-    p.round(x + 1, 208, 12, 12, 2, '#ffffff');
-    p.rect(x + 11, 195, 2, 22, '#cfc7ba');
+  // An upright piano, its lid open.
+  p.round(38, 150, 100, 74, 5, '#100c1c');
+  p.round(39, 151, 98, 72, 4, '#3a1c38');
+  p.round(39, 151, 95, 34, 4, '#5c2e4c');
+  p.rect(43, 152, 86, 1, '#9a5a78');
+  p.round(34, 146, 108, 6, 2, '#100c1c');
+  p.rect(36, 147, 104, 2, '#8a4a68');
+  for (const x of [46, 94]) {
+    p.round(x, 157, 36, 22, 3, '#3a1c38');
+    p.round(x + 1, 158, 34, 20, 2, '#4a2440');
   }
-  for (let x = 0; x < 640; x += 14)
-    if ([1, 2, 4, 5, 6].includes((x / 14) % 7)) {
-      p.round(x - 5, 192, 10, 21, 2, '#0c0a14');
-      p.round(x - 3, 193, 6, 16, 1, '#38324c');
-      p.rect(x - 2, 194, 1, 13, '#6a6288');
-    }
+  p.round(76, 154, 24, 20, 1, '#d8ccb4');
+  for (let k = 0; k < 4; k++) p.rect(79, 158 + k * 4, 18, 1, '#8a7a78');
+  p.round(32, 184, 112, 13, 2, '#100c1c');
+  p.rect(36, 185, 104, 9, '#d8d0c4');
+  for (let k = 0; k < 17; k++) {
+    p.rect(36 + k * 6, 185, 1, 9, '#6a6070');
+    if ([1, 2, 4, 5, 6].includes(k % 7)) p.rect(34 + k * 6, 185, 4, 6, K);
+  }
+  p.rect(33, 194, 110, 2, '#5c2e4c');
+  for (const x of [38, 132]) p.rect(x, 197, 6, 27, '#100c1c');
+  // A guitar on its stand.
+  for (const side of [-1, 1])
+    p.line(560, 190, 560 + side * 15, 223, '#8d86a8', 2);
+  p.rect(556, 120, 8, 58, K);
+  p.rect(557, 121, 6, 57, '#6a4a34');
+  for (let y = 126; y < 172; y += 6) p.rect(557, y, 6, 1, '#a89a88');
+  p.round(554, 106, 12, 17, 3, K);
+  p.round(555, 107, 10, 15, 2, '#8a5a3c');
+  for (const y of [110, 115])
+    for (const x of [552, 566]) p.rect(x, y, 3, 2, '#d8d0e0');
+  for (const [y, w, h] of [
+    [177, 13, 11],
+    [200, 18, 15],
+  ])
+    p.ellipse(560, y, w + 1, h + 1, K);
+  for (const [y, w, h] of [
+    [177, 13, 11],
+    [200, 18, 15],
+  ])
+    p.ellipse(560, y, w, h, '#a85a2c');
+  p.ellipse(557, 199, 13, 11, '#d08a44');
+  p.ellipse(558, 176, 9, 8, '#d08a44');
+  p.disc(560, 184, 5, K);
+  p.round(553, 201, 14, 3, 1, K);
+  for (const x of [558, 560, 562]) p.rect(x, 121, 1, 80, '#e8e0d0');
 }
 
 /** Everybody's numbers, pinned up over the islands. */
 export function statpixel(p: Pen, r: Random) {
-  for (let x = 16; x < 640; x += 76) {
+  for (const x of [64, 512]) {
     const [dy, tilt] = [Math.floor(r() * 6), (r() - 0.5) * 5];
     const y = 72 + dy;
     for (let k = 0; k < 60; k++) {
@@ -1374,6 +1568,15 @@ export function statpixel(p: Pen, r: Random) {
     for (let i = 0; i < 3; i++)
       p.round(x + 27, y + 8 + i * 6, 12 + r() * 15, 3, 1, '#8a96c0');
     p.rect(x + 5, y + 68, 50, 1, '#6a76a4');
+    if (x > 300) {
+      // The other one has bars, two for every week.
+      for (let i = 0; i < 6; i++) {
+        const h = 8 + r() * 22;
+        p.rect(x + 7 + i * 8, y + 67 - h, 3, h, '#6ab0ff');
+        p.rect(x + 10 + i * 8, y + 67 - h * 0.6, 3, h * 0.6, '#ff8a7a');
+      }
+      continue;
+    }
     let [ly, n] = [y + 62, 0];
     for (let i = 0; i < 10; i++) {
       n = y + 34 + r() * 28 - i * 1.4;
@@ -1387,7 +1590,7 @@ export function statpixel(p: Pen, r: Random) {
     p.rect(x + 29, y - 1, 1, 1, '#ffffff');
   }
   // Islands far off, with a bridge of wool now and then.
-  for (let x = 10; x < 640; x += 92) {
+  for (const x of [22, 446, 576]) {
     const y = 172 + Math.floor(r() * 16);
     const w = 36 + Math.floor(r() * 5) * 4;
     for (let k = 0; k < 9; k++) {
@@ -1438,11 +1641,11 @@ export function baerscript(p: Pen, r: Random) {
         '#54421f'
       );
     }
-  for (let x = 37; x < 660; x += 88) {
+  for (const x of [46, 500]) {
     let n = 7 + Math.floor(r() * 30);
     // Carved into slabs, with a dark edge on one side and light on the other.
-    for (let k = 0; k < 6; k++) {
-      const [bx, by] = [x + 44, 70 + k * 20];
+    for (let k = 0; k < 4; k++) {
+      const [bx, by] = [x + 44, 84 + k * 24];
       p.round(bx - 13, by, 26, 15, 4, '#54421f');
       p.round(bx - 12, by + 1, 25, 14, 3, '#a08450');
       p.round(bx - 12, by + 1, 24, 13, 3, '#7c6538');
@@ -1450,7 +1653,7 @@ export function baerscript(p: Pen, r: Random) {
       n = n % 2 ? n * 3 + 1 : n / 2;
     }
     // A jar at the foot of it, painted.
-    const jar = pick(['#b0603c', '#8a4a5c', '#4a7a80'], r);
+    const jar = x < 300 ? '#b0603c' : '#4a7a80';
     for (let k = 0; k < 24; k++) {
       const half =
         k < 3 ? 4 : k < 6 ? 3 : 3 + Math.sin(((k - 5) / 20) * Math.PI) * 7;
@@ -1470,12 +1673,12 @@ export function baerscript(p: Pen, r: Random) {
     for (const side of [-1, 1])
       p.cable(x + 44 + side * 4, 201, x + 44 + side * 7, 209, 0, K, 2);
   }
-  for (let x = 37; x < 660; x += 88) pillar(p, x, 54, FLOOR, 26, sand, x);
+  for (const x of [38, 142, 492, 596]) pillar(p, x, 54, FLOOR, 26, sand, x);
 }
 
 /** All the names there are, in books. */
 export function nameIndex(p: Pen, r: Random) {
-  for (let x = 10; x < 640; x += 104) {
+  for (const x of [40, 520]) {
     // Cases with a round crown.
     for (let k = 0; k < 13; k++) {
       const half = Math.round(44 * Math.sqrt(1 - ((12.5 - k) / 15) ** 2));
@@ -1497,7 +1700,15 @@ export function nameIndex(p: Pen, r: Random) {
     p.disc(x + 42, 49, 3, '#d8b868');
     for (let k = 0; k < 6; k++) {
       const y = 82 + k * 27;
-      books(p, x + 5, y, 74, r);
+      if (x > 300 && k === 2) {
+        // A globe has a whole board to itself.
+        p.disc(x + 42, y - 13, 11, K);
+        p.disc(x + 42, y - 13, 10, '#3a7a9a');
+        p.ellipse(x + 39, y - 16, 5, 4, '#6aa868');
+        p.ellipse(x + 46, y - 9, 3, 4, '#6aa868');
+        p.cable(x + 32, y - 22, x + 34, y - 4, 0, '#d8b868', 2);
+        p.round(x + 35, y - 3, 14, 3, 1, '#d8b868');
+      } else books(p, x + 5, y, x < 300 || k % 2 ? 74 : 40, r);
       p.rect(x + 3, y, 78, 1, '#a07a58');
       p.rect(x + 3, y + 1, 78, 3, '#6e4a36');
       p.rect(x + 3, y + 4, 78, 1, '#2a1a12');
@@ -1506,7 +1717,8 @@ export function nameIndex(p: Pen, r: Random) {
     }
   }
   const wood: Wood = ['#2a1a0e', '#6a4a28', '#96703f', '#cfa468'];
-  for (let x = 96; x < 640; x += 208) {
+  {
+    const x = 128;
     for (let y = 70; y < 222; y += 13)
       timber(p, [x + 6, y], [x + 22, y], 4, wood, y);
     for (const side of [5, 23])
@@ -1516,20 +1728,22 @@ export function nameIndex(p: Pen, r: Random) {
       p.disc(x + side, 56, 2.6, '#d8b868');
     }
   }
-  for (let x = 58; x < 640; x += 208)
-    lamp(p, x + 104, 40, ['#6a4a1c', '#a87a34', '#f0c878']);
+  lamp(p, 490, 46, ['#6a4a1c', '#a87a34', '#f0c878']);
 }
 
 /** A diner that never closes. */
-export function jukebox(p: Pen, r: Random) {
+export function jukebox(p: Pen, _r: Random) {
   for (let y = 0; y < 5; y++)
     for (let x = 0; x < 640; x += 8)
-      p.rect(x, 184 + y * 8, 8, 8, (x / 8 + y) % 2 ? '#d8d0c4' : '#262c34');
+      p.rect(x, 184 + y * 8, 8, 8, (x / 8 + y) % 2 ? '#5a6068' : '#262c34');
   p.rect(0, 180, 640, 5, '#17111f');
   p.rect(0, 181, 640, 1, '#ff9ac8');
   p.rect(0, 182, 640, 2, '#b84a7a');
-  for (let x = 46; x < 640; x += 84) {
-    const c = pick(['#e0508a', '#ffb04a', '#6ac8ff', '#9adf8a'], r);
+  for (const [x, c] of [
+    [76, '#e0508a'],
+    [500, '#ffb04a'],
+    [556, '#6ac8ff'],
+  ] as const) {
     for (let y = -21; y <= 21; y++)
       for (let q = -21; q <= 21; q++) {
         const d = Math.hypot(q + 0.5, y + 0.5);
@@ -1558,7 +1772,8 @@ export function jukebox(p: Pen, r: Random) {
       }
     p.rect(x - 3, 90, 6, 1, CREAM);
   }
-  for (let x = 14; x < 640; x += 108) {
+  {
+    const x = 40;
     // Two seats, buttoned and round at the top, and a table between them.
     for (const [bx, way] of [
       [x, 1],
@@ -1603,6 +1818,33 @@ export function jukebox(p: Pen, r: Random) {
     p.disc(x + 48, 161, 2.4, '#4a0c18');
     p.disc(x + 48, 161, 1.7, '#e23d3d');
   }
+  // On the right one sits at the bar, with a cola and a pie.
+  p.round(476, 176, 150, 50, 5, K);
+  p.round(477, 177, 148, 48, 4, '#2f5a64');
+  for (let x = 484; x < 620; x += 12) p.rect(x, 186, 1, 38, '#4a8890');
+  p.round(470, 172, 162, 8, 3, K);
+  p.round(471, 173, 160, 6, 2, '#d8d0c4');
+  p.rect(474, 177, 154, 1, '#c84a6a');
+  for (const x of [506, 552]) {
+    p.rect(x - 2, 200, 5, 22, K);
+    p.rect(x - 1, 200, 2, 22, '#c8d0de');
+    p.round(x - 12, 193, 25, 8, 3, K);
+    p.round(x - 11, 194, 23, 6, 2, '#c0485c');
+    p.rect(x - 9, 194, 16, 1, '#ff9aa0');
+    p.round(x - 9, 220, 19, 4, 1, K);
+  }
+  for (let k = 0; k < 14; k++) {
+    const half = 5 - Math.floor(k / 5);
+    p.rect(530 - half, 158 + k, half * 2, 1, K);
+    p.rect(531 - half, 158 + k, half * 2 - 2, 1, k < 2 ? '#e8dcc8' : '#6a3a28');
+  }
+  p.line(532, 158, 535, 149, '#ff9ac4', 2);
+  p.round(574, 169, 34, 3, 1, K);
+  for (let k = 0; k < 9; k++) {
+    const half = 7 + k * 0.8;
+    p.rect(591 - half, 160 + k, half * 2, 1, k < 4 ? '#e0a858' : '#a8683a');
+  }
+  for (const x of [586, 591, 596]) p.rect(x, 160, 2, 3, '#8a2a3c');
   // Neon that bends along the wall.
   for (const [y, c, glow] of [
     [56, '#ff8ac4', '#ff4a9a'],
@@ -1621,11 +1863,13 @@ export function jukebox(p: Pen, r: Random) {
 
 /** The trading floor. */
 export function stockPredict(p: Pen, r: Random) {
-  for (let y = 80; y < 200; y += 24)
+  for (let y = 80; y < 160; y += 24)
     for (let x = 0; x < 640; x += 6) p.rect(x, y, 2, 1, '#28443a');
   let v = 130;
   for (let i = 0; i < 74; i++) {
-    const n = Math.max(84, Math.min(176, v + (r() - 0.52) * 26));
+    // Nothing behind the machine, which has candles of its own.
+    if (i > 16 && i < 52) continue;
+    const n = Math.max(84, Math.min(150, v + (r() - 0.52) * 26));
     const up = n < v;
     const x = Math.round(6 + i * 8.6);
     const [dark, mid, light] = up
@@ -1662,37 +1906,44 @@ export function stockPredict(p: Pen, r: Random) {
         c
       );
   }
-  for (let x = 4; x < 640; x += 104) {
-    desk(p, x, FLOOR, 76, 27, ['#2c1e10', '#5a4222', '#a8844a']);
-    monitor(p, x + 5, 172, 30, 23, '#123024');
-    monitor(p, x + 38, 172, 30, 23, '#301c1c');
-    for (const [sx, c] of [
-      [x + 9, '#5ed88a'],
-      [x + 42, '#ff8a80'],
-    ] as const) {
-      let ly = 184;
-      for (let k = 0; k < 5; k++) {
-        const n = 178 + r() * 10;
-        p.line(sx + k * 4, ly, sx + 4 + k * 4, n, c);
-        ly = n;
-      }
-    }
-    for (const sx of [x + 17, x + 50]) p.rect(sx, 194, 6, 4, K);
-    chair(p, x + 90, FLOOR, ['#1a2a24', '#34504a', '#6a9488'], -1);
-    // Orders that nobody needs any more.
-    for (let k = 0; k < 4; k++) {
-      const px = x + r() * 100;
-      p.poly(
-        [
-          [px, 221],
-          [px + 7, 219],
-          [px + 9, 222],
-          [px + 2, 224],
-        ],
-        k % 2 ? '#d8d0bc' : '#a8d8b0'
-      );
-    }
+  const oak: Tone = ['#2c1e10', '#5a4222', '#a8844a'];
+  // One watches a single share, the other the whole market, and phones.
+  desk(p, 50, FLOOR, 84, 27, oak);
+  p.rect(92, 193, 6, 4, K);
+  monitor(p, 72, 160, 46, 34, '#123024');
+  let ly = 184;
+  for (const [k, n] of [181, 183, 176, 178, 170, 172, 166].entries()) {
+    p.line(76 + k * 5, ly, 81 + k * 5, n, '#5ed88a');
+    ly = n;
   }
+  chair(p, 148, FLOOR, ['#1a2a24', '#34504a', '#6a9488'], -1);
+  desk(p, 506, FLOOR, 84, 27, oak);
+  p.rect(551, 193, 6, 4, K);
+  monitor(p, 534, 164, 40, 30, '#141c22');
+  for (const [k, c] of [
+    '#3cae5c',
+    '#c84a4a',
+    '#2c7a44',
+    '#3cae5c',
+    '#8a3438',
+    '#5ed88a',
+  ].entries())
+    p.rect(538 + (k % 3) * 11, 168 + Math.floor(k / 3) * 11, 10, 10, c);
+  p.round(514, 190, 16, 7, 2, K);
+  p.round(515, 191, 14, 5, 1, '#c84a4a');
+  p.round(512, 186, 20, 5, 2, K);
+  p.round(513, 187, 18, 3, 1, '#ff8a80');
+  // Orders that nobody needs any more.
+  for (const px of [30, 160, 476, 604])
+    p.poly(
+      [
+        [px, 221],
+        [px + 7, 219],
+        [px + 9, 222],
+        [px + 2, 224],
+      ],
+      px % 4 ? '#d8d0bc' : '#a8d8b0'
+    );
 }
 
 /** Branches that all lead down to where they get merged. */
@@ -1703,9 +1954,8 @@ export function core(p: Pen, r: Random) {
     ['#6a4a1c', '#b08034', '#ffd888'],
     ['#24563a', '#469a58', '#a0f0a8'],
   ];
-  for (let i = 0; i < 8; i++) {
+  for (const [i, x0] of [48, 112, 512, 584].entries()) {
     const [dark, mid, light] = cs[i % 4];
-    const x0 = 40 + i * 78 + r() * 24;
     const seed = r() * 90;
     const at = (y: number) =>
       x0 +
@@ -1750,7 +2000,7 @@ export function core(p: Pen, r: Random) {
   }
 }
 
-export function axumCodec(p: Pen, r: Random, mx: number) {
+export function axumCodec(p: Pen, _r: Random, mx: number) {
   // One banner per format, each saying the same thing its own way.
   type Line = readonly (readonly [string, string])[];
   const banners: [string, string, string, 'v' | 'tail' | 'teeth', Line[]][] = [
@@ -1832,8 +2082,7 @@ export function axumCodec(p: Pen, r: Random, mx: number) {
   p.cable(0, 88, 640, 88, 0, '#8d93a6');
   // Two on each side of the machine, below its sign, then on along the wall.
   const spots = [-146, -89, 33, 90].map((x) => mx + x);
-  for (let x = mx + 164; x < 640; x += 66) spots.push(x);
-  for (let x = mx - 222; x > -60; x -= 66) spots.push(x);
+  spots.push(mx + 230);
   spots.forEach((x, n) => {
     const [name, rim, cloth, cut, lines] = banners[n % banners.length];
     const end =
@@ -1884,8 +2133,7 @@ export function axumCodec(p: Pen, r: Random, mx: number) {
     });
   });
   // Interpreters at their desks, each with a lamp and headphones.
-  for (let x = 22; x < 640; x += 76) {
-    const look = Math.floor(r() * 3);
+  for (const [look, x] of [66, 494, 570].entries()) {
     p.round(x + 5, 192, 22, 14, 6, '#0e1028');
     p.round(x + 6, 193, 20, 13, 5, ['#4a3a6a', '#2e5a6a', '#6a3a4c'][look]);
     p.rect(x + 9, 194, 8, 1, ['#7a68a0', '#5a94a4', '#a86478'][look]);

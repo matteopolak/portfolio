@@ -17,7 +17,7 @@ import {
   drawCannon,
   drawTarget,
   gantry,
-  grabber,
+  magnet,
   housings,
   posts,
 } from './props.ts';
@@ -234,7 +234,7 @@ export const judge: Rules = {
   },
 };
 
-/* Shopify: a claw that picks what was ordered off a belt. */
+/* Shopify: a magnet that picks what was ordered off a belt. */
 const goods = {
   shirt: figure(
     [
@@ -273,22 +273,22 @@ type Good = keyof typeof goods;
 export const claw: Rules = {
   title: 'Pick and pack',
   stand: 206,
-  how: ['← → to move, space to grab.', 'Drop it in the pack box'],
+  how: ['← → to move, space to lift.', 'Drop it in the pack box'],
   goal: 6,
   lives: 3,
   start: (s) => {
     const kinds = Object.keys(goods) as Good[];
     const HIGH = 14;
     const LOW = 71;
-    /** From the grabber down to the bottom of a crate in it. */
+    /** From the magnet down to the bottom of a crate in it. */
     const HANG = 37;
     const PACK = 214;
     let want = s.pick(kinds);
     let belt: { x: number; kind: Good; bounce: number }[] = [];
     for (let i = 0; i < 6; i++)
       belt.push({ x: 60 + i * 44, kind: s.pick(kinds), bounce: 0 });
-    /** The trolley, and the grabber on its cable. */
-    const arm = { x: 90, vx: 0, y: HIGH, turn: 0, spin: 0, open: 1 };
+    /** The trolley, and the magnet on its cable; `on` is its current. */
+    const arm = { x: 90, vx: 0, y: HIGH, turn: 0, spin: 0, on: 0 };
     let state: 'move' | 'down' | 'shut' | 'up' = 'move';
     let wait = 0;
     let got: { kind: Good; dx: number } | undefined;
@@ -391,7 +391,6 @@ export const claw: Rules = {
         arm.turn = clamp(arm.turn + arm.spin, -0.32, 0.32);
 
         const go = hit.has('go') || hit.has('down') || click;
-        let open = got ? 0 : state === 'move' ? 0.5 : 0.8;
         if (state === 'move' && go) {
           if (got) {
             // Lets go of it, right where it hangs.
@@ -425,7 +424,6 @@ export const claw: Rules = {
             }
           }
         } else if (state === 'shut') {
-          open = got ? 0 : -1;
           if (++wait > 9) {
             state = 'up';
             wait = 0;
@@ -433,18 +431,14 @@ export const claw: Rules = {
           }
         } else if (state === 'up') {
           wait++;
-          open = got ? 0 : -1;
           arm.y = LOW - ease(wait / 22) * (LOW - HIGH);
           if (wait >= 22) {
             state = 'move';
             wait = 0;
           }
         }
-        if (state === 'move' && wait) {
-          wait--;
-          open = 1;
-        }
-        arm.open += (open - arm.open) * 0.3;
+        if (state === 'move' && wait) wait--;
+        arm.on = got || state === 'down' || state === 'shut' ? 1 : 0;
         if (got) got.dx *= 0.8;
       },
       bot() {
@@ -456,7 +450,7 @@ export const claw: Rules = {
           if (got.kind === want) return arm.x < PACK - 5 ? ['right'] : ['go'];
           return arm.x > 150 ? ['left'] : still ? ['go'] : [];
         }
-        // Where the next good one will be once the grabber is down.
+        // Where the next good one will be once the magnet is down.
         const spot = belt
           .filter(({ kind }) => kind === want)
           .map(({ x }) => x - speed() * FALL)
@@ -559,11 +553,12 @@ export const claw: Rules = {
         }
         p.rect(x - 2, 5, 4, 3, ready ? '#5ec26a' : got ? '#ffc93d' : '#ff6a5a');
         const it = got;
-        grabber(
+        magnet(
           p,
           gx,
           gy,
-          arm.open,
+          arm.on,
+          s.t / 60,
           arm.turn,
           it && (() => crate(it.dx, HANG, it.kind))
         );

@@ -4,11 +4,11 @@
  * in a case of its own, a slate that says what it does, and the two buttons.
  */
 import { drawButton } from './buttons.ts';
-import { awning, gem, keeper, planks, tick } from './camp.ts';
+import { awning, bigKeeper, gem, planks, tick } from './camp.ts';
+import { drawWare } from './goods.ts';
 import { items, isTool, wares } from './items.ts';
 import { art, ball, ease, K } from './parts.ts';
 import type { Pen } from './pix.ts';
-import { solid, type Sprites } from './sprites.ts';
 import type { Fixture } from './types.ts';
 
 /** Places on a shelf, their size, and where the first one is. */
@@ -122,7 +122,6 @@ export class Market {
 
   draw(
     p: Pen,
-    sprites: Sprites,
     w: number,
     h: number,
     state: {
@@ -148,15 +147,10 @@ export class Market {
       p.cable(bx + 9, y + 2, bx + sway, by + 17, 1, K);
       balloons[kind](p, bx + sway, by, sway * 0.03);
     }
-    p.at(x, y, () => this.drawStall(p, sprites, t, state));
+    p.at(x, y, () => this.drawStall(p, t, state));
   }
 
-  private drawStall(
-    p: Pen,
-    sprites: Sprites,
-    t: number,
-    state: Parameters<Market['draw']>[4]
-  ) {
+  private drawStall(p: Pen, t: number, state: Parameters<Market['draw']>[3]) {
     const { owned, inHand, commits, keys } = state;
     cabinet(p, 0, 0);
     // A light on the one that is chosen.
@@ -171,22 +165,24 @@ export class Market {
       const wobble =
         chosen && this.shake ? Math.sin(this.shake * 1.4) * 2.5 : 0;
       const up = chosen ? 1 + Math.sin(t * 5) : 0;
-      const sprite = sprites[items[item].art];
-      // They sway a little, each in its own time.
+      // They hover and sway a little, each in its own time.
+      const float = Math.sin(t * 1.9 + i * 1.3);
       p.g.save();
       p.g.globalAlpha = spent ? 0.35 : 1;
-      p.g.translate(p.snap(x + wobble), p.snap(y - 9 - up - sprite.height));
-      p.g.scale(2, 2);
-      solids[i](p, 0, 0, Math.sin(t * 1.3 + i * 1.1) * 0.75);
+      drawWare(
+        p,
+        item,
+        x + wobble,
+        y - 25 - up - float,
+        Math.sin(t * 1.3 + i * 1.1) * 0.6
+      );
       p.g.restore();
     });
     // The keeper minds the last place.
     const { x: kx, y: ky } = place(wares.length);
     const jump = this.hop ? Math.abs(Math.sin(this.hop / 4)) * 3 : 0;
     const no = this.shake ? Math.sin(this.shake * 0.9) * 2 : 0;
-    p.sprite(keeper(t), kx + no, ky - 2 - jump + Math.sin(t * 2.4) * 0.7, {
-      scale: 2,
-    });
+    bigKeeper(p, kx + no, ky - 2 - jump + Math.sin(t * 2.4) * 0.7, t);
     ledge(p, 0, ky);
     // Tags hang on the edge of the shelves.
     wares.forEach(({ item, price }, i) => {
@@ -229,7 +225,7 @@ export class Market {
         }
     cloth(p, -8, ROOF + 2);
 
-    this.drawCase(p, sprites, t);
+    this.drawCase(p, t);
     this.drawPane(p, state);
     const { item, price } = wares[this.pick];
     const text = owned(item)
@@ -255,24 +251,22 @@ export class Market {
   }
 
   /** The chosen thing, big, on a stand that turns with it. */
-  private drawCase(p: Pen, sprites: Sprites, t: number) {
+  private drawCase(p: Pen, t: number) {
     const { x, y, w, h } = CASE;
     alcove(p, x, y);
     const { item } = wares[this.showing];
-    const name = items[item].art;
     // One goes down into the stand, and the next comes up out of it.
-    const size = ease(this.up / 9) * 3;
+    const size = ease(this.up / 9);
     const hop = this.hop ? Math.abs(Math.sin(this.hop / 8)) * 6 : 0;
     const no = this.shake ? Math.sin(this.shake * 1.4) * 3 : 0;
     if (size > 0.05) {
-      const high = sprites[name].height * size;
       p.g.save();
       p.g.translate(
         p.snap(x + w / 2 + no),
-        p.snap(y + h - 17 - high / 2 - hop + Math.sin(t * 2) * 1.2)
+        p.snap(y + h - 17 - 16 * size - hop + Math.sin(t * 2) * 1.2)
       );
       p.g.scale(size, size);
-      solids[this.showing](p, 0, 0, t * 1.5 + ease(this.hop / 24) * 6);
+      drawWare(p, item, 0, 0, t * 1.5 + ease(this.hop / 24) * 6);
       p.g.restore();
     }
     // Light goes round the rim of the stand.
@@ -290,7 +284,7 @@ export class Market {
   }
 
   /** What it is called, what it costs and what it does. */
-  private drawPane(p: Pen, { owned, commits }: Parameters<Market['draw']>[4]) {
+  private drawPane(p: Pen, { owned, commits }: Parameters<Market['draw']>[3]) {
     const { x, y, w } = PANE;
     slate(p, x, y);
     const { item, price } = wares[this.pick];
@@ -373,7 +367,6 @@ const exit = cutout(
     p.rect(32, 14, 13, 1, '#8a5a34');
   }
 );
-const solids = wares.map(({ item }) => solid(items[item].art));
 const cabinet = art(WIDE, STALL + 7, 0, 0, (p) => {
   // Chains for what hangs below.
   for (const x of [8, 48, 72, WIDE - 11])

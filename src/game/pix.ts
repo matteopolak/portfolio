@@ -119,7 +119,8 @@ function outlined(
 }
 
 export class Pen {
-  readonly g: CanvasRenderingContext2D;
+  /** Where it draws; swapped for a while by what paints on a sheet aside. */
+  g: CanvasRenderingContext2D;
   /** How many positions there are in one pixel. */
   fine = 1;
 

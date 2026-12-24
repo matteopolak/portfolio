@@ -16,6 +16,7 @@ import {
   board,
   burger,
   burrow,
+  camera,
   drawCaret,
   drawPointer,
   posts,
@@ -642,19 +643,6 @@ const menu = {
   pancakes: { draw: dishes.pancakes, of: 'flour, eggs, syrup' },
 };
 type Dish = keyof typeof menu;
-const camera = art(40, 28, 20, 14, (p) => {
-  p.box(6, 1, 12, 6, '#3a3248', K, '#8d93a6');
-  p.round(0, 5, 40, 22, 4, K);
-  p.round(1, 6, 38, 20, 3, '#4a4260');
-  p.rect(3, 6, 34, 1, '#a8a2bc');
-  p.rect(1, 18, 38, 3, '#e07a30');
-  p.disc(20, 16, 10, K);
-  p.disc(20, 16, 9, '#8d93a6');
-  p.disc(20, 16, 7, '#241d33');
-  p.disc(20, 16, 5, '#5a9af0');
-  p.rect(16, 11, 3, 3, '#ffffff');
-  p.rect(33, 9, 3, 3, '#ffd050');
-});
 const photo: Rules = {
   title: 'Snap the dish',
   stand: 22,
@@ -747,14 +735,14 @@ const photo: Rules = {
         p.box(60, -8, 120, 7, '#8a5a34', K, '#dba566', '#5c3823');
         posts(p, [62, 170], -2, '#6b4128');
         p.box(MID - 3, -2, 6, 8, '#8d93a6', K);
-        camera(p, MID, 18 + (flash > 12 ? 2 : 0));
+        camera(p, MID + 2, 5 + (flash > 12 ? 2 : 0));
         if (flash) {
           p.g.save();
           p.g.globalAlpha = (flash / 16) * 0.75;
           p.poly(
             [
-              [MID - 8, 28],
-              [MID + 8, 28],
+              [MID - 9, 39],
+              [MID + 9, 39],
               [MID + 28, 108],
               [MID - 28, 108],
             ],

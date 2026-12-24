@@ -45,13 +45,18 @@ export function drawBanner(
     if (p.width(next) > w - 60) lines.push(word);
     else lines[lines.length - 1] = next;
   }
+  // Even, for whole pairs of columns.
   const bw =
-    Math.max(
-      p.width(title, scale) + ((id && logos[id]?.().width) || -12) + 12,
-      ...lines.map((l) => p.width(l))
-    ) + 34;
+    Math.round(
+      Math.max(
+        p.width(title, scale) + ((id && logos[id]?.().width) || -12) + 12,
+        ...lines.map((l) => p.width(l))
+      ) /
+        2 +
+        17
+    ) * 2;
   const full = 14 + scale * 11 + lines.length * 12 + 6;
-  const bh = full * open;
+  const bh = Math.round(full * open);
   const left = Math.round((w - bw) / 2);
   const rest = h > w ? 58 : 16;
   // Bounces once where it stops.
@@ -70,23 +75,30 @@ export function drawBanner(
     calm ? 0 : Math.sin(t / 13 + i / 17) * 1.4 * open;
   const { g } = p;
   if (bh > 3)
-    for (let i = 0; i < bw; i++) {
+    // Two columns at a time and whole pixels down, so that the hem is stairs.
+    for (let i = 0; i < bw; i += 2) {
       // Two tails at the bottom.
-      const d = Math.abs(i - bw / 2) / (bw / 2);
+      const d = Math.abs(i + 1 - bw / 2) / (bw / 2);
       const tail = 9 * open * (d > 0.5 ? (d - 0.5) * 2 : 0);
-      const length = bh + tail + wave(i);
-      p.rect(left + i, top, 1, length + 1, K);
-      if (i === 0 || i === bw - 1) continue;
-      p.rect(left + i, top, 1, length, back);
-      g.globalAlpha = 0.16;
-      if (Math.sin(t / 13 + i / 17) > 0.35 && !calm)
-        p.rect(left + i, top, 1, length, '#000000');
+      const length = Math.round((bh + tail + wave(i) * 1.5) / 2) * 2;
+      const x = left + i;
+      p.rect(x, top, 2, length + 1, K);
+      const [from, wide] = i === 0 ? [x + 1, 1] : i >= bw - 2 ? [x, 1] : [x, 2];
+      p.rect(from, top, wide, length, back);
+      // Folds: a shaded side that ends in a dither, and a lit edge.
+      const fold = calm ? 0 : Math.sin(t / 13 + i / 17);
+      g.globalAlpha = 0.18;
+      if (fold > 0.5) p.rect(from, top, wide, length, '#000000');
+      else if (fold > 0.25)
+        for (let y = (i / 2) % 2 ? 0 : 2; y < length; y += 4)
+          p.rect(from, top + y, wide, Math.min(2, length - y), '#000000');
+      else if (fold < -0.85) p.rect(from, top, wide, length, '#ffffff');
       g.globalAlpha = 1;
-      if (i > 3 && i < bw - 4) p.rect(left + i, top + length - 4, 1, 1, ink);
+      if (i > 3 && i < bw - 5) p.rect(x, top + length - 5, 2, 2, ink);
     }
   if (bh > 3) {
-    p.rect(left + 4, top, 1, bh, ink);
-    p.rect(left + bw - 5, top, 1, bh, ink);
+    p.rect(left + 4, top, 2, bh, ink);
+    p.rect(left + bw - 6, top, 2, bh, ink);
   }
   const half = Math.round(((bw + 12) / 2) * rod);
   const mid = Math.round(w / 2);

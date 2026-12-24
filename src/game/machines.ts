@@ -3,7 +3,7 @@
  * with their bottom middle at (0, 0), in about 220 by 130 pixels. Whatever
  * moves starts and ends behind something, and loops without a jump.
  */
-import { grabber } from './props.ts';
+import { magnet } from './props.ts';
 import {
   art,
   ball,
@@ -545,36 +545,37 @@ export function shopify(p: Pen, s: MachineState) {
   const kinds = [0, 1, 7, 5];
   const carrying = n < 4;
   const [tx, floor] = slots[Math.min(3, n)];
-  const from = -76;
+  const from = -84;
   const x = carrying
     ? from + (tx - from) * (span(u, 0.34, 0.58) - span(u, 0.84, 1))
     : from;
   // The hook goes down into the truck, up, down into the shelf, up.
   const high = -88;
   const deep = carrying
-    ? (span(u, 0, 0.14) - span(u, 0.2, 0.34)) * 53 +
-      (span(u, 0.58, 0.72) - span(u, 0.76, 0.86)) * (floor - 28 - high)
+    ? (span(u, 0, 0.14) - span(u, 0.2, 0.34)) * 50 +
+      (span(u, 0.58, 0.72) - span(u, 0.76, 0.86)) * (floor - 31 - high)
     : 0;
   const y = high + deep;
-  const held = carrying && u > 0.17 && u < 0.74;
+  const held = carrying && u > 0.15 && u < 0.77;
+  // The box leaps the last bit up to the magnet, and drops off it again.
+  const gap = 3 * (1 - span(u, 0.15, 0.17) + span(u, 0.74, 0.77));
 
   // Rack.
   p.rect(32, -84, 78, 84, '#1f3526');
   slots.slice(0, 4).forEach(([sx, sy], i) => {
     // Gone by the time the shutter opens again.
-    if (loop > i + 0.74 && loop < 4.5) crate(p, sx - 12, sy - 4, 24, kinds[i]);
+    if (loop >= i + 0.77 && loop < 4.5) crate(p, sx - 12, sy - 4, 24, kinds[i]);
   });
   // The load waits in the truck, all of it behind the side, and is lifted out.
-  if (carrying && u <= 0.17) crate(p, from - 12, -11, 24, kinds[n]);
-  const claw = () => {
-    if (held) crate(p, x - 12, y + 24, 24, kinds[n]);
-    p.rect(x - 1, -106, 1, y + 104, '#8d93a6');
-    p.rect(x + 1, -106, 1, y + 104, '#5a5468');
-    const shut = carrying ? span(u, 0.14, 0.17) - span(u, 0.74, 0.77) : 0;
-    grabber(p, x, y - 10, 0.8 - shut * 0.8);
+  if (carrying && u <= 0.15) crate(p, from - 12, -11, 24, kinds[n]);
+  const hook = () => {
+    if (held) crate(p, x - 12, y + 24 + gap, 24, kinds[n]);
+    p.rect(x - 1, -106, 1, y + 92, '#8d93a6');
+    p.rect(x, -106, 1, y + 92, '#5a5468');
+    magnet(p, x, y - 13, held ? 1 : 0, s.t);
   };
   // Down into the truck behind its side, but down in front of the shelves.
-  if (x < -20) claw();
+  if (x < -20) hook();
   truck(p, -117, -47, 0);
   // Rack front.
   for (const sx of [30, 68, 106]) {
@@ -582,7 +583,7 @@ export function shopify(p: Pen, s: MachineState) {
     for (let k = 0; k < 9; k++) p.rect(sx + 2, -80 + k * 9, 1, 3, K);
   }
   for (const sy of [-3, -41]) p.box(30, sy, 81, 4, '#e07a2c', K, '#ffb070');
-  if (x >= -20) claw();
+  if (x >= -20) hook();
   // Shutter: down, hides the crates while they leave, and up again.
   if (n === 4) {
     const shut = span(u, 0.05, 0.4) - span(u, 0.62, 0.95);
