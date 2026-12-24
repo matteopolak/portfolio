@@ -99,5 +99,5 @@ No packages. Two pixel fonts are in `src/assets/fonts/`, both under the SIL Open
 - `src/lib/preload-islands.ts` adds a `modulepreload` for every module that a `client:load` island needs, its own first imports included, so the page, the island and the game are not fetched one after the other. A new dynamic import at the start of an island has to be added to `NEXT` there.
 - `extras.ts` leaves the minigames and the bosses out of the first load. Use them through `extras`: they may not be there yet.
 - `Terrain` paints a chunk tile by tile, only the parts that can be seen, and in small steps. `prepare` in `game.ts` paints the first picture like that before anything starts, so that the page still answers.
-- `engine/screen.ts` looks at the time between pictures. Under 28 a second it draws at two pixels per art pixel, then at one; the browser stretches the rest. Screens faster than 60 Hz only draw when the game has moved.
+- `engine/screen.ts` looks at the time between pictures. Under 50 a second it draws as many pixels as should fit in that time; the browser stretches the rest. What it found is kept in `localStorage` under `dig-pixels`. Screens faster than 60 Hz only draw when the game has moved.
 - The font of the other pages is not preloaded here (`textFont` in `Head.astro`), and speculation rules fetch a page as soon as its link is pointed at.

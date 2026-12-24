@@ -22,6 +22,8 @@ export interface Scene {
 
 const STEP = 1 / 60;
 const START = 1.2;
+/** Where it is kept how much this device can draw. */
+const STORE = 'dig-pixels';
 
 export class Screen {
   readonly canvas: HTMLCanvasElement;
@@ -68,6 +70,11 @@ export class Screen {
     this.canvas = canvas;
     this.g = context(canvas, false, false);
     this.pen = new Pen(this.g);
+    try {
+      this.pace.finest = Number(localStorage.getItem(STORE)) || 99;
+    } catch {
+      // Then it is found out again.
+    }
     this.resize();
   }
 
@@ -146,28 +153,38 @@ export class Screen {
     if (before) {
       pace.before = undefined;
       if (each > before.each * 0.88) {
-        pace.slow = -40;
+        pace.slow = -12;
         this.refine(before.finest);
       }
       return;
     }
-    // Under 50 pictures in a second, twice in a row.
-    pace.slow = each > 1 / 50 ? pace.slow + 1 : Math.min(0, pace.slow);
+    // Under 50 pictures in a second, twice in a row, or far under that.
+    if (each > 1 / 50) pace.slow += each > 1 / 24 ? 2 : 1;
+    else pace.slow = Math.min(0, pace.slow);
     if (pace.slow >= 2 && this.pen.fine > 1) {
       pace.slow = 0;
       pace.before = { finest: pace.finest, each };
-      this.refine(this.pen.fine > 2 ? 2 : 1);
+      // The time goes with the number of pixels, so this should be about right.
+      const { fine } = this.pen;
+      const fits = Math.floor(fine * Math.sqrt(1 / 60 / each));
+      this.refine(Math.max(1, Math.min(fine - 1, fits)));
     } else if (pace.finest < 99 && pace.quick > pace.patience) {
       // Takes longer to be tried again every time.
       pace.quick = 0;
       pace.patience *= 3;
-      this.refine(pace.finest === 1 ? 2 : 99);
+      const next = pace.finest + 1;
+      this.refine(next < this.size ? next : 99);
     }
   }
 
   private refine(finest: number) {
     this.pace.finest = finest;
     this.resize();
+    try {
+      localStorage.setItem(STORE, `${finest}`);
+    } catch {
+      // Only for now, then.
+    }
   }
 
   /** How many screen pixels wide the art is without any zoom. */
