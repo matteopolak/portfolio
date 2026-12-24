@@ -21,18 +21,28 @@ import {
   placeAt,
   REGION_H,
   REGION_W,
+  DEEP,
   ROWS,
   SKY,
   Tile,
+  type HallKind,
   type Place,
   type World,
 } from './generate.ts';
 import { Darkness, type Light } from './light.ts';
-import { context, hash, Pen, rgb, T, type Rgb, type Sprite } from './pix.ts';
+import {
+  context,
+  hash,
+  makeCanvas,
+  Pen,
+  rgb,
+  T,
+  type Rgb,
+  type Sprite,
+} from './pix.ts';
 import {
   BEAT,
   drawPlatform,
-  glides,
   hot,
   makePlatforms,
   stepPlatform,
@@ -44,7 +54,17 @@ import { paintSign } from './signs.ts';
 import { inks, loadSprites, type SpriteName, type Sprites } from './sprites.ts';
 import { camp, Surface, wares } from './surface.ts';
 import { Terrain } from './terrain.ts';
-import type { Pose } from './hero.ts';
+import { Doll, type Pose } from './hero.ts';
+import {
+  drawExhibit,
+  drawShrine,
+  exhibits,
+  hallColors,
+  hallNames,
+  hallOf,
+  wayOut,
+  type Exhibit,
+} from './halls.ts';
 import type { Fixture, Region, Sign } from './types.ts';
 
 export type Action = 'left' | 'right' | 'up' | 'down' | 'jump' | 'dig' | 'use';
@@ -160,6 +180,25 @@ export interface Room {
   here: boolean;
 }
 
+interface Shrine {
+  kind: HallKind;
+  x: number;
+  y: number;
+  /** The one inside the hall. */
+  out: boolean;
+}
+
+interface Jump {
+  t: number;
+  to: { x: number; y: number };
+  facing: number;
+  /** The hero's pixels, from his feet, and when each comes loose. */
+  dots: { x: number; y: number; color: string; wait: number; spin: number }[];
+}
+
+/** Ticks to come apart, and as many to be put together again. */
+const APART = 48;
+
 interface Wall {
   sprite: Sprite;
   x: number;
@@ -244,6 +283,9 @@ export class Game {
   private props: Prop[] = [];
   private walls: Wall[] = [];
   private machines: Machine[] = [];
+  private shrines: Shrine[] = [];
+  /** Where the hero was before he went to a hall. */
+  private origin?: { x: number; y: number; facing: number };
   private platforms: Platform[] = [];
   private bits: Bit[] = [];
   private pools: { x: number; y: number; region: Region }[] = [];
@@ -296,12 +338,16 @@ export class Game {
   private focus = { x: 0, y: 0 };
   /** Where the camera has been scrolled to, if it left the hero. */
   private tour?: { x: number; y: number };
+  private led = false;
   private ambient: [number, number, number] = [1, 1, 1];
   private shake = 0;
   /** Fading tint over the picture after a hit. */
   private tint = { left: 0, color: '' };
   private edge?: HTMLCanvasElement;
   private bot = { x: 0, y: 0 };
+  private readonly doll = new Doll();
+  /** On the way through a teleporter, taken apart into pixels. */
+  private jump?: Jump;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -405,6 +451,18 @@ export class Game {
           const region = place && this.region(place.id);
           if (region?.liquid) this.pools.push({ x, y, region });
         }
+    for (const kind of Object.keys(camp.shrines) as HallKind[])
+      this.shrines.push(
+        { kind, x: this.ex + camp.shrines[kind], y: GROUND, out: false },
+        { kind, ...wayOut(kind), out: true }
+      );
+    for (const machine of this.machines) {
+      const kind = hallOf(machine.region);
+      if (!kind) continue;
+      const kinds: HallKind[] =
+        machine.region.trophy && kind !== 'wins' ? [kind, 'wins'] : [kind];
+      for (const each of kinds) this.enshrine(each, machine);
+    }
     this.core = world.places.find(
       (place) => place.id === 'core' && !place.filler
     ) as Place;
@@ -418,6 +476,30 @@ export class Game {
     Object.assign(this.me, this.spawn, { hp: this.hearts });
   }
 
+  /** Finds a shrine a free bit of floor near the teleporter. */
+  private enshrine(kind: HallKind, machine: Machine) {
+    const side = Math.sign(machine.pad - machine.x);
+    const { y } = machine;
+    for (const off of [170, 196, 222, 248, -134, 274, 300]) {
+      const x = machine.x + side * off;
+      const free = [-8, 8].every(
+        (dx) =>
+          isSolid(this.tile(x + dx, y + 4)) &&
+          [6, 22, 38].every((up) => this.tile(x + dx, y - up) === Tile.air)
+      );
+      const near = (other: { x: number; y: number }, gap: number) =>
+        Math.abs(other.x - x) < gap && Math.abs(other.y - y) < 24;
+      if (
+        !free ||
+        this.props.some((prop) => near(prop, 20)) ||
+        this.shrines.some((shrine) => near(shrine, 24))
+      )
+        continue;
+      this.shrines.push({ kind, x, y, out: false });
+      return;
+    }
+  }
+
   private region(id: string) {
     return regionById.get(id) as Region;
   }
@@ -426,6 +508,9 @@ export class Game {
   private get ex() {
     return (this.world.entrance + 1) * T;
   }
+
+  /** Below this are only the halls. */
+  private readonly under = (SKY + ROWS * REGION_H + 1) * T;
 
   private get hearts() {
     return this.save.items.includes('heart') ? 5 : 4;
@@ -559,12 +644,20 @@ export class Game {
     const scale = Math.max(1, Math.round(Math.sqrt((w * h) / (470 * 270))));
     this.w = Math.ceil(w / scale);
     this.h = Math.ceil(h / scale);
-    this.canvas.width = this.w;
-    this.canvas.height = this.h;
+    // As many screen pixels as there are; the art is `scale` of them wide.
+    this.canvas.width = this.w * scale;
+    this.canvas.height = this.h * scale;
+    this.g.setTransform(scale, 0, 0, scale, 0, 0);
     this.g.imageSmoothingEnabled = false;
+    this.pen.fine = scale;
     this.surface.resize(this.w);
     this.darkness.resize(this.w, this.h);
     return scale / ratio;
+  }
+
+  /** Of the picture, in the game's own pixels. */
+  get width() {
+    return this.w;
   }
 
   press(action: Action) {
@@ -584,14 +677,22 @@ export class Game {
 
   /** Scrolls the camera away from the hero, in game pixels. */
   scroll(dx: number, dy: number, guided: boolean) {
-    this.tour ??= { x: this.cam.x + this.w / 2, y: this.cam.y + this.h / 2 };
+    if (this.jump) return;
+    // Only from the camp does it lead past the jobs; else it looks around.
+    if (!this.tour) {
+      this.tour = { x: this.cam.x + this.w / 2, y: this.cam.y + this.h / 2 };
+      this.led = this.me.y <= GROUND;
+    }
     const { tour } = this;
     tour.x += dx;
     tour.y = Math.max(
       GROUND - this.h * 0.2,
-      Math.min((SKY + ROWS * REGION_H) * T - this.h * 0.4, tour.y + dy)
+      Math.min(
+        (SKY + (this.place?.hall ? DEEP : ROWS) * REGION_H) * T - this.h * 0.4,
+        tour.y + dy
+      )
     );
-    if (guided) {
+    if (guided && this.led) {
       // Passes every job's machine on the way down.
       const row = (tour.y - GROUND) / (REGION_H * T) - 0.5;
       const stop = (n: number) =>
@@ -613,28 +714,125 @@ export class Game {
     this.arrive(-side);
   }
 
+  /** Off to one of the halls of fame. */
+  visit(kind: HallKind) {
+    if (this.jump) return;
+    const { me } = this;
+    if (!this.place?.hall)
+      this.origin = { x: me.x, y: me.y, facing: me.facing };
+    const { x, y } = wayOut(kind);
+    this.spawn = { x: x + 24, y };
+    this.arrive(1);
+  }
+
+  /** From a hall to where the hero came from. */
+  private leave() {
+    const { origin } = this;
+    if (!origin) return this.home();
+    this.spawn = { x: origin.x, y: origin.y };
+    this.arrive(origin.facing);
+  }
+
   /** Back to the camp. */
   home() {
     this.spawn = { x: this.ex + camp.start, y: GROUND };
     this.arrive(-1);
   }
 
+  /** Takes the hero apart here, to put him together again at `spawn`. */
   private arrive(facing: number) {
-    Object.assign(this.me, this.spawn, {
-      vx: 0,
-      vy: 0,
-      facing,
-      dead: 0,
-      hp: Math.max(1, this.me.hp),
-      climbing: false,
-      on: undefined,
-    });
+    if (this.jump) return;
     this.tour = undefined;
-    this.place = undefined;
-    this.boss.sleep();
-    this.snap();
     this.sound.find();
-    this.burst(this.me.x, this.me.y - 8, 18, ['#8fffe0', '#fff4dc'], 2.4);
+    const canvas = makeCanvas(40, 40);
+    const g = context(canvas);
+    this.doll.draw(new Pen(g), 20, 34, {
+      flip: this.me.facing < 0,
+      spaced: this.place?.id === 'moonqwake',
+    });
+    const { data } = g.getImageData(0, 0, 40, 40);
+    const dots: Jump['dots'] = [];
+    for (let y = 0; y < 40; y++)
+      for (let x = 0; x < 40; x++) {
+        const i = (y * 40 + x) * 4;
+        if (data[i + 3] > 100)
+          dots.push({
+            x: x - 20,
+            y: y - 34,
+            color: `rgb(${data[i]},${data[i + 1]},${data[i + 2]})`,
+            // From the head down, a little unevenly.
+            wait: ((y - 8) / 28) * 0.35 + hash(x, y) * 0.15,
+            spin: (hash(x, y, 2) - 0.5) * 5,
+          });
+      }
+    this.jump = { t: 0, to: { ...this.spawn }, facing, dots };
+  }
+
+  private stepJump(jump: Jump) {
+    const { me } = this;
+    me.vx = me.vy = 0;
+    if (++jump.t === APART) {
+      this.burst(me.x, me.y - 10, 10, ['#8fffe0', '#fff4dc'], 2);
+      Object.assign(me, jump.to, {
+        facing: jump.facing,
+        dead: 0,
+        hp: Math.max(1, me.hp),
+        hurt: 0,
+        swing: 0,
+        climbing: false,
+        on: undefined,
+      });
+      this.place = undefined;
+      this.boss.sleep();
+      this.snap();
+    }
+    if (jump.t < APART * 2) return;
+    this.jump = undefined;
+    this.sound.land();
+    this.burst(me.x, me.y - 8, 14, ['#8fffe0', '#fff4dc'], 2);
+  }
+
+  /** Every pixel of him falls into one point, or comes back out of it. */
+  private drawJump(jump: Jump, x: number, y: number) {
+    const { me, pen, g } = this;
+    const v = jump.t < APART ? jump.t / APART : 2 - jump.t / APART;
+    const px = me.x - x;
+    const py = me.y - y;
+    const core = -11;
+    if (this.calm) {
+      g.save();
+      g.globalAlpha = 1 - v;
+      this.doll.draw(pen, px, py, { flip: me.facing < 0 });
+      g.restore();
+    } else
+      for (const dot of jump.dots) {
+        const u = Math.max(0, Math.min(1, (v - dot.wait) / 0.5));
+        const pull = u * u * (3 - 2 * u);
+        const flare = Math.sin(u * Math.PI) * 9;
+        const angle = Math.atan2(dot.y - core, dot.x) + dot.spin * pull;
+        const far = Math.hypot(dot.x, dot.y - core) * (1 - pull) + flare;
+        const size = 1 - pull * 0.5;
+        pen.rect(
+          px + (u ? Math.cos(angle) * far : dot.x),
+          py + (u ? core + Math.sin(angle) * far : dot.y),
+          size,
+          size,
+          pull > 0.6 ? '#8fffe0' : dot.color
+        );
+      }
+    const glow = Math.max(0, (v - 0.35) / 0.65);
+    if (glow > 0) {
+      pen.disc(px, py + core, glow * 5, '#8fffe0');
+      pen.disc(px, py + core, glow * 3, '#ffffff');
+    }
+    // Two rings of light run up and down him.
+    for (const way of [0, 1]) {
+      const at = (jump.t / 26 + way * 0.5) % 1;
+      g.save();
+      g.globalAlpha = Math.sin(at * Math.PI) * 0.8;
+      pen.rect(px - 9, py - at * 26, 18, 1, '#8fffe0');
+      g.restore();
+    }
   }
 
   /** Every room, row by row, and where the hero is as a share of the map. */
@@ -659,6 +857,7 @@ export class Game {
     );
     return {
       rooms,
+      hall: this.place?.hall,
       x: this.me.x / (MAP_W * T),
       y: (this.me.y - 8 - GROUND) / (ROWS * REGION_H * T),
     };
@@ -846,7 +1045,7 @@ export class Game {
 
   private hurt(from: number) {
     const { me } = this;
-    if (me.hurt > 0 || me.dead) return;
+    if (me.hurt > 0 || me.dead || this.jump) return;
     me.hurt = 80;
     me.vx = me.x < from ? -2.6 : 2.6;
     me.vy = -2.8;
@@ -890,7 +1089,9 @@ export class Game {
         y: me.y,
         facing: me.facing,
       });
-    this.stepHero(t);
+    if (this.jump) this.stepJump(this.jump);
+    else this.stepHero(t);
+    this.doll.step(this.pose(), me.step, t, 2.6 - this.swinging);
     this.stepFoes();
     this.stepBits();
     this.stepBoss();
@@ -949,7 +1150,13 @@ export class Game {
       : focus.y - h * (share + (0.56 - share) * deep);
     return {
       x: Math.max(0, Math.min(MAP_W * T - w, x)),
-      y: Math.min((SKY + ROWS * REGION_H) * T - h * 0.9, y),
+      y: Math.min(
+        (SKY +
+          (this.place?.hall || me.y > this.under ? DEEP : ROWS) * REGION_H) *
+          T -
+          h * 0.9,
+        y
+      ),
     };
   }
 
@@ -964,6 +1171,7 @@ export class Game {
       t: 0,
     };
     this.sound.banner();
+    if (place.hall) return this.boss.sleep();
     if (!this.save.seen.includes(region.id)) {
       this.save.seen.push(region.id);
       this.earn(2);
@@ -1301,6 +1509,18 @@ export class Game {
     this.drop(f.x, f.y - 5, 1);
   }
 
+  /** The display the hero stands in front of, in a hall. */
+  private exhibit(): Exhibit | undefined {
+    const hall = this.place?.hall;
+    return (
+      hall &&
+      exhibits[hall].find(
+        ({ x, y, w }) =>
+          Math.abs(this.me.x - x) < w / 2 && Math.abs(this.me.y - y) < 40
+      )
+    );
+  }
+
   /** Works out what `use` would do here, and does it. */
   private reach() {
     const { me, pressed } = this;
@@ -1340,6 +1560,21 @@ export class Game {
       this.hint = 'Teleport';
       if (use) this.events.map();
       if (use || this.blocks === 0) return;
+    }
+    const shrine = this.shrines.find(
+      ({ x, y }) => Math.abs(me.x - x) < 10 && Math.abs(me.y - y) < 6
+    );
+    if (shrine) {
+      this.hint = shrine.out ? 'Go back' : hallNames[shrine.kind];
+      if (use && shrine.out) this.leave();
+      else if (use) this.visit(shrine.kind);
+      if (use || this.blocks === 0) return;
+    }
+    const shown = this.exhibit();
+    if (shown) {
+      this.hint = 'Read more';
+      if (use) this.events.log(shown.id);
+      return;
     }
     const machine = this.machines.find(
       (m) => Math.abs(me.x - m.x) < 66 && Math.abs(me.y - m.y) < 40
@@ -1658,10 +1893,10 @@ export class Game {
     const { g, pen, w, h, me, art, world } = this;
     const t = this.ticks / 60;
     const wobble = this.shake > 0 ? this.shake : 0;
-    const x = Math.round(
+    const x = pen.snap(
       this.cam.x + (wobble ? (Math.random() - 0.5) * Math.min(5, wobble) : 0)
     );
-    const y = Math.round(
+    const y = pen.snap(
       this.cam.y + (wobble ? (Math.random() - 0.5) * Math.min(4, wobble) : 0)
     );
     const seen = (px: number, py: number, m = 40) =>
@@ -1688,8 +1923,7 @@ export class Game {
     for (const m of this.machines) {
       if (seen(m.pad, m.y)) this.drawPad(m, x, y, t, lights);
       if (!seen(m.x, m.y - 60, 130)) continue;
-      const jolt =
-        m.since < 0.4 && !this.calm ? Math.round(Math.sin(m.since * 60)) : 0;
+      const jolt = m.since < 0.4 && !this.calm ? Math.sin(m.since * 60) : 0;
       pen.at(m.x - x + jolt, m.y - y, () =>
         m.region.machine(pen, {
           t,
@@ -1719,6 +1953,32 @@ export class Game {
           touch: this.touch,
         })
       );
+    for (const kind of Object.keys(exhibits) as HallKind[])
+      for (const e of exhibits[kind]) {
+        if (!seen(e.x, e.y - 60, 140)) continue;
+        const near =
+          Math.abs(me.x - e.x) < e.w / 2 && Math.abs(me.y - e.y) < 40;
+        drawExhibit(pen, kind, e, e.x - x, e.y - y, t, near, me.x - e.x);
+        lights.push({
+          x: e.x,
+          y: e.y - 62,
+          r: e.w * 0.62 + (near ? 26 : 0),
+          color: rgb(hallColors[kind][2]),
+          power: near ? 0.7 : 0.5,
+        });
+      }
+    for (const { kind, x: sx, y: sy, out } of this.shrines) {
+      if (!seen(sx, sy)) continue;
+      const near = Math.abs(me.x - sx) < 10 && Math.abs(me.y - sy) < 6;
+      drawShrine(pen, kind, sx - x, sy - y, t, near, out);
+      lights.push({
+        x: sx,
+        y: sy - 32,
+        r: 58,
+        color: rgb(hallColors[kind][1]),
+        power: 0.6,
+      });
+    }
     for (const pool of this.pools) {
       const px = pool.x * T;
       const py = pool.y * T;
@@ -1734,7 +1994,7 @@ export class Game {
         for (let i = 0; i < T; i += 2)
           pen.rect(
             px - x + i,
-            py - y + 3 + Math.round(Math.sin(t * 2 + (px + i) / 7)),
+            py - y + 3 + Math.sin(t * 2 + (px + i) / 7),
             2,
             2,
             top
@@ -1777,7 +2037,8 @@ export class Game {
             power: 0.6,
           });
     }
-    this.drawHero(x, y);
+    if (this.jump) this.drawJump(this.jump, x, y);
+    else this.drawHero(x, y);
     if (this.has('bot') && seen(this.bot.x, this.bot.y))
       pen.sprite(art.bot, this.bot.x - x, this.bot.y - y, {
         flip: me.facing < 0,
@@ -1847,7 +2108,7 @@ export class Game {
     const { pen, art } = this;
     const px = prop.x - x;
     const py = prop.y - y;
-    const bob = Math.round(Math.sin(t * 2.4 + prop.x) * 1.5);
+    const bob = Math.sin(t * 2.4 + prop.x) * 1.5;
     if (prop.kind === 'lamp') {
       // Hangs from whatever is above it.
       let top = prop.y - T;
@@ -1919,52 +2180,44 @@ export class Game {
     else pen.rect(px, py, b.size, b.size, b.color);
   }
 
+  private pose(): Pose {
+    const { me } = this;
+    if (me.hurt >= 62) return 'hurt';
+    if (me.climbing) return 'climb';
+    if (me.swing > 2) return 'dig';
+    if (me.air > 3) return me.vy < 0.4 ? 'jump' : 'fall';
+    return Math.abs(me.vx) > 0.35 ? 'run' : 'stand';
+  }
+
+  /** Where the pick is on its way down, from straight up. */
+  private get swinging() {
+    const { me } = this;
+    const u = 1 - (me.swing - 2) / 13;
+    const base = me.dir[1] > 0 ? 2.2 : me.dir[1] < 0 ? -0.9 : 0.55;
+    return base - 2.2 + Math.min(1, u * 1.8) * 2.2;
+  }
+
   private drawHero(x: number, y: number) {
-    const { me, pen, art } = this;
-    if (me.dead > 1) return;
+    const { me, pen, art, g } = this;
+    if (me.dead > 1 || this.jump) return;
     if (me.hurt > 0 && me.hurt < 62 && me.hurt % 8 < 4) return;
-    let look: Pose = 'stand';
-    if (me.hurt >= 62) look = 'hurt';
-    else if (me.climbing) look = 'climb';
-    else if (me.air > 3) look = me.vy < 0.4 ? 'jump' : 'fall';
-    else if (Math.abs(me.vx) > 0.35)
-      look = (['run1', 'run2', 'run3', 'run4'] as const)[
-        Math.floor(me.step) % 4
-      ];
-    else if (this.ticks % 210 < 8) look = 'blink';
-    else if (this.ticks % 80 < 40) look = 'breathe';
-    if (me.swing > 2 && !me.climbing && look !== 'hurt') look = 'dig';
-    const px = Math.round(me.x) - x;
-    const py = Math.round(me.y) - y;
-    const flip =
-      look === 'climb' ? Math.floor(me.step) % 2 === 1 : me.facing < 0;
-    const wear = this.place?.id === 'moonqwake' ? art.astronaut : art.hero;
-    const { g } = this;
-    const { on } = me;
-    if (on && glides(on)) {
-      // Exactly as far between two pixels as what is being ridden.
-      const ax = Math.round(on.x);
-      const ay = Math.round(on.y);
-      g.save();
-      g.imageSmoothingEnabled = true;
-      g.translate(on.x - ax, on.y - ay);
-      pen.sprite(wear[look], ax + Math.round(me.x - on.x) - x, ay - y, {
-        flip,
-      });
-      g.restore();
-    } else pen.sprite(wear[look], px, py, { flip });
+    const px = me.x - x;
+    const py = me.y - y;
+    const flip = me.facing < 0;
     if (me.swing > 2) {
-      const u = 1 - (me.swing - 2) / 13;
-      const base = me.dir[1] > 0 ? 2.2 : me.dir[1] < 0 ? -0.9 : 0.55;
-      const angle = base - 2.2 + Math.min(1, u * 1.8) * 2.2;
       g.save();
-      g.translate(px, py - 8);
-      if (me.facing < 0) g.scale(-1, 1);
-      // Whole steps keep the pick from looking smeared.
-      g.rotate(Math.round(angle / 0.39) * 0.39);
-      g.drawImage(art.pick, 4, -9);
+      g.translate(px, py - 10);
+      if (flip) g.scale(-1, 1);
+      g.rotate(this.swinging);
+      g.drawImage(art.pick, 2, -10);
       g.restore();
     }
+    this.doll.draw(pen, px, py, {
+      flip,
+      back: me.climbing,
+      spaced: this.place?.id === 'moonqwake',
+      blink: this.ticks % 210 < 8,
+    });
     if (this.has('shield') && me.shield <= 0)
       pen.sprite(art.shield, px + me.facing * 5, py - 2, { flip });
   }
@@ -1993,6 +2246,16 @@ export class Game {
   /** Banner, hearts and speech: not touched by the dark. */
   private drawAbove(x: number, y: number) {
     const { pen, art, w, me } = this;
+    if (this.jump) {
+      // The picture goes dark for the moment it changes places.
+      const near = 1 - Math.abs(this.jump.t - APART) / 11;
+      if (near > 0) {
+        pen.g.save();
+        pen.g.globalAlpha = near;
+        pen.rect(0, 0, w, this.h, '#0a070e');
+        pen.g.restore();
+      }
+    }
     this.drawPain();
     // Hearts and commits, straight on the picture.
     const m = this.touch ? 10 : 8;
@@ -2009,8 +2272,9 @@ export class Game {
       });
     }
 
-    const px = Math.round(me.x) - x;
-    const py = Math.round(me.y) - y;
+    const px = me.x - x;
+    // In the halls the hint goes on the floor, clear of the displays.
+    const py = me.y - y + (this.place?.hall && this.exhibit() ? 46 : 0);
     const talk =
       this.note?.text ?? (this.hint && this.hint !== 'dig' ? this.hint : '');
     if (!me.dead && (talk || this.hint)) {
@@ -2024,10 +2288,7 @@ export class Game {
       const label = talk;
       const kw = key ? 12 : 0;
       const lw = label ? pen.width(label) : 0;
-      const left = Math.max(
-        4,
-        Math.min(w - kw - lw - 8, Math.round(px - (kw + lw) / 2))
-      );
+      const left = Math.max(4, Math.min(w - kw - lw - 8, px - (kw + lw) / 2));
       if (key) {
         const press = Math.floor(this.ticks / 24) % 2;
         pen.box(
@@ -2068,18 +2329,18 @@ export class Game {
     const bw =
       Math.max(pen.width(title, scale), ...lines.map((l) => pen.width(l))) + 34;
     const full = 14 + scale * 11 + lines.length * 12 + 6;
-    const bh = Math.round(full * open);
+    const bh = full * open;
     if (bh < 4) return;
     const left = Math.round((w - bw) / 2);
     const top = this.h > this.w ? 58 : 16;
     const [back, ink] = cloth;
     const wave = (i: number) =>
-      this.calm ? 0 : Math.round(Math.sin(t / 13 + i / 17) * 1.4 * open);
+      this.calm ? 0 : Math.sin(t / 13 + i / 17) * 1.4 * open;
     const { g } = this;
     for (let i = 0; i < bw; i++) {
       // Two tails at the bottom.
       const d = Math.abs(i - bw / 2) / (bw / 2);
-      const tail = Math.round(9 * open * (d > 0.5 ? (d - 0.5) * 2 : 0));
+      const tail = 9 * open * (d > 0.5 ? (d - 0.5) * 2 : 0);
       const length = bh + tail + wave(i);
       pen.rect(left + i, top, 1, length + 1, inks.k);
       if (i === 0 || i === bw - 1) continue;
@@ -2108,7 +2369,7 @@ export class Game {
     g.beginPath();
     g.rect(left, top + 1, bw, bh - 2);
     g.clip();
-    const slide = Math.round((bh - full) * 0.7);
+    const slide = (bh - full) * 0.7;
     pen.head(title, w / 2, top + 8 + slide, ink, { align: 'center', scale });
     lines.forEach((l, i) =>
       pen.text(l, w / 2, top + 13 + scale * 11 + i * 12 + slide, ink, {

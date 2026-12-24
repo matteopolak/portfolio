@@ -194,9 +194,15 @@
     canvas.addEventListener(
       'wheel',
       (event) => {
+        // A pinch arrives as a wheel with ctrl: that is the browser's zoom.
+        if (event.ctrlKey) return;
         event.preventDefault();
         const unit = event.deltaMode === 1 ? 16 : 1;
-        game?.scroll(0, event.deltaY * unit * 0.45, true);
+        game?.scroll(
+          event.deltaX * unit * 0.45,
+          event.deltaY * unit * 0.45,
+          true
+        );
       },
       { signal, passive: false }
     );
@@ -218,7 +224,7 @@
             y: event.offsetY / canvas.clientHeight,
           };
         if (!drag || !game) return;
-        const scale = canvas.width / canvas.clientWidth;
+        const scale = (game?.width ?? 1) / canvas.clientWidth;
         const dx = event.clientX - drag.x;
         const dy = event.clientY - drag.y;
         if (!dx && !dy) return;
@@ -349,6 +355,10 @@
     onwarp={(id) => {
       if (id) game?.warp(id);
       else game?.home();
+      fold();
+    }}
+    onhall={(kind) => {
+      game?.visit(kind);
       fold();
     }}
     onrestart={() => {

@@ -22,6 +22,7 @@ export const camp = {
   start: 46,
   shop: 108,
   mail: 262,
+  shrines: { jobs: 322, projects: 366, wins: 410 },
 };
 export const wares = [
   { item: 'heart', price: 15, x: 152 },
@@ -61,10 +62,10 @@ export class Surface {
   ) {
     if (camY > GROUND + 40) return;
     const { g } = p;
-    g.drawImage(this.sky, 0, -Math.round(camY));
-    const base = GROUND - Math.round(camY);
-    const far = Math.round(camX * 0.15);
-    const near = Math.round(camX * 0.4);
+    g.drawImage(this.sky, 0, -camY);
+    const base = GROUND - camY;
+    const far = p.snap(camX * 0.15);
+    const near = p.snap(camX * 0.4);
     const sun = Math.round(w * 0.72);
     p.disc(sun, base - 62, 24, '#ffe9a8');
     p.disc(sun, base - 62, 20, '#fff6d6');
@@ -86,7 +87,7 @@ export class Surface {
     }
     const from = Math.floor((camX * 0.6) / 11) - 1;
     for (let i = from; i < from + w / 11 + 3; i++) {
-      const x = i * 11 - Math.round(camX * 0.6);
+      const x = i * 11 - camX * 0.6;
       const tall = 13 + Math.floor(hash(i, 4, 6) * 15);
       for (let k = 0; k < tall; k++) {
         const half = Math.floor((k % 6) / 2) + Math.floor(k / 5);
@@ -182,7 +183,7 @@ export class Surface {
       '#3b1f33'
     );
     p.rect(c, -37, 1, 8, '#5c3823');
-    p.rect(c + 1, -37, 7 + Math.round(Math.sin(t * 5)), 5, '#5ec26a');
+    p.rect(c + 1, -37, 7 + Math.sin(t * 5), 5, '#5ec26a');
     const f = c + 44;
     p.rect(f - 5, -2, 11, 2, '#6b4128');
     const lick = Math.floor(t * 9) % 3;

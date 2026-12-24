@@ -33,7 +33,15 @@ export const strata: readonly (readonly string[])[] = [
 ];
 
 export const ROWS = strata.length;
-export const MAP_H = SKY + ROWS * REGION_H + 2;
+/** The halls of fame lie under the cave: which rows each of them has. */
+export const HALL_ROWS = { jobs: [0], projects: [1, 2], wins: [3] } as const;
+export type HallKind = keyof typeof HALL_ROWS;
+/** Rows of the cave and the halls together. */
+export const DEEP = ROWS + 4;
+const CAVE_H = SKY + ROWS * REGION_H + 2;
+export const MAP_H = SKY + DEEP * REGION_H + 2;
+/** How far the halls reach from the middle, in tiles. */
+const HALL_HALF = { jobs: 38, projects: 58, wins: 42 };
 
 export const Tile = {
   air: 0,
@@ -87,6 +95,7 @@ export interface Place {
   machine: number;
   /** Solid ground that only looks like the region. */
   filler?: boolean;
+  hall?: HallKind;
 }
 
 export interface World {
@@ -260,15 +269,41 @@ export function generate(seed: number): World {
   // The edges of the world.
   for (let y = SKY; y < MAP_H; y++)
     for (let x = 0; x < MAP_W; x++)
-      if (y >= MAP_H - 4 || ((x === 0 || x === MAP_W - 1) && y >= SKY))
+      if (y >= CAVE_H - 4 || ((x === 0 || x === MAP_W - 1) && y >= SKY))
         tiles[at(x, y)] = Tile.bedrock;
+
+  // Below that only the halls are open.
+  for (const kind of Object.keys(HALL_ROWS) as HallKind[]) {
+    const half = HALL_HALF[kind];
+    const middle = MAP_W / 2;
+    HALL_ROWS[kind].forEach((row, floor) => {
+      const y = SKY + (ROWS + row) * REGION_H;
+      for (let ty = y + 2; ty < y + 14; ty++)
+        tiles.fill(Tile.air, at(middle - half, ty), at(middle + half, ty));
+      if (floor)
+        for (const x of [middle - half + 1, middle + half - 3])
+          for (let ty = y - 2; ty < y + 14; ty++)
+            tiles.fill(Tile.ladder, at(x, ty), at(x + 2, ty));
+      for (let col = 0; col < COLS; col++)
+        places.push({
+          id: `hall-${kind}`,
+          x: col * REGION_W,
+          y,
+          machine: middle,
+          filler: true,
+          hall: kind,
+        });
+    });
+  }
 
   return { seed, tiles, places, things, runs, entrance };
 }
 
 export function placeAt(world: World, tx: number, ty: number) {
-  if (ty < SKY || ty >= SKY + ROWS * REGION_H) return undefined;
+  if (ty < SKY || ty >= SKY + DEEP * REGION_H) return undefined;
   const col = Math.min(COLS - 1, Math.max(0, Math.floor(tx / REGION_W)));
   const place = world.places[Math.floor((ty - SKY) / REGION_H) * COLS + col];
+  // A hall is one place, however wide it is.
+  if (place.hall) return world.places.find(({ hall }) => hall === place.hall);
   return place.filler ? undefined : place;
 }

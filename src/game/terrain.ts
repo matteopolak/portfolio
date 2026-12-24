@@ -13,7 +13,7 @@ import {
   SKY,
   Tile,
   COLS,
-  ROWS,
+  DEEP,
   type World,
 } from './generate.ts';
 import {
@@ -27,6 +27,7 @@ import {
   T,
   type Rgb,
 } from './pix.ts';
+import './halls.ts';
 import { regionById } from './regions.ts';
 import { texture } from './textures.ts';
 import type { Region } from './types.ts';
@@ -115,7 +116,7 @@ export class Terrain {
     const col = Math.max(0, Math.min(COLS - 1, Math.floor(wx / SCENE_W)));
     const row = Math.max(
       0,
-      Math.min(ROWS - 1, Math.floor((wy - TOP) / SCENE_H))
+      Math.min(DEEP - 1, Math.floor((wy - TOP) / SCENE_H))
     );
     return row * COLS + col;
   }
@@ -130,7 +131,7 @@ export class Terrain {
     look.region.scene(
       new Pen(g),
       random(seed),
-      place.machine * T - place.x * T
+      (place.hall ? 20 : place.machine - place.x) * T
     );
     look.scene = g.getImageData(0, 0, SCENE_W, SCENE_H).data;
     return look.scene;
@@ -141,7 +142,7 @@ export class Terrain {
     const front = makeCanvas(CHUNK_W, CHUNK_H);
     const rock = new Uint8Array(CHUNK_W * CHUNK_H * 3);
     const looks = new Uint8Array(CHUNK_W * CHUNK_H);
-    const g = context(back);
+    const g = context(back, true);
     const image = g.createImageData(CHUNK_W, CHUNK_H);
     const { data } = image;
     const x0 = cx * CHUNK_W;
@@ -217,7 +218,7 @@ export class Terrain {
   ) {
     const ox = chunk.cx * CHUNK_W;
     const oy = TOP + (chunk.cy - 1) * CHUNK_H;
-    const g = context(chunk.front);
+    const g = context(chunk.front, true);
     const image = g.createImageData(w, h);
     const { data } = image;
     const pad = 4;
@@ -404,7 +405,7 @@ export class Terrain {
             cx + dx >= 0 &&
             cx + dx < MAP_W / 20 &&
             cy + dy >= 0 &&
-            cy + dy <= ROWS
+            cy + dy <= DEEP
           )
             yield [cx + dx, cy + dy];
   }
@@ -440,7 +441,7 @@ export class Terrain {
     const last = Math.floor((y + h - TOP) / CHUNK_H) + 1;
     for (
       let cy = Math.max(0, Math.floor((y - TOP) / CHUNK_H) + 1);
-      cy <= Math.min(ROWS, last);
+      cy <= Math.min(DEEP, last);
       cy++
     )
       for (

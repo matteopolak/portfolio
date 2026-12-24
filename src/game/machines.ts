@@ -1,0 +1,1095 @@
+/*
+ * The machines, one idea each. All are drawn every frame from the clock alone,
+ * with their bottom middle at (0, 0), in about 220 by 130 pixels. Whatever
+ * moves starts and ends behind something, and loops without a jump.
+ */
+import {
+  ball,
+  blink,
+  CREAM,
+  crate,
+  ease,
+  figure,
+  inside,
+  K,
+  lever,
+  moved,
+  span,
+} from './parts.ts';
+import { hash, type Pen } from './pix.ts';
+import type { MachineState } from './types.ts';
+
+type Point = readonly [number, number];
+
+/** A gear with its teeth turning. */
+function gear(p: Pen, x: number, y: number, r: number, a: number, c: string) {
+  const teeth = Math.max(6, Math.round(r * 0.9));
+  for (let i = 0; i < teeth; i++) {
+    const b = a + (i / teeth) * Math.PI * 2;
+    p.rect(x + Math.cos(b) * r - 1.5, y + Math.sin(b) * r - 1.5, 3, 3, c);
+  }
+  p.disc(x, y, r - 1, c);
+  p.disc(x, y, Math.max(1, r * 0.35), K);
+}
+
+function bubble(
+  p: Pen,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  tail: number,
+  fill = CREAM
+) {
+  p.rect(x + 2, y, w - 4, h, K);
+  p.rect(x, y + 2, w, h - 4, K);
+  p.poly(
+    [
+      [tail - 5, y + h - 1],
+      [tail + 5, y + h - 1],
+      [tail, y + h + 6],
+    ],
+    K
+  );
+  p.rect(x + 2, y + 1, w - 4, h - 2, fill);
+  p.rect(x + 1, y + 2, w - 2, h - 4, fill);
+  p.poly(
+    [
+      [tail - 3, y + h - 1],
+      [tail + 3, y + h - 1],
+      [tail, y + h + 3],
+    ],
+    fill
+  );
+}
+
+/* quasi: something with too many eyes eats an expression and says the answer. */
+export function quasi(p: Pen, s: MachineState) {
+  const src = ['1', '+', '2', '*', '3'];
+  const loop = moved(s, 0.15, 1, 2) % 1;
+  const at = loop * 8;
+  const n = Math.floor(at);
+  const u = at - n;
+  const eating = n < src.length;
+  // Opens for the bite, snaps shut, then two small chews.
+  const open = eating
+    ? u < 0.45
+      ? span(u, 0.1, 0.42) * 22
+      : u < 0.54
+        ? 22 * (1 - (u - 0.45) / 0.09)
+        : Math.abs(Math.sin((u - 0.54) * 13.6)) * 5
+    : n === 6
+      ? Math.sin(Math.min(1, u * 1.2) * Math.PI) * 15
+      : 0;
+  const up = Math.round(open * 0.3);
+  const jaw = Math.round(open * 0.7);
+  const breath = Math.round(Math.sin(s.t * 1.6));
+  const m = -46 - up;
+  const low = -46 + jaw;
+  const skin = ['#4c3350', '#75506c', '#a07a88'] as const;
+
+  // The lump of its back and shoulders, sitting on the ground.
+  inside(p, -80, -80, 160, 80, () => {
+    ball(p, 0, -4, 70, 36 + breath, skin);
+    for (let i = 0; i < 14; i++) {
+      const a = hash(i, 5) * 110 - 55;
+      p.disc(a, -6 - hash(i, 6) * 18, 1 + hash(i, 7) * 2, '#5d3f5a');
+    }
+  });
+  // The jaw, hanging from the cheeks.
+  p.rect(-49, m - 2, 98, low - m + 8, K);
+  p.rect(-48, m - 2, 96, low - m + 8, '#5d3f5a');
+  inside(p, -60, low, 120, 60, () =>
+    ball(p, 0, low, 48, 30, ['#4c3350', '#75506c', '#75506c'])
+  );
+  // Throat and tongue.
+  p.rect(-41, m - 2, 82, low - m + 7, '#2a0f1e');
+  p.ellipse(0, low + 4, 26, 5 + open * 0.12, '#a83a58');
+  p.rect(-1, low + 1, 2, 5, '#7c2440');
+  // What is being eaten flies in and is gone once the teeth meet.
+  if (eating && u < 0.52) {
+    const v = u / 0.45;
+    const x = v < 1 ? -92 + 92 * ease(v) : 0;
+    const y = v < 1 ? -34 - Math.sin(v * Math.PI) * 34 - 8 * v : -42;
+    p.box(x - 7, y - 7, 14, 14, '#d8d0b8', K, CREAM, '#a89a80');
+    p.text(src[n], x, y - 5, '#5a3a5a', { align: 'center' });
+  }
+  // Lower teeth are part of the jaw.
+  p.rect(-44, low + 5, 88, 4, '#c2607a');
+  (
+    [
+      [-38, 7, 8],
+      [-29, 9, 12],
+      [-17, 7, 7],
+      [-6, 8, 10],
+      [5, 6, 6],
+      [14, 9, 11],
+      [26, 8, 8],
+      [35, 6, 10],
+    ] as const
+  ).forEach(([x, w, h]) => {
+    p.poly(
+      [
+        [x - 1, low + 7],
+        [x + w * 0.35, low + 5 - h],
+        [x + w * 0.75, low + 5 - h],
+        [x + w + 1, low + 7],
+      ],
+      K
+    );
+    p.poly(
+      [
+        [x, low + 7],
+        [x + w * 0.4, low + 6 - h],
+        [x + w * 0.7, low + 6 - h],
+        [x + w, low + 7],
+      ],
+      '#d8cc9c'
+    );
+    p.rect(x + w * 0.6, low + 8 - h, 1, h - 2, '#a89868');
+  });
+  // The skull lifts as the jaw drops.
+  inside(p, -70, m - 80, 140, 80, () => {
+    ball(p, 0, m - 10, 55, 48, skin);
+    for (let i = 0; i < 12; i++) {
+      const a = hash(i, 1) * 90 - 45;
+      const b = m - 8 - hash(i, 2) * 34;
+      p.disc(a, b, 1 + hash(i, 3) * 2, '#5d3f5a');
+    }
+  });
+  p.rect(-50, m - 5, 100, 6, K);
+  p.rect(-49, m - 5, 98, 5, '#c2607a');
+  p.rect(-49, m - 5, 98, 1, '#e08a9a');
+  (
+    [
+      [-46, 8, 9],
+      [-35, 9, 15],
+      [-23, 7, 8],
+      [-13, 9, 11],
+      [-1, 7, 7],
+      [9, 9, 16],
+      [21, 8, 9],
+      [32, 10, 12],
+    ] as const
+  ).forEach(([x, w, h]) => {
+    const tip = x + w * (0.4 + hash(x, 4) * 0.2);
+    p.poly(
+      [
+        [x - 1, m - 1],
+        [x + w + 1, m - 1],
+        [tip + 2, m + h],
+        [tip - 2, m + h],
+      ],
+      K
+    );
+    p.poly(
+      [
+        [x, m - 1],
+        [x + w, m - 1],
+        [tip + 1, m + h - 1],
+        [tip - 1, m + h - 1],
+      ],
+      '#efe6c0'
+    );
+    p.rect(x + w - 3, m - 1, 2, h * 0.4, '#b8a878');
+  });
+  // Eyes: each blinks when it likes, all of them watch whoever comes near.
+  const dx = Math.max(-1, Math.min(1, s.dx / 70));
+  const dy = Math.max(-1, Math.min(1, s.dy / 60));
+  (
+    [
+      [-25, -21, 13, 0],
+      [13, -26, 17, 1.7],
+      [38, -14, 7, 3.1],
+      [-8, -44, 8, 4.4],
+      [-43, -10, 5, 5.2],
+    ] as const
+  ).forEach(([ex, ey, r, k]) => {
+    const y = m + ey;
+    const phase = (s.t * 0.31 + k * 0.23) % 1;
+    const shut = Math.max(0, 1 - Math.abs(phase - 0.5) / 0.03);
+    p.disc(ex, y, r + 2, '#4c3350');
+    p.disc(ex, y, r + 1, K);
+    p.disc(ex, y, r, '#efe6c8');
+    for (let i = 0; i < 3; i++)
+      p.line(
+        ex + (i - 1) * r * 0.5,
+        y + r * 0.86,
+        ex + (i - 1) * r * 0.3,
+        y + r * 0.55,
+        '#d07a7a'
+      );
+    const ix = ex + dx * r * 0.42;
+    const iy = y + dy * r * 0.36;
+    p.disc(ix, iy, r * 0.52, '#3f6a2c');
+    p.disc(ix, iy, r * 0.42, '#8fc048');
+    p.rect(ix - Math.max(1, r * 0.1), iy - r * 0.38, r * 0.22, r * 0.76, K);
+    p.rect(ix - r * 0.34, iy - r * 0.34, 2, 2, '#ffffff');
+    const lid = Math.max(shut, 0.22 + (eating && u > 0.45 ? 0.2 : 0));
+    inside(p, ex - r - 1, y - r - 1, r * 2 + 2, (r * 2 + 2) * lid, () => {
+      p.disc(ex, y, r + 1, K);
+      p.disc(ex, y, r, '#8a6078');
+    });
+  });
+  // The page it eats from, losing a line with every bite.
+  p.box(-114, -46, 34, 46, '#645a5e', K, '#9a9084');
+  p.box(-111, -52, 28, 34, CREAM, K, '#ffffff');
+  src.forEach((c, i) => {
+    if (i > n || (i === n && u < 0.02) || !eating)
+      p.text(c, -106 + (i % 3) * 8, -50 + Math.floor(i / 3) * 13, '#5a3a5a');
+  });
+  // Swallows, then says what it came to.
+  if (n === 5) p.ellipse(0, -22 + ease(u) * 14, 16, 6, '#8a6078');
+  if (n >= 6) {
+    const v = (at - 6) / 2;
+    p.g.save();
+    p.g.globalAlpha = Math.min(1, v * 8, (1 - v) * 4);
+    bubble(p, 62, -98 - v * 8, 26, 20, 70);
+    p.text('7', 75, -94 - v * 8, '#5a3a5a', { align: 'center' });
+    p.g.restore();
+  }
+  lever(p, 92, s);
+}
+
+/* basket: the client sends a note down the line, the server sends lunch back. */
+const fox = figure(
+  [
+    '...o.....o......',
+    '..oDo...oDo.....',
+    '..oDooooooDo....',
+    '..ooooooooooo...',
+    '.oookoooookoo...',
+    '.wooooooooooow..',
+    '.wwwoookkooww...',
+    '...wwwwwwww.....',
+    '....oooooo......',
+    '...ooowwooo...w.',
+    '..oooowwoooo.www',
+    '..oooowwoooo.ooo',
+    '..oDoowwooDo.ooo',
+    '..oDoooooodDoooo',
+    '..ooDDooDDooooo.',
+    '..kkk.kk.kkk....',
+  ],
+  { o: '#ee8038', D: '#a84a20', d: '#a84a20', w: CREAM, k: '#2a1826' }
+);
+const bear = figure(
+  [
+    '....wwwwwww....',
+    '...wwwwwwwww...',
+    '...wwwwwwwww...',
+    '....WwwwwwW....',
+    '....WWWWWWW....',
+    '..nn.nnnnn.nn..',
+    '..nNnnnnnnnNn..',
+    '...nnknnnknn...',
+    '...nnnsssnnn...',
+    '...nnsskssnn...',
+    '....nnsssnn....',
+    '...wwwwwwwww...',
+    '..nwwwrrrwwwn..',
+    '.nnwwwwwwwwwnn.',
+    '.nnwwwwwwwwwnn.',
+    '.nnwwwwwwwwwnn.',
+  ],
+  {
+    n: '#9a6238',
+    N: '#5c3823',
+    s: '#dba878',
+    k: '#2a1826',
+    w: '#ffffff',
+    W: '#c8d0dc',
+    r: '#e23d3d',
+  }
+);
+export function basket(p: Pen, s: MachineState) {
+  const t = moved(s, 0.11, 1, 2) % 1;
+  const go = span(t, 0.12, 0.36);
+  const back = span(t, 0.6, 0.84);
+  const along = go - back;
+  // Down behind the counter at one end, onto the blanket at the other.
+  const dip = span(t, 0.36, 0.42) - span(t, 0.54, 0.6) + (along > 0.5 ? 0 : 0);
+  const rest = 1 - span(t, 0.08, 0.13) + span(t, 0.83, 0.89);
+  const x = -52 + along * 118;
+  const line = -104 + 26 * ((x + 72) / 162) * (1 - (x + 72) / 162);
+  const y = line + 10 + dip * 52 + rest * 52;
+  const speed = Math.sin(go * Math.PI) - Math.sin(back * Math.PI);
+  const turn = along * 14;
+
+  // Two posts and the line between them.
+  for (const px of [-74, 92]) {
+    p.box(px - 3, -106, 7, 106, '#6b4128', K, '#a9713f');
+    p.rect(px - 1, -104, 1, 100, '#8a5a34');
+  }
+  // Blanket, client.
+  p.poly(
+    [
+      [-112, -6],
+      [-34, -6],
+      [-26, 0],
+      [-118, 0],
+    ],
+    '#c84a4a'
+  );
+  for (let i = 0; i < 6; i++) p.rect(-108 + i * 14, -6, 7, 6, '#f8f0dc');
+  p.rect(-116, -4, 88, 1, '#a83a3a');
+  const munch = t > 0.89 || t < 0.04;
+  p.sprite(fox(), -92, -2 + (munch && blink(s.t, 4) ? 1 : 0));
+  // Server: a stall with a cook who gets to work when the note arrives.
+  const busy = t > 0.4 && t < 0.58;
+  p.rect(44, -76, 64, 60, '#4b2f33');
+  for (let i = 0; i < 4; i++) p.rect(46, -64 + i * 13, 60, 1, '#6b4440');
+  p.rect(48, -56, 18, 2, '#a9713f');
+  p.disc(53, -60, 3, '#c84a4a');
+  p.disc(60, -60, 3, '#f0c860');
+  p.sprite(
+    bear(),
+    82 + (busy ? Math.sin(s.t * 14) * 2 : 0),
+    -26 - (busy ? Math.abs(Math.sin(s.t * 11)) * 2 : 0)
+  );
+  // The line runs over a wheel at each end.
+  p.cable(-72, -106, 90, -106, 5, '#3a2c30');
+  p.cable(-72, -100, 90, -100, 6, '#3a2c30');
+  for (const px of [-74, 92]) {
+    p.disc(px, -103, 7, K);
+    p.disc(px, -103, 6, '#8d93a6');
+    for (let k = 0; k < 3; k++) {
+      const a = turn + (k * Math.PI) / 3;
+      p.line(
+        px - Math.cos(a) * 5,
+        -103 - Math.sin(a) * 5,
+        px + Math.cos(a) * 5,
+        -103 + Math.sin(a) * 5,
+        '#4a4452'
+      );
+    }
+    p.disc(px, -103, 2, '#ffc93d');
+  }
+  // The basket swings back when it moves off.
+  const sway = -speed * 6 + Math.sin(s.t * 3) * (along % 1 ? 1 : 0);
+  const bx = x + sway;
+  p.line(x, line - 2, bx - 9, y + 2, '#5a3a1c');
+  p.line(x, line - 2, bx + 9, y + 2, '#5a3a1c');
+  const lunch = t > 0.5;
+  if (lunch) {
+    const left = 1 - span(t, 0.9, 0.99);
+    if (left > 0) {
+      const lift = (1 - left) * -8;
+      p.ellipse(bx - 5, y + 1 + lift, 5 * left, 5 * left, '#e0503c');
+      p.ellipse(bx + 4, y + lift, 6 * left, 5 * left, '#e0a050');
+      p.rect(bx + 1, y - 3 + lift, 6 * left, 1, '#fff0b0');
+      p.rect(bx - 6, y - 5 + lift, 1, 2 * left, '#4a7a3a');
+    }
+  } else {
+    // The note comes out of the client's paw and lies down in the basket.
+    const put = span(t, 0.02, 0.08);
+    const nx = -80 + (bx + 80) * put;
+    const ny = -22 + (y - 6 + 22) * put - Math.sin(put * Math.PI) * 14;
+    p.box(nx - 11, ny - 2, 22, 12, CREAM, K);
+    p.text('GET', nx, ny - 1, '#3568c8', { align: 'center' });
+  }
+  p.poly(
+    [
+      [bx - 14, y + 3],
+      [bx + 14, y + 3],
+      [bx + 10, y + 17],
+      [bx - 10, y + 17],
+    ],
+    K
+  );
+  p.poly(
+    [
+      [bx - 12, y + 4],
+      [bx + 12, y + 4],
+      [bx + 9, y + 16],
+      [bx - 9, y + 16],
+    ],
+    '#b07a3c'
+  );
+  for (let i = 0; i < 3; i++)
+    for (let k = 0; k < 5; k++)
+      if ((i + k) % 2) p.rect(bx - 9 + k * 4, y + 6 + i * 3, 3, 2, '#dba566');
+  p.rect(bx - 14, y + 2, 28, 3, '#e8b878');
+  // The counter in front of it.
+  p.box(40, -28, 72, 28, '#a9713f', K, '#dba566', '#6b4128');
+  for (let i = 0; i < 5; i++) p.rect(45 + i * 14, -22, 9, 18, '#8a5a34');
+  p.box(36, -31, 80, 5, '#ecc88c', K, '#fff0c8');
+  p.rect(40, -80, 4, 50, '#6b4128');
+  p.rect(108, -80, 4, 50, '#6b4128');
+  for (let i = 0; i < 8; i++) {
+    const c = i % 2 ? '#f8f0dc' : '#c84a4a';
+    p.rect(36 + i * 10, -90, 10, 13, c);
+    p.ellipse(41 + i * 10, -77, 5, 3, c);
+  }
+  p.rect(36, -91, 80, 1, K);
+  p.rect(36, -90, 80, 2, 'rgba(255,255,255,0.4)');
+  // A bell for every request.
+  const ring = t > 0.4 && t < 0.46;
+  p.rect(50, -32, 9, 1, K);
+  p.ellipse(54, -34, 5, 4, ring && blink(s.t, 8) ? '#fff4b0' : '#ffc93d');
+  p.rect(53, -39, 2, 2, '#d98a1f');
+  p.text('server', 76, -20, CREAM, { align: 'center', outline: '#5c3823' });
+  p.box(-60, -16, 34, 13, '#dba566', K, '#f0c890');
+  p.rect(-45, -4, 3, 4, '#6b4128');
+  p.text('client', -43, -15, '#3a2016', { align: 'center' });
+  if (t > 0.6 && t < 0.86)
+    p.text('200', bx, y + 18, '#c8ffce', { align: 'center', outline: K });
+  lever(p, 14, s);
+}
+
+/* Shopify: the assistant is the crane. It takes stock off the truck, shelves it
+ * and pulls the shutter down once the order is complete. */
+export function shopify(p: Pen, s: MachineState) {
+  const loop = moved(s, 0.3, 5, 1) % 5;
+  const n = Math.floor(loop);
+  const u = loop - n;
+  const slots: Point[] = [
+    [46, 0],
+    [82, 0],
+    [46, -38],
+    [82, -38],
+  ];
+  const colors = ['#b57a42', '#c98f52', '#a56a38', '#c07f4a'];
+  const carrying = n < 4;
+  const [tx, floor] = slots[Math.min(3, n)];
+  const from = -76;
+  const x = carrying
+    ? from + (tx - from) * (span(u, 0.34, 0.58) - span(u, 0.84, 1))
+    : from;
+  // The hook goes down into the truck, up, down into the shelf, up.
+  const high = -88;
+  const deep = carrying
+    ? (span(u, 0, 0.14) - span(u, 0.2, 0.34)) * 62 +
+      (span(u, 0.58, 0.72) - span(u, 0.76, 0.86)) * (floor - 24 - high)
+    : 0;
+  const y = high + deep;
+  const held = carrying && u > 0.17 && u < 0.74;
+
+  // Rack.
+  p.rect(32, -84, 78, 84, '#1f3526');
+  slots.slice(0, 4).forEach(([sx, sy], i) => {
+    if (loop > i + 0.74) crate(p, sx - 12, sy - 4, 24, colors[i]);
+  });
+  // Truck: the crate comes up from behind its side.
+  if (carrying && !held && u <= 0.17) crate(p, from - 12, -10, 24, colors[n]);
+  if (held) crate(p, x - 12, y + 24, 24, colors[n]);
+  // Claw.
+  p.rect(x - 1, -106, 1, y + 104, '#8d93a6');
+  p.rect(x + 1, -106, 1, y + 104, '#5a5468');
+  const grip = held ? 13 : 17;
+  p.box(x - 9, y - 9, 18, 6, '#ffc93d', K, '#fff0a8');
+  p.line(x - 8, y - 4, x - grip, y + 3, K, 3);
+  p.line(x + 8, y - 4, x + grip, y + 3, K, 3);
+  p.line(x - 8, y - 4, x - grip, y + 3, '#d7dbe6');
+  p.line(x + 8, y - 4, x + grip, y + 3, '#d7dbe6');
+  p.rect(x - grip, y + 3, 3, 7, '#d7dbe6');
+  p.rect(x + grip - 2, y + 3, 3, 7, '#d7dbe6');
+  // Truck body and cab.
+  p.box(-112, -38, 62, 28, '#2e7d4f', K, '#5ec26a', '#1f5a38');
+  p.rect(-108, -34, 54, 1, '#1f5a38');
+  p.text('stock', -81, -31, '#c8ffce', { align: 'center' });
+  p.box(-50, -32, 20, 22, '#f8f0dc', K, '#ffffff', '#c8b89a');
+  p.rect(-44, -28, 11, 8, '#8fd0ff');
+  p.rect(-44, -28, 4, 3, '#ffffff');
+  p.rect(-32, -14, 3, 3, '#ffc93d');
+  for (const wx of [-100, -66, -40]) {
+    p.disc(wx, -7, 7, K);
+    p.disc(wx, -7, 3, '#8d93a6');
+  }
+  // Rack front.
+  for (const sx of [30, 68, 106]) {
+    p.box(sx, -86, 5, 86, '#3a6a9a', K, '#6a9aca');
+    for (let k = 0; k < 9; k++) p.rect(sx + 2, -80 + k * 9, 1, 3, K);
+  }
+  for (const sy of [-3, -41]) p.box(30, sy, 81, 4, '#e07a2c', K, '#ffb070');
+  // Shutter: down, hides the crates while they leave, and up again.
+  if (n === 4) {
+    const shut = span(u, 0.05, 0.4) - span(u, 0.62, 0.95);
+    const h = Math.round(shut * 82);
+    inside(p, 32, -84, 78, h, () => {
+      p.rect(32, -84, 78, 84, '#8d93a6');
+      for (let k = -84; k < 0; k += 6) {
+        p.rect(32, k, 78, 1, '#d7dbe6');
+        p.rect(32, k + 5, 78, 1, '#5a5468');
+      }
+      p.box(48, -56, 46, 18, '#2e7d4f', K, '#5ec26a');
+      p.text('shipped', 71, -53, '#c8ffce', { align: 'center' });
+    });
+    if (h > 2) p.rect(32, -84 + h - 2, 78, 2, K);
+  }
+  // Gantry beam with its trolley, which is the assistant.
+  p.box(-114, -122, 230, 9, '#ffc93d', K, '#fff0a8', '#c8962c');
+  for (let k = -110; k < 112; k += 14)
+    p.poly(
+      [
+        [k, -114],
+        [k + 5, -114],
+        [k + 9, -121],
+        [k + 4, -121],
+      ],
+      '#3a3248'
+    );
+  p.box(x - 16, -118, 32, 20, '#3a4a5a', K, '#8aa4ba', '#22303c');
+  p.rect(x - 12, -114, 24, 11, '#10201a');
+  const look = held ? Math.sign(tx - x) : 0;
+  const lid = blink(s.t + 0.2, 0.18) || s.t % 2.9 > 0.12 ? 5 : 1;
+  p.rect(x - 7 + look, -111 + (5 - lid), 4, lid, '#7affa8');
+  p.rect(x + 3 + look, -111 + (5 - lid), 4, lid, '#7affa8');
+  for (const w of [-10, 10]) {
+    p.disc(x + w, -122, 4, K);
+    p.disc(x + w, -122, 2, '#d7dbe6');
+  }
+  // It says what it is doing.
+  const talk = carrying
+    ? ['move 12', 'to Ottawa', 'reorder', 'PO sent'][n]
+    : 'done!';
+  const bw = p.width(talk) + 12;
+  const left = Math.max(-108, Math.min(28 - bw, x + 22));
+  p.g.save();
+  p.g.globalAlpha = Math.min(1, u * 10, (1 - u) * 10);
+  bubble(
+    p,
+    left,
+    -106,
+    bw,
+    16,
+    Math.max(left + 8, Math.min(left + bw - 8, x + 24))
+  );
+  p.text(talk, left + bw / 2, -104, '#1f5a38', { align: 'center' });
+  p.g.restore();
+  lever(p, 8, s);
+}
+
+/* Owl: the compiler is one. It swallows source, drops ones and zeroes down the
+ * slide, and the optimizer presses them into gold. */
+export function owl(p: Pen, s: MachineState) {
+  const hot = s.run < 6;
+  const t = moved(s, 1, 12, 1);
+  const cx = -72;
+  const beat = (t * 0.8) % 1;
+  const gulp = Math.max(0, Math.sin(beat * Math.PI * 2)) * 5;
+  const flap = hot ? Math.sin(s.t * 18) * 9 : Math.sin(s.t * 1.5) * 1.5;
+
+  // Source flies in from the left and into the beak.
+  const words = ['let', 'fn', 'x*7', '{ }', 'if'];
+  for (let k = 0; k < 3; k++) {
+    const v = (t * 0.8 + k) / 3;
+    const n = Math.floor(v) * 3 + k;
+    const w = v % 1;
+    const x = -128 + (cx + 128) * w;
+    const y = -112 - Math.sin(w * Math.PI) * 14 + 34 * w * w;
+    p.g.save();
+    p.g.globalAlpha = Math.min(1, w * 6, (1 - w) * 14);
+    p.text(words[n % 5], x, y, '#ffe9c4', { align: 'center', outline: K });
+    p.g.restore();
+  }
+  // Tail, legs, perch.
+  p.box(cx - 34, -9, 72, 9, '#5a3448', K, '#a06a72');
+  for (const f of [-14, 10]) {
+    p.rect(cx + f, -18, 5, 9, '#d98a1f');
+    for (const q of [-3, 1, 5]) p.rect(cx + f + q, -11, 3, 4, '#ffc93d');
+  }
+  // Wings of riveted plates behind the body.
+  for (const side of [-1, 1]) {
+    const tip = cx + side * (37 + Math.abs(flap) * 0.6);
+    p.poly(
+      [
+        [cx + side * 20, -74],
+        [tip, -58 - flap],
+        [tip - side * 3, -34 - flap],
+        [cx + side * 20, -24],
+      ],
+      K
+    );
+    p.poly(
+      [
+        [cx + side * 20, -72],
+        [tip - side * 2, -57 - flap],
+        [tip - side * 5, -36 - flap],
+        [cx + side * 20, -26],
+      ],
+      '#8a4a30'
+    );
+    for (let q = 0; q < 3; q++)
+      p.line(
+        cx + side * 23,
+        -62 + q * 11,
+        tip - side * 5,
+        -52 + q * 7 - flap,
+        '#c47c50'
+      );
+  }
+  ball(p, cx, -52, 27, 38, ['#7c4a3c', '#b8713e', '#d89a5c']);
+  // Belly window with the passes turning inside.
+  p.disc(cx, -36, 16, K);
+  p.disc(cx, -36, 14, '#2a1826');
+  gear(p, cx - 5, -39, 7, t * 2, '#d7dbe6');
+  gear(p, cx + 6, -31, 5, -t * 2.8 + 0.4, '#ffc93d');
+  p.rect(cx - 9, -46, 4, 1, '#fff4dc');
+  // Face.
+  for (const side of [-1, 1]) {
+    p.poly(
+      [
+        [cx + side * 24, -98],
+        [cx + side * 7, -84],
+        [cx + side * 22, -74],
+      ],
+      K
+    );
+    p.poly(
+      [
+        [cx + side * 22, -95],
+        [cx + side * 9, -84],
+        [cx + side * 21, -77],
+      ],
+      '#7c4a3c'
+    );
+    const ex = cx + side * 12;
+    p.disc(ex, -74, 13, K);
+    p.disc(ex, -74, 12, '#f0d8b0');
+    gear(p, ex, -74, 9, side * t * 1.6, hot ? '#ffc93d' : '#d98a1f');
+    p.disc(ex, -74, 5, K);
+    p.rect(ex - 3, -77, 2, 2, '#ffffff');
+    const shut = s.t % 3.4 < 0.14;
+    if (shut) {
+      p.disc(ex, -74, 12, '#b8713e');
+      p.rect(ex - 10, -74, 20, 1, K);
+    }
+  }
+  p.poly(
+    [
+      [cx - 6, -70],
+      [cx + 6, -70],
+      [cx, -60 - gulp * 0.3],
+    ],
+    '#ffc93d'
+  );
+  p.poly(
+    [
+      [cx - 4, -64 + gulp],
+      [cx + 4, -64 + gulp],
+      [cx, -58 + gulp],
+    ],
+    '#d98a1f'
+  );
+
+  // Bits tumble down the slide.
+  const slide = (x: number) => -52 + (x + 48) * 0.1;
+  const bit = (n: number) => (hash(n, 2) > 0.5 ? '1' : '0');
+  p.line(-40, slide(-40) + 14, -34, 0, '#3a1f33', 3);
+  p.line(-6, slide(-6) + 14, -6, 0, '#3a1f33', 3);
+  p.line(-50, slide(-50) + 11, 14, slide(14) + 11, K, 6);
+  p.line(-50, slide(-50) + 11, 14, slide(14) + 11, '#a06a72', 4);
+  p.line(-50, slide(-50) + 9, 14, slide(14) + 9, '#e0a898');
+  // The mouths, a good deal taller than what goes through them.
+  p.poly(
+    [
+      [-2, -70],
+      [12, -64],
+      [12, -38],
+      [-2, -34],
+    ],
+    K
+  );
+  p.poly(
+    [
+      [0, -67],
+      [10, -62],
+      [10, -40],
+      [0, -37],
+    ],
+    '#5c3010'
+  );
+  p.rect(-2, -71, 3, 38, '#ffe08a');
+  inside(p, -48, -80, 58, 80, () => {
+    for (let k = 0; k < 6; k++) {
+      const v = (t * 0.32 + k / 6) % 1;
+      const lap = Math.floor(t * 0.32 + k / 6);
+      const x = -58 + v * 76;
+      p.text(
+        bit(lap * 6 + k),
+        x,
+        slide(x) - 1 - Math.abs(Math.sin(v * 22)) * 3,
+        '#e8e4f0',
+        { align: 'center', outline: K }
+      );
+    }
+  });
+  p.box(-54, -66, 9, 30, '#7c4a3c', K, '#d89a5c');
+
+  // The optimizer: a stove with two rollers on top of the fire.
+  p.g.save();
+  for (let k = 0; k < 3; k++) {
+    const v = (t * 0.5 + k / 3) % 1;
+    p.g.globalAlpha = 0.45 * (1 - v);
+    p.disc(42 + Math.sin(v * 5 + k) * 4, -108 - v * 22, 3 + v * 6, '#e8d8c8');
+  }
+  p.g.restore();
+  p.box(37, -108, 11, 18, '#5a5468', K, '#8d93a6');
+  p.rect(35, -110, 15, 4, '#8d93a6');
+  p.box(8, -92, 50, 92, '#d98a1f', K, '#ffe08a', '#8a4a10');
+  p.rect(9, -4, 48, 3, '#8a4a10');
+  p.text('-O2', 33, -89, K, { align: 'center' });
+  p.rect(12, -76, 42, 48, K);
+  for (const [y, way] of [
+    [-66, 1],
+    [-38, -1],
+  ] as const) {
+    p.disc(33, y, 9, '#4a4452');
+    p.disc(33, y, 7, '#a8adbe');
+    for (let k = 0; k < 4; k++) {
+      const a = t * 3 * way + (k * Math.PI) / 2;
+      p.rect(33 + Math.cos(a) * 4.6 - 1, y + Math.sin(a) * 4.6 - 1, 2, 2, K);
+    }
+  }
+  // Bits go in white on the left and leave gold on the right.
+  inside(p, 12, -76, 42, 48, () => {
+    for (let k = 0; k < 3; k++) {
+      const v = (t * 0.32 * 1.8 + k / 3) % 1;
+      const x = 6 + v * 54;
+      p.text(bit(k + 40), x, -57, x > 33 ? '#ffc93d' : '#e8e4f0', {
+        align: 'center',
+      });
+    }
+  });
+  p.box(14, -24, 38, 18, K, '#8a4a10');
+  for (let k = 0; k < 6; k++) {
+    const h = 5 + Math.abs(Math.sin(s.t * 9 + k * 2)) * (hot ? 9 : 5);
+    p.rect(16 + k * 6, -7 - h, 4, h, k % 2 ? '#ffe08a' : '#f0662e');
+  }
+  // Gold hops out and into the chest.
+  p.box(80, -20, 34, 20, '#8a5a34', K, '#c08a50', '#5c3823');
+  p.poly(
+    [
+      [80, -20],
+      [114, -20],
+      [118, -36],
+      [84, -36],
+    ],
+    '#5c3823'
+  );
+  p.rect(82, -19, 30, 3, '#2a1826');
+  for (let k = 0; k < 9; k++)
+    p.disc(85 + k * 3.2, -21 - (k % 3) * 2, 2, k % 2 ? '#ffc93d' : '#ffe08a');
+  for (let k = 0; k < 2; k++) {
+    const q = t * 0.7 + k / 2;
+    const v = q % 1;
+    const x = 54 + v * 42;
+    const y = -54 - Math.sin(v * Math.PI) * 22 + v * v * 36;
+    if (v > 0.06 && v < 0.97) {
+      p.head(bit(Math.floor(q) * 2 + k), x, y - 4, '#ffc93d', {
+        align: 'center',
+        outline: '#8a4a10',
+      });
+      if (blink(s.t + k, 5)) p.rect(x + 5, y - 5, 2, 2, '#ffffff');
+    }
+  }
+  p.box(54, -66, 11, 28, '#5c3010', K, '#ffe08a');
+  p.rect(63, -68, 3, 32, '#ffe08a');
+  p.box(80, -17, 34, 17, '#8a5a34', K, '#c08a50', '#5c3823');
+  p.rect(94, -15, 6, 7, '#ffc93d');
+  p.rect(96, -13, 2, 3, K);
+  lever(p, 70, s);
+}
+
+/* wary: values queue up, one stops in the arch and is scanned from top to
+ * bottom, and only then goes on. The trapdoor waits one stop further. */
+export function wary(p: Pen, s: MachineState) {
+  const items: [string, boolean][] = [
+    ['"me@x"', true],
+    ['-1', false],
+    ['42', true],
+    ['""', false],
+    ['[1,2]', true],
+  ];
+  const gap = 52;
+  const deck = -18;
+  const steps = moved(s, 0.4, items.length, 1);
+  const u = steps % 1;
+  const go = span(u, 0, 0.4);
+  const walk = u < 0.4;
+  const gone = gap * (Math.floor(steps) + go);
+  const scan = Math.max(0, Math.min(1, (u - 0.46) / 0.32));
+  const known = u > 0.8;
+  const rearm = span(u, 0.84, 0.99);
+  const queue = items.map(([v, ok], i) => ({
+    v,
+    ok,
+    i,
+    x: -153 + ((i * gap + gone) % (gap * items.length)),
+  }));
+  const at = (x: number) =>
+    queue.find((item) => Math.abs(item.x - x) < (walk ? 0 : 1));
+  const judged = at(3);
+  const next = at(55);
+  const falling = next && !next.ok ? Math.max(0, u - 0.46) : 0;
+  const open = next && !next.ok ? span(u, 0.41, 0.46) - span(u, 0.8, 0.95) : 0;
+
+  for (const x of [-104, 104]) {
+    p.box(x - 12, -70, 24, 54, '#54585e', K, '#8b9094');
+    p.rect(x - 8, -62, 16, 46, '#1e2124');
+  }
+  p.rect(38, deck, 36, 18, '#0e0f12');
+  inside(p, -103, -90, 206, 90, () => {
+    for (const { v, ok, i, x } of queue) {
+      const seen = x > 4 || (x > 2 && known);
+      const fall = !ok && x > 54 && x < 56 ? falling : 0;
+      if (!ok && x > 56) continue;
+      // Hangs there for a moment before it goes.
+      const y = deck - 24 + Math.max(0, fall - 0.05) ** 2 * 700;
+      if (y > 0) continue;
+      const step = walk ? Math.sin(go * Math.PI * 5 + i) : 0;
+      const w = Math.max(20, p.width(v) + 8);
+      const cheer = ok && x > 2 && x < 4 && known;
+      const top =
+        y -
+        (cheer ? Math.abs(Math.sin((u - 0.8) * 32)) * 5 : 0) -
+        Math.abs(step) * 1.5;
+      for (const side of [-1, 1]) {
+        const swing = fall ? side * 2 + Math.sin(s.t * 30) : side * step * 4;
+        p.line(x + side * 4, top + 17, x + side * 4 + swing, top + 23, K, 2);
+        p.rect(x + side * 4 + swing - 1, top + 22, 4, 2, K);
+      }
+      const arms = fall ? -9 + Math.sin(s.t * 40) * 2 : cheer ? -8 : 3;
+      for (const side of [-1, 1])
+        p.line(
+          x + (side * w) / 2,
+          top + 9,
+          x + side * (w / 2 + 4),
+          top + 9 + arms + side * step * 2,
+          K,
+          2
+        );
+      p.box(
+        x - w / 2,
+        top,
+        w,
+        18,
+        seen ? (ok ? '#d2f4c8' : '#ffc8c0') : CREAM,
+        K,
+        '#ffffff',
+        '#c8b89a'
+      );
+      p.text(v, x, top + 6, K, { align: 'center' });
+      const shut = (s.t * 0.4 + i * 0.3) % 1 < 0.05;
+      // The one in the arch follows the beam with its eyes.
+      const look = x > 2 && x < 4 && scan > 0 && !known ? scan * 2 - 1 : 0;
+      for (const side of [-1, 1])
+        p.rect(x + side * 4 - 1, top + 3 + look, 2, shut ? 1 : fall ? 3 : 2, K);
+    }
+  });
+
+  // The arch. Its bar goes down with the beam, then back up without it.
+  const bar = deck - 30 + (known ? 1 - rearm : scan) * 28;
+  const lit = scan > 0 && !known;
+  if (lit) {
+    p.poly(
+      [
+        [-20, bar],
+        [26, bar],
+        [26, bar + 2],
+        [-20, bar + 2],
+      ],
+      '#ff6a5a'
+    );
+    p.rect(-20, bar - 4, 46, 4, 'rgba(255,90,90,0.22)');
+    p.rect(-20, bar + 2, 46, 3, 'rgba(255,90,90,0.3)');
+  }
+  for (const x of [-33, 27]) {
+    p.box(x, -96, 12, 80, '#3c4148', K, '#8b9094');
+    p.rect(x + 5, -90, 2, 70, '#1e2124');
+    p.box(x + 1, bar - 3, 10, 8, lit ? '#ff6a5a' : '#8b9094', K, '#ffffff');
+  }
+  p.box(-38, -112, 82, 20, '#ffc93d', K, '#fff0a8', '#c8a23c');
+  p.text('wary', 3, -108, K, { align: 'center' });
+  const verdict = known && judged ? judged.ok : undefined;
+  for (const [x, on, c] of [
+    [-26, verdict === false, '#ff5a4a'],
+    [32, verdict === true, '#7af08a'],
+  ] as const) {
+    p.disc(x, -118, 5, K);
+    p.disc(x, -118, 4, on ? c : '#3a3a40');
+    if (on) {
+      p.g.save();
+      p.g.globalAlpha = 0.3;
+      p.disc(x, -118, 10, c);
+      p.g.restore();
+    }
+  }
+  if (verdict !== undefined) {
+    const up = span(u, 0.8, 0.88);
+    p.g.save();
+    p.g.globalAlpha = up;
+    p.text(
+      verdict ? 'valid' : 'nope',
+      3,
+      -82 - up * 6,
+      verdict ? '#7af08a' : '#ff8a7a',
+      {
+        align: 'center',
+        outline: K,
+      }
+    );
+    p.g.restore();
+  }
+
+  // Walkway in front, with the two flaps of the trapdoor.
+  p.box(-116, deck, 154, 18, '#6b7076', K, '#b9bec2', '#3c4148');
+  p.box(74, deck, 43, 18, '#6b7076', K, '#b9bec2', '#3c4148');
+  p.box(38, deck + 8, 36, 10, '#6b7076', K, undefined, '#3c4148');
+  for (let k = -112; k < 112; k += 12)
+    p.poly(
+      [
+        [k, -3],
+        [k + 5, -3],
+        [k + 10, -8],
+        [k + 5, -8],
+      ],
+      '#ffc93d'
+    );
+  for (const side of [-1, 1]) {
+    p.g.save();
+    p.g.translate(56 + side * 18, deck + 2);
+    p.g.rotate(-side * open * 1.45);
+    p.rect(side > 0 ? -18 : 0, -2, 18, 5, K);
+    p.rect(side > 0 ? -17 : 1, -1, 16, 3, '#ffc93d');
+    p.g.restore();
+  }
+  for (const x of [-104, 104]) {
+    for (let k = 0; k < 4; k++) {
+      const sway = walk ? Math.sin(s.t * 9 + k) * 1.5 : 0;
+      p.poly(
+        [
+          [x - 8 + k * 4, -62],
+          [x - 5 + k * 4, -62],
+          [x - 5 + k * 4 + sway, -20],
+          [x - 8 + k * 4 + sway, -20],
+        ],
+        k % 2 ? '#8fb0a0' : '#6d8a7e'
+      );
+    }
+    p.rect(x - 6, -68, 12, 3, '#7af08a');
+  }
+  lever(p, -64, s);
+}
+
+/* axum-codec: the hand turns to the format that was asked for, and the same
+ * value comes back in it. */
+export function axum(p: Pen, s: MachineState) {
+  const kinds = [
+    ['json', '{ "n": 7 }', '#ffc93d'],
+    ['yaml', 'n: 7', '#6ad08a'],
+    ['toml', 'n = 7', '#ff8a7a'],
+    ['cbor', 'a1 61 6e 07', '#7ac0ff'],
+    ['msgpack', '81 a1 6e 07', '#c89aff'],
+  ] as const;
+  // Not in order, so that the hand has somewhere to go.
+  const asked = [0, 2, 4, 1, 3];
+  const loop = moved(s, 0.3, 5, 1);
+  const n = Math.floor(loop) % 5;
+  const u = loop % 1;
+  const pick = asked[n];
+  const [name, body, c] = kinds[pick];
+  const slice = (Math.PI * 2) / 5;
+  // Two slices on every time, past the mark a little and back.
+  const turn = span(u, 0.16, 0.4);
+  const settle =
+    u > 0.4 ? Math.sin((u - 0.4) * 60) * Math.exp((0.4 - u) * 26) : 0;
+  const angle = (n - 1 + turn) * 2 * slice + settle * 0.16;
+  const locked = u > 0.4;
+
+  // The value on its way through the pipe under the dial.
+  p.box(-112, -24, 224, 14, '#345a9c', K, '#7aa4e0', '#1a2f60');
+  for (const x of [-96, -62, 52, 86])
+    p.box(x, -27, 6, 20, '#26407a', K, '#5080c0');
+  for (const x of [-104, 96]) p.box(x, -10, 8, 10, '#1a2348', K);
+  // Cabinet.
+  p.box(-42, -104, 84, 104, '#2c4a8c', K, '#7aa4e0', '#16285a');
+  p.box(-36, -12, 72, 8, '#1a2348', K);
+  for (let i = 0; i < 5; i++)
+    p.rect(
+      -31 + i * 14,
+      -10,
+      8,
+      3,
+      i === pick && locked ? kinds[i][2] : '#33406a'
+    );
+  // The dial: one coloured slice for each format.
+  const { g } = p;
+  g.save();
+  g.translate(0, -60);
+  p.disc(0, 0, 39, K);
+  p.disc(0, 0, 37, '#e0a040');
+  p.disc(0, 0, 34, K);
+  kinds.forEach(([label, , color], i) => {
+    const mid = i * slice - Math.PI / 2;
+    const on = locked && i === pick;
+    g.fillStyle = on ? color : '#f0e6cc';
+    g.beginPath();
+    g.moveTo(0, 0);
+    g.arc(0, 0, 33, mid - slice / 2 + 0.03, mid + slice / 2 - 0.03);
+    g.fill();
+    g.fillStyle = color;
+    g.beginPath();
+    g.arc(0, 0, 33, mid - slice / 2 + 0.03, mid + slice / 2 - 0.03);
+    g.arc(0, 0, 28, mid + slice / 2 - 0.03, mid - slice / 2 + 0.03, true);
+    g.fill();
+    p.text(
+      label === 'msgpack' ? 'msg' : label,
+      Math.cos(mid) * 20,
+      Math.sin(mid) * 20 - 5,
+      K,
+      { align: 'center' }
+    );
+  });
+  g.rotate(angle);
+  g.fillStyle = K;
+  g.beginPath();
+  g.moveTo(-4.5, 8);
+  g.lineTo(0, -31);
+  g.lineTo(4.5, 8);
+  g.fill();
+  g.fillStyle = '#e23d3d';
+  g.beginPath();
+  g.moveTo(-2.8, 6.5);
+  g.lineTo(0, -27);
+  g.lineTo(2.8, 6.5);
+  g.fill();
+  g.restore();
+  p.disc(0, -60, 5, K);
+  p.disc(0, -60, 3, '#ffe08a');
+  // The question goes in on the left.
+  const ask = span(u, 0, 0.12) - span(u, 0.86, 0.97);
+  p.box(-54, -84, 12, 40, '#26407a', K, '#5080c0');
+  inside(p, -116, -84, 64, 44, () => {
+    const x = -52 - ask * 60;
+    p.box(x, -78, 68, 28, CREAM, K, '#ffffff', '#d8c8a8');
+    p.rect(x + 1, -77, 4, 26, c);
+    p.text('Accept:', x + 8, -76, '#8a7a8a');
+    p.text(name, x + 8, -65, '#26407a');
+  });
+  // The answer rolls out on the right.
+  const out = span(u, 0.46, 0.7) - span(u, 0.88, 0.99);
+  const w = 70;
+  p.box(42, -84, 12, 40, '#26407a', K, '#5080c0');
+  inside(p, 52, -84, 66, 44, () => {
+    const x = 52 - w + out * (w - 5);
+    p.box(x, -78, w, 28, CREAM, K, '#ffffff', '#d8c8a8');
+    p.rect(x + 1, -77, w - 2, 5, c);
+    p.text(body, x + w / 2, -68, '#26304a', { align: 'center' });
+  });
+  // What goes round inside never changes.
+  for (const [from, to, a, b] of [
+    [-116, -34, 0.02, 0.4],
+    [34, 116, 0.4, 0.78],
+  ] as const) {
+    if (u < a || u > b) continue;
+    const x = from + (to - from) * ((u - a) / (b - a));
+    inside(p, from < 0 ? -112 : 42, -40, 70, 40, () => {
+      p.ellipse(x, -17, 9, 6, K);
+      p.ellipse(x, -17, 8, 5, '#ffe08a');
+      p.text('7', x, -22, K, { align: 'center' });
+    });
+  }
+  lever(p, 70, s);
+}
