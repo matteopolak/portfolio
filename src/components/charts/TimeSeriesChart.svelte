@@ -179,13 +179,7 @@
           bind:this={tip}
           transform="translate({tipX} {layout.plot.y1 + 4})"
         >
-          <rect
-            x="0"
-            y="0"
-            width={tipWidth}
-            height={rows.length * 18 + 10}
-            rx="6"
-          />
+          <rect x="0" y="0" width={tipWidth} height={rows.length * 18 + 10} />
           {#each rows as row, i}
             <text x="8" y={18 + i * 18}
               >{row.name}: {formatValue(row.point.v)}</text
@@ -331,7 +325,6 @@
   .legend button {
     padding: 0.1rem 0.25rem;
     border: 0;
-    border-radius: var(--radius-xs);
     background: none;
     color: inherit;
     cursor: pointer;
@@ -351,7 +344,7 @@
 
   .tip rect {
     fill: var(--paper-bright);
-    stroke: var(--card-border);
+    stroke: var(--rule);
     filter: drop-shadow(0 4px 10px oklch(0% 0 0 / 0.06));
   }
 

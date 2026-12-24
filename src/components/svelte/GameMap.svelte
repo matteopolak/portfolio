@@ -3,19 +3,24 @@
   import type { Game } from '../../game/game.ts';
   import { drawParchment } from '../../game/world/chart.ts';
   import { direction } from '../../game/engine/menu.ts';
+  import type { Brand } from '../../game/art/buttons.ts';
+  import PadKey from './PadKey.svelte';
   import Pixels from './Pixels.svelte';
 
   const {
     map,
     px,
+    brand,
     draw,
     onclose,
     onwarp,
     onhall,
     onrestart,
   }: {
-    map: ReturnType<Game['map']>;
+    map: ReturnType<Game['atlas']['map']>;
     px: number;
+    /** Whose controller is in use, if one is. */
+    brand?: Brand;
     draw: (canvas: HTMLCanvasElement) => void;
     onclose: () => void;
     /** Without an id: up to the surface. */
@@ -82,7 +87,7 @@
   }
 
   /** Zooms, and keeps what is under (px, py) of the frame where it is. */
-  function zoom(by: number, mx = view.w / 2, my = view.h / 2) {
+  export function zoom(by: number, mx = view.w / 2, my = view.h / 2) {
     const next = clamp(look.zoom * by, 1, 8);
     const x = look.x + (mx - view.w / 2) / wide;
     const y = look.y + (my - view.h / 2) / high;
@@ -328,7 +333,10 @@
       class="mark close"
       aria-label="Close the map"
       onclick={() => leave(onclose)}
-      ><Pixels icon="cross" size="var(--px)" /></button
+      >{#if brand}<PadKey name="B" {brand} />{/if}<Pixels
+        icon="cross"
+        size="var(--px)"
+      /></button
     >
     <div class="zoom">
       <button

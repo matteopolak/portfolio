@@ -23,14 +23,12 @@ import {
 import { createToolRegistry } from '../src/lib/webmcp/registry.ts';
 import {
   createRunCodeTool,
-  resolveTheme,
   createSiteTools,
   toolsForPage,
   type AgentData,
   type ToolDeps,
 } from '../src/lib/webmcp/tools.ts';
 import { findModelContext } from '../src/lib/webmcp/types.ts';
-import { defaultTheme, themes } from '../src/lib/themes.ts';
 import type { RunTarget } from '../src/lib/run-target.ts';
 
 const config = parse(
@@ -248,14 +246,6 @@ test('truncate flags cut text', () => {
   assert.deepEqual(truncate('abcdef', 3), { text: 'abc', truncated: true });
 });
 
-test('resolveTheme finds by id, name or next', () => {
-  assert.equal(resolveTheme('Midnight', defaultTheme)?.id, 'midnight');
-  assert.equal(resolveTheme(' moss ', defaultTheme)?.id, 'moss');
-  assert.equal(resolveTheme('next', defaultTheme), themes[1]);
-  assert.equal(resolveTheme('next', themes.at(-1)!), themes[0]);
-  assert.equal(resolveTheme('nope', defaultTheme), undefined);
-});
-
 test('findModelContext prefers document and falls back to navigator', () => {
   const doc = { modelContext: { registerTool() {} } };
   const nav = { modelContext: { registerTool() {} } };
@@ -266,8 +256,7 @@ test('findModelContext prefers document and falls back to navigator', () => {
 });
 
 function fakeDeps(target?: RunTarget) {
-  const calls = { navigated: [] as string[], chosen: [] as string[] };
-  let theme = defaultTheme;
+  const calls = { navigated: [] as string[] };
   const data: AgentData = {
     profile: buildProfile(config),
     projects,
@@ -277,13 +266,6 @@ function fakeDeps(target?: RunTarget) {
   const deps: ToolDeps = {
     load: async (name) => data[name],
     navigate: (path) => calls.navigated.push(path),
-    theme: {
-      current: () => theme,
-      choose: (next) => {
-        theme = next;
-        calls.chosen.push(next.id);
-      },
-    },
     runTarget: () => target,
   };
   return { deps, calls };
@@ -354,7 +336,6 @@ test('site tools run against the data', async () => {
       'search_blog',
       'get_post',
       'navigate',
-      'set_theme',
     ]
   );
   for (const name of [
@@ -405,25 +386,6 @@ test('site tools run against the data', async () => {
   });
   await new Promise((resolve) => setTimeout(resolve, 80));
   assert.deepEqual(calls.navigated, ['/blog']);
-
-  const listing = (await tool(tools, 'set_theme').execute({})) as {
-    available: { id: string }[];
-    current: { id: string };
-  };
-  assert.equal(listing.current.id, 'ember');
-  assert.deepEqual(
-    listing.available.map((t) => t.id),
-    themes.map((t) => t.id)
-  );
-  const changed = (await tool(tools, 'set_theme').execute({
-    theme: 'next',
-  })) as { current: { id: string } };
-  assert.equal(changed.current.id, themes[1].id);
-  assert.deepEqual(calls.chosen, [themes[1].id]);
-  assert.ok(
-    'error' in
-      ((await tool(tools, 'set_theme').execute({ theme: 'zzz' })) as object)
-  );
 });
 
 test('run_code is only present with a target and truncates output', async () => {

@@ -1,6 +1,12 @@
 /* The campsite above ground: sky, hills, tent, shop, mailbox and trophies. */
 import { fire, mailbox, shop, tent } from './camp.ts';
-import { drawButton, drawMouse, drawPad } from './buttons.ts';
+import {
+  type Brand,
+  drawButton,
+  drawMouse,
+  drawPad,
+  type PadButton,
+} from './buttons.ts';
 import { MAP_W, SKY } from '../world/generate.ts';
 import { art, inside } from '../engine/parts.ts';
 import {
@@ -269,7 +275,7 @@ export class Surface {
       mail: number;
       touch: boolean;
       /** A controller is in use. */
-      pad: boolean;
+      pad?: Brand;
       /** The part of it that is on the screen. */
       left: number;
       right: number;
@@ -300,7 +306,7 @@ export class Surface {
   /** The board with the keys on it, as it was painted last. */
   private keys?: { for: string; picture: HTMLCanvasElement };
 
-  private drawKeys(pen: Pen, touch: boolean, pad: boolean) {
+  private drawKeys(pen: Pen, touch: boolean, pad?: Brand) {
     const { fine } = pen;
     const [w, h, x, y] = [160, 130, 80, 122];
     const what = `${fine} ${touch} ${pad}`;
@@ -318,7 +324,7 @@ export class Surface {
   }
 
   /** How to play, painted on a board. */
-  private paintKeys(p: Pen, touch: boolean, pad: boolean) {
+  private paintKeys(p: Pen, touch: boolean, pad?: Brand) {
     board(p, 0, 0);
     const key = (x: number, y: number, label: string) => {
       const w = p.width(label) + 6;
@@ -339,25 +345,23 @@ export class Surface {
         p.text(line, 0, rows[i], '#4a2a1c', { align: 'center' })
       );
     } else {
-      const says = (x: number, y: number, button: string, text: string) => {
-        const next = x + drawButton(p, x, y, button) + 3;
-        p.text(text, next, y, '#4a2a1c');
-      };
       // Two columns, five rows.
       const [a, b] = [-56, pad ? 4 : 9];
       const types = (x: number, y: number, label: string, text: string) =>
         p.text(text, key(x, y, label), y, '#4a2a1c');
       if (pad) {
+        const says = (x: number, y: number, name: PadButton, text: string) =>
+          p.text(text, x + drawButton(p, x, y, name, pad) + 3, y, '#4a2a1c');
         says(a, rows[0], 'A', 'jump');
         says(b, rows[0], 'X', 'dig');
         says(a, rows[1], 'RB', 'run');
         says(b, rows[1], 'B', 'use');
         says(a, rows[2], 'down', 'roll');
         says(b, rows[2], 'RT', 'throw');
-        says(a, rows[3], 'start', 'map');
+        says(a, rows[3], 'menu', 'map');
         says(b, rows[3], 'LT', 'swap');
-        says(a, rows[4], 'back', 'log');
-        drawPad(p, 30, rows[4]);
+        says(a, rows[4], 'view', 'log');
+        drawPad(p, 30, rows[4], pad);
       } else {
         types(a, rows[0], 'shift', 'run');
         drawMouse(p, b, rows[0] - 1);

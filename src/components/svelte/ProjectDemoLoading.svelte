@@ -1,32 +1,20 @@
 <script lang="ts">
-  import { generateBauhausPattern } from '../../lib/bauhaus';
-  import BauhausPattern from './BauhausPattern.svelte';
+  import { onMount } from 'svelte';
+  import Stage from './Stage.svelte';
 
-  interface Props {
-    seed: string;
-  }
-
-  const { seed }: Props = $props();
-
-  const completePatternSeed = (base: string, set: number) => {
-    for (let attempt = 0; attempt < 10_000; attempt += 1) {
-      const candidate = `demo-loader-${base}-${set}-${attempt}`;
-      const pattern = generateBauhausPattern({
-        columns: 6,
-        rows: 6,
-        seed: candidate,
-        density: 1,
-      });
-      if (pattern.shapes.every((shape) => shape.kind !== 'empty')) {
-        return candidate;
-      }
-    }
-    throw new Error(`Could not generate a complete loader pattern for ${base}`);
-  };
-
-  const patternSeeds = $derived(
-    Array.from({ length: 3 }, (_, set) => completePatternSeed(seed, set))
-  );
+  /* The drill of the game digs for as long as a demo loads. `setDemoLoading`
+   * (lib/code-demos.ts) says how far it is, by the attributes in here. */
+  let bar: HTMLElement;
+  let share = 0;
+  onMount(() => {
+    const read = () => {
+      share = Number(bar.getAttribute('aria-valuenow')) / 100;
+    };
+    const watch = new MutationObserver(read);
+    watch.observe(bar, { attributeFilter: ['aria-valuenow'] });
+    read();
+    return () => watch.disconnect();
+  });
 </script>
 
 <div
@@ -36,7 +24,8 @@
   aria-live="polite"
 >
   <div
-    class="project-demo-loading__mosaic"
+    bind:this={bar}
+    class="drill"
     data-project-demo-loading-progress
     role="progressbar"
     aria-label="Loading demo"
@@ -44,21 +33,16 @@
     aria-valuemax="100"
     aria-valuenow="0"
   >
-    {#each patternSeeds as patternSeed, index (patternSeed)}
-      <div
-        class="project-demo-loading__pattern"
-        style="--pattern-delay: {index * 2.4}s"
-        aria-hidden="true"
-      >
-        <BauhausPattern
-          columns={6}
-          rows={6}
-          seed={patternSeed}
-          density={1}
-          cropEdges={false}
-        />
-      </div>
-    {/each}
+    <Stage
+      w={132}
+      h={42}
+      load={async (still) => ({
+        draw: (await import('../../game/art/pageside.ts')).digger(
+          () => share,
+          still
+        ),
+      })}
+    />
   </div>
   <p data-project-demo-loading-label>Loading demo…</p>
 </div>
@@ -73,14 +57,26 @@
     justify-items: center;
     gap: 0.85rem;
     padding: 1.5rem;
-    /* Follow the rounded frame it covers (demo panel, playground embed). */
+    /* Follow the frame it covers (demo panel, playground embed). */
     border-radius: inherit;
     color: var(--ink);
-    background: var(--paper);
+    background: url('../../assets/site/back.png') 50% 0 / 518px 480px
+      var(--paper);
+    font:
+      20px / 26px 'Dig Text',
+      monospace;
     text-align: center;
+    image-rendering: pixelated;
     transition:
       opacity 180ms ease,
       visibility 180ms ease;
+  }
+  .drill {
+    width: 264px;
+    max-width: 80vw;
+  }
+  :global([data-demo-state='error']) .drill {
+    display: none;
   }
 
   :global([data-project-demo][data-demo-state='ready']) .project-demo-loading,
@@ -93,110 +89,19 @@
     pointer-events: none;
   }
 
-  .project-demo-loading__mosaic {
-    position: relative;
-    width: 5.4rem;
-    aspect-ratio: 1;
-  }
-
-  .project-demo-loading__pattern {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-  }
-
-  .project-demo-loading__pattern :global(.pattern-region) {
-    opacity: 0;
-    pointer-events: none;
-    transform: scale(0.82);
-    animation: project-demo-cell-cycle 7.2s ease-in-out infinite both;
-    animation-delay: calc(var(--pattern-delay) + var(--cell-delay, 0ms));
-  }
-
-  .project-demo-loading__pattern
-    :global(.pattern-region[data-column='0'][data-row='0']) {
-    --cell-delay: 0ms;
-  }
-
-  .project-demo-loading__pattern
-    :global(.pattern-region[data-column='2'][data-row='0']),
-  .project-demo-loading__pattern
-    :global(.pattern-region[data-column='0'][data-row='2']) {
-    --cell-delay: 70ms;
-  }
-
-  .project-demo-loading__pattern
-    :global(.pattern-region[data-column='4'][data-row='0']),
-  .project-demo-loading__pattern
-    :global(.pattern-region[data-column='2'][data-row='2']),
-  .project-demo-loading__pattern
-    :global(.pattern-region[data-column='0'][data-row='4']) {
-    --cell-delay: 140ms;
-  }
-
-  .project-demo-loading__pattern
-    :global(.pattern-region[data-column='4'][data-row='2']),
-  .project-demo-loading__pattern
-    :global(.pattern-region[data-column='2'][data-row='4']) {
-    --cell-delay: 210ms;
-  }
-
-  .project-demo-loading__pattern
-    :global(.pattern-region[data-column='4'][data-row='4']) {
-    --cell-delay: 280ms;
-  }
-
-  @keyframes project-demo-cell-cycle {
-    0%,
-    3% {
-      opacity: 0;
-      transform: scale(0.82);
-    }
-    10%,
-    25% {
-      opacity: 1;
-      transform: none;
-    }
-    33%,
-    100% {
-      opacity: 0;
-      transform: scale(0.94);
-    }
-  }
-
-  .project-demo-loading p {
-    min-height: 1.25em;
+  p {
+    max-width: 34rem;
+    min-height: 26px;
     margin: 0;
-    color: color-mix(in oklch, var(--ink), transparent 28%);
-    font-size: 0.8rem;
-    font-weight: 700;
   }
-
-  .project-demo-loading p :global(code) {
-    display: inline-block;
-    padding: 0.08rem 0.28rem;
-    border: 1px solid color-mix(in oklch, var(--ink), transparent 68%);
-    border-radius: var(--radius-xs);
-    color: var(--ink);
-    background: color-mix(in oklch, var(--ink), transparent 93%);
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 0.9em;
-    font-weight: 650;
-    line-height: 1.35;
+  p :global(code) {
+    color: var(--accent-2-text);
+    font: inherit;
   }
 
   @media (prefers-reduced-motion: reduce) {
     .project-demo-loading {
       transition: none;
-    }
-
-    .project-demo-loading__pattern :global(.pattern-region) {
-      animation: none;
-    }
-
-    .project-demo-loading__pattern:first-child :global(.pattern-region) {
-      opacity: 1;
-      transform: none;
     }
   }
 </style>

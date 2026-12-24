@@ -140,8 +140,6 @@ test('blog spans style comment Markdown like the editor', () => {
   assert.match(style(['strong']), /font-weight:600/u);
   assert.match(style(['heading']), /font-weight:600/u);
   assert.doesNotMatch(style(['code']), /font-style:italic/u);
-  assert.ok(
-    style(['link']).includes(`--shiki-light:${jaiTokenStyles.type.light}`)
-  );
+  assert.ok(style(['link']).includes(`color:${jaiTokenStyles.type.color}`));
   assert.equal(style([]), jaiSpanStyle('comment'));
 });

@@ -3,6 +3,9 @@ import '../styles/global.css';
 import Head from '../components/Head.astro';
 import Nav from '../components/Nav.astro';
 import CaveStrip from '../components/svelte/CaveStrip.svelte';
+import Footer from '../components/Footer.astro';
+import digHeadUrl from '../assets/fonts/dig-head.woff2?url&no-inline';
+import digTextUrl from '../assets/fonts/dig-text.woff2?url&no-inline';
 import '../styles/dig-fonts.css';
 import { ClientRouter } from 'astro:transitions';
 
@@ -25,7 +28,7 @@ const documentTitle = buildDocumentTitle(config.name, title, isHome);
 ---
 
 <!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en">
   <head>
     <ClientRouter />
     <Head
@@ -36,6 +39,8 @@ const documentTitle = buildDocumentTitle(config.name, title, isHome);
       publishedTime={publishedTime}
       noindex={noindex}
     />
+    <link rel="preload" href={digTextUrl} as="font" type="font/woff2" crossorigin="anonymous" />
+    <link rel="preload" href={digHeadUrl} as="font" type="font/woff2" crossorigin="anonymous" />
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
@@ -45,6 +50,7 @@ const documentTitle = buildDocumentTitle(config.name, title, isHome);
       <main id="main" class="site-main" tabindex="-1">
         <slot />
       </main>
+      <Footer />
     </div>
     <script>
       // The demo dialogs only exist on some pages; the module drags in the

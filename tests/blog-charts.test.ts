@@ -293,30 +293,6 @@ test('mdx posts are converted, md posts are not, drafts stay out', () => {
   assert.equal(posts[0].markdownPath, '/blog/a.md');
 });
 
-test('chart colours meet contrast in every theme', async () => {
-  const { themes } = await import('../src/lib/themes.ts');
-  const { contrastBetween } = await import('../src/lib/color-contrast.ts');
-  for (const theme of themes) {
-    // Axis labels and legends: muted and ink text on the paper (AAA).
-    assert.ok(
-      contrastBetween(theme.muted, theme.paper) >= 7,
-      `${theme.id} muted`
-    );
-    assert.ok(contrastBetween(theme.ink, theme.paper) >= 7, `${theme.id} ink`);
-    // Lines, markers, bar outlines and timeline markers use the accent text colours on paper (>= 3:1).
-    for (const [index, accent] of theme.accents.entries()) {
-      assert.ok(
-        contrastBetween(accent.text, theme.paper) >= 3,
-        `${theme.id} accent ${index + 1} stroke`
-      );
-      assert.ok(
-        contrastBetween(accent.text, theme.paperBright) >= 3,
-        `${theme.id} accent ${index + 1} on bright`
-      );
-    }
-  }
-});
-
 test('drafts are visible only in dev, decided by one predicate', async () => {
   const { isVisiblePost } = await import('../src/lib/content/posts.ts');
   assert.equal(isVisiblePost({ published: false }, false), false);

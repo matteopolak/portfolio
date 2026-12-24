@@ -1,4 +1,3 @@
-import { themes, type Theme } from '../themes.ts';
 import { allowedRoute, type SiteRoute } from '../content/routes.ts';
 import type { Profile } from '../content/profile.ts';
 import type { Post } from '../content/posts.ts';
@@ -29,7 +28,6 @@ export interface ToolDeps {
   load<K extends keyof AgentData>(name: K): Promise<AgentData[K]>;
   /** Client-side navigation when the router is present, otherwise a full load. */
   navigate(path: string): void;
-  theme: { current(): Theme; choose(theme: Theme): void };
   runTarget(): RunTarget | undefined;
 }
 
@@ -37,24 +35,6 @@ export const RUN_TIMEOUT_MS = 30_000;
 export const RUN_OUTPUT_LIMIT = 20 * 1024;
 
 const readOnly = { readOnlyHint: true } as const;
-
-const themeInfo = (theme: Theme) => ({
-  id: theme.id,
-  name: theme.name,
-  mode: theme.dark ? 'dark' : 'light',
-});
-
-/** Finds a theme by id or name (case-insensitive); `next` is the one after `current`. */
-export function resolveTheme(input: string, current: Theme): Theme | undefined {
-  const wanted = input.trim().toLowerCase();
-  if (wanted === 'next') {
-    const index = themes.findIndex((theme) => theme.id === current.id);
-    return themes[(index + 1) % themes.length];
-  }
-  return themes.find(
-    (theme) => theme.id === wanted || theme.name.toLowerCase() === wanted
-  );
-}
 
 const fail = (error: string) => ({ error });
 
@@ -246,40 +226,6 @@ export function createSiteTools(deps: ToolDeps): ToolDefinition[] {
         // Let the result reach the agent before the page changes.
         setTimeout(() => deps.navigate(target), 50);
         return { navigating: target };
-      }
-    ),
-    tool(
-      {
-        name: 'set_theme',
-        title: 'Set theme',
-        description:
-          'Changes the site colour theme and remembers the choice. Pass a theme id or name, or "next" for the next one. Without an argument it only lists the themes.',
-        inputSchema: {
-          type: 'object',
-          properties: {
-            theme: {
-              type: 'string',
-              description: 'A theme id or name, or "next".',
-              maxLength: 40,
-            },
-          },
-          additionalProperties: false,
-        },
-      },
-      async ({ theme }) => {
-        const current = deps.theme.current();
-        if (theme !== undefined) {
-          const next = resolveTheme(theme, current);
-          if (!next)
-            return fail(
-              `Unknown theme "${theme}". Themes: ${themes.map((t) => t.id).join(', ')}`
-            );
-          deps.theme.choose(next);
-        }
-        return {
-          current: themeInfo(deps.theme.current()),
-          available: themes.map(themeInfo),
-        };
       }
     ),
   ];

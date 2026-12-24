@@ -67,9 +67,7 @@ export default defineConfig({
       hastPlugins: [jaiHastPlugin as never, headingAnchorPlugin as never],
     }),
     shikiConfig: {
-      // Both palettes are emitted as CSS variables; global.css and themeCss() pick one per site theme.
-      themes: { light: 'github-light', dark: 'github-dark' },
-      defaultColor: false,
+      theme: 'github-dark',
       transformers: [transformerMetaHighlight()],
     },
   },

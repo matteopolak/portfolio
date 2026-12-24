@@ -37,7 +37,8 @@ const { stats } = loadChartData('stats', src);
 
   .stats__title {
     margin: 0 0 0.75rem;
-    font-weight: 750;
+    font: 20px / 26px var(--font-text);
+    font-synthesis: none;
   }
 
   dl {
@@ -49,6 +50,7 @@ const { stats } = loadChartData('stats', src);
 
   .stat {
     display: flex;
+    justify-content: flex-end;
     flex-direction: column-reverse;
     gap: 0.25rem;
     min-width: 0;
@@ -69,10 +71,8 @@ const { stats } = loadChartData('stats', src);
 
   .stat__value {
     color: var(--accent-1-text);
-    font-size: clamp(2rem, 8cqi, 3rem);
-    font-variant-numeric: tabular-nums;
-    font-weight: 800;
-    line-height: 1;
+    font: 56px / 1 var(--font-head);
+    font-synthesis: none;
     overflow-wrap: anywhere;
   }
 

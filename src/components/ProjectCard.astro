@@ -1,7 +1,10 @@
 ---
 import { render } from 'astro:content';
 import type { CollectionEntry } from 'astro:content';
-import { ExternalLink } from '@lucide/astro';
+import Lettering from './svelte/Lettering.svelte';
+import RoomWindow from './svelte/RoomWindow.svelte';
+import { regionById } from '../game/world/regions';
+import { regionIdOf } from '../lib/log-book';
 import AnchorLink from './AnchorLink.astro';
 
 interface Props {
@@ -12,9 +15,11 @@ interface Props {
   };
   /** Full-page playground route, linked next to the action. */
   playground?: string;
+  /** The picture is on the right. */
+  flip?: boolean;
 }
 
-const { project, action, playground } = Astro.props;
+const { project, action, playground, flip } = Astro.props;
 const { Content, remarkPluginFrontmatter } = await render(project);
 // Astro's dev content store can retain the pre-schema shape after this optional
 // field is introduced. The rendered frontmatter is the same source document and
@@ -28,7 +33,9 @@ const usageLabel = {
   'agent-orchestrated': 'Agent-orchestrated',
 }[usage];
 const aiFeature = project.data.aiFeature ?? remarkPluginFrontmatter.aiFeature === true;
-const aiLabel = [usageLabel, aiFeature && 'Uses AI'].filter(Boolean).join('; ');
+const aiLabel = [usageLabel, aiFeature && 'Uses AI'].filter(Boolean).join(', ');
+// Not every project has a room in the cave.
+const room = regionById.has(regionIdOf(project.id)) ? regionIdOf(project.id) : undefined;
 const date = project.data.date.toLocaleDateString('en-US', {
   year: 'numeric',
   month: 'long',
@@ -36,235 +43,107 @@ const date = project.data.date.toLocaleDateString('en-US', {
 });
 ---
 
-<article class="project-card">
-  <h2 class="project-card__heading">
-    <span class="project-card__name">
+<article class:list={['project-card', { bare: !room, flip }]}>
+  {room && <RoomWindow client:visible={{ rootMargin: '400px' }} id={room} />}
+  <div class="project-card__text pixel-text">
+    <h2>
       <a class="project-card__title" href={project.data.website ?? project.data.repository}>
-        {project.data.title}
+        <Lettering client:visible={{ rootMargin: '400px' }} id={regionIdOf(project.id)} text={project.data.title} />
       </a>
       <AnchorLink id={project.id} label={project.data.title} />
-    </span>
-    {aiLabel && (
-      <span class="project-ai" aria-label={`AI usage: ${aiLabel}`}>
-        {usage !== 'none' && (
-          <span class:list={['project-ai__development', `project-ai__development--${usage}`]}>
-            {usageLabel}
-          </span>
-        )}
-        {aiFeature && <span class="project-ai__feature">Uses AI</span>}
-      </span>
-    )}
-  </h2>
-  <div class="tag-line">{project.data.tags.join(' · ')}</div>
-  <div class="project-card__body"><Content /></div>
-
-  <footer class="project-card__footer">
-    <time datetime={project.data.date.toISOString().slice(0, 10)}>{date}</time>
-    <div class="project-links">
+    </h2>
+    <p class="project-card__notes">
+      <time datetime={project.data.date.toISOString().slice(0, 10)}>{date}</time>
+      <span>{project.data.tags.join(' · ')}</span>
+      {aiLabel && <span class="project-card__ai">{aiLabel}</span>}
+    </p>
+    <div class="project-card__body"><Content /></div>
+    <div class="project-card__links">
       {action && (
-        <button type="button" data-project-action={action.id} data-project-slug={project.id}>
+        <button class="button button--play" type="button" data-project-action={action.id} data-project-slug={project.id}>
           {action.label}
         </button>
       )}
       {playground && (
-        <a href={playground} data-astro-reload>
-          Playground
-        </a>
+        <a class="button" href={playground} data-astro-reload>Playground</a>
       )}
       {project.data.website && (
-        <a href={project.data.website} target="_blank" rel="noopener noreferrer">
-          Website <ExternalLink aria-hidden="true" size={12} />
-        </a>
+        <a class="button" href={project.data.website} target="_blank" rel="noopener noreferrer">Website</a>
       )}
-      <a href={project.data.repository} target="_blank" rel="noopener noreferrer">
-        GitHub <ExternalLink aria-hidden="true" size={12} />
-      </a>
+      <a class="button button--plain" href={project.data.repository} target="_blank" rel="noopener noreferrer">GitHub</a>
     </div>
-  </footer>
+  </div>
 </article>
 
 <style>
   .project-card {
-    position: relative;
-    padding: clamp(1.25rem, 2.4vw, 1.75rem);
-    /* Same card treatment as the chart tooltips and blog list entries. */
-    border: 1px solid var(--card-border);
-    border-radius: var(--radius-lg);
-    background: var(--paper-bright);
-    box-shadow: var(--card-shadow);
-    transition:
-      background-color 160ms ease,
-      border-color 160ms ease,
-      box-shadow 160ms ease,
-      transform 160ms ease;
-  }
-
-  .project-card:hover {
-    border-color: var(--card-hover-border);
-    background-color: var(--card-hover-bg);
-    box-shadow: var(--card-hover-shadow);
-    transform: translateY(-0.16rem);
-  }
-
-  .project-card:has(.project-card__title:focus-visible) {
-    outline: 3px solid var(--accent-2-text);
-    outline-offset: 3px;
-  }
-
-  .project-card__heading,
-  .project-card__footer {
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, 528px) minmax(0, 1fr);
+    gap: 1.5rem 2.25rem;
     align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
   }
-
-  .project-ai {
-    display: inline-flex;
-    align-items: center;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 0.35rem 0.7rem;
-    padding-top: 0.2rem;
-    font-size: 0.68rem;
-    font-weight: 800;
-    line-height: 1;
-    white-space: nowrap;
+  @media (min-width: 64.01rem) {
+    .flip {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 528px);
+    }
+    .flip .project-card__text {
+      grid-column: 1;
+      grid-row: 1;
+    }
   }
-
-  .project-ai__development,
-  .project-ai__feature {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.38rem;
+  .project-card.bare {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
   }
-
-  .project-ai__development::before,
-  .project-ai__feature::before {
-    width: 1.15rem;
-    height: 0.22rem;
-    background: var(--ink);
-    content: '';
+  .bare .project-card__text {
+    max-width: 38rem;
   }
-
-  .project-ai__development--paired::before {
-    background: var(--accent-2);
-  }
-
-  .project-ai__development--agent-orchestrated::before {
-    background: var(--accent-1);
-  }
-
-  .project-ai__feature::before {
-    background: var(--accent-3);
-  }
-
-  .project-card__heading {
-    align-items: flex-start;
+  h2 {
     margin: 0;
+    font:
+      74.667px / 1 var(--font-head);
+    font-synthesis: none;
+    overflow-wrap: anywhere;
   }
-
   .project-card__title {
-    display: inline;
-    font-size: clamp(1.35rem, 2.8vw, 1.9rem);
-    font-weight: 800;
-    line-height: 1.08;
-    letter-spacing: -0.035em;
     text-decoration: none;
   }
-
-  .project-card__title::after {
-    position: absolute;
-    z-index: 1;
-    inset: 0;
-    content: '';
-  }
-
-  .project-card__title:focus-visible {
-    outline: none;
-  }
-
-  .project-card__title:hover {
-    text-decoration: underline;
-  }
-
-  .project-card__body {
-    margin-top: 0.7rem;
-    font-size: 0.88rem;
-  }
-
-  .project-card__body p {
-    margin: 0;
-  }
-
-  .project-card__footer {
-    position: relative;
-    z-index: 2;
-    align-items: flex-end;
-    margin-top: 1.1rem;
-    color: var(--muted);
-    font-size: 0.74rem;
-  }
-
-  .project-links {
+  .project-card__notes {
     display: flex;
     flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 0.35rem;
-    font-weight: 700;
+    gap: 0 14px;
+    margin: 10px 0 0;
+    color: var(--muted);
   }
-
-  .project-links a,
-  .project-links button {
-    display: inline-flex;
-    align-items: center;
-    min-height: 1.9rem;
-    padding: 0.32rem 0.5rem;
-    border: 0;
-    border-radius: var(--radius-sm);
-    color: var(--accent-2-on);
-    background: var(--accent-2);
-    font-size: 0.68rem;
-    line-height: 1;
-    text-decoration: none;
-    cursor: pointer;
+  time {
+    color: var(--accent-2-text);
   }
-
-  .project-links a {
-    gap: 0.22rem;
+  .project-card__ai {
+    color: var(--accent-3-text);
   }
-
-  .project-links button {
-    color: var(--accent-1-on);
-    background: var(--accent-1);
+  .project-card__body {
+    margin: 10px 0 14px;
   }
-
-  .project-links a:last-child {
-    color: var(--paper);
-    background: var(--ink);
+  .project-card__body :global(p) {
+    margin: 0;
   }
-
-  .project-links a:hover,
-  .project-links button:hover {
-    color: var(--accent-3-on);
-    background: var(--accent-3);
+  .project-card__links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
   }
-
-  @media (max-width: 52rem) {
-    .project-card:hover {
-      transform: none;
+  @media (max-width: 64rem) {
+    .project-card {
+      grid-template-columns: minmax(0, 1fr);
+      justify-items: center;
+    }
+    .project-card__text {
+      width: min(100%, 528px);
     }
   }
-
-  @media (max-width: 30rem) {
-    .project-card__heading,
-    .project-card__footer {
-      align-items: flex-start;
-      flex-direction: column;
-    }
-
-    .project-links {
-      justify-content: flex-start;
+  @media (max-width: 44rem) {
+    h2 {
+      font-size: 56px;
     }
   }
 </style>

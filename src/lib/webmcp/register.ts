@@ -1,6 +1,5 @@
 import { navigate as astroNavigate } from 'astro:transitions/client';
 import { activeRunTarget, onRunTargetsChange } from '../run-target.ts';
-import { chooseTheme, currentTheme } from '../theme-client.ts';
 import { createToolRegistry } from './registry.ts';
 import { toolsForPage, type AgentData, type ToolDeps } from './tools.ts';
 import type { ModelContextLike } from './types.ts';
@@ -33,7 +32,6 @@ const deps: ToolDeps = {
       void astroNavigate(path);
     else location.assign(path);
   },
-  theme: { current: currentTheme, choose: chooseTheme },
   runTarget: activeRunTarget,
 };
 

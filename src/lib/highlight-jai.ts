@@ -11,48 +11,38 @@ import {
  * Build-time Jai highlighting for blog code blocks. It runs the same Lezer
  * stream parser as the editor (jai/language.ts, imported read-only) and maps
  * its tags to the same token set as the editor's HighlightStyle in
- * code-editor.ts, but emits Shiki-style spans: each carries `--shiki-light`
- * and `--shiki-dark`, which global.css and themeCss() already switch per site
- * theme. Plain TS so `node --test` can cover it; no client JS.
+ * code-editor.ts, as Shiki-style spans. Plain TS so `node --test` can cover it;
+ * no client JS.
  */
 export interface JaiTokenStyle {
-  light: string;
-  dark: string;
+  color: string;
   bold?: boolean;
   italic?: boolean;
 }
 
-/*
- * The dark values are the editor's `--ide-syntax-*` tokens (CodeWorkspace.svelte);
- * the light values are the same hues darkened for the paper background. Both
- * are fixed rather than theme accents, so tokens stay distinct in every theme.
- */
+/* The editor's `--ide-syntax-*` tokens for dark surfaces (CodeWorkspace.svelte). */
 export const jaiTokenStyles = {
   keyword: {
-    light: 'oklch(45% 0.15 255)',
-    dark: 'oklch(76% 0.12 255)',
+    color: 'oklch(76% 0.12 255)',
     bold: true,
   },
-  type: { light: 'oklch(46% 0.09 185)', dark: 'oklch(80% 0.1 185)' },
-  function: { light: 'oklch(47% 0.11 75)', dark: 'oklch(87% 0.12 95)' },
-  variable: { light: 'var(--ink)', dark: 'oklch(90% 0.016 91)' },
-  string: { light: 'oklch(43% 0.12 145)', dark: 'oklch(79% 0.14 145)' },
+  type: { color: 'oklch(80% 0.1 185)' },
+  function: { color: 'oklch(87% 0.12 95)' },
+  variable: { color: 'oklch(90% 0.016 91)' },
+  string: { color: 'oklch(79% 0.14 145)' },
   format: {
-    light: 'oklch(44% 0.17 310)',
-    dark: 'oklch(76% 0.16 310)',
+    color: 'oklch(76% 0.16 310)',
     bold: true,
   },
-  formatPercent: { light: 'oklch(48% 0.09 310)', dark: 'oklch(72% 0.09 310)' },
+  formatPercent: { color: 'oklch(72% 0.09 310)' },
   comment: {
-    light: 'var(--muted)',
-    dark: 'oklch(70% 0.02 270)',
+    color: 'oklch(70% 0.02 270)',
     italic: true,
   },
-  number: { light: 'oklch(49% 0.13 45)', dark: 'oklch(79% 0.12 45)' },
-  directive: { light: 'oklch(47% 0.16 10)', dark: 'oklch(75% 0.14 10)' },
+  number: { color: 'oklch(79% 0.12 45)' },
+  directive: { color: 'oklch(75% 0.14 10)' },
   punctuation: {
-    light: 'color-mix(in oklch, var(--ink) 72%, var(--paper-bright))',
-    dark: 'oklch(78% 0.01 270)',
+    color: 'oklch(78% 0.01 270)',
   },
 } satisfies Record<string, JaiTokenStyle>;
 
@@ -138,31 +128,25 @@ function withDoc(
       ? jaiTokenStyles.punctuation
       : style;
   return {
-    light: colour.light,
-    dark: colour.dark,
+    color: colour.color,
     bold: style.bold || has('strong') || has('heading'),
     italic: style.italic && !has('code') && !has('list'),
   };
 }
 
-/** The inline style of a span: the two palettes as variables, like Shiki's dual themes. */
+/** The inline style of a span. */
 export function jaiSpanStyle(
   token: JaiToken,
   doc: readonly DocStyle[] = []
 ): string {
-  const { light, dark, bold, italic } = withDoc(
+  const { color, bold, italic } = withDoc(
     jaiTokenStyles[token] as JaiTokenStyle,
     doc
   );
   return [
-    `--shiki-light:${light}`,
-    `--shiki-dark:${dark}`,
-    ...(bold
-      ? ['--shiki-light-font-weight:600', '--shiki-dark-font-weight:600']
-      : []),
-    ...(italic
-      ? ['--shiki-light-font-style:italic', '--shiki-dark-font-style:italic']
-      : []),
+    `color:${color}`,
+    ...(bold ? ['font-weight:600'] : []),
+    ...(italic ? ['font-style:italic'] : []),
   ].join(';');
 }
 
@@ -203,8 +187,7 @@ export function jaiBlockHast(source: string): HastElement {
     'pre',
     {
       className: ['astro-code', 'astro-code-themes', 'jai-code'],
-      style:
-        '--shiki-light:var(--ink);--shiki-dark:oklch(90% 0.016 91); overflow-x: auto;',
+      style: 'color:oklch(90% 0.016 91);overflow-x:auto',
       tabIndex: 0,
       dataLanguage: 'jai',
     },

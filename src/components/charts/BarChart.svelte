@@ -123,7 +123,7 @@
           transform="translate({tipX} {tipY})"
           pointer-events="none"
         >
-          <rect x="0" y="0" width={tipWidth} height={tipHeight} rx="6" />
+          <rect x="0" y="0" width={tipWidth} height={tipHeight} />
           <text class="tip__label" x="8" y="18">{bar.label}</text>
           <text x="8" y="36"
             >{formatValue(bar.value)}{unit ? ` ${unit}` : ''}</text
@@ -181,7 +181,7 @@
 
   .tip rect {
     fill: var(--paper-bright);
-    stroke: var(--card-border);
+    stroke: var(--rule);
     filter: drop-shadow(0 4px 10px oklch(0% 0 0 / 0.06));
   }
 

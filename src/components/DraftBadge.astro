@@ -2,22 +2,19 @@
 /** Marks a draft post. Drafts only exist in dev, so this never ships. */
 ---
 
-<span class="draft-badge"><span aria-hidden="true">✎</span> Draft</span>
+<span class="draft-badge">draft</span>
 
 <style>
   .draft-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    padding: 0.1rem 0.5rem;
-    border: 2px solid var(--accent-1-text);
-    border-radius: var(--radius-pill);
-    background: var(--paper-bright);
-    color: var(--accent-1-text);
-    font-size: 0.75rem;
-    font-weight: 800;
-    line-height: 1.4;
-    margin-inline-start: 0.5rem;
+    display: inline-block;
+    padding: 0 8px 2px;
+    margin: 2px;
+    color: var(--ink);
+    background: #9e2440;
+    box-shadow: var(--frame);
+    font:
+      20px / 24px var(--font-text);
+    text-shadow: none;
     vertical-align: middle;
   }
 </style>

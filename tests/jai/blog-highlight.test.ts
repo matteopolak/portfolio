@@ -39,7 +39,7 @@ test('tokens match the editor tags', () => {
     if (token) assert.ok(token in jaiTokenStyles);
 });
 
-test('the block is a Shiki-shaped pre with both palettes as variables', () => {
+test('the block is a Shiki-shaped pre with inline colours', () => {
   const pre = jaiBlockHast(source);
   assert.equal(pre.tagName, 'pre');
   assert.ok((pre.properties.className as string[]).includes('astro-code'));
@@ -49,7 +49,7 @@ test('the block is a Shiki-shaped pre with both palettes as variables', () => {
     5
   );
   const html = JSON.stringify(pre);
-  assert.match(html, /--shiki-light:[^"]+;--shiki-dark:/);
+  assert.match(html, /"style":"color:oklch/);
   // Text stays text nodes (escaped when serialized), never raw HTML.
   assert.ok(html.includes('// note <b>'));
 });

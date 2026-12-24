@@ -1,5 +1,6 @@
 ---
 import Layout from '../layouts/Layout.astro';
+import PageIntro from '../components/PageIntro.astro';
 ---
 
 <!-- Cloudflare Pages serves dist/404.html with a 404 status for unknown paths. -->
@@ -8,39 +9,26 @@ import Layout from '../layouts/Layout.astro';
   description="This page doesn't exist. It may have moved, or the link may be wrong."
   noindex
 >
-  <header class="page-intro">
-    <span class="page-intro__index" aria-hidden="true"></span>
-    <h1>Page not found</h1>
-  </header>
-  <p class="not-found__text">
-    This page doesn't exist. It may have moved, or the link may be wrong.
+  <PageIntro title="Page not found" pet="rabbit" />
+  <p class="not-found__text pixel-text">
+    Nobody has dug here yet. The page may have moved, or the link may be wrong.
   </p>
-  <ul class="not-found__links">
-    <li><a href="/">Home</a></li>
-    <li><a href="/projects">Projects</a></li>
-    <li><a href="/blog">Blog</a></li>
-  </ul>
+  <p class="not-found__links">
+    <a class="button button--play" href="/">Back to the surface</a>
+    <a class="button" href="/projects">Projects</a>
+    <a class="button button--plain" href="/blog">Blog</a>
+  </p>
 </Layout>
 
 <style>
   .not-found__text {
     max-width: 40rem;
     margin: 0 0 1.5rem;
-    color: var(--muted);
   }
-
   .not-found__links {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem 1.5rem;
-    margin: 0 0 6rem;
-    padding: 0;
-    list-style: none;
-    font-weight: 600;
-  }
-
-  .not-found__links a {
-    text-decoration: underline;
-    text-underline-offset: 0.2em;
+    gap: 12px;
+    margin: 0 0 3rem;
   }
 </style>

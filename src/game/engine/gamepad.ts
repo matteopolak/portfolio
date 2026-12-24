@@ -2,6 +2,7 @@
  * the arrow keys, Enter and Escape. */
 import type { Game } from '../game.ts';
 import type { Action } from '../state.ts';
+import type { Brand } from '../art/buttons.ts';
 
 interface Host {
   game: () => Game | undefined;
@@ -9,7 +10,21 @@ interface Host {
   menu: () => boolean;
   map: () => void;
   log: () => void;
+  /** Pressed on the title, before there is a game. */
+  begin: () => void;
+  /** The left or right shoulder in a menu. */
+  shoulder: (way: -1 | 1) => void;
+  /** The right stick in a menu, from -1 to 1. */
+  scroll: (by: number) => void;
 }
+
+/** Browsers name the maker, by its number or in words. */
+export const brandOf = (id: string): Brand =>
+  /054c|dualsense|dualshock|playstation|sony|\bps[345]\b/i.test(id)
+    ? 'playstation'
+    : /057e|nintendo|joy-?con|switch/i.test(id)
+      ? 'nintendo'
+      : 'xbox';
 
 /** Numbers of the standard layout. */
 const buttons: Record<number, Action> = {
@@ -34,8 +49,28 @@ const arrows = {
 } as const;
 const DEAD = 0.35;
 
+/** Shakes it, if it can. */
+const rumbler = (pad: Gamepad) => (strong: number, ms: number) => {
+  // Not in every browser, and refused until something was pressed.
+  void pad.vibrationActuator
+    ?.playEffect?.('dual-rumble', {
+      duration: ms,
+      strongMagnitude: strong,
+      weakMagnitude: strong * 0.6,
+    })
+    .catch(() => {});
+};
+
 /** Starts watching; the result stops it. */
-export function watchPad({ game, menu, map, log }: Host) {
+export function watchPad({
+  game,
+  menu,
+  map,
+  log,
+  begin,
+  shoulder,
+  scroll,
+}: Host) {
   let frame = 0;
   let was = new Set<Action>();
   let menus = false;
@@ -55,8 +90,14 @@ export function watchPad({ game, menu, map, log }: Host) {
     );
 
   const look = () => {
-    const pad = navigator.getGamepads().find((each) => each?.connected);
+    // The one that was used last, if there are several.
+    const pad = navigator
+      .getGamepads()
+      .filter((each) => each?.connected)
+      .sort((a, b) => b!.timestamp - a!.timestamp)[0];
     if (!pad) {
+      const it = game();
+      if (it) it.controls.pad = undefined;
       frame = 0;
       for (const action of was) game()?.controls.release(action);
       was = new Set();
@@ -79,9 +120,11 @@ export function watchPad({ game, menu, map, log }: Host) {
         : '';
     const it = game();
     const fresh = [...now].filter((action) => !was.has(action));
-    if (it && (fresh.length || extra) && !it.controls.pad)
-      it.controls.pad = true;
+    if (it && (fresh.length || extra || Math.hypot(ax, ay) > DEAD))
+      it.controls.pad = brandOf(pad.id);
+    if (it) it.controls.rumble = rumbler(pad);
 
+    if (!it && fresh.includes('jump')) begin();
     if (menu()) {
       // What was held on the way in counts only once it is let go.
       if (menus) {
@@ -98,6 +141,13 @@ export function watchPad({ game, menu, map, log }: Host) {
           // Not taken by the dialog itself: then it is a click.
           if (type('Enter') && at instanceof HTMLElement) at.click();
         }
+        const side = pad.buttons[4]?.pressed
+          ? -1
+          : pad.buttons[5]?.pressed
+            ? 1
+            : 0;
+        if (side && fresh.includes('run')) shoulder(side);
+        if (Math.abs(ay) > DEAD) scroll(ay);
         if (fresh.includes('use') || (extra && !system)) type('Escape');
       }
       menus = true;
@@ -123,8 +173,8 @@ export function watchPad({ game, menu, map, log }: Host) {
     system = extra;
   };
 
-  const start = () => {
-    game()?.controls.welcome();
+  const start = (event: GamepadEvent) => {
+    game()?.controls.welcome(brandOf(event.gamepad.id));
     if (!frame) frame = requestAnimationFrame(look);
   };
   window.addEventListener('gamepadconnected', start);

@@ -529,6 +529,13 @@ export const MARGIN = 8;
 export const RISE = 18;
 
 const made = new Map<string, HTMLCanvasElement>();
+/** Letters of more than one colour have a dark line around them. */
+const hasEdge = (id: string) =>
+  !!styles[id]?.paint && !styles[id].scrap && id !== 'wary';
+/** The colour for the plain letters of a name on something light. */
+export const inkOn = (id: string, dark: string) =>
+  hasEdge(id) || styles[id]?.scrap ? '#fff4dc' : dark;
+
 export function lettering(
   id: string,
   text: string,
@@ -556,7 +563,7 @@ export function lettering(
   const pad = context(small, true);
   g.translate(MARGIN * s, RISE * s);
   // Letters of one colour that the cloth was made for need no edge.
-  const edged = !!style.paint && !style.scrap && id !== 'wary';
+  const edged = hasEdge(id);
   const middle = (i: number) =>
     from[i] + ((from[i + 1] ?? w) - from[i]) / 2 - s;
   const shapes = letters.map((letter, i) => {

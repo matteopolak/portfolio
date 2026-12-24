@@ -39,9 +39,9 @@ import { longDate } from '../../lib/content/format';
   noindex={isDraft}
 >
   <header class="article-header">
-    {isDraft && <p><DraftBadge /></p>}
-    <h1>{post.data.title}</h1>
-    <time class="article-date" datetime={post.data.date.toISOString()}>
+    {isDraft && <p class="draft"><DraftBadge /></p>}
+    <h1 class="big-title big-title--long">{post.data.title}</h1>
+    <time class="article-date pixel-text" datetime={post.data.date.toISOString()}>
       {longDate(post.data.date)}
     </time>
   </header>

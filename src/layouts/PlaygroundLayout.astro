@@ -1,5 +1,6 @@
 ---
 import '../styles/global.css';
+import '../styles/dig-fonts.css';
 import Head from '../components/Head.astro';
 import config from '../lib/config';
 
@@ -12,7 +13,7 @@ const { title, description } = Astro.props;
 ---
 
 <!doctype html>
-<html lang="en" data-theme="light" class="playground-document">
+<html lang="en" class="playground-document">
   <head>
     <!-- No ClientRouter: playground links use full loads, so every visit starts a fresh runtime. -->
     <Head title={`${title} — ${config.name}`} pageTitle={title} description={description} />

@@ -14,7 +14,10 @@
     ]).then(([{ runStrip }]) => {
       if (gone) return;
       const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-      stop = runStrip(canvas, still);
+      // Two rows of links need more rock above.
+      const small = innerWidth < 704;
+      const size = innerWidth < 1800 || small ? 1 : 2;
+      stop = runStrip(canvas, { roof: (small ? 92 : 58) / size, size, still });
       canvas.classList.add('ready');
     });
     return () => {
@@ -31,23 +34,24 @@
 <style>
   .cave-strip {
     position: relative;
-    left: 50%;
-    width: 100vw;
+    z-index: 1;
     /* As high as the picture will be, so that nothing moves. */
-    height: 182px;
-    margin-top: -1.5rem;
+    height: 230px;
     overflow: clip;
     pointer-events: none;
-    transform: translateX(-50%);
+    background: url('../../assets/site/rock.png') 0 0 / 432px 384px;
   }
-  @media (max-width: 54rem) {
+  .cave-strip:has(:global(.ready)) {
+    background: none;
+  }
+  @media (max-width: 703px) {
     .cave-strip {
-      margin-top: -1rem;
+      height: 264px;
     }
   }
   @media (min-width: 1800px) {
     .cave-strip {
-      height: 364px;
+      height: 402px;
     }
   }
   canvas {
