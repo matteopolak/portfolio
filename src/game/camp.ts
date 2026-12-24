@@ -29,7 +29,7 @@ const canvas = art(80, 50, 40, 49, (p) => {
   p.line(45, 0, 36, 12, wood[2]);
   for (let y = top - 1; y < 50; y++) {
     const w = Math.round(half(Math.max(top, y)));
-    p.rect(40 - w - 1, y, w * 2 + 2, 1, K);
+    p.rect(40 - w - 1, y, w * 2 + 2, 1, y < 49 ? K : cloth[0]);
   }
   for (let y = top; y < 49; y++) {
     const w = Math.round(half(y));
@@ -79,12 +79,13 @@ const canvas = art(80, 50, 40, 49, (p) => {
 export function tent(p: Pen, t: number) {
   for (const side of [-1, 1]) {
     // Guy ropes with a peg each.
-    p.line(side * 22, -24, side * 48, -1, '#d8bfa0');
+    p.line(side * 12, -25, side * 48, -1, '#d8bfa0');
     p.box(side * 48 - 1, -5, 3, 6, wood[3], K);
   }
   // A pennant that waves in columns.
+  p.rect(-1, -61, 3, 15, K);
   p.rect(0, -61, 1, 14, wood[3]);
-  p.rect(-1, -62, 3, 2, '#ffc93d');
+  p.box(-2, -64, 5, 4, '#ffc93d', K, '#fff0a0');
   for (let i = 0; i < 13; i++) {
     const y = -59 + Math.sin(t * 5 - i * 0.6) * (i / 7);
     const high = Math.max(1, 7 - Math.floor(i / 2));
@@ -127,6 +128,7 @@ const stones = art(38, 9, 19, 8, (p) => {
       '#4e4a5c'
     );
     p.rect(x + 2, y + 2, 2, 1, '#a8a2b4');
+    p.rect(x + 1, 8, w - 2, 1, '#4e4a5c');
   });
 });
 
@@ -201,6 +203,10 @@ const box = art(34, 42, 17, 41, (p) => {
   p.rect(19, 22, 2, 19, wood[1]);
   p.rect(17, 27, 1, 5, wood[1]);
   p.rect(16, 35, 1, 4, wood[1]);
+  // It goes on in the ground, so no edge there.
+  p.rect(14, 41, 2, 1, wood[3]);
+  p.rect(16, 41, 3, 1, wood[2]);
+  p.rect(19, 41, 2, 1, wood[1]);
   p.box(3, 20, 29, 5, wood[3], K, wood[4], wood[2]);
   // The body goes back; the door is at the front.
   const blue = ['#24458f', '#3568c8', '#5a8ae4', '#a4c6fa'];
@@ -222,7 +228,7 @@ const box = art(34, 42, 17, 41, (p) => {
   p.rect(3, 19, 15, 1, blue[1]);
   p.rect(2, 20, 17, 1, K);
   // A letter in the slot, and a handle to pull.
-  p.rect(5, 7, 11, 7, K);
+  p.rect(5, 7, 11, 6, K);
   p.rect(6, 8, 9, 4, '#fff4dc');
   for (const [x, y] of [
     [6, 8],
@@ -310,10 +316,10 @@ export const awning = (wide: number, stripes: number) =>
 const roof = awning(SHOP + 22, 15);
 /** Where the goods stand on the shelves behind the counter. */
 const SPOTS = [
-  [44, -45],
-  [60, -45],
-  [77, -45],
-  [94, -45],
+  [43, -45],
+  [59, -45],
+  [74, -45],
+  [90, -45],
   [52, -25],
   [70, -25],
   [88, -25],
@@ -332,6 +338,7 @@ const stall = art(SHOP + 14, 80, 7, 79, (p) => {
     p.rect(x + 1, 5, 1, 72, wood[4]);
     p.rect(x + 4, 5, 1, 72, wood[1]);
     p.box(x - 2, 74, 10, 6, '#8d93a6', K, '#d7dbe6', '#5a5468');
+    p.rect(x - 1, 79, 8, 1, '#5a5468');
   }
 });
 /** The front: boards between two rails, with a commit carved into them. */
@@ -346,6 +353,7 @@ const counter = art(SHOP + 4, 21, 2, 20, (p) => {
   }
   p.rect(5, 17, w - 10, 3, wood[1]);
   p.rect(5, 17, w - 10, 1, wood[3]);
+  p.rect(5, 20, w - 10, 1, wood[0]);
   const m = w / 2;
   p.round(m - 12, 5, 24, 13, 4, K);
   p.round(m - 11, 6, 22, 11, 3, wood[1]);
@@ -434,7 +442,7 @@ export function shop(
   counter(p, 0, 0);
   roof(p, -11, -60);
   // A lantern under the awning.
-  hung(p, 38, -58, Math.sin(t * 1.4) * 0.07);
+  hung(p, 15, -58, Math.sin(t * 1.4) * 0.07);
   tufts(p, -8, 9);
   tufts(p, SHOP - 2, 9);
 }

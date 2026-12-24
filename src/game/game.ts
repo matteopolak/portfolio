@@ -115,7 +115,7 @@ import {
   type Wall,
 } from './state.ts';
 import { Terrain } from './terrain.ts';
-import { Doll, type Pose } from './hero.ts';
+import { Doll, drawJet, ROOM, type Pose } from './hero.ts';
 import {
   drawExhibit,
   drawShrine,
@@ -173,6 +173,8 @@ const still = {
   duck: false,
 };
 const HALF = 4;
+/** Ticks for which a picture of him in a dash stays. */
+const GHOST = 18;
 const TALL = 14;
 /** The row of rooms from which on creatures are dangerous. */
 const DANGER = 4;
@@ -268,6 +270,8 @@ export class Game {
     fuel: 0,
     dash: 0,
     dashed: false,
+    /** Jumps that were left when he did. */
+    kept: 0,
     /** Ticks after a jump off a ladder in which it is not grabbed again. */
     off: 0,
     /** Runs until the key is let go, after a double tap. */
@@ -312,6 +316,13 @@ export class Game {
   private ambient: [number, number, number] = [1, 1, 1];
   private shake = 0;
   private readonly flag = { up: 0, v: 0 };
+  /** Where he was in a dash, fading. */
+  private ghosts: {
+    x: number;
+    y: number;
+    left: number;
+    art: HTMLCanvasElement;
+  }[] = [];
   /** Fading tint over the picture after a hit. */
   private tint = { left: 0, color: '' };
   private edge?: HTMLCanvasElement;
@@ -1490,10 +1501,17 @@ export class Game {
       Math.abs(who.x - this.ex - camp.mail) < 16 &&
       Math.abs(who.y - GROUND) < 40 &&
       !this.waiting;
-    flag.v = (flag.v + (Number(by) - flag.up) * 0.09) * 0.84;
+    if (by) flag.v = (flag.v + (1 - flag.up) * 0.09) * 0.84;
+    // Then tips over, falls faster and faster, and bounces on its stop.
+    else if (flag.up > 0 || flag.v > 0)
+      flag.v -= 0.003 + 0.011 * Math.max(0, Math.min(1, 1.1 - flag.up));
     flag.up += flag.v;
-    // It cannot hang lower than down.
-    if (flag.up < 0) Object.assign(flag, { up: -flag.up * 0.4, v: 0 });
+    if (flag.up < 0) {
+      const again = flag.v < -0.035;
+      Object.assign(flag, { up: 0, v: again ? -flag.v * 0.52 : 0 });
+    }
+    for (const ghost of this.ghosts) ghost.left--;
+    this.ghosts = this.ghosts.filter(({ left }) => left > 0);
     if (this.shake > 0) this.shake--;
     if (this.tint.left > 0) this.tint.left--;
     if (this.banner && ++this.banner.t > BANNER) this.banner = undefined;
@@ -1742,11 +1760,22 @@ export class Game {
     ) {
       me.dashed = true;
       me.dash = 10;
+      me.kept = me.jumps;
+      me.spin = me.roll = 0;
+      me.dive = '';
       if (way) me.facing = way;
       this.sound.swing();
       this.burst(me.x, me.y - 8, 8, ['#8fffe0', '#fff4dc'], 1.4);
     }
     if (me.dash > 0) {
+      // Leaves pictures of himself behind.
+      if (me.dash % 3 === 1 && !this.calm)
+        this.ghosts.push({
+          x: me.x,
+          y: me.y,
+          left: GHOST,
+          art: this.doll.silhouette(this.pen.fine, me.facing < 0, '#5ce0d0'),
+        });
       me.dash--;
       me.vx = me.facing * 5.2;
       me.vy = 0;
@@ -3997,11 +4026,27 @@ export class Game {
     else pen.rect(px, py, b.size, b.size, b.color);
   }
 
+  /** In a dash, or still flying on from it. */
+  private get dashing() {
+    const { me } = this;
+    return (
+      me.dash > 0 ||
+      (me.dashed &&
+        me.air > 0 &&
+        !me.wall &&
+        me.jumps === me.kept &&
+        me.vx * me.facing > 1.7 &&
+        me.vy > -0.1 &&
+        me.vy < 2)
+    );
+  }
+
   private pose(): Pose {
     const { me } = this;
     if (me.hurt >= 62) return 'hurt';
     if (me.climbing) return 'climb';
     if (me.dive === 'dive') return 'dive';
+    if (this.dashing) return 'dash';
     if (me.spin > 0) return 'roll';
     if (me.dive) return 'slam';
     if (me.wall) return 'wall';
@@ -4090,6 +4135,21 @@ export class Game {
     const px = me.x - x;
     const py = me.y - y;
     const flip = me.facing < 0;
+    for (const { x: gx, y: gy, left, art: was } of this.ghosts) {
+      g.save();
+      g.globalAlpha = (left / GHOST) ** 1.6 * 0.6;
+      g.drawImage(was, gx - x - ROOM, gy - y - ROOM - 8, ROOM * 2, ROOM * 2);
+      g.restore();
+    }
+    if (this.dashing)
+      drawJet(
+        pen,
+        px,
+        py,
+        flip,
+        this.ticks,
+        me.dash > 0 ? 1 : Math.max(0, 1 - me.vy / 1.2)
+      );
     if (me.swing > 2) {
       g.save();
       g.translate(px, py - 10);
@@ -4243,8 +4303,9 @@ export class Game {
       }
     }
     // In the halls the hint goes on the floor, clear of the displays.
+    // Over a shrine beside him too: its picture would be behind the words.
     const shrine = this.shrines.some(
-      (s) => Math.abs(me.x - s.x) < 10 && Math.abs(me.y - s.y) < 6
+      (s) => Math.abs(me.x - s.x) < 34 && Math.abs(me.y - s.y) < 6
     );
     // At the camp it goes over the cups, and to where "contact" is.
     const lift =
@@ -4260,7 +4321,13 @@ export class Game {
     const py = feet + lift;
     const talk = this.note?.text ?? this.hint;
     const plays = this.game && !this.note;
-    if (!me.dead && !this.play && !this.market && (talk || plays)) {
+    if (
+      !me.dead &&
+      !this.play &&
+      !this.market &&
+      !this.jump &&
+      (talk || plays)
+    ) {
       const { touch } = this;
       const plain = this.note || this.hint.startsWith('Fossil');
       const parts: [key: string, label: string][] = [];

@@ -22,7 +22,7 @@ Do not add `priority` or `changefreq` to the sitemap; Google ignores both. Only 
 
 ## Configuration
 
-`site` in `astro.config.ts` is the canonical origin and must remain the production HTTPS URL. The social preview uses the generated, content-hashed 512px icon derived from `src/assets/favicon.svg`. `portfolio.toml` provides the public name, biography, GitHub username, and LinkedIn slug used in structured data.
+`site` in `astro.config.ts` is the canonical origin and must remain the production HTTPS URL. The social preview uses the generated, content-hashed 1200x630 image derived from `src/assets/favicon.svg`. `portfolio.toml` provides the public name, biography, GitHub username, and LinkedIn slug used in structured data.
 
 ## Dependencies
 

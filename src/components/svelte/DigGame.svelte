@@ -777,7 +777,7 @@
     <ul>
       {#each links as { icon, label, href } (icon)}
         <li>
-          <a {href} aria-label={label} title={label} rel="me">
+          <a class={icon} {href} aria-label={label} title={label} rel="me">
             <Pixels {icon} size="var(--big)" />
           </a>
         </li>
@@ -995,8 +995,47 @@
   }
   .title a {
     display: block;
-    padding: calc(var(--big) * 2);
-    background: #17111f;
+    padding: var(--big);
+    background: var(--tile);
+    border: var(--big) solid #17111f;
+    box-shadow:
+      inset 0 var(--big) 0 rgb(255 255 255 / 0.3),
+      inset 0 calc(var(--big) * -1) 0 rgb(0 0 0 / 0.3);
+  }
+  .title .github {
+    --tile: #3a3248;
+  }
+  .title .linkedin {
+    --tile: #2f6fc0;
+  }
+  .title .email {
+    --tile: #c8406f;
+  }
+  /* No square corners: one pixel is missing in each. */
+  .title a,
+  .play,
+  .hud button {
+    --cut: var(--big);
+    clip-path: polygon(
+      var(--cut) 0,
+      calc(100% - var(--cut)) 0,
+      calc(100% - var(--cut)) var(--cut),
+      100% var(--cut),
+      100% calc(100% - var(--cut)),
+      calc(100% - var(--cut)) calc(100% - var(--cut)),
+      calc(100% - var(--cut)) 100%,
+      var(--cut) 100%,
+      var(--cut) calc(100% - var(--cut)),
+      0 calc(100% - var(--cut)),
+      0 var(--cut),
+      var(--cut) var(--cut)
+    );
+  }
+  .title .play {
+    --cut: calc(var(--big) * 2);
+  }
+  .hud button {
+    --cut: var(--px);
   }
   .title a,
   .play {
@@ -1013,7 +1052,7 @@
   .title :is(a, button):focus-visible,
   .hud button:focus-visible {
     outline: var(--px) solid #ffc93d;
-    outline-offset: var(--px);
+    outline-offset: calc(var(--px) * -1);
   }
   .play {
     position: relative;
@@ -1106,11 +1145,10 @@
     color: #fff4dc;
     cursor: pointer;
     background: #3a3248;
-    border: 0;
+    border: var(--px) solid #17111f;
     box-shadow:
       inset 0 var(--px) 0 #6a6480,
-      inset 0 calc(var(--px) * -1) 0 #241d33,
-      0 0 0 var(--px) #17111f;
+      inset 0 calc(var(--px) * -1) 0 #241d33;
   }
   .hud.touch button {
     padding: calc(var(--px) * 5) calc(var(--px) * 4);

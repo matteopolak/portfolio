@@ -37,8 +37,8 @@ export const icons = {
     '....wkkkkw....',
   ],
   linkedin: [
-    '.BBBBBBBBBBBB.',
-    'BbbbbbbbbbbbbB',
+    '.bbbbbbbbbbbb.',
+    'bbbbbbbbbbbbbb',
     'bbwwbbbbbbbbbb',
     'bbwwbbbbbbbbbb',
     'bbbbbbbbbbbbbb',

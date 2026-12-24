@@ -50,6 +50,8 @@ const board = art(132, 98, 66, 97, (p) => {
     p.rect(x + 1, 3, 4, 3, '#17111f');
     p.rect(x + 2, 4, 2, 2, '#8a5a34');
   }
+  // They go on in the ground, so no edge there.
+  for (const x of [23, 105]) p.rect(x, 97, 4, 1, '#6b4128');
   const ends = [
     [3, 128],
     [1, 130],
@@ -82,7 +84,9 @@ const cabinet = art(96, 76, 48, 75, (p) => {
   for (const x of [10, 80]) {
     p.box(x, 20, 6, 55, mid, '#17111f', light, dark);
     p.box(x - 2, 71, 10, 5, dark, '#17111f', mid);
+    p.rect(x - 1, 75, 8, 1, dark);
   }
+  p.rect(18, 74, 60, 2, '#3d2419');
   for (const y of [49, 67]) {
     p.box(12, y, 72, 5, '#dba566', '#17111f', '#f0c890', '#a9713f');
     for (let i = 0; i < 4; i++) p.rect(20 + i * 16, y - 2, 9, 2, '#6b4530');
@@ -292,7 +296,7 @@ export class Surface {
         drawPad(p, k + 30, rows[4]);
       } else {
         types(a, rows[0], 'shift', 'run');
-        drawMouse(p, b, rows[0]);
+        drawMouse(p, b, rows[0] - 1);
         p.text('dig', b + 14, rows[0], '#4a2a1c');
         types(a, rows[1], 'space', 'jump');
         types(b, rows[1], 'E', 'use');
