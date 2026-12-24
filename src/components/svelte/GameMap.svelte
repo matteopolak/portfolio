@@ -724,6 +724,18 @@
       translate: -50% calc(-70% - var(--px) * 2);
     }
   }
+  /* Fingers need more to hit, and the screen may have round corners. */
+  @media (pointer: coarse) {
+    dialog {
+      width: min(100vw - var(--px) * 30, var(--px) * 560);
+      height: min(100dvh - var(--px) * 36, var(--px) * 440);
+    }
+    .close::before {
+      position: absolute;
+      inset: calc(var(--px) * -8);
+      content: '';
+    }
+  }
   @media (prefers-reduced-motion: reduce) {
     dialog *,
     dialog::backdrop {

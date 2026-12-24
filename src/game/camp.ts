@@ -423,16 +423,14 @@ export function shop(
   p: Pen,
   t: number,
   /** What is left of the goods; a gap is where one was. */
-  goods: readonly (HTMLCanvasElement | undefined)[],
-  /** The keeper is off with the shop that flies. */
-  out: boolean
+  goods: readonly (HTMLCanvasElement | undefined)[]
 ) {
   stall(p, 0, 0);
   goods.forEach((sprite, i) => {
     if (sprite && SPOTS[i]) p.sprite(sprite, SPOTS[i][0], SPOTS[i][1]);
   });
   // He breathes, and looks over the counter.
-  if (!out) p.g.drawImage(keeper(t), 16, p.snap(-37 + Math.sin(t * 2) * 0.7));
+  p.g.drawImage(keeper(t), 16, p.snap(-37 + Math.sin(t * 2) * 0.7));
   counter(p, 0, 0);
   roof(p, -11, -60);
   // A lantern under the awning.

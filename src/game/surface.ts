@@ -238,8 +238,6 @@ export class Surface {
       goods: readonly (Sprite | undefined)[];
       /** How far the flag of the mailbox is up. */
       mail: number;
-      /** The shopkeeper came to him, and is not in the shop. */
-      out: boolean;
       touch: boolean;
       /** A controller is in use. */
       pad: boolean;
@@ -266,8 +264,8 @@ export class Surface {
         'Drag to walk,',
         'further to run.',
         'Down then: roll.',
-        'Hold still to dig,',
-        'or to aim a throw',
+        'Hold still to dig.',
+        'Pinch to zoom.',
       ];
       lines.forEach((line, i) =>
         p.text(line, k, rows[i], '#4a2a1c', { align: 'center' })
@@ -306,7 +304,7 @@ export class Surface {
         drawPad(p, k + 30, rows[4]);
       }
     }
-    p.at(camp.shop, 0, () => shop(p, t, state.goods, state.out));
+    p.at(camp.shop, 0, () => shop(p, t, state.goods));
     p.at(camp.mail, 0, () => mailbox(p, state.mail));
     // Makes room for the hint.
     p.text('contact', camp.mail, -58, '#fff4dc', {

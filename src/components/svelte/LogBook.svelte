@@ -146,6 +146,11 @@
       { transform: behind, opacity: 1, offset: 0.78, easing: 'ease-out' },
       { transform: 'none', opacity: 1 },
     ]);
+    go('.close', [
+      { opacity: 0 },
+      { opacity: 0, offset: 0.78 },
+      { opacity: 1 },
+    ]);
     whole?.finished.then(
       () => {
         closing = false;
@@ -319,12 +324,6 @@
           }}>{label}</a
         >
       {/each}
-      <button
-        class="close"
-        type="button"
-        onclick={onclose}
-        aria-label="Close the log book">×</button
-      >
     </nav>
     <div class="spread">
       {#each sections as { id, label, entries } (id)}
@@ -441,6 +440,12 @@
         <b>log book</b>
       </div>
     </div>
+    <button
+      class="close"
+      type="button"
+      onclick={onclose}
+      aria-label="Close the log book">×</button
+    >
   </div>
 </section>
 
@@ -715,10 +720,13 @@
     transform: none;
   }
   .game .close {
+    position: absolute;
+    top: 0;
+    right: 0;
     display: block;
     width: calc(var(--px) * 17);
     height: calc(var(--px) * 17);
-    margin-left: auto;
+    padding: 0;
     font: inherit;
     color: #fff4dc;
     cursor: pointer;
@@ -880,6 +888,45 @@
     .game .page {
       padding-right: calc(var(--px) * 10);
       padding-left: calc(var(--px) * 10);
+    }
+  }
+  /*
+   * Fingers get a big round button, where the thumb is or beside the book, and
+   * the book stays out of the round corners of the screen.
+   */
+  @media (pointer: coarse) {
+    .game .close {
+      top: calc(var(--px) * 22);
+      right: auto;
+      left: calc(100% + var(--px) * 18);
+      width: calc(var(--px) * 32);
+      height: calc(var(--px) * 32);
+      font:
+        calc(var(--px) * 37.333) / 1 'Dig Head',
+        monospace;
+      background: #9e2440;
+      border-color: #fff4dc;
+      border-radius: 50%;
+    }
+    .game .book {
+      width: calc(100% - var(--px) * 116);
+    }
+    .game .spread {
+      height: min(calc(var(--px) * 270), calc(100dvh - var(--px) * 66));
+    }
+  }
+  @media (pointer: coarse) and (max-width: 700px) {
+    .game .book {
+      width: calc(100% - var(--px) * 44);
+      padding-bottom: calc(var(--px) * 50);
+    }
+    .game .spread {
+      height: calc(100dvh - var(--px) * 112);
+    }
+    .game .close {
+      top: auto;
+      bottom: 0;
+      left: calc(50% - var(--px) * 16);
     }
   }
 </style>
