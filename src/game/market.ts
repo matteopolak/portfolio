@@ -1,14 +1,14 @@
 /*
  * The shop comes to whoever calls it: a stall under two balloons, with shelves
- * for all it has, the keeper in the last place, and a board that says what the
- * chosen thing does.
+ * for all it has and a keeper in the last place. Under it hang the chosen thing
+ * in a case of its own, a slate that says what it does, and the two buttons.
  */
 import { drawButton } from './buttons.ts';
 import { awning, gem, keeper, planks, tick } from './camp.ts';
 import { items, isTool, wares } from './items.ts';
 import { art, ball, ease, K } from './parts.ts';
 import type { Pen } from './pix.ts';
-import type { Sprites } from './sprites.ts';
+import { solid, type Sprites } from './sprites.ts';
 import type { Fixture } from './types.ts';
 
 /** Places on a shelf, their size, and where the first one is. */
@@ -17,13 +17,14 @@ const BAY = { w: 41, h: 40 };
 const LEFT = 6;
 const ROOF = 20;
 const WIDE = LEFT * 2 + ACROSS * BAY.w;
-const BOARD = ROOF + BAY.h * 2 + 4;
-const HIGH = BOARD + 52;
-
-/** The buttons on the board, from its top left corner. */
+/** Where the shelves end, and all of it. */
+const STALL = ROOF + BAY.h * 2 + 5;
+const CASE = { x: -5, y: STALL + 6, w: 62, h: 67 };
+const PANE = { x: 62, y: STALL + 6, w: WIDE + 5 - 62, h: 45 };
+const HIGH = CASE.y + CASE.h;
 const BUTTONS = {
-  buy: { x: 8, y: 31, w: 80, h: 19 },
-  leave: { x: WIDE - 80, y: 31, w: 72, h: 19 },
+  buy: { x: PANE.x, y: HIGH - 19, w: 58, h: 19 },
+  leave: { x: PANE.x + 61, y: HIGH - 19, w: 58, h: 19 },
 } as const;
 type Button = keyof typeof BUTTONS;
 
@@ -42,9 +43,12 @@ export class Market {
   private at: { x: number; y: number };
   private shake = 0;
   private hop = 0;
+  /** What is in the case, and how far it is out of the stand, in ticks. */
+  private showing: number;
+  private up = 9;
 
   constructor(pick: number) {
-    this.pick = pick;
+    this.pick = this.showing = pick;
     this.at = place(pick);
   }
 
@@ -58,6 +62,11 @@ export class Market {
     const to = place(this.pick);
     this.at.x += (to.x - this.at.x) * 0.3;
     this.at.y += (to.y - this.at.y) * 0.3;
+    if (this.showing === this.pick) this.up = Math.min(9, this.up + 1);
+    else if ((this.up -= 1.5) <= 0) {
+      this.up = 0;
+      this.showing = this.pick;
+    }
     if (this.shake > 0) this.shake--;
     if (this.hop > 0) this.hop--;
     return this.leaving && this.shown === 0;
@@ -102,12 +111,7 @@ export class Market {
     const [x, y] = [px - corner.x, py - corner.y];
     if (x < -8 || x > WIDE + 8 || y < -6 || y > HIGH + 6) return 'leave';
     for (const [name, b] of Object.entries(BUTTONS))
-      if (
-        x > b.x - 3 &&
-        x < b.x + b.w + 3 &&
-        y > BOARD + b.y - 3 &&
-        y < BOARD + b.y + b.h + 5
-      )
+      if (x > b.x - 1 && x < b.x + b.w + 1 && y > b.y - 2 && y < b.y + b.h + 5)
         return name as Button;
     const across = Math.floor((x - LEFT) / BAY.w);
     const down = Math.floor((y - ROOF) / BAY.h);
@@ -168,10 +172,13 @@ export class Market {
         chosen && this.shake ? Math.sin(this.shake * 1.4) * 2.5 : 0;
       const up = chosen ? 1 + Math.sin(t * 5) : 0;
       const sprite = sprites[items[item].art];
-      p.sprite(sprite, x + wobble, y - 11 - up, {
-        scale: 2,
-        alpha: spent ? 0.35 : 1,
-      });
+      // They sway a little, each in its own time.
+      p.g.save();
+      p.g.globalAlpha = spent ? 0.35 : 1;
+      p.g.translate(p.snap(x + wobble), p.snap(y - 9 - up - sprite.height));
+      p.g.scale(2, 2);
+      solids[i](p, 0, 0, Math.sin(t * 1.3 + i * 1.1) * 0.75);
+      p.g.restore();
     });
     // The keeper minds the last place.
     const { x: kx, y: ky } = place(wares.length);
@@ -222,47 +229,98 @@ export class Market {
         }
     cloth(p, -8, ROOF + 2);
 
-    // The board underneath.
+    this.drawCase(p, sprites, t);
+    this.drawPane(p, state);
     const { item, price } = wares[this.pick];
-    const has = owned(item);
-    const { name, does } = items[item];
-    const short = price - commits;
-    p.head(name, 9, BOARD + 5, '#ffc93d');
-    p.text(does, 9, BOARD + 18, '#fff4dc');
-    if (!has) {
-      const text = String(price);
-      const right = WIDE - 10;
-      p.text(text, right, BOARD + 5, short > 0 ? '#ff9a8a' : '#a8f09a', {
-        align: 'right',
-      });
-      gem(p, right - p.width(text) - 7, BOARD + 11);
-    }
-    const buy = has
+    const text = owned(item)
       ? isTool(item) && inHand !== item
-        ? 'Hold it'
+        ? 'Hold'
         : ''
-      : short > 0
+      : price > commits
         ? ''
         : 'Buy';
-    if (buy) this.button(p, 'buy', buy, keys && (keys === 'pad' ? 'A' : 'E'));
-    else
+    if (text) this.button(p, 'buy', text, keys && (keys === 'pad' ? 'A' : 'E'));
+    else {
+      const has = owned(item);
+      const { x, y, w } = BUTTONS.buy;
       p.text(
-        has ? (isTool(item) ? 'In your hand' : 'Yours') : `${short} more to go`,
-        9,
-        BOARD + 35,
-        has ? '#a8f09a' : '#ff9a8a'
+        has ? (isTool(item) ? 'In hand' : 'Yours') : `${price - commits} short`,
+        x + w / 2,
+        y + 3,
+        has ? '#a8f09a' : '#ff9a8a',
+        { align: 'center', outline: K }
       );
+    }
     this.button(p, 'leave', 'Leave', keys && (keys === 'pad' ? 'B' : 'Q'));
   }
 
+  /** The chosen thing, big, on a stand that turns with it. */
+  private drawCase(p: Pen, sprites: Sprites, t: number) {
+    const { x, y, w, h } = CASE;
+    alcove(p, x, y);
+    const { item } = wares[this.showing];
+    const name = items[item].art;
+    // One goes down into the stand, and the next comes up out of it.
+    const size = ease(this.up / 9) * 3;
+    const hop = this.hop ? Math.abs(Math.sin(this.hop / 8)) * 6 : 0;
+    const no = this.shake ? Math.sin(this.shake * 1.4) * 3 : 0;
+    if (size > 0.05) {
+      const high = sprites[name].height * size;
+      p.g.save();
+      p.g.translate(
+        p.snap(x + w / 2 + no),
+        p.snap(y + h - 17 - high / 2 - hop + Math.sin(t * 2) * 1.2)
+      );
+      p.g.scale(size, size);
+      solids[this.showing](p, 0, 0, t * 1.5 + ease(this.hop / 24) * 6);
+      p.g.restore();
+    }
+    // Light goes round the rim of the stand.
+    for (let i = 0; i < 6; i++) {
+      const a = t * 1.5 + (i / 6) * Math.PI * 2;
+      if (Math.sin(a) > 0)
+        p.rect(
+          x + w / 2 + Math.cos(a) * 17 - 1,
+          y + h - 12 + Math.sin(a) * 2,
+          2,
+          1,
+          '#ffc93d'
+        );
+    }
+  }
+
+  /** What it is called, what it costs and what it does. */
+  private drawPane(p: Pen, { owned, commits }: Parameters<Market['draw']>[4]) {
+    const { x, y, w } = PANE;
+    slate(p, x, y);
+    const { item, price } = wares[this.pick];
+    const { name, does } = items[item];
+    p.head(name, x + 8, y + 5, '#ffc93d');
+    if (owned(item)) tick(p, x + w - 13, y + 11);
+    else {
+      const text = String(price);
+      const right = x + w - 8;
+      p.text(text, right, y + 5, price > commits ? '#ff9a8a' : '#a8f09a', {
+        align: 'right',
+      });
+      gem(p, right - p.width(text) - 7, y + 11);
+    }
+    const lines = [''];
+    for (const word of does.split(' ')) {
+      const next = `${lines[lines.length - 1]} ${word}`.trim();
+      if (p.width(next) > w - 16) lines.push(word);
+      else lines[lines.length - 1] = next;
+    }
+    lines.forEach((line, i) => p.text(line, x + 8, y + 18 + i * 11, '#fff4dc'));
+  }
+
   private button(p: Pen, which: Button, text: string, key?: string) {
-    const { x, w, h } = BUTTONS[which];
-    const y = BOARD + BUTTONS[which].y;
+    const { x, y, w, h } = BUTTONS[which];
     (which === 'buy' ? ticket : exit)(p, x, y);
-    const wide = p.width(text) + (key ? 15 : 0);
-    let left = x + (w - wide) / 2 - (which === 'leave' ? 3 : 0);
-    if (key) left += drawButton(p, left, y + (h - 11) / 2, key) + 4;
-    p.text(text, left, y + (h - 13) / 2, '#fff4dc', { outline: K });
+    const wide = p.width(text) + (key ? 14 : 0);
+    let left = x + (w - wide) / 2 - (which === 'leave' ? 2 : 0);
+    if (key) left += drawButton(p, left, y + (h - 11) / 2, key) + 3;
+    p.text(text, left, y + (h - 11) / 2, '#fff4dc', { outline: K });
   }
 }
 
@@ -297,7 +355,7 @@ const ticket = cutout(
   },
   (p) => {
     // Where it is torn off.
-    for (const x of [9, BUTTONS.buy.w - 10])
+    for (const x of [7, BUTTONS.buy.w - 8])
       for (let y = 4; y < BUTTONS.buy.h - 4; y += 3)
         p.rect(x, y, 1, 2, '#256a3c');
   }
@@ -311,38 +369,58 @@ const exit = cutout(
     return [i < 1 ? 2 : i < 2 ? 1 : row % 7 === 4 ? 1 : 0, 9 - i];
   },
   (p) => {
-    p.rect(8, 5, 11, 1, '#8a5a34');
-    p.rect(44, 13, 13, 1, '#8a5a34');
-    p.rect(5, 9, 2, 2, K);
+    p.rect(5, 4, 11, 1, '#8a5a34');
+    p.rect(32, 14, 13, 1, '#8a5a34');
   }
 );
-const cabinet = art(WIDE + 8, HIGH + 2, 4, 0, (p) => {
-  p.g.translate(4, 0);
+const solids = wares.map(({ item }) => solid(items[item].art));
+const cabinet = art(WIDE, STALL + 7, 0, 0, (p) => {
+  // Chains for what hangs below.
+  for (const x of [8, 48, 72, WIDE - 11])
+    for (let y = STALL - 1; y < STALL + 7; y += 3) {
+      p.rect(x, y, 3, 3, K);
+      p.rect(x + 1, y + 1, 1, 1, '#d7dbe6');
+    }
   // Two posts, and between them the shelves.
-  p.box(0, 6, WIDE, BOARD - 2, '#5c3823', K, '#a9713f', '#3e2622');
+  p.box(0, 6, WIDE, STALL - 6, '#5c3823', K, '#a9713f', '#3e2622');
   planks(p, LEFT, ROOF - 8, ACROSS * BAY.w, BAY.h * 2 + 8);
   p.rect(LEFT, ROOF - 8, ACROSS * BAY.w, 14, 'rgba(23,17,31,0.3)');
   p.rect(LEFT, ROOF + BAY.h, ACROSS * BAY.w, 4, 'rgba(23,17,31,0.3)');
   for (const x of [1, WIDE - 6]) {
-    p.rect(x, 8, 5, BOARD - 6, '#8a5a34');
-    p.rect(x, 8, 1, BOARD - 6, '#c8925a');
-    p.rect(x + 4, 8, 1, BOARD - 6, '#5c3823');
+    p.rect(x, 8, 5, STALL - 10, '#8a5a34');
+    p.rect(x, 8, 1, STALL - 10, '#c8925a');
+    p.rect(x + 4, 8, 1, STALL - 10, '#5c3823');
   }
   ledge(p, 0, ROOF + BAY.h);
-  // The board: slate in a frame of wood.
-  p.box(
-    -4,
-    BOARD,
-    WIDE + 8,
-    HIGH - BOARD + 2,
-    '#a9713f',
-    K,
-    '#e0b078',
-    '#6b4532'
-  );
-  p.box(-1, BOARD + 3, WIDE + 2, HIGH - BOARD - 4, '#2a2138', K);
-  for (const x of [-2, WIDE])
-    for (const y of [BOARD + 2, HIGH - 2]) p.rect(x, y, 2, 2, '#5c3823');
+});
+/** A round-topped niche with a light in it and a stand at the bottom. */
+const alcove = art(CASE.w, CASE.h, 0, 0, (p) => {
+  const { w, h } = CASE;
+  p.round(0, 0, w, h, 12, K);
+  p.round(1, 1, w - 2, h - 2, 11, '#a9713f');
+  p.round(2, 1, w - 4, h - 4, 11, '#c8925a');
+  p.round(4, 4, w - 8, h - 8, 9, K);
+  p.round(5, 5, w - 10, h - 10, 8, '#33284a');
+  // Light from above, wider on the way down.
+  for (let y = 5; y < h - 13; y++) {
+    const half = 9 + (y - 5) * 0.27;
+    p.rect(w / 2 - half, y, half * 2, 1, '#453863');
+    p.rect(w / 2 - half * 0.6, y, half * 1.2, 1, '#5a4a7c');
+  }
+  p.box(w / 2 - 8, 2, 16, 5, '#ffe9a8', K, '#ffffff');
+  p.ellipse(w / 2, h - 10, 21, 5, K);
+  p.ellipse(w / 2, h - 10, 20, 4, '#6b4532');
+  p.ellipse(w / 2, h - 12, 21, 5, K);
+  p.ellipse(w / 2, h - 12, 20, 4, '#c8925a');
+  p.ellipse(w / 2, h - 12, 14, 2, '#8a5a34');
+});
+const slate = art(PANE.w, PANE.h, 0, 0, (p) => {
+  const { w, h } = PANE;
+  p.round(0, 0, w, h, 6, K);
+  p.round(1, 1, w - 2, h - 2, 5, '#a9713f');
+  p.rect(6, 1, w - 12, 1, '#e0b078');
+  p.round(3, 3, w - 6, h - 6, 4, K);
+  p.round(4, 4, w - 8, h - 8, 3, '#2a2138');
 });
 /** The front edge of a shelf. */
 const ledge = art(WIDE, 9, 0, 9, (p) => {

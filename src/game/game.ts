@@ -3068,6 +3068,24 @@ export class Game {
     );
   }
 
+  /** For the touch buttons: whether `use` does anything here. */
+  get usable() {
+    return (
+      !this.play &&
+      !this.jump &&
+      !this.me.dead &&
+      (this.game ||
+        this.blocks > 0 ||
+        (!!this.hint && !this.hint.startsWith('Fossil')))
+    );
+  }
+
+  /** What there is to throw right now. */
+  get inHand() {
+    const { tool } = this;
+    return tool && this.aims ? this.art[items[tool].art] : undefined;
+  }
+
   /** Works out what `use` would do here, and does it. */
   private reach() {
     const { me, pressed } = this;
@@ -3667,7 +3685,6 @@ export class Game {
             this.has(item) ? undefined : art[items[item].art]
           ),
           mail: this.flag.up,
-          out: !!this.market,
           touch: this.touch,
           pad: this.pad,
         })
@@ -4165,7 +4182,8 @@ export class Game {
     this.drawPain();
     if (this.waiting) return;
     // Hearts and commits, straight on the picture.
-    const m = this.touch ? 10 : 8;
+    // Phones have round corners.
+    const m = this.touch ? 13 : 8;
     const { play } = this;
     const stage =
       play && (play.phase === 'on' || play.phase === 'end')

@@ -41,6 +41,9 @@
   /** Before the play button is pressed. */
   let waiting = $state(true);
   let shopping = $state(false);
+  /** Something to use here, and something to throw. */
+  let usable = $state(false);
+  let inHand = $state.raw<HTMLCanvasElement>();
   /** Whether the name in the sky can be seen. */
   let sky = $state(true);
   let title: HTMLElement;
@@ -111,6 +114,10 @@
     if (!game) return;
     waiting = game.waiting;
     shopping = game.shopping;
+    if (touch) {
+      usable = game.usable;
+      inHand = game.inHand;
+    }
     const { x, y } = game.title;
     sky = !game.shopping && y > -0.1 && y < 1.1 && x > -0.3 && x < 1.3;
     if (sky)
@@ -660,13 +667,24 @@
     game.steer(walk.dx / reach, walk.dy / reach);
   }
 
+  /** Copies a sprite of the game. */
+  function copy(node: HTMLCanvasElement, sprite: HTMLCanvasElement) {
+    const update = (from: HTMLCanvasElement) => {
+      node.width = from.width;
+      node.height = from.height;
+      node.getContext('2d')?.drawImage(from, 0, 0);
+    };
+    update(sprite);
+    return { update };
+  }
+
   /** The throw button: holding it brings up a stick to aim. */
   function aimer(node: HTMLElement) {
     const reach = () => 30 * px;
     const down = (event: PointerEvent) => {
       event.preventDefault();
       node.setPointerCapture(event.pointerId);
-      if (!game?.aims) return game?.shop();
+      if (!game?.aims) return;
       game.sound.wake();
       stick = { x: event.clientX, y: event.clientY, dx: 0, dy: 0 };
     };
@@ -709,7 +727,11 @@
   }
 </script>
 
-<div class={['dig', { ready }]} style:--px={`${px}px`} style:--big={`${big}px`}>
+<div
+  class={['dig', { ready, touch }]}
+  style:--px={`${px}px`}
+  style:--big={`${big}px`}
+>
   <!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role -->
   <canvas
     bind:this={canvas}
@@ -791,10 +813,36 @@
   {#if ready && touch && !waiting && !open && !map && !shopping}
     <div class="stick rest" class:used={walk} bind:this={home}><i></i></div>
     <div class="pad acts">
-      <button type="button" class="aim" use:aimer>throw</button>
-      <button type="button" class="use" use:pad={'use'}>use</button>
-      <button type="button" class="hit" use:pad={'dig'}>dig</button>
-      <button type="button" class="hop" use:pad={'jump'}>jump</button>
+      <!-- Only there while they do something. -->
+      {#if usable}
+        <button
+          type="button"
+          class="use"
+          aria-label="Use"
+          use:pad={'use'}
+          transition:scale={{ duration: 160 }}
+        >
+          <Pixels icon="hand" size="var(--px)" />
+        </button>
+      {/if}
+      {#if inHand}
+        <button
+          type="button"
+          class="aim"
+          aria-label="Throw"
+          use:aimer
+          transition:scale={{ duration: 160 }}
+        >
+          <canvas
+            use:copy={inHand}
+            style:width={`calc(var(--px) * ${inHand.width})`}
+            style:height={`calc(var(--px) * ${inHand.height})`}
+          ></canvas>
+        </button>
+      {/if}
+      <button type="button" class="hop" aria-label="Jump" use:pad={'jump'}>
+        <Pixels icon="up" size="var(--px)" />
+      </button>
     </div>
     {#if stick}
       <div class="stick" style:left={`${stick.x}px`} style:top={`${stick.y}px`}>
@@ -879,7 +927,7 @@
       #3b2230 80%
     );
   }
-  canvas {
+  .dig > canvas {
     display: block;
     width: 100%;
     height: 100%;
@@ -1044,8 +1092,8 @@
   }
   .hud.touch {
     /* The bottom belongs to the thumbs. */
-    top: calc(var(--px) * 25);
-    right: calc(var(--px) * 9);
+    top: calc(var(--px) * 29);
+    right: calc(var(--px) * 13);
     bottom: auto;
     left: auto;
   }
@@ -1111,30 +1159,42 @@
     outline: var(--px) solid #ffc93d;
     outline-offset: var(--px);
   }
-  .pad {
+  /* Out of the round corners of a phone. */
+  .touch nav {
+    top: calc(var(--px) * 11);
+    right: calc(var(--px) * 13);
+  }
+  .pad button {
     position: absolute;
-    bottom: calc(var(--px) * 8 + env(safe-area-inset-bottom));
     display: grid;
-    gap: calc(var(--px) * 3);
-    user-select: none;
-    -webkit-user-select: none;
+    place-items: center;
+    width: calc(var(--px) * 30);
+    height: calc(var(--px) * 30);
+    padding: 0;
+    touch-action: none;
+    background: rgb(23 17 31 / 0.45);
+    border: var(--px) solid #fff4dc;
+    border-radius: 50%;
   }
-  .acts {
-    right: calc(var(--px) * 8);
-    grid-template-areas: 'aim aim' 'use hit' 'hop hop';
-    grid-template-columns: repeat(2, calc(var(--px) * 36));
+  .pad button:active {
+    background: #e0508a;
   }
-  .aim {
-    grid-area: aim;
+  .pad canvas {
+    image-rendering: pixelated;
   }
-  .use {
-    grid-area: use;
+  .pad .hop {
+    right: calc(var(--px) * 14);
+    bottom: calc(var(--px) * 16 + env(safe-area-inset-bottom));
+    width: calc(var(--px) * 40);
+    height: calc(var(--px) * 40);
   }
-  .hit {
-    grid-area: hit;
+  .pad .aim {
+    right: calc(var(--px) * 60);
+    bottom: calc(var(--px) * 16 + env(safe-area-inset-bottom));
   }
-  .hop {
-    grid-area: hop;
+  .pad .use {
+    right: calc(var(--px) * 19);
+    bottom: calc(var(--px) * 64 + env(safe-area-inset-bottom));
   }
   .stick {
     position: absolute;
@@ -1164,22 +1224,5 @@
     border: var(--px) solid #17111f;
     border-radius: 50%;
     box-shadow: inset 0 calc(var(--px) * 2) 0 #ff9ac0;
-  }
-  .pad button {
-    height: calc(var(--px) * 30);
-    padding: 0;
-    font: inherit;
-    color: #3a2016;
-    touch-action: none;
-    background: #dba566;
-    border: var(--px) solid #17111f;
-    box-shadow:
-      inset 0 var(--px) 0 #f0c890,
-      inset 0 calc(var(--px) * -2) 0 #8a5a34;
-    opacity: 0.88;
-  }
-  .pad button:active {
-    background: #b98a52;
-    box-shadow: inset 0 calc(var(--px) * 2) 0 #8a5a34;
   }
 </style>

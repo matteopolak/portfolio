@@ -1,4 +1,5 @@
 /* Every character and object, as rows of palette letters. */
+import { spinner } from './parts.ts';
 import { blend, makeSprite, type Palette, type Sprite } from './pix.ts';
 
 export const inks: Palette = {
@@ -426,6 +427,8 @@ const art = {
 } satisfies Record<string, readonly string[]>;
 
 export type SpriteName = keyof typeof art;
+/** The same with some thickness, to be turned around. */
+export const solid = (name: SpriteName) => spinner(art[name], inks, 1, 40);
 export type Sprites = Record<SpriteName, Sprite> & {
   white: Record<string, Sprite>;
   /** Of the ones that mean it, further down. */
