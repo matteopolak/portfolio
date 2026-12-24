@@ -151,13 +151,103 @@ export function drawFoe(
   camY: number
 ) {
   const { look } = f;
-  const name =
-    look === 'bat' ? (Math.floor(f.t / 7) % 2 ? 'bat1' : 'bat2') : look;
+  const { g } = p;
   const white = f.flash > 0 || (f.fuse > 0 && Math.floor(f.fuse / 6) % 2 === 1);
-  const sprite = (white ? art.white : art)[name as 'bug'];
-  const bob = f.kind === 'walk' && Math.floor(f.t / 9) % 2 ? 1 : 0;
-  const lift = f.kind === 'fly' ? Math.round(Math.sin(f.t / 6)) : bob;
-  p.sprite(sprite, f.x - camX, f.y - 1 - lift - camY, { flip: f.facing < 0 });
+  const set = (white ? art.white : art) as Sprites;
+  const x = f.x - camX;
+  let y = f.y - 1 - camY;
+  const t = f.t;
+  const flip = f.facing < 0;
+  // How the body leans and gives, about its feet.
+  let tilt = 0;
+  let sx = 1;
+  let sy = 1;
+  const walking = f.kind === 'walk' && Math.abs(f.vx) > 0.05;
+  const stride = Math.sin(t / 5);
+  if (walking) {
+    tilt = stride * 0.07;
+    y -= Math.abs(stride) * 1.2;
+  } else if (f.kind === 'fly') y -= Math.sin(t / 9) * 2;
+  else if (f.kind === 'hop') {
+    if (Math.abs(f.vy) > 0.3) sy = 1 + Math.min(0.28, Math.abs(f.vy) * 0.07);
+    // Crouches before the jump, breathes until then.
+    else if (t > 62) sy = 1 - Math.min(1, (t - 62) / 10) * 0.32;
+    else sy = 1 + Math.sin(t / 7) * 0.06;
+    sx = 1 / sy;
+  }
+  if (look === 'fuse' && f.fuse > 0) sx = sy = 1 + f.fuse / 260;
+
+  if (look === 'moth') {
+    // Two pairs of wings that close and open around the body.
+    const beat = Math.sin(t * 0.55);
+    y -= beat * 1.4;
+    for (const side of [-1, 1])
+      for (const [size, up, late] of [
+        [0.7, 1, 0.5],
+        [1, -3, 0],
+      ] as const) {
+        const open = 0.55 + 0.45 * Math.sin(t * 0.55 - late);
+        g.save();
+        g.translate(x + side * 1.5, y - 6 + up);
+        g.scale(side * (0.18 + open * 0.95) * size, size);
+        g.rotate(-0.35 + open * 0.55 + (up > 0 ? 0.6 : 0));
+        g.drawImage(set.wing, 0, -5);
+        g.restore();
+      }
+    p.sprite(set.moth, x, y, { flip });
+    return;
+  }
+  if (look === 'drone') {
+    tilt = Math.max(-0.25, Math.min(0.25, f.vx * 0.16));
+    g.save();
+    g.translate(x, y);
+    g.rotate(tilt);
+    p.sprite(set.drone, 0, 0, { flip });
+    // Rotors.
+    for (const side of [-1, 1]) {
+      const w = Math.abs(Math.cos(t * 0.9 + side)) * 5 + 1;
+      p.rect(side * 5 - w, -10, w * 2, 1, white ? '#ffffff' : '#d7dbe6');
+    }
+    g.restore();
+    return;
+  }
+  if (look === 'bat') {
+    const beat = Math.sin(t * 0.45);
+    const wing = beat > 0 ? set.bat1 : set.bat2;
+    p.sprite(wing, x, y - beat * 1.5, { flip });
+    return;
+  }
+  if (look === 'eye') {
+    // Trails a nerve, and blinks.
+    for (let i = 0; i < 7; i++)
+      p.rect(
+        x - f.vx * i * 1.5 + Math.sin(t / 7 - i * 0.7) * (1 + i * 0.35) - 1,
+        y - 2 + i * 1.4,
+        2,
+        2,
+        white ? '#ffffff' : i % 2 ? '#e23d3d' : '#9e2440'
+      );
+    if (t % 150 < 9) sy = Math.max(0.25, Math.abs((t % 150) - 4.5) / 4.5);
+  }
+  if (look === 'ghost') sx = 1 + Math.sin(t / 8) * 0.07;
+  g.save();
+  g.translate(x, y);
+  g.rotate(tilt);
+  g.scale(sx, sy);
+  p.sprite(set[look as 'bug'], 0, 0, { flip });
+  g.restore();
+  // Feet of their own, one step after the other.
+  if (walking && look !== 'bull')
+    for (const side of [-1, 1]) {
+      const swing = side * stride;
+      p.rect(
+        f.x - camX + side * f.w * 0.22 + swing * 2 * f.facing - 1.5,
+        f.y - camY - 2 - Math.max(0, -Math.cos(t / 5) * side) * 2,
+        4,
+        2,
+        white ? '#ffffff' : '#17111f'
+      );
+    }
 }
 
 /** The two sides of the merge conflict. */
@@ -256,8 +346,8 @@ export class Conflict {
   draw(p: Pen, camX: number, camY: number, px: number) {
     if (this.state === 'done') return;
     for (const h of this.halves) {
-      const x = Math.round(h.x) - camX;
-      const y = Math.round(h.y) - camY;
+      const x = h.x - camX;
+      const y = h.y - camY;
       const mine = h.side < 0;
       const [light, mid, dark] =
         this.flash > 0

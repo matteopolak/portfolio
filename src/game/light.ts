@@ -17,13 +17,13 @@ const STEPS = 6;
 
 export class Darkness {
   private canvas = makeCanvas(1, 1);
-  private g = context(this.canvas);
+  private g = context(this.canvas, true);
   private image = this.g.createImageData(1, 1);
   private levels = new Float32Array(3);
 
   resize(w: number, h: number) {
     this.canvas = makeCanvas(Math.ceil(w / 2) + 1, Math.ceil(h / 2) + 1);
-    this.g = context(this.canvas);
+    this.g = context(this.canvas, true);
     this.image = this.g.createImageData(this.canvas.width, this.canvas.height);
     this.levels = new Float32Array(this.canvas.width * this.canvas.height * 3);
   }

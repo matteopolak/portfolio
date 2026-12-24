@@ -8,6 +8,7 @@
     draw,
     onclose,
     onwarp,
+    onhall,
     onrestart,
   }: {
     map: ReturnType<Game['map']>;
@@ -16,8 +17,15 @@
     onclose: () => void;
     /** Without an id: up to the surface. */
     onwarp: (id?: string) => void;
+    onhall: (kind: 'jobs' | 'projects' | 'wins') => void;
     onrestart: () => void;
   } = $props();
+
+  const halls = [
+    ['jobs', 'Experience'],
+    ['projects', 'Projects'],
+    ['wins', 'Hackathon wins'],
+  ] as const;
 
   let dialog: HTMLDialogElement;
   let asking = $state(false);
@@ -116,13 +124,24 @@
           {/if}
         </button>
       {/each}
-      <div class="cave">
+      <div class="cave" hidden={Boolean(map.hall)}>
         <div
           class="me"
           style:left={`${map.x * 100}%`}
           style:top={`${Math.max(-0.03, map.y) * 100}%`}
         ></div>
       </div>
+    </div>
+    <div class="halls">
+      <span>Halls of fame</span>
+      {#each halls as [kind, label] (kind)}
+        <button
+          type="button"
+          class={['plain', kind]}
+          aria-current={map.hall === kind ? 'location' : undefined}
+          onclick={() => onhall(kind)}>{label}</button
+        >
+      {/each}
     </div>
     <footer>
       {#if asking}
@@ -174,6 +193,7 @@
     padding: calc(var(--px) * 6);
   }
   header,
+  .halls,
   footer {
     display: flex;
     flex-wrap: wrap;
@@ -215,6 +235,18 @@
   }
   .plain:hover {
     background: #ffe08a;
+  }
+  .plain.jobs {
+    background: #d4ecff;
+    box-shadow: inset 0 calc(var(--px) * -1) 0 #6ab0ff;
+  }
+  .plain.projects {
+    background: #d8ffe0;
+    box-shadow: inset 0 calc(var(--px) * -1) 0 #62d890;
+  }
+  .plain.wins {
+    background: #fff6cc;
+    box-shadow: inset 0 calc(var(--px) * -1) 0 #ffd050;
   }
   .danger {
     color: #fff4dc;
@@ -299,6 +331,9 @@
     inset: calc(var(--px) * 19) 0 0;
     z-index: 2;
     pointer-events: none;
+  }
+  .cave[hidden] {
+    display: none;
   }
   .me {
     position: absolute;

@@ -3,122 +3,25 @@
  * one needs). `scene` paints the back wall once, `machine` is drawn every
  * frame with its bottom middle at (0, 0) and may use about 200 by 130 pixels.
  */
-import type { Pen } from './pix.ts';
 import { hash } from './pix.ts';
-import type { MachineState, Region } from './types.ts';
-
-const K = '#17111f';
-const CREAM = '#fff4dc';
-/** Lines of text that scroll through something `h` pixels high. */
-function scroll(
-  p: Pen,
-  lines: readonly string[],
-  x: number,
-  y: number,
-  rows: number,
-  t: number,
-  color: string,
-  w: number
-) {
-  p.g.save();
-  p.g.beginPath();
-  p.g.rect(x, y, w, rows * 10);
-  p.g.clip();
-  const off = (t * 8) % (lines.length * 10);
-  for (let i = 0; i <= rows; i++) {
-    const n = (Math.floor(off / 10) + i) % lines.length;
-    p.text(lines[n], x + 2, y + i * 10 - Math.floor(off % 10), color);
-  }
-  p.g.restore();
-}
-const blink = (t: number, hz = 1) => Math.floor(t * hz * 2) % 2 === 0;
-/** 0 to 1 while a machine that takes `seconds` is running, else -1. */
-const running = (s: MachineState, seconds: number) =>
-  s.run < seconds ? s.run / seconds : -1;
-/**
- * How far things have moved: `rate` pixels a second, and while the machine runs
- * `laps` whole laps of `lap` pixels on top, so nothing jumps when it slows down.
- */
-const moved = (s: MachineState, rate: number, lap: number, laps = 2) =>
-  s.t * rate + (Math.min(s.run, 6) / 6) * lap * laps;
-/** Draws inside a box only: things slide in and out from behind its edges. */
-function inside(
-  p: Pen,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  draw: () => void
-) {
-  p.g.save();
-  p.g.beginPath();
-  p.g.rect(x, y, w, h);
-  p.g.clip();
-  draw();
-  p.g.restore();
-}
-/** The box a belt comes out of or runs into. */
-function hatch(p: Pen, x: number, top: number, c: string, light: string) {
-  p.box(x - 9, top, 18, -top, c, K, light);
-  p.rect(x - 5, top + 5, 10, 2, K);
-  p.rect(x - 5, top + 9, 10, 2, K);
-  p.rect(x - 8, -5, 16, 4, 'rgba(23,17,31,0.35)');
-}
-/** The lever that shows a machine can be hit. */
-function lever(p: Pen, x: number, s: MachineState) {
-  p.box(x - 5, -8, 10, 8, '#5a5468', K, '#8d93a6');
-  const down = s.run < 0.5;
-  p.line(x, -8, x + (down ? 9 : -5), down ? -14 : -21, '#d7dbe6', 2);
-  p.disc(x + (down ? 10 : -5), down ? -15 : -23, 3, '#e23d3d');
-}
-function belt(p: Pen, x: number, y: number, w: number, t: number) {
-  p.box(x, y, w, 8, '#3a3248', K, '#8d93a6');
-  for (let i = 0; i < w - 8; i += 8)
-    p.rect(x + 2 + ((i + t * 24) % (w - 6)), y + 3, 3, 2, '#8d93a6');
-  for (let i = 6; i < w; i += 24) {
-    p.disc(x + i, y + 10, 3, '#8d93a6');
-    p.disc(x + i, y + 10, 1, K);
-  }
-  p.rect(x + 6, y + 13, 4, -y - 13, '#241d33');
-  p.rect(x + w - 10, y + 13, 4, -y - 13, '#241d33');
-}
-function shelf(p: Pen, x: number, y: number, w: number, c: string, d: string) {
-  p.rect(x, y, w, 3, c);
-  p.rect(x, y + 3, w, 2, d);
-}
-function windowGrid(
-  p: Pen,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  sky: readonly string[],
-  frame: string
-) {
-  p.rect(x - 2, y - 2, w + 4, h + 4, frame);
-  sky.forEach((c, i) =>
-    p.rect(x, y + (h / sky.length) * i, w, Math.ceil(h / sky.length), c)
-  );
-  p.rect(x + w / 2 - 1, y, 2, h, frame);
-  p.rect(x, y + h / 2 - 1, w, 2, frame);
-}
-function crate(p: Pen, x: number, y: number, s = 16, c = '#b57a42') {
-  p.box(x, y - s, s, s, c, '#5c3823', '#dba566');
-  p.rect(x + 2, y - s + 3, s - 4, 1, '#8a5a34');
-  p.rect(x + 2, y - 4, s - 4, 1, '#8a5a34');
-  p.rect(x + s / 2 - 2, y - s + 1, 4, 5, '#e6d2a6');
-}
-function monitor(
-  p: Pen,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  screen = '#1f3a3f'
-) {
-  p.box(x, y, w, h, '#3a3248', K, '#5a5468');
-  p.rect(x + 3, y + 3, w - 6, h - 6, screen);
-}
+import { axum, basket, owl, quasi, shopify, wary } from './machines.ts';
+import {
+  K,
+  CREAM,
+  scroll,
+  blink,
+  running,
+  moved,
+  inside,
+  hatch,
+  lever,
+  belt,
+  shelf,
+  windowGrid,
+  crate,
+  monitor,
+} from './parts.ts';
+import type { Region } from './types.ts';
 
 const cave = ['#1c1426', '#261a30', '#2e2038', '#37283f', '#45324b'];
 
@@ -438,43 +341,7 @@ export const regions: readonly Region[] = [
         p.rect(x - 8, 54, 16, 2, '#fff0b8');
       }
     },
-    // Boxes in, a scanner that counts them, and the number on the board.
-    machine(p, s) {
-      belt(p, -104, -32, 208, s.t * 1.4);
-      const gone = moved(s, 34, 228);
-      inside(p, -100, -60, 200, 60, () => {
-        for (let i = 0; i < 6; i++) {
-          const x = -118 + ((i * 38 + gone) % 228);
-          crate(
-            p,
-            x,
-            -32,
-            14 + (i % 3) * 2,
-            ['#b57a42', '#c98f52', '#a56a38'][i % 3]
-          );
-          // Counted while it is behind the second post.
-          if (x > 33) p.rect(x + 3, -41, 6, 5, '#5ec26a');
-        }
-      });
-      hatch(p, -104, -56, '#4a6b52', '#7fae8a');
-      hatch(p, 104, -56, '#4a6b52', '#7fae8a');
-      p.box(-16, -96, 12, 64, '#4a6b52', K, '#7fae8a');
-      p.box(36, -96, 12, 64, '#4a6b52', K, '#7fae8a');
-      p.box(-20, -112, 72, 20, '#2e7d4f', K, '#5ec26a', '#1f5a38');
-      if (blink(s.t, 6)) p.rect(-4, -60 + ((s.t * 40) % 24), 40, 1, '#ff5a5a');
-      p.text(
-        String(1204 + s.count * 12 + Math.floor(s.t * 0.9)),
-        16,
-        -108,
-        '#c8ffce',
-        { align: 'center' }
-      );
-      p.box(56, -92, 34, 34, CREAM, K);
-      p.text('PO', 73, -88, '#2e7d4f', { align: 'center' });
-      for (let i = 0; i < 4; i++)
-        p.rect(60, -76 + i * 4, i === 3 ? 14 : 26, 1, '#8d93a6');
-      lever(p, -74, s);
-    },
+    machine: shopify,
     output: { glyphs: ['+12', '+30', 'SKU'], color: '#9adf8a' },
   },
   {
@@ -1025,88 +892,7 @@ export const regions: readonly Region[] = [
           );
       }
     },
-    // Text goes in, ones and zeros come out; the optimizer turns them to gold.
-    machine(p, s) {
-      const hot = s.run < 8;
-      const u = hot ? 3 : 1;
-      const fall = moved(s, 16, 56);
-      ['let', 'fn', 'x*7', '{ }'].forEach((w, i) =>
-        p.text(
-          w,
-          -83 + ((i * 13) % 16) - 8,
-          -149 + ((i * 14 + fall) % 56),
-          '#ffe9c4',
-          { align: 'center' }
-        )
-      );
-      p.box(-106, -152, 46, 14, '#5a3448', K, '#c98f86');
-      p.poly(
-        [
-          [-108, -112],
-          [-58, -112],
-          [-70, -88],
-          [-96, -88],
-        ],
-        '#8a5a34'
-      );
-      p.rect(-108, -114, 50, 3, '#dba566');
-      // The bits ride out from behind the compiler and into the bin.
-      belt(p, -60, -30, 164, s.t * u);
-      const gone = moved(s, 24, 176);
-      for (let i = 0; i < 11; i++) {
-        const x = -68 + ((i * 16 + gone) % 176);
-        const gold = x > 20 && hot;
-        p.text(
-          hash(i, 2) > 0.5 ? '1' : '0',
-          x,
-          -41,
-          gold ? '#ffc93d' : x > 20 ? '#c8b090' : '#d7dbe6',
-          gold ? { outline: '#8a4a10' } : {}
-        );
-      }
-      hatch(p, 109, -48, '#7c4a5c', '#c98f86');
-      p.rect(-100, -26, 6, 26, '#3a1f33');
-      p.rect(-68, -26, 6, 26, '#3a1f33');
-      p.rect(-8, -32, 6, 32, '#5a3410');
-      p.rect(36, -32, 6, 32, '#5a3410');
-      p.box(-104, -88, 46, 62, '#7c4a5c', K, '#c98f86', '#5a3448');
-      p.text('owlc', -81, -82, CREAM, { align: 'center' });
-      p.disc(-81, -56, 11, K);
-      p.disc(-81, -56, 9, '#a06a72');
-      for (let i = 0; i < 6; i++) {
-        const a = s.t * 2 * u + (i * Math.PI) / 3;
-        p.rect(-82 + Math.cos(a) * 9, -57 + Math.sin(a) * 9, 4, 4, '#d7dbe6');
-      }
-      p.disc(-81, -56, 4, K);
-      for (let i = 0; i < 3; i++)
-        p.rect(
-          -98 + i * 7,
-          -38,
-          4,
-          4,
-          blink(s.t + i * 0.2, 3) ? '#5ec26a' : '#2e4a34'
-        );
-      p.box(-12, -94, 58, 62, '#d98a1f', K, '#ffe08a', '#8a4a10');
-      p.text('-O2', 17, -88, K, { align: 'center' });
-      p.box(-6, -72, 46, 14, K, K);
-      for (let i = 0; i < 7; i++)
-        p.rect(
-          -4 + i * 6,
-          -60 - Math.abs(Math.sin(s.t * 5 * u + i)) * 9,
-          4,
-          Math.abs(Math.sin(s.t * 5 * u + i)) * 9,
-          hot ? '#ffc93d' : '#5ec26a'
-        );
-      const puff = (s.t * u) % 1;
-      p.disc(
-        17,
-        -99 - puff * 28,
-        4 + puff * 5,
-        `rgba(255,233,196,${(0.5 * (1 - puff)).toFixed(2)})`
-      );
-      p.rect(10, -104, 14, 11, '#5a5468');
-      lever(p, 60, s);
-    },
+    machine: owl,
     output: { glyphs: ['1', '0', '1', '1', '0'], color: '#ffc93d' },
   },
   {
@@ -1171,62 +957,7 @@ export const regions: readonly Region[] = [
         p.rect(x + 14, 48, 3, 6, '#7ad3e8');
       }
     },
-    // Passport control: values get stamped valid or invalid.
-    machine(p, s) {
-      belt(p, -100, -28, 200, s.t);
-      p.box(-34, -108, 12, 80, '#54585e', K, '#8b9094');
-      p.box(28, -108, 12, 80, '#54585e', K, '#8b9094');
-      p.box(-40, -120, 86, 18, '#ffc93d', K, '#fff0a8', '#c8a23c');
-      p.text('wary', 3, -116, K, { align: 'center' });
-      const items: [string, boolean][] = [
-        ['"me@x"', true],
-        ['-1', false],
-        ['42', true],
-        ['""', false],
-        ['[1,2]', true],
-      ];
-      const gone = moved(s, 24, 240);
-      inside(p, -100, -70, 200, 70, () =>
-        items.forEach(([v, ok], i) => {
-          const x = -120 + ((i * 48 + gone) % 240);
-          const y = !ok && x > 44 ? -46 + (x - 44) * 1.5 : -46;
-          if (y > -16) return;
-          // The verdict slides up from behind the card.
-          if (x > 20) {
-            const up = y + 2 - Math.min(11, (x - 20) * 1.2);
-            p.box(x - 14, up, 28, 11, ok ? '#5ec26a' : '#e23d3d', K);
-            p.text(ok ? 'valid' : 'nope', x, up, CREAM, { align: 'center' });
-          }
-          p.box(x - 16, y, 32, 18, CREAM, K);
-          p.text(v, x, y + 4, K, { align: 'center' });
-        })
-      );
-      hatch(p, -104, -58, '#54585e', '#8b9094');
-      hatch(p, 104, -58, '#54585e', '#8b9094');
-      p.box(44, -20, 48, 20, '#7a2020', K, '#e23d3d');
-      p.text('nope', 68, -14, CREAM, { align: 'center' });
-      // Reads each card from top to bottom in the time it takes to pass.
-      const scanned = items
-        .map((_, i) => (-120 + ((i * 48 + gone) % 240) + 13) / 32)
-        .find((u) => u > 0 && u < 1);
-      const beam = -48 + (scanned ?? 0) * 20;
-      const light = scanned === undefined ? '#7a2020' : '#ff5a5a';
-      if (scanned !== undefined)
-        p.poly(
-          [
-            [-4, -101],
-            [10, -101],
-            [28, beam],
-            [-22, beam],
-          ],
-          'rgba(255,90,90,0.16)'
-        );
-      p.rect(-22, beam, 50, 1, light);
-      p.rect(-22, beam + 1, 50, 1, 'rgba(255,90,90,0.4)');
-      p.box(-6, -103, 18, 5, '#54585e', K);
-      p.disc(3, -128, 5, blink(s.t, s.run < 5 ? 6 : 1) ? '#e23d3d' : '#7a2020');
-      lever(p, -84, s);
-    },
+    machine: wary,
     output: { glyphs: ['Ok(())', 'valid', 'Ok(())'], color: '#5ec26a' },
   },
   {
@@ -1602,43 +1333,7 @@ export const regions: readonly Region[] = [
         p.rect(x + 3, 207, 26, 3, '#22305c');
       }
     },
-    // One message, translated into whatever the header asked for.
-    machine(p, s) {
-      const kinds: [string, string, string][] = [
-        ['json', '{"n":7}', '#ffe08a'],
-        ['cbor', 'a1 61 6e 07', '#8fd0ff'],
-        ['yaml', 'n: 7', '#9adf8a'],
-        ['toml', 'n = 7', '#ff9a8a'],
-        ['msgpack', '81 a1 6e 07', '#d8a8ff'],
-      ];
-      const n = Math.floor(s.run < 6 ? s.t * 3 : s.t / 1.8) % kinds.length;
-      const [name, body, c] = kinds[n];
-      p.box(-104, -70, 52, 40, '#26407a', K, '#5080c0');
-      p.text('struct', -78, -64, '#9ac0e8', { align: 'center' });
-      p.text('n: 7', -78, -50, CREAM, { align: 'center' });
-      p.rect(-52, -54, 22, 8, '#8d93a6');
-      p.rect(-50 + ((s.t * 24) % 16), -52, 4, 4, '#ffe08a');
-      p.rect(-94, -30, 6, 30, '#26407a');
-      p.rect(-70, -30, 6, 30, '#26407a');
-      p.box(-30, -104, 60, 104, '#345a9c', K, '#9ac0e8', '#14213f');
-      p.disc(0, -72, 23, K);
-      p.disc(0, -72, 21, '#f8f0dc');
-      kinds.forEach((_, i) => {
-        const a = (i / 5) * Math.PI * 2 - Math.PI / 2;
-        p.disc(Math.cos(a) * 16, -72 + Math.sin(a) * 16, 3, kinds[i][2]);
-      });
-      const a = (n / 5) * Math.PI * 2 - Math.PI / 2;
-      p.line(0, -72, Math.cos(a) * 12, -72 + Math.sin(a) * 12, '#e23d3d', 2);
-      p.text('Accept', 0, -44, '#9ac0e8', { align: 'center' });
-      p.box(-25, -32, 50, 14, K, K);
-      p.text(name, 0, -30, c, { align: 'center' });
-      p.rect(30, -58, 18, 8, '#8d93a6');
-      p.box(48, -74, 62, 28, CREAM, K, '#ffffff');
-      p.rect(48, -74, 62, 6, c);
-      p.text(body, 79, -62, K, { align: 'center' });
-      p.rect(76, -46, 6, 46, '#26407a');
-      lever(p, 48, s);
-    },
+    machine: axum,
     output: { glyphs: ['{ }', '0xa1', '---'], color: '#ffe08a' },
   },
   {
@@ -1699,25 +1394,57 @@ export const regions: readonly Region[] = [
       p.rect(0, 219, 640, 2, '#8d93a6');
       for (let x = 0; x < 640; x += 12) p.rect(x, 221, 7, 3, '#5a3622');
       for (const x of [90, 390, 560]) {
+        // The heap first, then the side of the cart in front of it.
+        const coins = Array.from({ length: 34 }, () => {
+          const u = r() * 2 - 1;
+          const top = 13 * (1 - u * u);
+          return { u, up: r() * top, flat: 0.35 + r() * 0.65 };
+        }).sort((a, b) => b.up - a.up);
         p.poly(
           [
-            [x, 200],
-            [x + 36, 200],
+            [x + 1, 201],
+            [x + 10, 190],
+            [x + 24, 188],
+            [x + 36, 201],
+          ],
+          '#a86a14'
+        );
+        for (const { u, up, flat } of coins) {
+          const cx = x + 18 + u * 16;
+          const cy = 200 - up;
+          p.ellipse(cx, cy + 1, 4, 4 * flat + 1, '#8a4a10');
+          p.ellipse(cx, cy, 4, 4 * flat, up > 7 ? '#ffd45a' : '#e8a82c');
+          p.ellipse(cx, cy, 2, 2 * flat, up > 7 ? '#fff0b0' : '#ffc93d');
+        }
+        p.poly(
+          [
+            [x - 1, 200],
+            [x + 38, 200],
+            [x + 32, 218],
+            [x + 5, 218],
+          ],
+          K
+        );
+        p.poly(
+          [
+            [x + 1, 201],
+            [x + 36, 201],
             [x + 31, 217],
-            [x + 5, 217],
+            [x + 6, 217],
           ],
           '#5a5468'
         );
-        p.rect(x - 1, 198, 38, 3, '#8d93a6');
-        p.disc(x + 9, 218, 3, K);
-        p.disc(x + 27, 218, 3, K);
-        for (let i = 0; i < 8; i++)
-          p.disc(
-            x + 5 + i * 4,
-            197 - (i % 3) * 2,
-            3,
-            i % 2 ? '#e0a030' : '#ffc93d'
-          );
+        for (const q of [9, 18, 27]) p.rect(x + q, 203, 1, 13, '#3a3248');
+        p.rect(x - 2, 199, 41, 3, '#8d93a6');
+        p.rect(x - 2, 199, 41, 1, '#d7dbe6');
+        for (const q of [10, 27]) {
+          p.disc(x + q, 218, 4, K);
+          p.disc(x + q, 218, 2, '#8d93a6');
+        }
+        // Two that fell off.
+        p.ellipse(x + 46, 217, 4, 2, '#8a4a10');
+        p.ellipse(x + 46, 216, 4, 2, '#ffc93d');
+        p.ellipse(x - 9, 217, 3, 2, '#e8a82c');
       }
     },
     // A slot machine for hashes: it wins on leading zeros.
@@ -1973,82 +1700,7 @@ export const regions: readonly Region[] = [
       for (let i = 0; i < 90; i++)
         p.rect(r() * 640, 214 + r() * 8, 1, 4, '#8fc070');
     },
-    // A cable car of requests: empty baskets go out and come back full.
-    machine(p, s) {
-      const box = (x: number, a: string, b: string) => {
-        p.box(x - 24, -74, 48, 74, '#a87a42', K, '#ecc88c', '#5a3a1c');
-        for (let i = 0; i < 10; i++)
-          for (let k = 0; k < 6; k++)
-            if ((i + k) % 2)
-              p.rect(x - 21 + k * 7, -48 + i * 4, 6, 3, '#8a5e30');
-        p.box(x - 20, -70, 40, 16, CREAM, K);
-        p.text(a, x, -67, b, { align: 'center' });
-        p.poly(
-          [
-            [x - 30, -74],
-            [x, -96],
-            [x + 30, -74],
-          ],
-          '#c84a4a'
-        );
-        p.poly(
-          [
-            [x, -96],
-            [x + 30, -74],
-            [x + 8, -74],
-          ],
-          '#8f3030'
-        );
-      };
-      p.cable(-80, -110, 80, -110, 4, '#3a3248');
-      p.cable(-80, -122, 80, -122, 4, '#3a3248');
-      p.rect(-84, -128, 5, 60, '#5a3a1c');
-      p.rect(80, -128, 5, 60, '#5a3a1c');
-      box(-82, 'client', '#3568c8');
-      box(82, 'server', '#2e7d4f');
-      // Two baskets on a loop, changing over inside the boxes at the ends.
-      const lap = moved(s, 0.2, 1, 3);
-      inside(p, -78, -140, 156, 80, () => {
-        for (const back of [false, true]) {
-          const u = lap % 1;
-          const x = back ? 96 - u * 192 : -96 + u * 192;
-          const y = (back ? -110 : -122) + 16 * u * (1 - u);
-          p.rect(x, y, 1, 10, K);
-          p.poly(
-            [
-              [x - 12, y + 10],
-              [x + 13, y + 10],
-              [x + 9, y + 24],
-              [x - 8, y + 24],
-            ],
-            '#c89a5c'
-          );
-          p.rect(x - 12, y + 10, 25, 2, '#ecc88c');
-          if (back) {
-            p.disc(x - 5, y + 8, 4, '#e0503c');
-            p.disc(x + 4, y + 7, 5, '#f0c860');
-          }
-          p.text(back ? '200' : 'GET', x, y + 13, K, { align: 'center' });
-        }
-      });
-      for (const x of [-92, 92]) {
-        p.box(x - 16, -126, 32, 42, '#5a3a1c', K, '#a87a42');
-        p.poly(
-          [
-            [x - 21, -125],
-            [x, -137],
-            [x + 21, -125],
-          ],
-          '#c84a4a'
-        );
-        p.rect(x - 8, -112, 16, 3, K);
-      }
-      p.text(s.run < 6 ? 'keep-alive' : 'HTTP/1.1', 0, -58, CREAM, {
-        align: 'center',
-        outline: '#3f5a34',
-      });
-      lever(p, 0, s);
-    },
+    machine: basket,
     output: { glyphs: ['200', '304', '200'], color: '#ecc88c' },
   },
   {
@@ -2405,57 +2057,7 @@ export const regions: readonly Region[] = [
           '#4a4448'
         );
     },
-    // It chews a line into tokens, one bite at a time, and looks at you.
-    machine(p, s) {
-      const open = Math.abs(Math.sin(s.t * (s.run < 6 ? 8 : 2.4))) * 12;
-      const look = Math.max(-4, Math.min(4, s.dx / 14));
-      const lookY = Math.max(-3, Math.min(3, s.dy / 20));
-      // Tokens come out from behind the head and drop into the tray.
-      const out = moved(s, 0.22, 1);
-      ['let', 'a', '=', '(', '1'].forEach((c, i) => {
-        const u = (i / 5 + out) % 1;
-        const x = 30 + u * 70;
-        p.box(x - 9, -54 + u * u * 40, 18, 13, '#d8d0b8', K);
-        p.text(c, x, -53 + u * u * 40, '#5a3a5a', { align: 'center' });
-      });
-      p.box(82, -20, 34, 20, '#645a5e', K, '#9a9084');
-      p.ellipse(0, -66, 52, 46, K);
-      p.ellipse(0, -66, 50, 44, '#807672');
-      p.ellipse(-4, -72, 40, 32, '#9a9084');
-      for (const [x, r] of [
-        [-20, 12],
-        [16, 15],
-        [0, 7],
-      ] as const) {
-        const y = x === 0 ? -104 : -78;
-        p.disc(x, y, r + 1, K);
-        p.disc(x, y, r, '#f0ead0');
-        if (Math.sin(s.t * 0.9 + x) > -0.96) {
-          p.disc(x + look * (r / 15), y + lookY, r * 0.45, '#5a8a3c');
-          p.disc(x + look * (r / 15), y + lookY, r * 0.22, K);
-        } else p.rect(x - r, y - 1, r * 2, 2, K);
-      }
-      p.ellipse(0, -44, 30, 6 + open, K);
-      for (let i = 0; i < 7; i++) {
-        p.rect(-25 + i * 8, -50 - open * 0.7, 5, 6, '#f0ead0');
-        p.rect(-22 + i * 7, -44 + open * 0.6, 5, 5, '#f0ead0');
-      }
-      p.rect(-34, -24, 10, 24, '#645a5e');
-      p.rect(24, -24, 10, 24, '#645a5e');
-      const src = 'let a = (1 + 2)';
-      const lap = p.width(src) + 16;
-      const off = (s.t * 18) % lap;
-      p.g.save();
-      p.g.beginPath();
-      p.g.rect(-112, -60, 90, 20);
-      p.g.clip();
-      for (let k = -1; k < 3; k++)
-        p.text(src, -112 + (k - 1) * lap + off, -48, '#d8ff9a');
-      p.g.restore();
-      p.box(-118, -64, 12, 64, '#645a5e', K, '#9a9084');
-      p.rect(-114, -54, 4, 18, K);
-      lever(p, -56, s);
-    },
+    machine: quasi,
     output: { glyphs: ['tok', '??', ';'], color: '#d8ff9a' },
   },
   {

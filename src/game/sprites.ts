@@ -1,5 +1,4 @@
 /* Every character and object, as rows of palette letters. */
-import { loadHero, type Pose } from './hero.ts';
 import { makeSprite, type Palette, type Sprite } from './pix.ts';
 
 export const inks: Palette = {
@@ -175,15 +174,28 @@ const art = {
     '...GggggggG...',
     '....G....G....',
   ],
+  /** Body only, the wings are drawn as they beat. */
   moth: [
-    '.y..........y.',
-    'yYy........yYy',
-    'yYYy.k..k.yYYy',
-    'yYkYyynnyyYkYy',
-    '.yYYynnnnyYYy.',
-    '..yyynnnnyyy..',
-    '....ynnnny....',
-    '.....nnnn.....',
+    '.w...w..',
+    '..w.w...',
+    '..nnnn..',
+    '.nkwnkw.',
+    '.nkknkk.',
+    '..NnnN..',
+    '..nnnn..',
+    '..NNNN..',
+    '...nn...',
+  ],
+  wing: [
+    '...yyyyyy.',
+    '.yyYYYYYYy',
+    'yYYYkkYYYy',
+    'yYYkwwkYYy',
+    'yYYYkkYYy.',
+    'yyYYYYYy..',
+    '.yYoYYYy..',
+    '..yYoYYy..',
+    '...yyyy...',
   ],
   eye: [
     '...wwwww...',
@@ -365,16 +377,10 @@ const art = {
 export type SpriteName = keyof typeof art;
 export type Sprites = Record<SpriteName, Sprite> & {
   white: Record<string, Sprite>;
-  hero: Record<Pose, Sprite>;
-  astronaut: Record<Pose, Sprite>;
 };
 
 export function loadSprites(): Sprites {
-  const out = {
-    white: {},
-    hero: loadHero(false),
-    astronaut: loadHero(true),
-  } as Sprites;
+  const out = { white: {} } as Sprites;
   const flash = Object.fromEntries(
     Object.keys(inks).map((k) => [k, '#ffffff'])
   );

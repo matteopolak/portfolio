@@ -1,6 +1,8 @@
 /*
- * Drawing whole pixels on a 2D canvas: no antialiasing, no fractions. The
- * scenery, the sprites and the log book's sketches all go through a `Pen`.
+ * Drawing pixels on a 2D canvas without antialiasing. The scenery, the sprites
+ * and the log book's sketches all go through a `Pen`. Pictures are whole
+ * pixels; on the screen things may stand between two of them, as finely as the
+ * screen allows, so that they move smoothly.
  */
 export type Rgb = readonly [number, number, number];
 
@@ -54,8 +56,13 @@ export function makeCanvas(w: number, h: number) {
   return canvas;
 }
 
-export function context(canvas: HTMLCanvasElement) {
-  const g = canvas.getContext('2d', { willReadFrequently: false });
+/**
+ * `steady` keeps the picture in ordinary memory. Pictures that are written
+ * pixel by pixel could otherwise show up for a frame before the graphics card
+ * has them.
+ */
+export function context(canvas: HTMLCanvasElement, steady = false) {
+  const g = canvas.getContext('2d', { willReadFrequently: steady });
   if (!g) throw new Error('No 2D canvas');
   g.imageSmoothingEnabled = false;
   return g;
@@ -71,22 +78,39 @@ type Align = 'left' | 'center' | 'right';
 
 export class Pen {
   readonly g: CanvasRenderingContext2D;
+  /** How many positions there are in one pixel. */
+  fine = 1;
 
   constructor(g: CanvasRenderingContext2D) {
     this.g = g;
   }
 
+  snap(v: number) {
+    return Math.round(v * this.fine) / this.fine;
+  }
+
   /** Runs `draw` with the origin moved to (x, y). */
   at(x: number, y: number, draw: () => void) {
     this.g.save();
-    this.g.translate(Math.round(x), Math.round(y));
+    this.g.translate(this.snap(x), this.snap(y));
     draw();
     this.g.restore();
   }
 
   rect(x: number, y: number, w: number, h: number, color: string) {
     this.g.fillStyle = color;
-    this.g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+    if (this.fine === 1) {
+      this.g.fillRect(
+        Math.round(x),
+        Math.round(y),
+        Math.round(w),
+        Math.round(h)
+      );
+      return;
+    }
+    const left = this.snap(x);
+    const top = this.snap(y);
+    this.g.fillRect(left, top, this.snap(x + w) - left, this.snap(y + h) - top);
   }
 
   /** A filled box with an outline, a light top edge and a dark bottom edge. */
@@ -164,7 +188,9 @@ export class Pen {
 
   poly(points: readonly (readonly [number, number])[], color: string) {
     const ys = points.map((p) => p[1]);
-    for (let y = Math.floor(Math.min(...ys)); y < Math.max(...ys); y++) {
+    const first = Math.min(...ys);
+    const start = this.fine === 1 ? Math.floor(first) : this.snap(first);
+    for (let y = start; y < Math.max(...ys); y++) {
       const cross: number[] = [];
       for (let i = 0; i < points.length; i++) {
         const [ax, ay] = points[i];
@@ -175,8 +201,8 @@ export class Pen {
       }
       cross.sort((a, b) => a - b);
       for (let i = 0; i + 1 < cross.length; i += 2) {
-        const left = Math.round(cross[i]);
-        this.rect(left, y, Math.round(cross[i + 1]) - left, 1, color);
+        const left = this.snap(cross[i]);
+        this.rect(left, y, this.snap(cross[i + 1]) - left, 1, color);
       }
     }
   }
@@ -233,10 +259,10 @@ export class Pen {
     g.font = font;
     g.textBaseline = 'alphabetic';
     const w = g.measureText(text).width;
-    const left = Math.round(
+    const left = this.snap(
       align === 'center' ? x - w / 2 : align === 'right' ? x - w : x
     );
-    const y = Math.round(base);
+    const y = this.snap(base);
     if (outline) {
       g.fillStyle = outline;
       for (let dx = -1; dx <= 1; dx++)
@@ -264,8 +290,8 @@ export class Pen {
     const { flip = false, alpha, scale = 1 } = options;
     const w = sprite.width * scale;
     const h = sprite.height * scale;
-    const left = Math.round(x - w / 2);
-    const top = Math.round(y - h + scale);
+    const left = this.snap(x - w / 2);
+    const top = this.snap(y - h + scale);
     g.save();
     if (alpha !== undefined) g.globalAlpha = alpha;
     if (flip) {

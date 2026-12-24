@@ -172,13 +172,6 @@ export function stepPlatform(
   p.ridden = false;
 }
 
-/**
- * Slow movers are drawn between pixels, or they would visibly tick along one
- * big pixel at a time.
- */
-export const glides = (p: Platform) =>
-  p.kind === 'carrier' || p.kind === 'columns';
-
 export function drawPlatform(
   pen: Pen,
   p: Platform,
@@ -194,12 +187,11 @@ export function drawPlatform(
         ? 1
         : -1
       : 0;
-  const x = Math.round(p.x) - camX + shake;
-  const y = Math.round(p.y) - camY;
+  const x = p.x - camX + shake;
+  const y = p.y - camY;
   const { w } = p;
   pen.g.save();
   pen.g.globalAlpha = p.shown;
-  if (glides(p)) pen.g.translate(p.x - Math.round(p.x), p.y - Math.round(p.y));
   const slab = (h: number) => {
     pen.rect(x - 1, y - 1, w + 2, h + 2, '#17111f');
     pen.rect(x, y, w, h, mid);
@@ -254,10 +246,7 @@ export function drawPlatform(
       pen.rect(x, y, w, 2, light);
     }
   } else if (p.kind === 'bounce') {
-    const s =
-      p.timer > 0
-        ? Math.round(p.timer / 3)
-        : Math.round(Math.sin(t * 3 + p.group));
+    const s = p.timer > 0 ? p.timer / 3 : Math.sin(t * 3 + p.group);
     if (p.timer > 0) p.timer--;
     pen.rect(x - 1, y + s - 1, w + 2, 11 - s, '#17111f');
     pen.rect(x, y + s, w, 9 - s, mid);
