@@ -5,7 +5,17 @@
  */
 import { hackathonWins } from '../data/hackathon-wins.ts';
 import { HALL_ROWS, REGION_H, ROWS, SKY, MAP_W, strata } from './generate.ts';
-import { CREAM, ease, inside, K, art, figure, span, spinner } from './parts.ts';
+import {
+  CREAM,
+  ease,
+  inside,
+  K,
+  art,
+  figure,
+  span,
+  spinner,
+  panel,
+} from './parts.ts';
 import { context, hash, makeCanvas, Pen, random, rgb, T } from './pix.ts';
 import { lettering, MARGIN, RISE } from './lettering.ts';
 import { moonBall, moonQuake } from './machines-more.ts';
@@ -325,7 +335,7 @@ export function drawExhibit(
 ) {
   const [dark, mid, light] = hallColors[kind];
   const w = e.w;
-  const foot = 27;
+  const foot = 36;
   const h = e.region ? HIGH * e.scale : 126;
   const left = x - w / 2;
   const top = y - foot - h;
@@ -408,10 +418,23 @@ export function drawExhibit(
         )
       );
   }
-  p.box(left - 8, y - foot, w + 16, foot, '#4a4452', K, '#a8a2b4', '#2b2436');
+  panel(
+    p,
+    left - 8,
+    y - foot,
+    w + 16,
+    foot,
+    ['#2b2436', '#4a4452', '#a8a2b4'],
+    false
+  );
+  // A sunken field, with the name hanging in it.
+  p.rect(left - 3, y - foot + 5, w + 6, 25, '#241d30');
+  p.rect(left - 2, y - foot + 6, w + 5, 24, '#8a8498');
+  p.rect(left - 2, y - foot + 6, w + 4, 23, '#332e3e');
+  p.box(left - 11, y - 4, w + 22, 4, '#5a5464', K, '#a8a2b4');
   p.box(left - 10, y - foot - 2, w + 20, 4, near ? light : mid, K, light);
   const plate = nameplate(e, kind);
-  p.g.drawImage(plate, p.snap(x - plate.width / 2), p.snap(top - 24));
+  p.g.drawImage(plate, p.snap(x - plate.width / 2), p.snap(y - foot + 5));
 }
 
 let velvet: HTMLCanvasElement | undefined;

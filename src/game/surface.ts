@@ -73,7 +73,7 @@ export class Surface {
     const base = GROUND - camY;
     const far = p.snap(camX * 0.15);
     const near = p.snap(camX * 0.4);
-    drawSky(p, camX, w, base, t);
+    drawSky(p, camX, w, h, base, t);
     const sun = Math.round(w * 0.37);
     p.disc(sun, base - 62, 24, '#ffe9a8');
     p.disc(sun, base - 62, 20, '#fff6d6');

@@ -132,7 +132,7 @@
     }
   }
 
-  @media (min-width: 80rem) {
+  @media (min-width: 84rem) {
     .site-nav__palette {
       display: flex;
     }

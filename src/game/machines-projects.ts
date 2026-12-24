@@ -11,8 +11,11 @@ import {
   monitor,
   moved,
   span,
+  panel,
+  roller,
 } from './parts.ts';
 import { hash, type Pen } from './pix.ts';
+import { drawCannon, grabber } from './props.ts';
 import type { MachineState } from './types.ts';
 
 const TAU = Math.PI * 2;
@@ -88,6 +91,31 @@ const sheep = figure(
   { w: '#f4f0ea', k: '#4a4048', s: '#d8b8a0' }
 );
 
+/** A dropper, stone by stone, with a face as they have. */
+const dropper = art(34, 26, 17, 6, (p) => {
+  p.rect(0, 0, 34, 26, K);
+  for (let y = 0; y < 8; y++)
+    for (let x = 0; x < 11; x++) {
+      const v = hash(x, y, 12);
+      const edge = x < 1 || y < 1 || x > 9 || y > 6;
+      p.rect(
+        1 + x * 3,
+        1 + y * 3,
+        Math.min(3, 32 - x * 3),
+        3,
+        edge
+          ? ['#5c5c66', '#6a6a74', '#767680'][Math.floor(v * 3)]
+          : ['#84848e', '#92929c', '#a2a2ac'][Math.floor(v * 3)]
+      );
+    }
+  p.rect(1, 1, 32, 1, '#c6c6cc');
+  for (const x of [8, 21]) {
+    p.rect(x, 6, 5, 4, '#3c3c46');
+    p.rect(x, 9, 5, 1, '#c6c6cc');
+  }
+  p.rect(9, 12, 16, 10, '#3c3c46');
+  p.rect(9, 21, 16, 1, '#c6c6cc');
+});
 export function minecraft(p: Pen, s: MachineState) {
   const u = moved(s, 0.085, 1, 1) % 1;
   // Falls into place, stays a while, then sinks into the table.
@@ -122,15 +150,17 @@ export function minecraft(p: Pen, s: MachineState) {
       });
     }
   });
-  p.box(-50, -130, 101, 9, '#8a8a94', K, '#c6c6cc', '#5a5a64');
-  p.box(-13, -128, 26, 18, '#8a8a94', K, '#c6c6cc', '#5a5a64');
+  p.box(-54, -131, 108, 10, '#87593a', K, '#cfa268', '#4a2f1e');
+  for (let x = -48; x < 44; x += 16) p.rect(x, -127, 9, 1, '#6f4a30');
+  // It opens its mouth for every block, and gives a jolt.
   const spit = n < chunk.length ? Math.max(0, 1 - (n % 1) * 3) : 0;
-  p.rect(-6, -118, 12, 5 + spit * 2, '#241d33');
-  p.rect(-9, -124, 3, 3, spit ? '#ff6a4a' : '#6a3a34');
+  dropper(p, 0, -121 - spit * 2);
+  p.rect(-6, -114 - spit * 2, 12, 4 + spit * 3, '#17111f');
   // The table it stands on, and the bytes that come in at its side.
   p.box(-54, -21, 109, 21, '#87593a', K, '#cfa268', '#4a2f1e');
   for (let i = 0; i < 7; i++) p.rect(-49 + i * 15, -15, 11, 11, '#6f4a30');
-  p.box(-112, -40, 48, 40, '#7d8292', K, '#b8bcc8', '#565a69');
+  panel(p, -112, -40, 48, 40, ['#565a69', '#7d8292', '#c8ccd8'], false);
+  p.rect(-108, -35, 40, 22, K);
   p.rect(-107, -34, 38, 20, '#1c2420');
   inside(p, -107, -34, 38, 20, () => {
     const off = moved(s, 9, 40);
@@ -609,6 +639,30 @@ const meals = [
   },
 ] as const;
 
+/** A camera that looks straight down: its body, and the lens that comes out. */
+const camera = art(48, 22, 24, 1, (p) => {
+  p.box(14, 0, 20, 5, '#5a5468', K, '#a8a2bc');
+  panel(p, 3, 3, 42, 18, ['#1e1a28', '#3a3448', '#8d87a0'], false);
+  p.rect(5, 14, 38, 3, '#e2574a');
+  p.rect(5, 14, 38, 1, '#ff9a8a');
+  // The screen at the back, and a grip on either side.
+  p.box(15, 6, 18, 8, '#122420', K);
+  p.rect(17, 8, 6, 1, '#5ec26a');
+  p.rect(17, 10, 10, 1, '#5ec26a');
+  p.rect(36, 6, 4, 2, '#ffc93d');
+  for (const x of [0, 44]) p.box(x, 7, 4, 10, '#5a5468', K, '#a8a2bc');
+});
+const lens = art(34, 19, 17, 0, (p) => {
+  p.box(5, 0, 24, 12, '#4a4458', K);
+  for (let x = 6; x < 28; x += 2) p.rect(x, 3, 1, 5, '#241d33');
+  p.rect(6, 1, 22, 1, '#8d87a0');
+  p.box(2, 9, 30, 6, '#8d93a6', K, '#e8ecf4', '#5a6078');
+  // The glass bulges out below.
+  p.ellipse(17, 14, 12, 4, K);
+  p.ellipse(17, 14, 11, 3, '#1c5a80');
+  p.ellipse(14, 14, 6, 2, '#5ab8e0');
+  p.rect(10, 14, 3, 1, '#e0f8ff');
+});
 export function grill(p: Pen, s: MachineState) {
   const loop = moved(s, 0.13, 3, 1);
   const n = Math.floor(loop) % 3;
@@ -647,27 +701,33 @@ export function grill(p: Pen, s: MachineState) {
   flames[(f + 1) % 4](p, -103, -20, 0, 0.7);
   flames[(f + 3) % 4](p, -91, -20, 0, -0.7, 0.6);
   flames[f % 4](p, -80, -20, 0, 0.7);
-  // The camera leans in, flashes, and finds one thing after another.
-  const lean = span(u, 0.2, 0.3) - span(u, 0.74, 0.84);
-  p.box(-34, -130, 68, 8, '#5a5468', K, '#8d93a6');
-  p.rect(-2, -122, 4, 12 + lean * 12, '#8d93a6');
-  p.rect(-2, -122, 1, 12 + lean * 12, '#d7dbe6');
-  const cy = -112 + lean * 12;
-  p.box(-18, cy, 36, 20, '#3a3248', K, '#8d93a6', '#241d33');
-  p.box(6, cy - 5, 9, 5, '#5a5468', K);
-  p.disc(0, cy + 20, 8, K);
-  p.disc(0, cy + 20, 6, '#8d93a6');
-  p.disc(0, cy + 20, 5, '#1c3a50');
-  p.disc(-1, cy + 19, 2, '#7ad3e8');
-  p.rect(-14, cy + 5, 3, 3, blink(s.t, 1) ? '#ff4a3c' : '#6a2a28');
+  // The camera comes down on its arm, zooms in, flashes with a jolt, and finds
+  // one thing after another.
+  const lean = span(u, 0.2, 0.28) - span(u, 0.74, 0.84);
+  const zoom = span(u, 0.27, 0.32) - span(u, 0.72, 0.78);
+  const jolt =
+    u > 0.33 && u < 0.4 ? Math.sin(((u - 0.33) / 0.07) * Math.PI) * 2 : 0;
+  const cy = -116 + lean * 13 - jolt;
+  p.box(-34, -131, 68, 8, '#5a5468', K, '#a8a2bc', '#332e40');
+  for (const [w, c, d] of [
+    [10, '#6a6480', '#a8a2bc'],
+    [6, '#a8adbe', '#e8ecf4'],
+  ] as const) {
+    p.box(-w / 2, -124, w, w > 8 ? 7 : cy + 126, c, K);
+    p.rect(-w / 2 + 1, -123, 1, w > 8 ? 5 : cy + 124, d);
+  }
+  lens(p, 0, cy + 15 + zoom * 5);
+  camera(p, 0, cy);
+  p.rect(-15, cy + 6, 3, 3, u > 0.27 && u < 0.74 ? '#ff4a3c' : '#6a2a28');
+  if (u > 0.27 && u < 0.74) p.rect(-15, cy + 6, 1, 1, '#ffd0c8');
   const flash = u > 0.33 && u < 0.42 ? 1 - (u - 0.33) / 0.09 : 0;
   if (flash) {
     p.g.save();
     p.g.globalAlpha = flash * 0.75;
     p.poly(
       [
-        [-6, cy + 26],
-        [6, cy + 26],
+        [-8, cy + 32],
+        [8, cy + 32],
         [36, -24],
         [-36, -24],
       ],
@@ -897,7 +957,7 @@ export function miner(p: Pen, s: MachineState) {
   const full = found ? 1 - span(u, 0.9, 1) : u / 0.62;
   for (let i = 0; i < 18; i++)
     p.rect(
-      -52 + i * 6,
+      -53 + i * 6,
       -48,
       4,
       5,
@@ -1109,33 +1169,6 @@ const PAINT = Array.from({ length: 150 }, (_, i) => {
   else if (y > 58 && Math.abs(x - 72) < 12) c = '#ffd890';
   return { x, y, c, r: 24 / (1 + i / 9) + 2.5 };
 });
-const cannon = art(50, 26, 14, 13, (p) => {
-  p.poly(
-    [
-      [6, 4],
-      [44, 7],
-      [44, 19],
-      [6, 22],
-    ],
-    K
-  );
-  p.poly(
-    [
-      [7, 5],
-      [43, 8],
-      [43, 18],
-      [7, 21],
-    ],
-    '#5a9ac8'
-  );
-  p.rect(8, 7, 34, 2, '#a8dcf8');
-  p.rect(8, 17, 34, 2, '#34648c');
-  p.disc(10, 13, 10, K);
-  p.disc(10, 13, 9, '#4a86b4');
-  p.disc(8, 10, 4, '#a8dcf8');
-  p.box(41, 4, 8, 18, '#34648c', K, '#7ab4d8');
-});
-
 /** What the cannon fires: the big ones, then a spread of the finer ones. */
 const SHOTS = PAINT.filter(
   (_, i) => i < 34 || i % Math.ceil((PAINT.length - 34) / 44) === 0
@@ -1188,40 +1221,28 @@ export function splat(p: Pen, s: MachineState) {
   const e = n < shots ? ease(u * 2) : roll;
   const tx = -74 + last.x + (next.x - last.x) * e;
   const ty = -115 + last.y + (next.y - last.y) * e;
-  const [mx, my] = [84, -42];
+  const [mx, my] = [84, -31];
   const turn = Math.atan2(ty - 16 - my, tx - mx);
-  const kick = n < shots && u > 0.5 ? Math.max(0, 1 - (u - 0.5) * 6) * 5 : 0;
-  p.box(80, -98, 8, 86, '#5a5468', K, '#8d93a6');
-  p.box(68, -14, 34, 14, '#5c3823', K, '#a9713f');
-  p.poly(
-    [
-      [72, -14],
-      [98, -14],
-      [90, -44],
-      [80, -44],
-    ],
-    '#7a5634'
-  );
-  for (const x of [74, 96]) {
-    p.disc(x, -6, 7, K);
-    p.disc(x, -6, 5, '#c08a50');
-    p.disc(x, -6, 2, K);
-  }
+  p.box(94, -98, 8, 94, '#5a5468', K, '#8d93a6');
   if (n < shots && u > 0.5) {
     const v = (u - 0.5) * 2;
-    const [sx, sy] = [mx + Math.cos(turn) * 28, my + Math.sin(turn) * 28];
+    const [sx, sy] = [mx + Math.cos(turn) * 34, my + Math.sin(turn) * 34];
     const x = sx + (tx - sx) * v;
     const y = sy + (ty - sy) * v - Math.sin(v * Math.PI) * 14;
     p.ellipse(x, y, 6, 5, K);
     p.ellipse(x, y, 5, 4, next.c);
     p.rect(x - 2, y - 2, 2, 1, '#ffffff');
   }
-  p.g.save();
-  p.g.translate(mx, my);
-  p.g.rotate(turn);
-  p.g.scale(1, -1);
-  cannon(p, -kick, 0);
-  p.g.restore();
+  const fired = n < shots && u > 0.5 ? (u - 0.5) * 2.4 : 1;
+  drawCannon(
+    p,
+    mx,
+    0,
+    turn,
+    Math.min(1, fired),
+    next.c,
+    1 - span(u, 0.5, 0.6) * 0.7
+  );
   // How far off it still is.
   p.box(56, -120, 56, 26, '#241d33', K, '#5a5468');
   p.text('error', 61, -119, '#d0c4d8');
@@ -1232,7 +1253,7 @@ export function splat(p: Pen, s: MachineState) {
     '#8fe06a',
     { align: 'right' }
   );
-  lever(p, 114, s);
+  lever(p, -100, s);
 }
 
 /* --- uoplan: an arm moves the courses that clash. ------------------------- */
@@ -1366,15 +1387,18 @@ export function uoplan(p: Pen, s: MachineState) {
     grab -=
       span(u, from - 0.03, from - 0.01) - span(u, from + 0.21, from + 0.23);
   });
-  p.rect(ax - 5, -122, 2, ay + 122, '#a8adb8');
-  p.rect(ax + 3, -122, 2, ay + 122, '#a8adb8');
-  p.box(ax - 10, -130, 20, 11, '#d8584a', K, '#ff9a80', '#8a2c28');
-  p.disc(ax - 5, -119, 2, K);
-  p.disc(ax + 5, -119, 2, K);
   // It holds a course by its sides and leaves the name to be read.
-  p.box(ax - 14, ay - 6, 28, 6, '#5a5468', K, '#a8adb8');
   for (const side of [-1, 1])
-    p.box(ax + side * (15 + grab * 3) - 2, ay - 4, 4, 12, '#d7dbe6', K);
+    p.line(
+      ax + side,
+      -122,
+      ax + side,
+      ay - 14,
+      side < 0 ? '#d7dbe6' : '#6a6478'
+    );
+  grabber(p, ax, ay - 16, 0.12 + grab * 0.4);
+  p.box(ax - 13, -132, 26, 12, '#d8584a', K, '#ff9a80', '#8a2c28');
+  for (const side of [-1, 1]) roller(p, ax + side * 7, -121, ax / 3);
   // The chalk lies on the ledge until it is needed.
   const up = span(u, 0.7, 0.74) - span(u, 0.84, 0.88);
   let [cx, cz] = [left + wide * wrote, -32 + Math.sin(wrote * 40) * 7];
@@ -1406,14 +1430,72 @@ const envelopes = TOPICS.map((c) =>
 const rotor = art(66, 66, 33, 33, (p) => {
   p.disc(33, 33, 32, K);
   p.disc(33, 33, 31, '#2f7078');
-  p.disc(33, 33, 28, '#143c48');
+  p.disc(33, 33, 30, '#4a9a98');
+  p.disc(33, 33, 28, '#2f7078');
+  p.disc(33, 33, 27, K);
+  p.disc(33, 33, 26, '#143c48');
+  p.disc(33, 33, 18, '#1c4a58');
   for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * TAU;
-    p.line(33, 33, 33 + Math.cos(a) * 28, 33 + Math.sin(a) * 28, '#4a9a98', 3);
+    const [x, y] = [Math.cos((i / 6) * TAU), Math.sin((i / 6) * TAU)];
+    p.line(33, 33, 33 + x * 28, 33 + y * 28, K, 7);
+    p.line(33, 33, 33 + x * 28, 33 + y * 28, '#3a8a8c', 5);
+    p.line(33, 33, 33 + x * 28, 33 + y * 28, '#8fdcd0', 1);
+    p.disc(33 + x * 28, 33 + y * 28, 3, K);
+    p.disc(33 + x * 28, 33 + y * 28, 2, '#d7e8e4');
   }
-  p.disc(33, 33, 11, K);
-  p.disc(33, 33, 10, '#8fffe0');
-  p.disc(31, 31, 5, '#e0fff6');
+  p.disc(33, 33, 13, K);
+  p.disc(33, 33, 12, '#d9a040');
+  p.disc(33, 33, 11, '#8a5a1c');
+  p.disc(33, 33, 9, '#3ac8a8');
+  p.disc(32.5, 32.5, 7, '#8fffe0');
+  p.disc(30, 30, 3, '#ffffff');
+});
+/** An old red post box: a cap, a round body, a slot and a plate. */
+const postbox = art(40, 96, 20, 96, (p) => {
+  const shades = [
+    '#ff9a7a',
+    '#e87058',
+    '#d85a46',
+    '#c8503c',
+    '#a83c30',
+    '#7a2a24',
+  ];
+  const round = (x: number, y: number, w: number, h: number) => {
+    p.rect(x - 1, y - 1, w + 2, h + 2, K);
+    for (let i = 0; i < w; i++) {
+      const u = i / w;
+      const n =
+        u < 0.06
+          ? 3
+          : u < 0.2
+            ? 0
+            : u < 0.3
+              ? 1
+              : u < 0.45
+                ? 2
+                : u < 0.7
+                  ? 3
+                  : u < 0.88
+                    ? 4
+                    : 5;
+      p.rect(x + i, y, 1, h, shades[n]);
+    }
+  };
+  p.ellipse(20, 11, 16, 11, K);
+  p.ellipse(20, 11, 15, 10, '#c8503c');
+  p.ellipse(17, 9, 11, 6, '#e87058');
+  p.ellipse(14, 7, 5, 2, '#ffb8a0');
+  p.disc(20, 2, 3, K);
+  p.disc(20, 2, 2, '#ffc93d');
+  round(6, 18, 28, 70);
+  round(2, 13, 36, 6);
+  round(4, 88, 32, 7);
+  p.box(9, 25, 22, 7, '#7a2a24', K, '#ff9a7a');
+  p.rect(11, 28, 18, 2, K);
+  p.box(8, 42, 24, 15, CREAM, K, '#ffffff', '#c8b89a');
+  p.rect(9, 66, 22, 1, '#7a2a24');
+  p.rect(9, 67, 22, 1, '#e87058');
+  p.rect(27, 72, 2, 4, '#ffc93d');
 });
 
 export function solace(p: Pen, s: MachineState) {
@@ -1421,7 +1503,9 @@ export function solace(p: Pen, s: MachineState) {
   const tube = (x: number, y: number, w: number) => {
     p.rect(x, y - 9, w, 18, K);
     p.rect(x, y - 8, w, 16, '#2f7078');
+    p.rect(x, y - 8, w, 1, '#7ac0b8');
     p.rect(x, y - 6, w, 12, '#123a46');
+    p.rect(x, y + 3, w, 3, '#1c4a58');
   };
   tube(-90, -64, 90);
   for (const y of rows) {
@@ -1460,8 +1544,8 @@ export function solace(p: Pen, s: MachineState) {
   }
   // The hub turns by a sixth for every letter.
   const turn = (Math.floor(loop) + ease((loop % 1) * 1.6)) * (TAU / 6);
-  p.box(-7, -34, 14, 34, '#1f5560', K, '#4a9090');
-  p.box(-22, -7, 44, 7, '#1f5560', K, '#4a9090');
+  panel(p, -10, -36, 20, 36, ['#0f3038', '#2a6a74', '#7ac0b8'], false);
+  panel(p, -26, -8, 52, 8, ['#0f3038', '#2a6a74', '#7ac0b8'], false);
   p.disc(0, -64, 36, K);
   p.disc(0, -64, 35, '#1f8a78');
   rotor(p, 0, -64, turn);
@@ -1470,17 +1554,15 @@ export function solace(p: Pen, s: MachineState) {
     p.disc(Math.cos(a) * 33.5, -64 + Math.sin(a) * 33.5, 2, TOPICS[i]);
   }
   // Post box that everything goes into.
-  p.ellipse(-102, -82, 15, 11, K);
-  p.box(-117, -82, 31, 82, '#c8503c', K, '#ff9a7a', '#7a2a24');
-  p.ellipse(-101.5, -81, 14, 10, '#c8503c');
-  p.rect(-112, -86, 10, 2, '#ff9a7a');
-  p.rect(-111, -72, 19, 4, K);
-  p.box(-113, -52, 23, 14, CREAM, K);
-  p.text('pub', -101, -52, '#7a2a24', { align: 'center' });
+  // It gives a little when something goes in.
+  const gulp = Math.exp(-(loop % 1) * 7) * Math.sin((loop % 1) * 26) * 0.04;
+  postbox(p, -101, 0, 0, 1 + gulp, 1 - gulp);
+  p.text('pub', -101, -53, '#7a2a24', { align: 'center' });
   // Everybody has one topic, and a flag that goes up for it.
   rows.forEach((y, i) => {
     p.rect(98, y + 10, 5, 22, '#4a9090');
-    p.box(87, y - 13, 27, 26, '#1c4a58', K, TOPICS[i], '#0f3038');
+    panel(p, 87, y - 14, 28, 28, ['#0f3038', '#2a6070', '#7ac0b8'], false);
+    p.rect(89, y - 12, 23, 2, TOPICS[i]);
     p.rect(87, y - 7, 3, 14, '#0b1c24');
     p.rect(94, y - 2, 15, 3, '#0b1c24');
     p.rect(94, y - 8, 15, 3, TOPICS[i]);
