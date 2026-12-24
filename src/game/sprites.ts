@@ -1,5 +1,5 @@
 /* Every character and object, as rows of palette letters. */
-import { spinner } from './parts.ts';
+import { once, spinner } from './parts.ts';
 import { blend, makeSprite, type Palette, type Sprite } from './pix.ts';
 
 export const inks: Palette = {
@@ -435,6 +435,12 @@ export type Sprites = Record<SpriteName, Sprite> & {
   mean: Record<string, Sprite>;
 };
 
+/** Made when it is first asked for. */
+function later<V>(of: Record<string, V>, name: string, make: () => V) {
+  const get = once(make);
+  Object.defineProperty(of, name, { get, enumerable: true });
+}
+
 export function loadSprites(): Sprites {
   const out = { white: {}, mean: {} } as Sprites;
   const angry = Object.fromEntries(
@@ -448,8 +454,9 @@ export function loadSprites(): Sprites {
   );
   for (const name of Object.keys(art) as SpriteName[]) {
     out[name] = makeSprite(art[name], inks);
-    out.white[name] = makeSprite(art[name], flash, '#ffffff');
-    out.mean[name] = makeSprite(art[name], angry, '#3c0818');
+    // Most of these are only needed once somebody is hit, or never.
+    later(out.white, name, () => makeSprite(art[name], flash, '#ffffff'));
+    later(out.mean, name, () => makeSprite(art[name], angry, '#3c0818'));
   }
   out.owl = makeSprite(art.owl, { ...inks, n: '#b8713e', N: '#7c4527' });
   return out;

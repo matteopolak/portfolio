@@ -1,8 +1,8 @@
 /* Pieces that machines and scenes share. */
+import { painted } from './easel.ts';
 import {
   context,
   corner,
-  makeCanvas,
   makeSprite,
   Pen,
   type Palette,
@@ -417,11 +417,7 @@ export function art(
   oy: number,
   draw: (p: Pen) => void
 ) {
-  const made = once(() => {
-    const canvas = makeCanvas(w, h);
-    draw(new Pen(context(canvas)));
-    return canvas;
-  });
+  const made = once(() => painted(w, h, draw));
   return (p: Pen, x: number, y: number, turn = 0, sx = 1, sy = sx) => {
     const { g } = p;
     g.save();
@@ -513,9 +509,12 @@ export function modelled(
   thick = 3
 ) {
   const made = once(() => {
-    const g = context(makeCanvas(w, h), true);
-    draw(new Pen(g));
-    const { data } = g.getImageData(0, 0, w, h);
+    const { data } = context(painted(w, h, draw, true)).getImageData(
+      0,
+      0,
+      w,
+      h
+    );
     const palette: Record<string, string> = {};
     const letters = new Map<string, string>();
     const rows = Array.from({ length: h }, (_, y) => {

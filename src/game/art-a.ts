@@ -3,6 +3,7 @@
  * part has a shape, its light comes from the upper left, and it gets its colour
  * from a ramp that goes from lit to dark.
  */
+import { dots } from './mould.ts';
 import { art, K } from './parts.ts';
 import { hash, type Pen } from './pix.ts';
 
@@ -122,20 +123,18 @@ function mould(
   const on: (number | undefined)[] = [];
   for (let i = 0; i < w * h; i++)
     on.push(spot(l + (i % w) + 0.5, t + Math.floor(i / w) + 0.5));
-  for (let i = 0; i < w * h; i++) {
-    const [x, y] = [i % w, Math.floor(i / w)];
+  dots(p, l, t, w, h, (x, y) => {
+    const i = y * w + x;
     const dark = on[i];
-    if (dark !== undefined)
-      p.rect(l + x, t + y, 1, 1, colors[Math.floor(dark * colors.length)]);
-    else if (
-      line &&
+    if (dark !== undefined) return colors[Math.floor(dark * colors.length)];
+    return line &&
       ((x && on[i - 1] !== undefined) ||
         (x < w - 1 && on[i + 1] !== undefined) ||
         on[i - w] !== undefined ||
         on[i + w] !== undefined)
-    )
-      p.rect(l + x, t + y, 1, 1, line);
-  }
+      ? line
+      : undefined;
+  });
 }
 /** Something round. */
 function lump(

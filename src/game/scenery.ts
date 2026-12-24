@@ -2,6 +2,7 @@
  * What the back walls are furnished with. These are painted once, pixel by
  * pixel, so they can afford grain, shading and crooked edges.
  */
+import { dots } from './mould.ts';
 import { K, type Tone } from './parts.ts';
 import { hash, noise, type Pen } from './pix.ts';
 
@@ -126,18 +127,12 @@ export function leaves(
     return best;
   };
   const reach = Math.ceil(r * 1.35);
-  for (let dy = -reach; dy <= reach; dy++)
-    for (let dx = -reach; dx <= reach; dx++) {
-      const v = at(dx, dy);
-      if (v <= -1) continue;
-      p.rect(
-        Math.round(x + dx),
-        Math.round(y + dy),
-        1,
-        1,
-        tones[v < 0.3 ? 0 : v < 0.62 ? 1 : v < 0.9 ? 2 : 3]
-      );
-    }
+  const wide = reach * 2 + 1;
+  const [left, top] = [Math.round(x) - reach, Math.round(y) - reach];
+  dots(p, left, top, wide, wide, (px, py) => {
+    const v = at(px - reach, py - reach);
+    return v > -1 && tones[v < 0.3 ? 0 : v < 0.62 ? 1 : v < 0.9 ? 2 : 3];
+  });
 }
 
 /** A trunk that widens into its roots, with two boughs. */

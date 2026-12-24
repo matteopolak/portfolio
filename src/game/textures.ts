@@ -2,7 +2,9 @@
  * What the ground and the back walls are made of. A texture gives every world
  * pixel a step on a colour ramp, from 0 (the dark gap) to 4 (lit).
  */
-import { hash, noise } from './pix.ts';
+import { dots } from './mould.ts';
+import { context, hash, makeCanvas, noise, Pen } from './pix.ts';
+import type { Region } from './types.ts';
 
 export type TextureName =
   | 'cobble'
@@ -198,3 +200,21 @@ const makers: Record<TextureName, (x: number, y: number) => number> = {
 };
 
 export const texture = (name: TextureName) => makers[name];
+
+const SLAB = 160;
+/** A piece of the rock of a region, for what is not made of tiles. */
+export const rockOf = (() => {
+  const made = new Map<string, HTMLCanvasElement>();
+  return (region: Pick<Region, 'id' | 'rock' | 'rockTexture'>) => {
+    const known = made.get(region.id);
+    if (known) return known;
+    const canvas = makeCanvas(SLAB, SLAB);
+    const at = texture(region.rockTexture);
+    dots(new Pen(context(canvas)), 0, 0, SLAB, SLAB, (x, y) => {
+      const step = Math.round(at(x, y));
+      return region.rock[Math.max(0, Math.min(region.rock.length - 1, step))];
+    });
+    made.set(region.id, canvas);
+    return canvas;
+  };
+})();

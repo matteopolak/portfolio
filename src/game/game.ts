@@ -13,7 +13,7 @@ import {
   Play,
   PW,
   type Key,
-  type Match,
+  Match,
   type View,
 } from './play.ts';
 import {
@@ -28,7 +28,8 @@ import {
 } from './wreck.ts';
 import { drawCover, drawShift } from './shifts.ts';
 import { drawChart } from './chart.ts';
-import { texture } from './textures.ts';
+import { Ahead } from './ahead.ts';
+import { rockOf } from './textures.ts';
 import { Sound } from './audio.ts';
 import {
   APART,
@@ -120,7 +121,7 @@ import {
   type Platform,
 } from './platforms.ts';
 import { drawButton } from './buttons.ts';
-import { ease, inside, makeOne } from './parts.ts';
+import { ease, inside } from './parts.ts';
 import { drawMachine } from './machinery.ts';
 import { regionById } from './regions.ts';
 import { logos } from './logos.ts';
@@ -258,6 +259,7 @@ export class Game implements Scene {
   private readonly darkness = new Darkness();
   private readonly world: World;
   private readonly terrain: Terrain;
+  private readonly chores = new Ahead();
   private foes: Foe[] = [];
   private props: Prop[] = [];
   private walls: Wall[] = [];
@@ -433,6 +435,11 @@ export class Game implements Scene {
           .filter(({ id }) => strata.slice(DANGER).flat().includes(id))
           .map(({ y }) => y)
       ) * T;
+    // What he cannot see yet, nor get to in the next seconds, can wait.
+    const later = (x: number, y: number, run: () => void) =>
+      Math.hypot(x - this.me.x, y - this.me.y) < NEAR
+        ? run()
+        : this.chores.need(x, y, run);
     const pedestals = new Map<string, { x: number; y: number }[]>();
     for (const thing of world.things) {
       const region = this.region(thing.region);
@@ -455,7 +462,7 @@ export class Game implements Scene {
         pedestals.set(region.id, list);
       } else if (thing.kind === 'sign') {
         const sign = region.signs[1];
-        if (sign) this.hang(sign, region, x, y - 22, true);
+        if (sign) later(x, y, () => this.hang(sign, region, x, y - 22, true));
       } else if (
         thing.kind === 'commit' ||
         thing.kind === 'chest' ||
@@ -479,8 +486,11 @@ export class Game implements Scene {
         // On the side of the room's other half, past anything on show.
         pad: x + place.wide * 144,
       });
-      if (region.signs[0])
-        this.hang(region.signs[0], region, x, (place.floor - 12) * T + 22);
+      const [sign] = region.signs;
+      if (sign)
+        later(x, y, () =>
+          this.hang(sign, region, x, (place.floor - 12) * T + 22)
+        );
       const spots = pedestals.get(region.id) ?? [];
       const things = [
         ...(region.item
@@ -504,6 +514,7 @@ export class Game implements Scene {
         this.props.push({ kind, what, region, x: spot.x, y: spot.y, done });
       });
     });
+    this.foresee();
     for (const run of world.runs)
       this.platforms.push(...makePlatforms(run, this.region(run.region)));
     for (let y = 0; y < MAP_H; y++)
@@ -812,7 +823,7 @@ export class Game implements Scene {
       this.terrain.sketch(ends, this.w, this.h);
     }
     this.terrain.look(at.x, at.y);
-    this.prepareArt();
+    this.chores.go(() => this.jump?.to ?? this.me);
   }
 
   resize() {
@@ -1217,41 +1228,28 @@ export class Game implements Scene {
     this.burst(me.x, me.y - 8, 14, ['#8fffe0', '#fff4dc'], 2);
   }
 
-  /**
-   * Draws every machine and display once where nobody sees it, one at a time:
-   * some of what they need is made the first time they are drawn.
-   */
-  private readonly warming = this.warm();
-  private *warm() {
+  /** Shows everything once where nobody sees it, see `Ahead`. */
+  private foresee() {
+    const { chores } = this;
     const pen = new Pen(context(makeCanvas(1, 1)));
-    for (const { region } of this.machines) yield drawMachine(pen, region.id);
+    for (const { region, x, y } of this.machines) {
+      chores.add(x, y, () => drawMachine(pen, region.id));
+      chores.add(x, y, () => void rockOf(region));
+    }
     for (const kind of Object.keys(exhibits) as HallKind[])
       for (const e of exhibits[kind])
-        yield drawExhibit(pen, kind, e, 0, 0, 0, false, 0);
-  }
-
-  /** Art is made when it is first drawn. This makes some of it ahead of time. */
-  private prepareArt() {
-    if (this.preparing) return;
-    this.preparing = true;
-    const work = () => {
-      this.preparing = false;
-      if (!this.paused) this.prepareSome();
-    };
-    // Where the browser can tell, only while it has nothing else to do.
-    if ('requestIdleCallback' in window)
-      requestIdleCallback(work, { timeout: 400 });
-    else work();
-  }
-  private preparing = false;
-
-  private prepareSome() {
-    const until = performance.now() + 2;
-    while (performance.now() < until)
-      if (!makeOne()) {
-        if (this.ticks % 8 === 0 && !this.play) this.warming.next();
-        return;
+        chores.add(e.x, e.y, () =>
+          drawExhibit(pen, kind, e, 0, 0, 0, false, 0)
+        );
+    const games = () => {
+      const view = { l: 0, r: PW, t: 0, b: PH };
+      for (const { region, x, y } of this.machines) {
+        const rules = extras.plays[region.id];
+        if (rules) chores.add(x, y, () => new Match(rules, 1).draw(pen, view));
       }
+    };
+    // The first pictures come first.
+    setTimeout(() => void loadExtras().then(games), 400);
   }
 
   private get away() {
@@ -3031,7 +3029,7 @@ export class Game implements Scene {
         pen.rect(left + i * 3, top + i * 3, wide - i * 6, high - i * 3, glow);
       }
       g.globalAlpha = 1;
-      const slab = this.rock(region);
+      const slab = rockOf(region);
       const off = open * (wide / 2 - 2);
       for (const side of [0, 1]) {
         const x = left + side * (wide / 2) + (side ? off : -off);
@@ -3143,25 +3141,6 @@ export class Game implements Scene {
       });
   }
 
-  private rocks = new Map<string, HTMLCanvasElement>();
-  private rock(region: Region) {
-    let made = this.rocks.get(region.id);
-    if (made) return made;
-    const size = 160;
-    made = makeCanvas(size, size);
-    const g = context(made);
-    const at = texture(region.rockTexture);
-    for (let y = 0; y < size; y++)
-      for (let x = 0; x < size; x++) {
-        const step = Math.round(at(x, y));
-        g.fillStyle =
-          region.rock[Math.max(0, Math.min(region.rock.length - 1, step))];
-        g.fillRect(x, y, 1, 1);
-      }
-    this.rocks.set(region.id, made);
-    return made;
-  }
-
   /** The place behind the hidden door; it fills the picture. */
   private drawChamber(play: Play) {
     const { pen, g, w, h, doll } = this;
@@ -3173,7 +3152,7 @@ export class Game implements Scene {
       this.drawMatch(play, { l: -x, t: -y, r: w - x, b: h - y }, shown)
     );
     if (!rules.floor) {
-      const rock = this.rock(region);
+      const rock = rockOf(region);
       const floor = Math.round(y + PH);
       for (let i = 0; i < w; i += 2) {
         const high = 10 + noise(i / 19, 3) * 22 + noise(i / 5, 8) * 5;

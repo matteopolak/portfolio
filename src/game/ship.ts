@@ -3,8 +3,9 @@
  * blows up. Its middle is (0, 0), the tip of the bit 88 above that and the
  * feet of its fins 88 below. The ride itself is in escape.ts.
  */
+import { painted } from './easel.ts';
 import type { Doll } from './hero.ts';
-import { art, blink, K } from './parts.ts';
+import { art, blink, K, once } from './parts.ts';
 import { context, hash, makeCanvas, noise, Pen } from './pix.ts';
 
 /** From the middle to the feet, and to the tip of the bit. */
@@ -60,13 +61,12 @@ function lathe(
 
 const BIT = 88;
 const FRAMES = 12;
-const bits: HTMLCanvasElement[] = [];
 /** The screw and the cutters under it, one of the steps of a turn. */
-function bit(n: number) {
-  const f = ((n % FRAMES) + FRAMES) % FRAMES;
-  if (bits[f]) return bits[f];
-  const canvas = makeCanvas(104, 108);
-  const p = new Pen(context(canvas));
+const bit = (n: number) => bits[((n % FRAMES) + FRAMES) % FRAMES]();
+const bits = Array.from({ length: FRAMES }, (_, f) =>
+  once(() => painted(104, 108, (p) => paintBit(p, f)))
+);
+function paintBit(p: Pen, f: number) {
   const turn = f / FRAMES;
   // Three blades that wind around it, tighter towards the tip.
   const at = (u: number, y: number) => {
@@ -151,8 +151,6 @@ function bit(n: number) {
     );
     p.line(x - w * 0.6, 94, x + w * 0.3, 83, '#ffffff');
   }
-  bits[f] = canvas;
-  return canvas;
 }
 
 /* --- The hull --------------------------------------------------------- */
@@ -349,17 +347,14 @@ function frame(p: Pen, lost: boolean) {
   bell(p, 0, 58);
 }
 
-const sheets = new Map<string, HTMLCanvasElement>();
 const [WIDE, HIGH] = [144, 196];
 /** The whole of it on a sheet, maybe in one colour. */
-function sheet(kind: 'full' | 'broken' | 'hot') {
-  const made = sheets.get(kind);
-  if (made) return made;
+function paintSheet(kind: 'broken' | 'hot') {
   const canvas = makeCanvas(WIDE, HIGH);
   const g = context(canvas);
   const p = new Pen(g);
   g.translate(WIDE / 2, HIGH / 2);
-  frame(p, kind !== 'full');
+  frame(p, true);
   p.disc(0, 26, 15, '#1a2030');
   hull(p, 0, -2);
   g.drawImage(bit(0), -52, -TALL - 1);
@@ -367,9 +362,10 @@ function sheet(kind: 'full' | 'broken' | 'hot') {
     g.globalCompositeOperation = 'source-in';
     p.rect(-WIDE / 2, -HIGH / 2, WIDE, HIGH, '#ff5a28');
   }
-  sheets.set(kind, canvas);
   return canvas;
 }
+const hot = once(() => paintSheet('hot'));
+const broken = once(() => paintSheet('broken'));
 
 /* --- Fire and smoke ---------------------------------------------------- */
 
@@ -748,7 +744,7 @@ export function drawShip(p: Pen, s: Looks) {
   if (s.hot > 0) {
     g.save();
     g.globalAlpha = Math.min(0.75, s.hot * (0.3 + 0.12 * Math.sin(t * 15)));
-    g.drawImage(sheet('hot'), -WIDE / 2, -HIGH / 2);
+    g.drawImage(hot(), -WIDE / 2, -HIGH / 2);
     g.restore();
   }
 }
@@ -796,11 +792,9 @@ export const shards = Array.from({ length: 26 }, (_, i) => ({
   x: Math.round(((i % 3) - 1) * 26 + (hash(i, 31) - 0.5) * 24),
   y: Math.round((i / 25 - 0.5) * 164 + (hash(i, 32) - 0.5) * 14),
 }));
-let cut: HTMLCanvasElement[] | undefined;
 /** Every pixel goes to the piece it is closest to, with torn edges. */
-function pieces() {
-  if (cut) return cut;
-  const g = sheet('broken').getContext('2d') as CanvasRenderingContext2D;
+const pieces = once(() => {
+  const g = broken().getContext('2d') as CanvasRenderingContext2D;
   const { data } = g.getImageData(0, 0, WIDE, HIGH);
   const owner = new Int8Array(WIDE * HIGH).fill(-1);
   for (let y = 0; y < HIGH; y++)
@@ -817,7 +811,7 @@ function pieces() {
         }
       });
     }
-  cut = shards.map((s, i) => {
+  return shards.map((s, i) => {
     const canvas = makeCanvas(64, 64);
     const image = context(canvas).createImageData(64, 64);
     for (let y = 1; y < 63; y++)
@@ -842,8 +836,7 @@ function pieces() {
     context(canvas).putImageData(image, 0, 0);
     return canvas;
   });
-  return cut;
-}
+});
 export function drawShard(p: Pen, i: number, x: number, y: number, a: number) {
   p.g.save();
   p.g.translate(p.snap(x), p.snap(y));

@@ -1,4 +1,5 @@
 /* What the minigames in plays-b.ts are made of; a few of these stand in rooms too. */
+import { painted } from './easel.ts';
 import { art, inside, K } from './parts.ts';
 import { context, hash, makeCanvas, Pen, rgb } from './pix.ts';
 
@@ -26,9 +27,8 @@ function inked(
   lit = 0
 ) {
   return art(w, h, ox, oy, (p) => {
-    const canvas = makeCanvas(w, h);
-    const g = context(canvas, true);
-    draw(new Pen(g));
+    const canvas = painted(w, h, draw, true);
+    const g = context(canvas);
     if (lit) {
       const image = g.getImageData(0, 0, w, h);
       const { data } = image;

@@ -2,8 +2,9 @@
  * Shapes that look solid: they are lit from the upper left, once, on whole
  * pixels, and kept as a picture.
  */
+import { stamp } from './easel.ts';
 import { K } from './parts.ts';
-import { BAYER, context, makeCanvas, type Pen } from './pix.ts';
+import { BAYER, word, type Pen } from './pix.ts';
 
 export type Point = readonly [number, number];
 
@@ -122,18 +123,6 @@ export const without = (one: Shape, ...rest: Shape[]): Shape => ({
   has: (x, y) => one.has(x, y) && !rest.some((s) => s.has(x, y)),
 });
 
-const words = new Map<string, number>();
-/** `#rrggbb`, or with an alpha at its end, the way image data has it. */
-function word(color: string) {
-  let v = words.get(color);
-  if (v === undefined) {
-    const at = (i: number) => Number.parseInt(color.slice(i, i + 2), 16);
-    const alpha = color.length > 7 ? at(7) : 255;
-    v = ((alpha << 24) | (at(5) << 16) | (at(3) << 8) | at(1)) >>> 0;
-    words.set(color, v);
-  }
-  return v;
-}
 /** Paints pixel by pixel; much faster than as many little rectangles. */
 export function dots(
   p: Pen,
@@ -141,19 +130,16 @@ export function dots(
   top: number,
   w: number,
   h: number,
-  color: (x: number, y: number) => string | undefined | null
+  color: (x: number, y: number) => string | undefined | null | false
 ) {
-  const sheet = makeCanvas(w, h);
-  const g = context(sheet, true);
-  const image = g.createImageData(w, h);
+  const image = new ImageData(w, h);
   const data = new Uint32Array(image.data.buffer);
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
       const c = color(x, y);
-      if (c) data[y * w + x] = word(c);
+      if (c) data[y * w + x] = word(c) ?? 0;
     }
-  g.putImageData(image, 0, 0);
-  p.g.drawImage(sheet, left, top);
+  stamp(p.now, image, left, top);
 }
 
 /**
