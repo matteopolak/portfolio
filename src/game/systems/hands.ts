@@ -144,14 +144,19 @@ export class Hands extends System {
       if (use) this.friends.pet(wild);
       return;
     }
-    if (Math.abs(me.y - GROUND) < 4) {
+    // The launch pad is a step higher than the grass around it.
+    if (Math.abs(me.y + this.voyage.padAt(me.x) - GROUND) < 4) {
       const at = me.x - this.cave.ex;
       if (at > camp.shop && at < camp.shop + 116) {
         this.hud.hint = 'shop';
         if (use) this.stall.shop();
         return;
       }
-      if (this.save.merged && Math.abs(at - camp.pad) < 66) {
+      if (
+        this.save.merged &&
+        Math.abs(at - camp.pad) < 66 &&
+        !this.voyage.ride.landing
+      ) {
         this.hud.hint = 'climb aboard';
         if (use) this.voyage.board(true);
         return;

@@ -1,9 +1,10 @@
 /* The animals that go along. */
-import { drawBot, APART } from '../cast/actors.ts';
+import { drawHelper } from '../art/helper.ts';
+import { APART } from '../cast/actors.ts';
 import { drawPet, stepPet, stroke, type Pet, Trail } from '../cast/pets.ts';
 import { T } from '../engine/pix.ts';
 import { ease } from '../engine/parts.ts';
-import { friends } from '../world/measures.ts';
+import { friends, GROUND } from '../world/measures.ts';
 import { System, type Frame } from './system.ts';
 
 const voices = {
@@ -17,8 +18,8 @@ export class Friends extends System {
   pets: Pet[] = [];
   /** Where he went: his friends go the same way. */
   private readonly track = new Trail();
-  /** The helper; `turn` goes from -1, looking left, to 1. */
-  bot = { x: 0, y: 0, vx: 0, vy: 0, turn: 1 };
+  /** The helper; `turn` goes from -1, looking left, to 1, by `spin` a tick. */
+  bot = { x: 0, y: 0, vx: 0, vy: 0, turn: 1, spin: 0 };
 
   /** His friends are around him at once, next to each other on his floor. */
   gather() {
@@ -119,9 +120,12 @@ export class Friends extends System {
         !lost(pet.x, pet.y)
       ) {
         const size = pet.tame ? this.company : 1;
-        if (size === 1) drawPet(pen, pet, pet.x - x, pet.y - y);
+        // On the launch pad, not in it.
+        const top = GROUND - this.voyage.padAt(pet.x);
+        const feet = pet.y > GROUND + 1 ? pet.y : Math.min(pet.y, top);
+        if (size === 1) drawPet(pen, pet, pet.x - x, feet - y);
         else if (size > 0.03)
-          pen.at(pet.x - x, pet.y - y, () => {
+          pen.at(pet.x - x, feet - y, () => {
             pen.g.scale(size, size);
             drawPet(pen, pet, 0, 0);
           });
@@ -130,14 +134,14 @@ export class Friends extends System {
 
   /** The helper that flies along. */
   drawHelper({ x, y, t, seen }: Frame) {
-    const { pen, art } = this;
+    const { pen } = this;
     if (
       this.hero.has('bot') &&
       !this.trips.waiting &&
       !this.voyage.riding &&
       seen(this.bot.x, this.bot.y)
     )
-      drawBot(pen, art, this.bot, this.bot.x - x, this.bot.y - y, t);
+      drawHelper(pen, this.bot, this.bot.x - x, this.bot.y - y, t);
   }
 
   tick() {

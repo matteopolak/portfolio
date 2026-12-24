@@ -252,8 +252,8 @@ export class Game implements Scene {
     this.cave.drawPlatforms(frame);
     this.hands.drawProps(frame);
     this.combat.drawFoes(frame);
-    this.friends.draw(frame);
     this.voyage.draw(frame);
+    this.friends.draw(frame);
     this.combat.drawFight(frame);
     this.hero.draw(frame);
     this.arcade.drawFront(frame);

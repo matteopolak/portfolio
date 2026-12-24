@@ -94,14 +94,28 @@ export class Sound extends Chip {
     const k = vary() * (foot ? 0.92 : 1);
     if (on === 'grass')
       this.play(
-        // Blades that bend and spring back, over a soft sole.
+        // Blades that bend under a soft sole, and rustle until the next step.
         {
           wave: 'noise',
-          hz: [7600 * k, 11000 * k, 8200 * k],
-          loud: [0.04, 0.1, 0.04, 0.07, 0],
-          long: 0.085,
+          hz: [5200 * k, 6400 * k, 5600 * k, 4600 * k],
+          loud: [0.05, 0.12, 0.085, 0.055, 0.033, 0.018, 0.008, 0],
+          long: 0.3,
+          soft: true,
         },
-        { wave: 'triangle', hz: [95 * k, 55], loud: 0.1, long: 0.04 }
+        {
+          wave: 'noise',
+          hz: [1500 * k, 1000],
+          loud: [0.05, 0.1, 0.04, 0.015, 0],
+          long: 0.13,
+          soft: true,
+        },
+        {
+          wave: 'triangle',
+          hz: [95 * k, 55],
+          loud: 0.1,
+          long: 0.06,
+          soft: true,
+        }
       );
     else if (on === 'wood')
       this.play(
@@ -110,18 +124,27 @@ export class Sound extends Chip {
       );
     else if (on === 'metal')
       this.play(
-        { wave: 'metal', hz: [11000 * k, 10000 * k], loud: 0.13, long: 0.12 },
-        { wave: 'triangle', hz: [210 * k, 110], loud: 0.24, long: 0.045 }
+        // A boot on a thick plate: a dull knock, and a low hum that dies away.
+        { wave: 'noise', hz: [2300 * k, 1100], loud: 0.07, long: 0.05 },
+        { wave: 'triangle', hz: [190 * k, 95], loud: 0.3, long: 0.07 },
+        {
+          wave: 'triangle',
+          hz: 285 * k,
+          loud: [0.02, 0.05, 0.02, 0],
+          long: 0.16,
+          soft: true,
+        }
       );
     else if (on === 'soft')
       this.play(
         {
           wave: 'noise',
           hz: [2100 * k, 900],
-          loud: [0.04, 0.09, 0],
-          long: 0.07,
+          loud: [0.05, 0.1, 0.06, 0.03, 0.01, 0],
+          long: 0.18,
+          soft: true,
         },
-        { wave: 'triangle', hz: [80, 45], loud: 0.2, long: 0.05 }
+        { wave: 'triangle', hz: [80, 45], loud: 0.2, long: 0.07, soft: true }
       );
     else
       this.play(
