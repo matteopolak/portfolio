@@ -45,7 +45,21 @@ const sections = buildLogBook({
   </head>
   <body>
     <main>
-      <DigGame client:load name={config.name} {sections} regions={strata.flat().length} />
+      <DigGame
+        client:load
+        name={config.name}
+        {sections}
+        regions={strata.flat().length}
+        links={[
+          { icon: 'github', label: 'GitHub', href: `https://github.com/${config.github}` },
+          {
+            icon: 'linkedin',
+            label: 'LinkedIn',
+            href: `https://www.linkedin.com/in/${config.linkedin}`,
+          },
+          { icon: 'email', label: 'Email', href: `mailto:${config.email}` },
+        ]}
+      />
     </main>
   </body>
 </html>

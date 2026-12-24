@@ -9,6 +9,7 @@ import { CREAM, ease, inside, K, art, figure, span, spinner } from './parts.ts';
 import { context, hash, makeCanvas, Pen, random, rgb, T } from './pix.ts';
 import { lettering, MARGIN, RISE } from './lettering.ts';
 import { moonBall, moonQuake } from './machines-more.ts';
+import { drawLogo, logos } from './logos.ts';
 import { regionById } from './regions.ts';
 import { texture } from './textures.ts';
 import type { HallKind } from './generate.ts';
@@ -265,7 +266,9 @@ function nameplate(e: Exhibit, kind: HallKind) {
   if (plate) return plate;
   const [back, ink] = e.region?.cloth ?? ['#8a2440', '#fff0a8'];
   const name = lettering(e.id, e.title, ink, 1);
-  const w = Math.max(56, name.width - MARGIN * 2 + 26);
+  const logo = logos[e.id]?.();
+  const side = logo ? logo.width + 12 : 0;
+  const w = Math.max(56, name.width - MARGIN * 2 + 26 + side);
   plate = makeCanvas(w + 8, 26);
   const p = new Pen(context(plate));
   const [r, g, b] = rgb(back);
@@ -287,9 +290,10 @@ function nameplate(e: Exhibit, kind: HallKind) {
   p.box(w + 4, 0, 4, 5, '#ffc93d', K);
   p.g.drawImage(
     name,
-    Math.round(4 + w / 2 - name.width / 2),
+    Math.round(4 + w / 2 - name.width / 2 + side / 2),
     (e.region ? 16 : 17) - RISE
   );
+  if (logo) drawLogo(p, logo, 12 + logo.width / 2, 11.5);
   plates.set(key, plate);
   return plate;
 }

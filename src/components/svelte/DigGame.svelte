@@ -1,16 +1,29 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { scale } from 'svelte/transition';
   import type { Action, Game, Save } from '../../game/game.ts';
   import { watchPad } from '../../game/gamepad.ts';
   import { direction } from '../../game/menu.ts';
   import GameMap from './GameMap.svelte';
+  import Pixels from './Pixels.svelte';
   import LogBook, { type LogSection } from './LogBook.svelte';
 
   const {
     name,
     sections,
     regions,
-  }: { name: string; sections: LogSection[]; regions: number } = $props();
+    links,
+  }: {
+    name: string;
+    sections: LogSection[];
+    regions: number;
+    /** Under the name in the sky. */
+    links: {
+      icon: 'github' | 'linkedin' | 'email';
+      label: string;
+      href: string;
+    }[];
+  } = $props();
 
   let canvas: HTMLCanvasElement;
   let game: Game | undefined;
@@ -22,6 +35,13 @@
   let touch = $state(false);
   let play = $state(false);
   let px = $state(2);
+  /** One pixel of the game itself. */
+  let big = $state(3);
+  /** Before the play button is pressed. */
+  let waiting = $state(true);
+  /** Whether the name in the sky can be seen. */
+  let sky = $state(true);
+  let title: HTMLElement;
   let save = $state<Save>();
   let sketch = $state<typeof import('../../game/sketch.ts').drawSketch>();
 
@@ -78,6 +98,35 @@
   /** Where the hero holds the book, on the page. */
   let hands = $state<{ x: number; y: number }>();
 
+  /** The links and the button hang in the sky, under the name. */
+  function drawn() {
+    if (!game) return;
+    waiting = game.waiting;
+    const { x, y } = game.title;
+    sky = y > -0.1 && y < 1.1 && x > -0.3 && x < 1.3;
+    if (sky)
+      title.style.transform = `translate(calc(${x * canvas.clientWidth}px - 50%), ${y * canvas.clientHeight}px)`;
+  }
+
+  /** Keys go to the game again, also after a button that is gone now. */
+  function refocus() {
+    const take = () => {
+      if (open || map || !canvas) return;
+      if (!document.hasFocus()) window.focus();
+      if (!document.activeElement || document.activeElement === document.body)
+        canvas.focus({ preventScroll: true });
+    };
+    take();
+    // In a frame, the page around it may take them away a little later.
+    if (window !== window.parent)
+      for (const wait of [0, 60, 200, 500]) setTimeout(take, wait);
+  }
+
+  function start() {
+    game?.begin();
+    refocus();
+  }
+
   /** He takes the book out first, if he can. */
   function take(id = '') {
     if (game && !open && !map && !play) game.read(id);
@@ -106,6 +155,7 @@
     if (game) {
       game.paused = false;
       game.shut();
+      refocus();
     }
     history.replaceState(null, '', location.pathname + location.search);
   }
@@ -119,6 +169,7 @@
 
   function fold() {
     map = undefined;
+    refocus();
     if (game) game.paused = false;
   }
 
@@ -129,6 +180,8 @@
   }
 
   function key(event: KeyboardEvent, down: boolean) {
+    // Escape makes some pages take the keys away from a frame inside them.
+    if (event.code === 'Escape') refocus();
     if (game && event.isTrusted) game.pad = false;
     if (!game || open || map || event.ctrlKey || event.metaKey || event.altKey)
       return;
@@ -144,6 +197,8 @@
     if (down && !event.repeat && event.code === 'KeyL') return take();
     if (down && !event.repeat && event.code === 'KeyM') return unfold();
     if (down && !event.repeat && event.code === 'KeyN') return mute();
+    if (down && !event.repeat && event.code === 'KeyH') return game.home();
+    if (down && game.waiting && event.code === 'Enter') return start();
     const action = keys[event.code];
     if (!action) return;
     event.preventDefault();
@@ -154,7 +209,8 @@
   /** In a minigame the menu keys steer, and everything else is the button. */
   function playing(event: KeyboardEvent, down: boolean) {
     if (!game) return;
-    if (event.code === 'Escape') {
+    if (event.code === 'Escape' || event.code === 'KeyQ') {
+      event.preventDefault();
       if (down) game.quit();
       return;
     }
@@ -223,7 +279,11 @@
             },
             log: show,
             map: unfold,
-            play: (on) => (play = on),
+            play(on) {
+              play = on;
+              if (!on) refocus();
+            },
+            drawn,
           },
           stored
         );
@@ -237,6 +297,7 @@
       const resize = () => {
         if (!game) return;
         const size = game.resize();
+        big = size;
         // The book uses the same pixels, a little smaller on big screens.
         const ratio = window.devicePixelRatio || 1;
         px = Math.max(1, Math.round(Math.min(size, 2) * ratio)) / ratio;
@@ -308,6 +369,8 @@
       'pointermove',
       (event) => {
         if (!game) return;
+        // Where the mouse is, the keys should go too.
+        if (event.pointerType === 'mouse' && !document.hasFocus()) refocus();
         if (event.pointerType === 'mouse' || game.play || digs) {
           const [x, y] = place(event);
           game.cursor = { x, y };
@@ -321,8 +384,8 @@
           clearTimeout(hold);
           hold = undefined;
         }
-        const scale = game.width / canvas.clientWidth;
-        game.scroll(-dx * scale * 1.3, -dy * scale * 1.3, false);
+        const share = (game.width / canvas.clientWidth) * 1.3;
+        game.scroll(-dx * share, -dy * share, false);
         drag = { x: event.clientX, y: event.clientY };
       },
       { signal }
@@ -366,6 +429,28 @@
       document.documentElement.classList.remove('digging');
     };
   });
+
+  const hud = $derived([
+    {
+      icon: 'home' as const,
+      label: 'Back to the surface',
+      key: 'H',
+      act() {
+        game?.home();
+        refocus();
+      },
+    },
+    { icon: 'map' as const, label: 'Map', key: 'M', act: unfold },
+    {
+      icon: muted ? ('mute' as const) : ('sound' as const),
+      label: muted ? 'Sound on' : 'Sound off',
+      key: 'N',
+      act() {
+        mute();
+        refocus();
+      },
+    },
+  ]);
 
   let stick = $state<{ x: number; y: number; dx: number; dy: number }>();
 
@@ -419,21 +504,21 @@
   }
 </script>
 
-<div class={['dig', { ready }]} style:--px={`${px}px`}>
+<div class={['dig', { ready }]} style:--px={`${px}px`} style:--big={`${big}px`}>
   <!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role -->
   <canvas
     bind:this={canvas}
+    tabindex="-1"
     role="img"
     aria-label={`A cave with ${regions} regions, one for every job and project. The log book has all of it as text.`}
   ></canvas>
   <h1>{name}</h1>
   <nav aria-label="Primary navigation">
     {#if play}
-      <button type="button" onclick={() => game?.quit()}>Leave</button>
+      <button type="button" onclick={() => game?.quit()}
+        >{touch ? 'Leave' : 'Leave (Q)'}</button
+      >
     {:else}
-      {#if ready}
-        <button type="button" onclick={unfold}>Map</button>
-      {/if}
       <a
         href="#log"
         onclick={(event) => {
@@ -456,7 +541,48 @@
       <a href="/resume.pdf">Résumé</a>
     {/if}
   </nav>
-  {#if ready && touch && !open && !map}
+  <div
+    class="title"
+    class:gone={!sky || play}
+    inert={!sky || play}
+    bind:this={title}
+  >
+    <ul>
+      {#each links as { icon, label, href } (icon)}
+        <li>
+          <a {href} aria-label={label} title={label} rel="me">
+            <Pixels {icon} size="var(--big)" />
+          </a>
+        </li>
+      {/each}
+    </ul>
+    {#if ready && waiting}
+      <button
+        type="button"
+        class="play"
+        onclick={start}
+        out:scale={{ duration: 180, start: 0.4 }}
+      >
+        <Pixels icon="play" size="var(--big)" />Play
+      </button>
+    {/if}
+  </div>
+  {#if ready && !waiting && !play && !open && !map}
+    <div class={['hud', { touch }]}>
+      {#each hud as { icon, label, key, act } (label)}
+        <button
+          type="button"
+          title={`${label} (${key})`}
+          aria-label={label}
+          onclick={act}
+        >
+          <Pixels {icon} size="var(--px)" />
+          {#if !touch}<kbd>{key}</kbd>{/if}
+        </button>
+      {/each}
+    </div>
+  {/if}
+  {#if ready && touch && !waiting && !open && !map}
     <div class="pad moves">
       <button type="button" class="up" use:pad={'up'} aria-label="Up">↑</button>
       <button type="button" class="left" use:pad={'left'} aria-label="Left"
@@ -570,6 +696,116 @@
   /* The game writes the name in the sky itself. */
   .ready h1 {
     opacity: 0;
+  }
+  canvas:focus {
+    outline: none;
+  }
+  .title {
+    position: absolute;
+    top: calc(24% + 90px);
+    left: 50%;
+    width: max-content;
+    transform: translateX(-50%);
+    display: grid;
+    justify-items: center;
+    gap: calc(var(--big) * 6);
+  }
+  .ready .title {
+    top: 0;
+    left: 0;
+    padding-top: calc(var(--big) * 5);
+  }
+  .title.gone {
+    visibility: hidden;
+  }
+  .title ul {
+    display: flex;
+    gap: calc(var(--big) * 6);
+    padding: 0;
+    margin: 0;
+    list-style: none;
+  }
+  .title a {
+    display: block;
+    padding: calc(var(--big) * 2);
+    background: #17111f;
+  }
+  .title a,
+  .play {
+    transition: translate 0.12s;
+  }
+  .title a:hover,
+  .play:hover {
+    translate: 0 calc(var(--big) * -1);
+  }
+  .title a:active,
+  .play:active {
+    translate: 0 var(--big);
+  }
+  .title :is(a, button):focus-visible,
+  .hud button:focus-visible {
+    outline: var(--px) solid #ffc93d;
+    outline-offset: var(--px);
+  }
+  .play {
+    display: flex;
+    gap: calc(var(--big) * 6);
+    align-items: center;
+    padding: calc(var(--big) * 3) calc(var(--big) * 9) calc(var(--big) * 4);
+    font:
+      calc(var(--big) * 18.667) / calc(var(--big) * 13) 'Dig Head',
+      monospace;
+    color: #fff4dc;
+    cursor: pointer;
+    background: #3f9a52;
+    border: 0;
+    box-shadow:
+      inset 0 var(--big) 0 #8fe08a,
+      inset 0 calc(var(--big) * -2) 0 #256a3c,
+      0 calc(var(--big) * -1) 0 #17111f,
+      0 var(--big) 0 #17111f,
+      var(--big) 0 0 #17111f,
+      calc(var(--big) * -1) 0 0 #17111f;
+  }
+  .hud {
+    position: absolute;
+    bottom: calc(var(--px) * 7);
+    left: calc(var(--px) * 7);
+    display: flex;
+    gap: calc(var(--px) * 5);
+  }
+  .hud.touch {
+    bottom: calc(var(--px) * 8 + env(safe-area-inset-bottom));
+    left: 50%;
+    translate: -50% 0;
+  }
+  .hud button {
+    display: flex;
+    gap: calc(var(--px) * 4);
+    align-items: center;
+    padding: calc(var(--px) * 3) calc(var(--px) * 4) calc(var(--px) * 4);
+    font: inherit;
+    color: #fff4dc;
+    cursor: pointer;
+    background: #3a3248;
+    border: 0;
+    box-shadow:
+      inset 0 var(--px) 0 #6a6480,
+      inset 0 calc(var(--px) * -1) 0 #241d33,
+      0 0 0 var(--px) #17111f;
+  }
+  .hud.touch button {
+    padding: calc(var(--px) * 5) calc(var(--px) * 4);
+  }
+  .hud button:hover {
+    background: #4a4260;
+  }
+  .hud button:active {
+    translate: 0 var(--px);
+  }
+  .hud kbd {
+    font: inherit;
+    color: #ffc93d;
   }
   nav {
     position: absolute;

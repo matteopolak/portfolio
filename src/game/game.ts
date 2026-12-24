@@ -3,7 +3,16 @@
  * low resolution and is scaled up by whole pixels. The page around it (log
  * book, links, touch buttons) talks to it through `Events` and `Game`.
  */
-import { type Actor, DARK, DOOR, PH, Play, PW, type Key } from './play.ts';
+import {
+  type Actor,
+  DARK,
+  DOOR,
+  OPEN,
+  PH,
+  Play,
+  PW,
+  type Key,
+} from './play.ts';
 import { texture } from './textures.ts';
 import { plays } from './plays-b.ts';
 import { Sound } from './audio.ts';
@@ -54,11 +63,13 @@ import {
 } from './platforms.ts';
 import { drawButton } from './buttons.ts';
 import { ease, inside } from './parts.ts';
-import { lettering, RISE } from './lettering.ts';
+import { lettering, MARGIN, RISE } from './lettering.ts';
 import { regionById, regions } from './regions.ts';
+import { drawLogo, logos } from './logos.ts';
 import { paintSign } from './signs.ts';
 import { inks, loadSprites, type SpriteName, type Sprites } from './sprites.ts';
 import { camp, Surface, wares } from './surface.ts';
+import { drawDesk } from './props.ts';
 import { Terrain } from './terrain.ts';
 import { Doll, type Pose } from './hero.ts';
 import {
@@ -113,6 +124,8 @@ export interface Events {
   map(): void;
   /** A minigame opens or closes. */
   play?(on: boolean): void;
+  /** After every picture, for what the page itself shows over it. */
+  drawn?(): void;
 }
 
 const newSave = (): Save => ({
@@ -263,7 +276,6 @@ interface Jump {
   /** How many ticks it takes, and how many are over. */
   trip: number;
   gone: number;
-  pace: number;
   light?: { x: number; y: number };
 }
 
@@ -444,7 +456,8 @@ export class Game {
   /** Fading tint over the picture after a hit. */
   private tint = { left: 0, color: '' };
   private edge?: HTMLCanvasElement;
-  private bot = { x: 0, y: 0 };
+  /** The helper; `turn` goes from -1, looking left, to 1. */
+  private bot = { x: 0, y: 0, vx: 0, vy: 0, turn: 1 };
   private readonly doll = new Doll();
   /** On the way through a teleporter, taken apart into pixels. */
   private jump?: Jump;
@@ -642,7 +655,11 @@ export class Game {
     /** Stays out of the way of the machine, unless it is the machine's own. */
     aside = false
   ) {
-    const sprite = paintSign(sign, region.glow);
+    const sprite = paintSign(
+      sign,
+      region.glow,
+      aside ? undefined : logos[region.id]?.()
+    );
     const { width, height } = sprite;
     const board = boardTop[sign.medium];
     const wantX = Math.round(x - width / 2);
@@ -758,14 +775,12 @@ export class Game {
       }
       if (steps >= 6) this.clock = 0;
       this.draw();
-      const { jump, cam } = this;
-      // While he is taken apart there is time to paint what lies on the way.
-      const ahead = jump && this.route(jump);
-      this.terrain.prepare(
-        (ahead ?? cam).x + this.w / 2,
-        (ahead ?? cam).y + this.h / 2,
-        jump ? 11 : 5
-      );
+      // On a trip, what is at the other end; what flies past is only rough.
+      const { jump } = this;
+      const at = jump
+        ? { x: jump.to.x, y: jump.to.y - this.h * 0.2 }
+        : { x: this.cam.x + this.w / 2, y: this.cam.y + this.h / 2 };
+      this.terrain.prepare(at.x, at.y, jump ? 9 : 5);
     };
     this.frame = requestAnimationFrame(loop);
   }
@@ -800,8 +815,13 @@ export class Game {
 
   private tap = { action: '', at: -99 };
 
+  /** What is really held down, also while a game or a trip takes the keys. */
+  private readonly down = new Set<Action>();
+
   press(action: Action) {
     this.sound.wake();
+    this.down.add(action);
+    if (this.waiting) return this.begin();
     if (this.play) {
       const key = playKey(action);
       if (!key) return;
@@ -823,6 +843,7 @@ export class Game {
   }
 
   release(action: Action) {
+    this.down.delete(action);
     const key = playKey(action);
     if (key) this.keys.delete(key);
     this.held.delete(action);
@@ -833,6 +854,7 @@ export class Game {
   digAt(x: number, y: number, down: boolean) {
     this.sound.wake();
     this.cursor = { x, y };
+    if (this.waiting) return;
     this.digging = down;
     if (!down) return;
     this.poked = true;
@@ -881,6 +903,7 @@ export class Game {
 
   /** Takes out the log book, which then opens on the page, at an entry. */
   read(id = '') {
+    if (this.waiting) return this.events.log(id);
     if (this.book || this.jump || this.play || this.me.dead) return;
     const { me } = this;
     if (this.calm || me.climbing || me.air > 3) return this.events.log(id);
@@ -1024,17 +1047,57 @@ export class Game {
     this.arrive(origin.facing);
   }
 
+  /** Until the play button is pressed there is only the surface. */
+  waiting = true;
+
+  /** Puts the hero together, right where he starts. */
+  begin() {
+    if (!this.waiting) return;
+    this.waiting = false;
+    this.tour = undefined;
+    this.releaseAll();
+    const { x, y, facing } = this.me;
+    this.jump = {
+      t: APART,
+      to: { x, y },
+      facing,
+      dots: this.apart(),
+      trip: 0,
+      gone: 0,
+    };
+    this.sound.find();
+  }
+
+  /** Where the name in the sky ends, as shares of the picture. */
+  get title() {
+    const { surface, pen, w, h, cam } = this;
+    return {
+      x: (this.ex + camp.start - pen.snap(cam.x)) / w,
+      y: (GROUND - pen.snap(cam.y) - surface.name(w, h).end) / h,
+    };
+  }
+
+  /** The room he is in, and how many metres down; a tile is one. */
+  get where() {
+    const { place, me } = this;
+    return {
+      name: place ? this.region(place.id).name : '',
+      deep: Math.max(0, Math.round((me.y - GROUND) / T)),
+    };
+  }
+
   /** Back to the camp. */
   home() {
+    const { me, ex } = this;
+    if (this.waiting) return this.begin();
+    if (this.play || (me.y <= GROUND && Math.abs(me.x - ex - camp.start) < 60))
+      return;
     this.spawn = { x: this.ex + camp.start, y: GROUND };
     this.arrive(-1);
   }
 
-  /** Takes the hero apart here, to put him together again at `spawn`. */
-  private arrive(facing: number) {
-    if (this.jump) return;
-    this.tour = undefined;
-    this.sound.find();
+  /** All of the hero's pixels, and when each of them goes. */
+  private apart() {
     const canvas = makeCanvas(40, 40);
     const g = context(canvas);
     this.doll.draw(new Pen(g), 20, 34, {
@@ -1056,26 +1119,24 @@ export class Game {
             spin: (hash(x, y, 2) - 0.5) * 5,
           });
       }
-    this.jump = {
-      t: 0,
-      to: { ...this.spawn },
-      facing,
-      dots,
-      trip: 0,
-      gone: 0,
-      pace: 1,
-    };
+    return dots;
   }
 
-  /** Where the view will be a little later. */
-  private route({ path, gone, trip }: Jump, ahead = 14) {
-    if (!path) return;
-    const u = ease(Math.min(1, (gone + ahead) / trip));
-    const { from, to } = path;
-    return {
-      x: from.x + (to.x - from.x) * u,
-      y: from.y + (to.y - from.y) * u,
+  /** Takes the hero apart here, to put him together again at `spawn`. */
+  private arrive(facing: number) {
+    if (this.jump) return;
+    this.tour = undefined;
+    this.sound.find();
+    this.jump = {
+      // Nobody is there yet to be taken apart.
+      t: this.waiting ? APART - 1 : 0,
+      to: { ...this.spawn },
+      facing,
+      dots: this.apart(),
+      trip: 0,
+      gone: 0,
     };
+    this.waiting = false;
   }
 
   private stepJump(jump: Jump) {
@@ -1083,12 +1144,7 @@ export class Game {
     me.vx = me.vy = 0;
     if (jump.path && jump.gone < jump.trip) {
       // The view follows the light that he is now, all the way there.
-      // Slows down where the cave ahead is not painted yet, rather than stop.
-      const next = this.route(jump, 7);
-      const free =
-        !next || this.terrain.ready(next.x, next.y, this.w, this.h) ? 1 : 0.06;
-      jump.pace += (free - jump.pace) * (free < 1 ? 0.35 : 0.1);
-      jump.gone = Math.min(jump.trip, jump.gone + jump.pace);
+      jump.gone++;
       const u = ease(jump.gone / jump.trip);
       const { from, to, x, y } = jump.path;
       cam.x = from.x + (to.x - from.x) * u;
@@ -1122,7 +1178,7 @@ export class Game {
         const to = { ...cam };
         const far = Math.hypot(to.x - from.x, to.y - from.y);
         jump.path = { from, to, x, y: y - 11 };
-        jump.trip = Math.round(Math.min(150, 30 + far / 24));
+        jump.trip = Math.round(Math.min(170, 36 + far / 26));
         Object.assign(cam, from);
       }
     }
@@ -1136,6 +1192,26 @@ export class Game {
   private get away() {
     const { jump } = this;
     return !!jump?.path && jump.gone < jump.trip;
+  }
+
+  private drawBot(x: number, y: number, t: number) {
+    const { bot, pen, g, art } = this;
+    pen.at(pen.snap(bot.x - x), pen.snap(bot.y - y), () => {
+      g.rotate(Math.max(-0.35, Math.min(0.35, bot.vx * 0.13)));
+      // Two blades on a mast, seen from the side.
+      const blade = Math.round(Math.abs(Math.cos(t * 26)) * 6) + 1;
+      pen.rect(-1, -9, 2, 4, inks.k);
+      pen.rect(-blade - 1, -10, blade * 2 + 2, 3, inks.k);
+      pen.rect(-blade, -9, blade * 2, 1, '#d7dbe6');
+      pen.rect(-1, -9, 2, 1, '#ffc93d');
+      // Turns around like a sprite does, by getting narrow for a moment.
+      const wide = Math.max(0.25, Math.abs(bot.turn));
+      g.scale(bot.turn < 0 ? -wide : wide, 1);
+      const { width, height } = art.bot;
+      g.drawImage(art.bot, -width / 2, -height / 2);
+      const flame = 1 + (Math.floor(t * 14) % 3);
+      pen.rect(-1, 5, 2, flame, '#8fffe0');
+    });
   }
 
   /** Every pixel of him falls into one point, or comes back out of it. */
@@ -1326,7 +1402,15 @@ export class Game {
     const target = this.target();
     this.cam.x = target.x;
     this.cam.y = target.y;
-    this.bot = { x: this.me.x, y: this.me.y - 24 };
+    // The helper comes in from the side.
+    const side = this.me.facing < 0 ? 1 : -1;
+    this.bot = {
+      x: this.me.x + side * (this.w / 2 + 20),
+      y: this.me.y - 60,
+      vx: -side * 2,
+      vy: 0,
+      turn: -side,
+    };
   }
 
   // --- The world's side --------------------------------------------------
@@ -1492,13 +1576,21 @@ export class Game {
     if (this.play) this.stepPlay(this.play);
     else if (this.jump) this.stepJump(this.jump);
     else if (this.book) this.stepBook(this.book);
-    else this.stepHero(t);
+    else if (!this.waiting) this.stepHero(t);
     const { acting, book } = this;
     this.doll.step(
       acting ? acting.pose : book ? 'stand' : this.pose(),
       acting ? acting.step : me.climbing ? me.y : me.step,
       t,
-      book ? 1.2 : me.swing > 2 ? 2.6 - this.swinging : undefined
+      book
+        ? 1.2
+        : me.swing > 2
+          ? 2.6 - this.swinging
+          : this.desk &&
+              acting?.pose === 'stand' &&
+              (this.play?.shown ?? 0) > 0.9
+            ? 1.05 + this.desk.y * 0.12 - this.desk.go * 0.3
+            : undefined
     );
     this.stepFoes();
     this.stepBits();
@@ -2021,6 +2113,8 @@ export class Game {
   private entry = { x: 0, y: 0, facing: 1 };
   private acting?: { pose: Pose; step: number };
   private actor?: Actor;
+  /** How far the stick is pushed, and the button. */
+  private desk?: { x: number; y: number; go: number };
   private prize?: { first: boolean };
 
   /** How far down the picture a game's floor is; phones need their buttons. */
@@ -2093,6 +2187,13 @@ export class Game {
       this.prize = { first: first || !!this.prize?.first };
       this.events.save(this.save);
     });
+    // Walks there, however far it is, rather than rush.
+    const { match } = this.play;
+    const goal = match.round.hero?.().x ?? rules.stand ?? 12;
+    this.play.walk = Math.max(
+      OPEN,
+      Math.round(Math.abs(at.x - PW / 2 + goal - me.x) / 1.7)
+    );
   }
 
   private rulesOf(play: Play) {
@@ -2116,6 +2217,15 @@ export class Game {
     });
     this.keysHit.clear();
     this.tapped = false;
+    // Stays where he is afterwards, if he can stand there.
+    if (
+      play.phase === 'close' &&
+      was !== 'close' &&
+      was !== 'open' &&
+      !play.rules.chamber &&
+      !this.blocked(me.x, play.at.y)
+    )
+      this.entry = { x: me.x, y: me.y, facing: me.facing };
     if (play.phase !== was) {
       if (play.phase === 'ready')
         this.banner = {
@@ -2136,8 +2246,17 @@ export class Game {
     const own = round.hero?.();
     const actor: Actor = own ?? { x: stand, y: PH, flip: stand > PW / 2 };
     this.actor = actor;
-    // Without a part in it, he works the thing with his pickaxe.
-    if (!own && hit && play.phase === 'on' && me.swing === 0) me.swing = 15;
+    // Without a part in it, he works the thing from a desk.
+    if (own) this.desk = undefined;
+    else {
+      const desk = (this.desk ??= { x: 0, y: 0, go: 0 });
+      const on = play.phase === 'on';
+      const way = (a: Key, b: Key) =>
+        on ? Number(this.keys.has(b)) - Number(this.keys.has(a)) : 0;
+      desk.x += (way('left', 'right') - desk.x) * 0.35;
+      desk.y += (way('up', 'down') - desk.y) * 0.35;
+      desk.go = on && (hit || this.finger) ? 1 : Math.max(0, desk.go - 0.1);
+    }
     const u = play.shown;
     let to = { x: play.door, y: entry.y };
     let go = Math.max(0, Math.min(1, (u * DOOR - 18) / 24));
@@ -2146,7 +2265,7 @@ export class Game {
         x: play.at.x - PW / 2 + actor.x,
         y: play.at.y - PH + actor.y,
       };
-      go = Math.max(0, (u - 0.35) / 0.65);
+      go = u;
     }
     const x = entry.x + (to.x - entry.x) * go;
     const moving = Math.abs(x - me.x) > 0.3 && u < 1;
@@ -2168,9 +2287,12 @@ export class Game {
     Object.assign(me, { x: entry.x, y: entry.y, climbing: false });
     me.facing = entry.facing;
     this.focus = { x: me.x, y: me.y };
-    this.play = this.acting = this.actor = undefined;
+    this.play = this.acting = this.actor = this.desk = undefined;
     this.releaseAll();
     this.pressed.clear();
+    // Whoever is holding a direction already walks on.
+    for (const action of this.down)
+      if (/^(left|right|up|down|run)$/.test(action)) this.held.add(action);
     this.events.play?.(false);
     const { prize } = this;
     this.prize = undefined;
@@ -2257,6 +2379,11 @@ export class Game {
         )
       )
     );
+    const { desk, actor } = this;
+    if (desk && actor)
+      this.lowered(at.x, at.y, by, () =>
+        drawDesk(pen, at.x - PW / 2 + actor.x, at.y, !!actor.flip, desk)
+      );
     for (const [dx, r] of [
       [0, 200],
       [-90, 130],
@@ -2322,6 +2449,8 @@ export class Game {
         }
     }
     const { actor } = this;
+    if (this.desk && actor)
+      drawDesk(pen, x + actor.x, y + actor.y, !!actor.flip, this.desk);
     if (actor && !actor.hide)
       doll.draw(pen, x + actor.x, y + actor.y, {
         flip: actor.flip,
@@ -2366,7 +2495,7 @@ export class Game {
         ? 'tap to start'
         : this.pad
           ? 'A starts, B leaves'
-          : 'any key starts, esc leaves';
+          : 'any key starts, Q leaves';
       const wide = pen.width(line) + 14;
       pen.box(w / 2 - wide / 2, y + PH + 8, wide, 15, '#241a30', inks.k);
       pen.text(
@@ -2386,10 +2515,10 @@ export class Game {
     const { pen, touch } = this;
     const title = won ? 'you did it!' : 'so close!';
     const line = touch
-      ? 'tap to go again'
+      ? 'tap to go again, or walk off'
       : this.pad
-        ? 'A to go again, B leaves'
-        : 'space to go again, esc leaves';
+        ? 'A to go again, or walk off'
+        : 'space to go again, or walk off';
     const wide = Math.max(pen.width(line) + 28, 160);
     const left = x - wide / 2;
     const u = this.calm ? 1 : Math.min(1, t / 26);
@@ -2743,8 +2872,22 @@ export class Game {
           );
         this.beat(foe, Math.sign(foe.x - bot.x) || 1);
       }
-      bot.x += (me.x - me.facing * 14 - bot.x) * 0.07;
-      bot.y += (me.y - 22 + Math.sin(this.ticks / 20) * 3 - bot.y) * 0.07;
+      // Flies by itself: drifts about somewhere over his shoulder, and only
+      // sets off once he is some way away.
+      const t = this.ticks / 60;
+      const side = bot.x < me.x ? -1 : 1;
+      const dx = me.x + side * 24 + Math.sin(t * 0.7) * 15 - bot.x;
+      const dy = me.y - 34 + Math.sin(t * 1.1 + 1) * 7 - bot.y;
+      const far = Math.hypot(dx, dy) || 1;
+      const push = Math.max(0, Math.min(0.2, (far - 7) * 0.0032));
+      bot.vx = (bot.vx + (dx / far) * push) * 0.955;
+      bot.vy = (bot.vy + (dy / far) * push) * 0.955;
+      bot.x += bot.vx;
+      bot.y += bot.vy + Math.sin(t * 5) * 0.12;
+      // Looks where it flies, and at him when it has nowhere to go.
+      const look = Math.abs(bot.vx) > 0.35 ? bot.vx : me.x - bot.x;
+      if (Math.abs(look) > (Math.abs(bot.vx) > 0.35 ? 0 : 12))
+        bot.turn += (Math.sign(look) - bot.turn) * 0.16;
     }
     for (const b of this.bits) {
       b.life--;
@@ -2907,6 +3050,7 @@ export class Game {
     if (this.play?.inside) {
       this.drawChamber(this.play);
       this.drawAbove(0, 0);
+      this.events.drawn?.();
       return;
     }
     const wobble = this.shake > 0 ? this.shake : 0;
@@ -2920,8 +3064,8 @@ export class Game {
       px > x - m && px < x + w + m && py > y - m && py < y + h + m;
     g.fillStyle = '#0a070e';
     g.fillRect(0, 0, w, h);
-    this.surface.draw(pen, x, y, w, h, this.name, this.ex);
-    this.terrain.draw(g, 'back', x, y, w, h);
+    this.surface.draw(pen, x, y, w, h, this.name, this.ex, this.calm ? 0 : t);
+    this.terrain.draw(g, 'back', x, y, w, h, !!this.jump);
     const lights: Light[] = [];
 
     for (const wall of this.walls)
@@ -2972,6 +3116,7 @@ export class Game {
             wares.map((ware) => ware.item).filter((item) => !this.has(item))
           ),
           near: this.near,
+          mail: Math.abs(me.x - this.ex - camp.mail) < 16,
           touch: this.touch,
           pad: this.pad,
         })
@@ -3042,7 +3187,7 @@ export class Game {
       if (pool.region.liquid !== 'water' && pool.x % 2)
         lights.push({ x: px, y: py, r: 60, color: [255, 150, 70], power: 0.5 });
     }
-    this.terrain.draw(g, 'front', x, y, w, h);
+    this.terrain.draw(g, 'front', x, y, w, h, !!this.jump);
     for (const [key, hits] of this.cracks) {
       const px = (key % MAP_W) * T - x;
       const py = Math.floor(key / MAP_W) * T - y;
@@ -3078,10 +3223,8 @@ export class Game {
       pen.at(this.play.at.x - PW / 2 - x, this.play.at.y - PH - y, () =>
         this.play?.match.round.front?.(pen)
       );
-    if (this.has('bot') && seen(this.bot.x, this.bot.y))
-      pen.sprite(art.bot, this.bot.x - x, this.bot.y - y, {
-        flip: me.facing < 0,
-      });
+    if (this.has('bot') && !this.waiting && seen(this.bot.x, this.bot.y))
+      this.drawBot(x, y, t);
     for (const b of this.bits) this.drawBit(b, x, y);
 
     const lamp = this.has('lamp');
@@ -3104,6 +3247,7 @@ export class Game {
     if (this.aim && this.aims) this.drawAim(x, y);
     this.drawMark(x, y);
     this.drawAbove(x, y);
+    this.events.drawn?.();
   }
 
   private drawPad(
@@ -3288,7 +3432,7 @@ export class Game {
 
   private drawHero(x: number, y: number) {
     const { me, pen, art, g, play } = this;
-    if (me.dead > 1 || this.jump) return;
+    if (me.dead > 1 || this.jump || this.waiting) return;
     if (play && play.shown === 1 && this.actor?.hide) return;
     // Walks into the dark of the door.
     const gone = play?.rules.chamber
@@ -3361,6 +3505,7 @@ export class Game {
       }
     }
     this.drawPain();
+    if (this.waiting) return;
     // Hearts and commits, straight on the picture.
     const m = this.touch ? 10 : 8;
     const { play } = this;
@@ -3384,6 +3529,26 @@ export class Game {
       pen.text(String(this.blocks), bx + 11, m + 12, '#fff4dc', {
         outline: '#17111f',
       });
+    }
+    if (!play && !this.jump) {
+      const { name, deep } = this.where;
+      const down = deep ? `${deep} m down` : 'surface';
+      pen.poly(
+        [
+          [m + 1, m + 30],
+          [m + 9, m + 30],
+          [m + 5, m + 36],
+        ],
+        inks.k
+      );
+      for (let i = 0; i < 3; i++)
+        pen.rect(m + 2 + i, m + 30 + i, 7 - i * 2, 1, '#7ad3e8');
+      pen.text(down, m + 12, m + 26, '#fff4dc', { outline: '#17111f' });
+      // The banner says it too.
+      if (name && !this.banner && !this.place?.hall)
+        pen.text(name, m + 18 + pen.width(down), m + 26, '#ffc93d', {
+          outline: '#17111f',
+        });
     }
 
     const px = me.x - x;
@@ -3473,7 +3638,10 @@ export class Game {
       else lines[lines.length - 1] = next;
     }
     const bw =
-      Math.max(pen.width(title, scale), ...lines.map((l) => pen.width(l))) + 34;
+      Math.max(
+        pen.width(title, scale) + ((id && logos[id]?.().width) || -12) + 12,
+        ...lines.map((l) => pen.width(l))
+      ) + 34;
     const full = 14 + scale * 11 + lines.length * 12 + 6;
     const bh = full * open;
     const left = Math.round((w - bw) / 2);
@@ -3536,9 +3704,19 @@ export class Game {
     const slide = (bh - full) * 0.7;
     if (id) {
       const name = lettering(id, title, ink, scale);
+      const logo = logos[id]?.();
+      const side = logo ? logo.width / 2 + 4 : 0;
+      if (logo)
+        // On a light patch, so that every company's colours can be seen.
+        drawLogo(
+          pen,
+          logo,
+          w / 2 - name.width / 2 + MARGIN * scale - side - 2,
+          top + 9 + slide + scale * 5
+        );
       g.drawImage(
         name,
-        pen.snap(w / 2 - name.width / 2),
+        pen.snap(w / 2 - name.width / 2 + side),
         pen.snap(top + 8 + slide + (10 - RISE) * scale)
       );
     } else

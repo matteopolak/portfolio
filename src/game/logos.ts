@@ -1,0 +1,92 @@
+/* The companies' own logos (public/logos), pixel by pixel. */
+import { figure, K } from './parts.ts';
+import type { Pen } from './pix.ts';
+
+const square = (a: string, b: string) => a.repeat(6) + '.' + b.repeat(6);
+export const logos: Record<string, () => HTMLCanvasElement> = {
+  'mai-swe': figure(
+    [
+      ...Array<string>(6).fill(square('r', 'g')),
+      '.'.repeat(13),
+      ...Array<string>(6).fill(square('b', 'y')),
+    ],
+    { r: '#f35325', g: '#81bc06', b: '#05a6f0', y: '#ffba08' }
+  ),
+  'shopify-swe': figure(
+    [
+      '......aaa.......',
+      '.....a..aaa.....',
+      '....a..a..a.....',
+      '....a..a..ab....',
+      '..aaaaaaaaabbb..',
+      '.aaaaaaaaaabbb..',
+      '.aaaawwwwaabbb..',
+      '.aaawwwwwaabbb..',
+      '.aaawwaaaaabbbb.',
+      '.aaawwwaaaabbbb.',
+      '.aaaawwwwaabbbb.',
+      'aaaaaawwwaabbbb.',
+      'aaawaaawwaabbbb.',
+      'aaawwwwwwaabbbb.',
+      'aaaawwwwaaabbbbb',
+      'aaaaaaaaaaabbbbb',
+      '.aaaaaaaaaabbbb.',
+      '......aaaaabb...',
+    ],
+    { a: '#95bf47', b: '#5e8e3e', w: '#ffffff' }
+  ),
+  'solace-swe': figure(
+    [
+      '......ggggg......',
+      '....ggggggggg....',
+      '...ggggggggggg...',
+      '..ggggwwwwggggg..',
+      '.ggggwwggwwggggg.',
+      '.gggwwggggwggggg.',
+      'ggggwwwggggggggggg'.slice(0, 17),
+      'gggggwwwwwggggggg',
+      'gggggggwwwwgggggg',
+      'gggggggggwwwggggg',
+      'ggggwggggwwwgwwgg',
+      '.gggwwgggwwgwwwwg'.slice(0, 16) + '.',
+      '.ggggwwwwwgggwwg.',
+      '..ggggggggggggg..',
+      '...ggggggggggg...',
+      '....ggggggggg....',
+      '......ggggg......',
+    ],
+    { g: '#3dba91', w: '#ffffff' }
+  ),
+  'ciena-swe': figure(
+    [
+      '....rrrrrrr',
+      '..rrrrrrrrr',
+      '.rrrrrrrrrr',
+      '.rrrrr....r',
+      'rrrrr......',
+      'rrrr.......',
+      'rrrr.......',
+      'rrrr.......',
+      'rrrr.......',
+      'rrrrr......',
+      '.rrrrr....r',
+      '.rrrrrrrrrr',
+      '..rrrrrrrrr',
+      '....rrrrrrr',
+    ],
+    { r: '#dc0000' }
+  ),
+};
+
+/** On a small light plate, with its middle at (x, y). */
+export function drawLogo(
+  p: Pen,
+  logo: HTMLCanvasElement,
+  x: number,
+  y: number
+) {
+  const w = logo.width + 2;
+  const h = logo.height + 2;
+  p.box(x - w / 2, y - h / 2, w, h, '#fff4dc', K, '#ffffff', '#d0bfa0');
+  p.g.drawImage(logo, p.snap(x - logo.width / 2), p.snap(y - logo.height / 2));
+}
