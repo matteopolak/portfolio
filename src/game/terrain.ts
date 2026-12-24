@@ -1,0 +1,475 @@
+/*
+ * Paints the world one room at a time: the back wall with its scenery, and the
+ * ground in front. Which region a pixel belongs to is looked up with a wobble,
+ * so neighbouring regions grow into each other and there is no seam.
+ */
+import {
+  at,
+  isSolid,
+  MAP_H,
+  MAP_W,
+  REGION_H,
+  REGION_W,
+  SKY,
+  Tile,
+  COLS,
+  ROWS,
+  type World,
+} from './generate.ts';
+import {
+  context,
+  hash,
+  makeCanvas,
+  noise,
+  Pen,
+  random,
+  rgb,
+  T,
+  type Rgb,
+} from './pix.ts';
+import { regionById } from './regions.ts';
+import { texture } from './textures.ts';
+import type { Region } from './types.ts';
+
+export const CHUNK_W = 320;
+export const CHUNK_H = 256;
+const TOP = SKY * T;
+const SCENE_W = REGION_W * T;
+const SCENE_H = REGION_H * T;
+
+interface Look {
+  region: Region;
+  rock: Rgb[];
+  back: Rgb[];
+  edge: [Rgb, Rgb];
+  grass?: Rgb;
+  rockAt: (x: number, y: number) => number;
+  backAt: (x: number, y: number) => number;
+  ox: number;
+  oy: number;
+  scene?: Uint8ClampedArray;
+}
+
+interface Chunk {
+  cx: number;
+  cy: number;
+  back: HTMLCanvasElement;
+  front: HTMLCanvasElement;
+  /** Rock colours before shading, and the look of every pixel. */
+  rock: Uint8Array;
+  looks: Uint8Array;
+}
+
+const grassy: Pick<Region, 'rock' | 'edge' | 'grass'> = {
+  rock: ['#3a2230', '#6b3f3c', '#8f5846', '#b37652', '#d19a66'],
+  edge: ['#b6d458', '#6fae4a'],
+  grass: '#8fc04c',
+};
+
+export class Terrain {
+  private readonly world: World;
+  private readonly looks: Look[];
+  private readonly soil: number;
+  private readonly chunks = new Map<number, Chunk>();
+  private job?: { key: number; steps: Generator<void, Chunk> };
+
+  constructor(world: World) {
+    this.world = world;
+    this.looks = world.places.map((place) => {
+      const region = regionById.get(place.id);
+      if (!region) throw new Error(`No region ${place.id}`);
+      return this.look(region, place.x * T, place.y * T);
+    });
+    this.soil = this.looks.length;
+    const first = this.looks[0].region;
+    this.looks.push({
+      ...this.look(
+        { ...first, ...grassy, rockTexture: 'cobble', square: false },
+        0,
+        0
+      ),
+    });
+  }
+
+  private look(region: Region, ox: number, oy: number): Look {
+    return {
+      region,
+      rock: region.rock.map(rgb),
+      back: region.back.map(rgb),
+      edge: [rgb(region.edge[0]), rgb(region.edge[1])],
+      grass: region.grass ? rgb(region.grass) : undefined,
+      rockAt: texture(region.rockTexture),
+      backAt: texture(region.backTexture),
+      ox,
+      oy,
+    };
+  }
+
+  /** The region a pixel is painted in; ragged near borders. */
+  private lookAt(px: number, py: number, back: boolean) {
+    const wx =
+      px + noise(px / 21, py / 17, 31) * 26 + (hash(px, py, 5) - 0.5) * 9;
+    const wy =
+      py + noise(px / 23, py / 15, 47) * 17 + (hash(px, py, 6) - 0.5) * 7;
+    if (!back && wy < TOP + 22) return this.soil;
+    const col = Math.max(0, Math.min(COLS - 1, Math.floor(wx / SCENE_W)));
+    const row = Math.max(
+      0,
+      Math.min(ROWS - 1, Math.floor((wy - TOP) / SCENE_H))
+    );
+    return row * COLS + col;
+  }
+
+  private sceneOf(look: Look) {
+    if (look.scene || !look.region.scene) return look.scene;
+    const canvas = makeCanvas(SCENE_W, SCENE_H);
+    const g = context(canvas);
+    const place = this.world.places[this.looks.indexOf(look)];
+    let seed = 7;
+    for (const c of look.region.id) seed = seed * 31 + c.charCodeAt(0);
+    look.region.scene(
+      new Pen(g),
+      random(seed),
+      place.machine * T - place.x * T
+    );
+    look.scene = g.getImageData(0, 0, SCENE_W, SCENE_H).data;
+    return look.scene;
+  }
+
+  private *build(cx: number, cy: number): Generator<void, Chunk> {
+    const back = makeCanvas(CHUNK_W, CHUNK_H);
+    const front = makeCanvas(CHUNK_W, CHUNK_H);
+    const rock = new Uint8Array(CHUNK_W * CHUNK_H * 3);
+    const looks = new Uint8Array(CHUNK_W * CHUNK_H);
+    const g = context(back);
+    const image = g.createImageData(CHUNK_W, CHUNK_H);
+    const { data } = image;
+    const x0 = cx * CHUNK_W;
+    const y0 = TOP + (cy - 1) * CHUNK_H;
+    for (let y = 0; y < CHUNK_H; y++) {
+      if (y % 6 === 0) yield;
+      const py = y0 + y;
+      if (py < TOP - 24 || py >= MAP_H * T) continue;
+      for (let x = 0; x < CHUNK_W; x++) {
+        const px = x0 + x;
+        const i = y * CHUNK_W + x;
+        const f = this.lookAt(px, py, false);
+        const front = this.looks[f];
+        looks[i] = f;
+        const step = Math.max(0, Math.min(4, Math.round(front.rockAt(px, py))));
+        rock.set(front.rock[step], i * 3);
+        if (py < TOP) continue;
+        const b = this.looks[this.lookAt(px, py, true)];
+        const c =
+          b.back[Math.max(0, Math.min(4, Math.round(b.backAt(px, py))))];
+        let [cr, cg, cb] = c;
+        const sx = px - b.ox;
+        const sy = py - b.oy;
+        const scene = this.sceneOf(b);
+        if (scene && sx >= 0 && sy >= 0 && sx < SCENE_W && sy < SCENE_H) {
+          const j = (sy * SCENE_W + sx) * 4;
+          const a = scene[j + 3] / 255;
+          if (a > 0) {
+            cr = cr * (1 - a) + scene[j] * a;
+            cg = cg * (1 - a) + scene[j + 1] * a;
+            cb = cb * (1 - a) + scene[j + 2] * a;
+          }
+        }
+        data[i * 4] = cr;
+        data[i * 4 + 1] = cg;
+        data[i * 4 + 2] = cb;
+        data[i * 4 + 3] = 255;
+      }
+    }
+    g.putImageData(image, 0, 0);
+    const chunk: Chunk = { cx, cy, back, front, rock, looks };
+    for (let row = 0; row < 4; row++) {
+      yield;
+      this.paintFront(chunk, 0, row * 64, CHUNK_W, 64);
+    }
+    return chunk;
+  }
+
+  private tile(tx: number, ty: number): number {
+    if (ty < 0) return Tile.air;
+    if (ty >= MAP_H) return Tile.bedrock;
+    if (tx < 0 || tx >= MAP_W) return ty >= SKY ? Tile.bedrock : Tile.air;
+    return this.world.tiles[at(tx, ty)];
+  }
+
+  /** How much light reaches into the ground, by tile. */
+  private depth(tx: number, ty: number) {
+    let near = 3;
+    for (let dy = -2; dy <= 2; dy++)
+      for (let dx = -2; dx <= 2; dx++)
+        if (!isSolid(this.tile(tx + dx, ty + dy)))
+          near = Math.min(near, Math.max(Math.abs(dx), Math.abs(dy)));
+    return near <= 1 ? 1 : near === 2 ? 0.7 : 0.48;
+  }
+
+  /** Repaints part of the ground; the size is in pixels inside the chunk. */
+  private paintFront(
+    chunk: Chunk,
+    x0: number,
+    y0: number,
+    w: number,
+    h: number
+  ) {
+    const ox = chunk.cx * CHUNK_W;
+    const oy = TOP + (chunk.cy - 1) * CHUNK_H;
+    const g = context(chunk.front);
+    const image = g.createImageData(w, h);
+    const { data } = image;
+    const pad = 4;
+    const mw = w + pad * 2;
+    const mh = h + pad * 2;
+    const mask = new Uint8Array(mw * mh);
+    for (let y = 0; y < mh; y++)
+      for (let x = 0; x < mw; x++) {
+        const px = ox + x0 + x - pad;
+        const py = oy + y0 + y - pad;
+        const inside =
+          chunk.looks[
+            Math.max(0, Math.min(CHUNK_H - 1, y0 + y - pad)) * CHUNK_W +
+              Math.max(0, Math.min(CHUNK_W - 1, x0 + x - pad))
+          ];
+        let dx = 0;
+        let dy = 0;
+        if (!this.looks[inside].region.square || inside === this.soil) {
+          dx = noise(px / 5, py / 6, 3) * 2.4;
+          dy = noise(px / 7, py / 5, 4) * 1.1;
+        }
+        const t = this.tile(
+          Math.floor((px + dx) / T),
+          Math.floor((py + dy) / T)
+        );
+        mask[y * mw + x] = isSolid(t) ? 1 : 0;
+      }
+    const depths = new Map<number, number>();
+    const depthAt = (tx: number, ty: number) => {
+      const key = ty * 4096 + tx;
+      let d = depths.get(key);
+      if (d === undefined) depths.set(key, (d = this.depth(tx, ty)));
+      return d;
+    };
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const m = (y + pad) * mw + x + pad;
+        const o = (y * w + x) * 4;
+        const i = (y0 + y) * CHUNK_W + x0 + x;
+        const look = this.looks[chunk.looks[i]];
+        const px = ox + x0 + x;
+        const py = oy + y0 + y;
+        if (!mask[m]) {
+          if (look.grass) {
+            const blade = Math.floor(hash(px, 1, 5) * 4);
+            for (let k = 1; k <= Math.min(3, blade); k++)
+              if (mask[m + mw * k] && !mask[m + mw * (k - 1)]) {
+                data.set(look.edge[0], o);
+                data[o + 3] = 255;
+              }
+          }
+          continue;
+        }
+        let r: number;
+        let gr: number;
+        let b: number;
+        if (!mask[m - mw]) [r, gr, b] = look.edge[0];
+        else if (
+          !mask[m - mw * 2] ||
+          (!mask[m - mw * 3] && hash(px, 2, 8) > 0.4)
+        )
+          [r, gr, b] = look.edge[1];
+        else if (!mask[m - 1] || !mask[m + 1] || !mask[m + mw]) {
+          [r, gr, b] = look.rock[0];
+          r *= 0.7;
+          gr *= 0.7;
+          b *= 0.7;
+        } else {
+          const fx = px / T - 0.5;
+          const fy = py / T - 0.5;
+          const tx = Math.floor(fx);
+          const ty = Math.floor(fy);
+          const u = fx - tx;
+          const v = fy - ty;
+          const d =
+            (depthAt(tx, ty) * (1 - u) + depthAt(tx + 1, ty) * u) * (1 - v) +
+            (depthAt(tx, ty + 1) * (1 - u) + depthAt(tx + 1, ty + 1) * u) * v;
+          // A few flat steps with a ragged edge, like the rest of the art.
+          const s = Math.round((d + (hash(px, py, 2) - 0.5) * 0.05) * 9) / 9;
+          r = chunk.rock[i * 3] * s;
+          gr = chunk.rock[i * 3 + 1] * s;
+          b = chunk.rock[i * 3 + 2] * s;
+        }
+        data[o] = r;
+        data[o + 1] = gr;
+        data[o + 2] = b;
+        data[o + 3] = 255;
+      }
+    g.putImageData(image, x0, y0);
+
+    // Single tiles on top: ore, planks, ledges, ladders and spikes.
+    const p = new Pen(g);
+    g.save();
+    g.beginPath();
+    g.rect(x0, y0, w, h);
+    g.clip();
+    for (let ty = Math.floor((oy + y0) / T) - 1; ty <= (oy + y0 + h) / T; ty++)
+      for (let tx = Math.floor((ox + x0) / T); tx < (ox + x0 + w) / T; tx++) {
+        const t = this.tile(tx, ty);
+        if (t === Tile.air || t === Tile.rock || t === Tile.bedrock) continue;
+        const x = tx * T - ox;
+        const y = ty * T - oy;
+        const place =
+          Math.max(0, Math.floor((ty - SKY) / REGION_H)) * COLS +
+          Math.min(COLS - 1, Math.floor(tx / REGION_W));
+        const [light, mid, dark] =
+          this.looks[Math.min(place, this.soil - 1)].region.platform;
+        if (t === Tile.ore)
+          for (const [a, b, s] of [
+            [3, 4, 4],
+            [9, 2, 3],
+            [10, 9, 4],
+            [4, 10, 3],
+          ]) {
+            p.rect(x + a - 1, y + b - 1, s + 2, s + 2, '#1c3a2a');
+            p.rect(x + a, y + b, s, s, '#5ec26a');
+            p.rect(x + a, y + b, s - 1, 1, '#c8ffce');
+          }
+        else if (t === Tile.plank) {
+          p.rect(x, y, T, T, '#b98a52');
+          for (let i = 0; i < 4; i++) {
+            p.rect(x, y + i * 4, T, 1, '#dcb47c');
+            p.rect(x, y + i * 4 + 3, T, 1, '#7d5830');
+            p.rect(x + [5, 11, 3, 9][i], y + i * 4, 1, 4, '#7d5830');
+          }
+        } else if (t === Tile.ledge) {
+          p.rect(x, y, T, 5, dark);
+          p.rect(x, y, T, 3, mid);
+          p.rect(x, y, T, 1, light);
+          p.rect(x + 7, y + 1, 1, 3, dark);
+          if (this.tile(tx - 1, ty) !== Tile.ledge)
+            p.rect(x + 2, y + 5, 3, 4, dark);
+          if (this.tile(tx + 1, ty) !== Tile.ledge)
+            p.rect(x + 11, y + 5, 3, 4, dark);
+        } else if (t === Tile.ladder) {
+          for (const q of [2, 11]) {
+            p.rect(x + q, y, 3, T, '#6b4128');
+            p.rect(x + q, y, 1, T, '#a9713f');
+          }
+          for (const q of [2, 7, 12]) {
+            p.rect(x + 3, y + q, 10, 2, '#a9713f');
+            p.rect(x + 3, y + q + 1, 10, 1, '#6b4128');
+          }
+        } else if (t === Tile.spikes)
+          for (let i = 0; i < 3; i++) {
+            const q = x + i * 5 + 1;
+            p.poly(
+              [
+                [q, y + T],
+                [q + 2.5, y + 5],
+                [q + 5, y + T],
+              ],
+              '#8d93a6'
+            );
+            p.line(q + 1, y + T - 1, q + 2, y + 6, '#e8ecf4');
+          }
+      }
+    g.restore();
+  }
+
+  private key = (cx: number, cy: number) => cy * 64 + cx;
+
+  /** A finished chunk; paints it on the spot if it was not ready. */
+  private get(cx: number, cy: number): Chunk {
+    const key = this.key(cx, cy);
+    const ready = this.chunks.get(key);
+    if (ready) return ready;
+    const steps = this.job?.key === key ? this.job.steps : this.build(cx, cy);
+    if (this.job?.key === key) this.job = undefined;
+    let step = steps.next();
+    while (!step.done) step = steps.next();
+    this.chunks.set(key, step.value);
+    return step.value;
+  }
+
+  private *near(x: number, y: number): Generator<[number, number]> {
+    const cx = Math.floor(x / CHUNK_W);
+    const cy = Math.floor((y - TOP) / CHUNK_H) + 1;
+    for (let d = 0; d < 12; d++)
+      for (let dy = -d; dy <= d; dy++)
+        for (let dx = -d; dx <= d; dx++)
+          if (
+            Math.max(Math.abs(dx), Math.abs(dy)) === d &&
+            cx + dx >= 0 &&
+            cx + dx < MAP_W / 20 &&
+            cy + dy >= 0 &&
+            cy + dy <= ROWS
+          )
+            yield [cx + dx, cy + dy];
+  }
+
+  /** Spends up to `ms` on the closest rooms that are not painted yet. */
+  prepare(x: number, y: number, ms: number) {
+    const end = performance.now() + ms;
+    while (performance.now() < end) {
+      if (!this.job) {
+        for (const [cx, cy] of this.near(x, y))
+          if (!this.chunks.has(this.key(cx, cy))) {
+            this.job = { key: this.key(cx, cy), steps: this.build(cx, cy) };
+            break;
+          }
+        if (!this.job) return;
+      }
+      const step = this.job.steps.next();
+      if (step.done) {
+        this.chunks.set(this.job.key, step.value);
+        this.job = undefined;
+      }
+    }
+  }
+
+  draw(
+    g: CanvasRenderingContext2D,
+    layer: 'back' | 'front',
+    x: number,
+    y: number,
+    w: number,
+    h: number
+  ) {
+    const last = Math.floor((y + h - TOP) / CHUNK_H) + 1;
+    for (
+      let cy = Math.max(0, Math.floor((y - TOP) / CHUNK_H) + 1);
+      cy <= Math.min(ROWS, last);
+      cy++
+    )
+      for (
+        let cx = Math.max(0, Math.floor(x / CHUNK_W));
+        cx <= Math.min(MAP_W / 20 - 1, Math.floor((x + w) / CHUNK_W));
+        cx++
+      )
+        g.drawImage(
+          this.get(cx, cy)[layer],
+          cx * CHUNK_W - x,
+          TOP + (cy - 1) * CHUNK_H - y
+        );
+  }
+
+  /** Call after changing a tile. */
+  touch(tx: number, ty: number) {
+    const x0 = (tx - 3) * T;
+    const y0 = (ty - 3) * T;
+    const size = 7 * T;
+    for (const chunk of this.chunks.values()) {
+      const ox = chunk.cx * CHUNK_W;
+      const oy = TOP + (chunk.cy - 1) * CHUNK_H;
+      const left = Math.max(0, x0 - ox);
+      const top = Math.max(0, y0 - oy);
+      const right = Math.min(CHUNK_W, x0 + size - ox);
+      const bottom = Math.min(CHUNK_H, y0 + size - oy);
+      if (right > left && bottom > top)
+        this.paintFront(chunk, left, top, right - left, bottom - top);
+    }
+    if (this.job) this.job = undefined;
+  }
+}

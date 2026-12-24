@@ -1,0 +1,1742 @@
+/*
+ * The game: one hero, one world, sixty steps a second. Drawing happens at a
+ * low resolution and is scaled up by whole pixels. The page around it (log
+ * book, links, touch buttons) talks to it through `Events` and `Game`.
+ */
+import { Sound } from './audio.ts';
+import {
+  Conflict,
+  drawFoe,
+  makeFoe,
+  stepFoe,
+  type Foe,
+  type Ground,
+} from './foes.ts';
+import {
+  at,
+  generate,
+  isSolid,
+  MAP_H,
+  MAP_W,
+  placeAt,
+  REGION_H,
+  REGION_W,
+  ROWS,
+  SKY,
+  Tile,
+  type Place,
+  type World,
+} from './generate.ts';
+import { Darkness, type Light } from './light.ts';
+import { context, hash, Pen, rgb, T, type Rgb, type Sprite } from './pix.ts';
+import {
+  BEAT,
+  drawPlatform,
+  hot,
+  makePlatforms,
+  stepPlatform,
+  type Platform,
+} from './platforms.ts';
+import { regionById } from './regions.ts';
+import { paintSign } from './signs.ts';
+import { inks, loadSprites, type SpriteName, type Sprites } from './sprites.ts';
+import { camp, Surface, wares } from './surface.ts';
+import { Terrain } from './terrain.ts';
+import type { Fixture, Region } from './types.ts';
+
+export type Action = 'left' | 'right' | 'up' | 'down' | 'jump' | 'dig' | 'use';
+
+export interface Save {
+  commits: number;
+  items: Fixture[];
+  /** Regions that have been entered, and whose machine has been run. */
+  seen: string[];
+  run: string[];
+  trophies: string[];
+  merged: boolean;
+}
+
+export interface Events {
+  save(save: Save): void;
+  /** Opens the log book, at an entry if there is one. */
+  log(entry?: string): void;
+}
+
+const newSave = (): Save => ({
+  commits: 0,
+  items: [],
+  seen: [],
+  run: [],
+  trophies: [],
+  merged: false,
+});
+
+const trophyIds = [
+  'guard-uottahack-8',
+  'uottatype-uottahack-7',
+  'mound-hack-the-hill-2',
+  'wonderbyte-alicehacks',
+  'moonqwake-space-apps',
+  'localeyes-maphacks-2',
+  'datadefender-all-in',
+  'hackthefeed-hack-the-hill',
+];
+const trophyNames: Record<string, string> = {
+  'guard-uottahack-8': 'Guard, uOttaHack 8',
+  'uottatype-uottahack-7': 'uOttaType, uOttaHack 7',
+  'mound-hack-the-hill-2': 'Mound, Hack the Hill 2',
+  'wonderbyte-alicehacks': 'Wonderbyte, AliceHacks',
+  'moonqwake-space-apps': '1st place, NASA Space Apps',
+  'localeyes-maphacks-2': 'LocalEyes, MapHacks 2',
+  'datadefender-all-in': 'DataDefender, All IN',
+  'hackthefeed-hack-the-hill': 'HackTheFeed, Hack the Hill',
+};
+const itemNames: Record<Fixture, string> = {
+  lamp: 'Lantern: see further',
+  bot: 'Helper: fetches commits',
+  limiter: 'Rate limiter: slows them down',
+  paint: 'Paint: C makes a foothold',
+  shield: 'Guard: takes a hit for you',
+  heart: 'One more heart',
+};
+const itemArt: Record<Fixture, SpriteName> = {
+  lamp: 'lantern',
+  bot: 'bot',
+  limiter: 'limiter',
+  paint: 'paint',
+  shield: 'shield',
+  heart: 'heart',
+};
+/** Smaller public repositories, left in the walls. */
+const fossils = [
+  'tcd',
+  'typetui',
+  'iterum',
+  'creditcard',
+  'zod-to-cli',
+  'matchmaker',
+  'axum-template',
+  'hth3',
+  'log4j-ts',
+];
+
+interface Bit {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  color: string;
+  size: number;
+  text?: string;
+  /** Worth picking up. */
+  value: number;
+  /** Falls through the ground. */
+  ghost: boolean;
+  hurts?: boolean;
+}
+
+interface Prop {
+  kind: 'commit' | 'chest' | 'item' | 'trophy' | 'fossil' | 'lamp';
+  x: number;
+  y: number;
+  region: Region;
+  what?: string;
+  done: boolean;
+}
+
+interface Wall {
+  sprite: Sprite;
+  x: number;
+  y: number;
+}
+
+interface Machine {
+  place: Place;
+  region: Region;
+  x: number;
+  y: number;
+  since: number;
+  count: number;
+  cooldown: number;
+}
+
+const HALF = 4;
+const TALL = 14;
+const GROUND = SKY * T;
+const CAN_JUMP = 6;
+
+export class Game {
+  readonly save: Save;
+  readonly sound = new Sound();
+  touch = false;
+  /** Stops the clock, for when the log book is open. */
+  paused = false;
+
+  private readonly canvas: HTMLCanvasElement;
+  private readonly events: Events;
+  private readonly name: string;
+  private readonly calm: boolean;
+  private readonly g: CanvasRenderingContext2D;
+  private readonly pen: Pen;
+  private readonly art: Sprites;
+  private readonly surface = new Surface();
+  private readonly darkness = new Darkness();
+  private world!: World;
+  private terrain!: Terrain;
+  private foes: Foe[] = [];
+  private props: Prop[] = [];
+  private walls: Wall[] = [];
+  private machines: Machine[] = [];
+  private platforms: Platform[] = [];
+  private bits: Bit[] = [];
+  private pools: { x: number; y: number; region: Region }[] = [];
+  private cracks = new Map<number, number>();
+  private boss!: Conflict;
+  private core!: Place;
+  private w = 0;
+  private h = 0;
+
+  private held = new Set<Action>();
+  private pressed = new Set<Action>();
+  private ticks = 0;
+  private clock = 0;
+  private last = 0;
+  private frame = 0;
+
+  private me = {
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    facing: 1,
+    air: 0,
+    wish: 0,
+    climbing: false,
+    drop: 0,
+    swing: 0,
+    dir: [1, 0] as [number, number],
+    hurt: 0,
+    hp: 4,
+    step: 0,
+    dead: 0,
+    shield: 0,
+    on: undefined as Platform | undefined,
+  };
+  private spawn = { x: 0, y: 0 };
+  private blocks = 0;
+  private place?: Place;
+  private banner?: {
+    title: string;
+    line: string;
+    cloth: readonly [string, string];
+    t: number;
+  };
+  private note?: { text: string; t: number };
+  private hint = '';
+  private near = -1;
+  private cam = { x: 0, y: 0 };
+  /** Where the camera has been scrolled to, if it left the hero. */
+  private tour?: { x: number; y: number };
+  private ambient: [number, number, number] = [1, 1, 1];
+  private shake = 0;
+  private bot = { x: 0, y: 0 };
+
+  constructor(
+    canvas: HTMLCanvasElement,
+    name: string,
+    events: Events,
+    save?: Partial<Save>,
+    seed = Math.floor(Math.random() * 1e6)
+  ) {
+    this.canvas = canvas;
+    this.events = events;
+    this.name = name;
+    this.save = { ...newSave(), ...save };
+    this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.g = context(canvas);
+    this.pen = new Pen(this.g);
+    this.art = loadSprites();
+    this.build(seed);
+    this.resize();
+    this.snap();
+  }
+
+  private build(seed: number) {
+    this.world = generate(seed);
+    this.terrain = new Terrain(this.world);
+    const { world } = this;
+    const pedestals = new Map<string, { x: number; y: number }[]>();
+    for (const thing of world.things) {
+      const region = this.region(thing.region);
+      const x = thing.x * T + T / 2;
+      const y = (thing.y + 1) * T;
+      if (
+        thing.kind === 'walk' ||
+        thing.kind === 'fly' ||
+        thing.kind === 'hop'
+      ) {
+        const kind = region[thing.kind]
+          ? thing.kind
+          : (['walk', 'hop', 'fly'] as const).find((k) => region[k]);
+        const look = kind && region[kind];
+        if (kind && look) this.foes.push(makeFoe(kind, look, x, y));
+      } else if (thing.kind === 'pedestal') {
+        const list = pedestals.get(region.id) ?? [];
+        list.push({ x, y });
+        pedestals.set(region.id, list);
+      } else if (thing.kind === 'sign') {
+        const sign = region.signs[1];
+        if (sign) this.hang(sign, region, x, y - 22);
+      } else if (
+        thing.kind === 'commit' ||
+        thing.kind === 'chest' ||
+        thing.kind === 'lamp'
+      )
+        this.props.push({ kind: thing.kind, x, y, region, done: false });
+    }
+    world.places.forEach((place, n) => {
+      const region = this.region(place.id);
+      const x = place.machine * T;
+      const y = (place.y + 14) * T;
+      this.machines.push({
+        place,
+        region,
+        x,
+        y,
+        since: 1e6,
+        count: region.id === 'core' && this.save.merged ? 1 : 0,
+        cooldown: 0,
+      });
+      this.hang(region.signs[0], region, x, (place.y + 2) * T + 22);
+      const spots = pedestals.get(region.id) ?? [];
+      const things = [
+        ...(region.item
+          ? [{ kind: 'item' as const, what: region.item as string }]
+          : []),
+        ...(region.trophy
+          ? [{ kind: 'trophy' as const, what: region.trophy }]
+          : []),
+      ];
+      if (things.length > spots.length) spots.push({ x: x + 118, y });
+      if (things.length > spots.length) spots.push({ x: x - 122, y });
+      spots.forEach((spot, i) => {
+        const { kind, what } = things[i] ?? {
+          kind: 'fossil' as const,
+          what: fossils[n % fossils.length],
+        };
+        const done =
+          kind === 'item'
+            ? this.save.items.includes(what as Fixture)
+            : kind === 'trophy' && this.save.trophies.includes(what);
+        this.props.push({ kind, what, region, x: spot.x, y: spot.y, done });
+      });
+    });
+    for (const run of world.runs)
+      this.platforms.push(...makePlatforms(run, this.region(run.region)));
+    for (let y = 0; y < MAP_H; y++)
+      for (let x = 0; x < MAP_W; x++)
+        if (world.tiles[at(x, y)] === Tile.liquid) {
+          const place = placeAt(world, x, y);
+          const region = place && this.region(place.id);
+          if (region?.liquid) this.pools.push({ x, y, region });
+        }
+    this.core = world.places.find((place) => place.id === 'core') as Place;
+    this.boss = new Conflict(
+      (this.core.x + 1) * T,
+      (this.core.x + REGION_W - 1) * T,
+      (this.core.y + 14) * T
+    );
+    if (this.save.merged) this.boss.state = 'done';
+    this.spawn = { x: this.ex + camp.start, y: GROUND };
+    Object.assign(this.me, this.spawn, { hp: this.hearts });
+  }
+
+  private region(id: string) {
+    return regionById.get(id) as Region;
+  }
+
+  /** Middle of the hole in the ground. */
+  private get ex() {
+    return (this.world.entrance + 1) * T;
+  }
+
+  private get hearts() {
+    return this.save.items.includes('heart') ? 5 : 4;
+  }
+
+  private has(item: Fixture) {
+    return this.save.items.includes(item);
+  }
+
+  private hang(
+    sign: Region['signs'][number],
+    region: Region,
+    x: number,
+    y: number
+  ) {
+    const sprite = paintSign(sign, region.glow);
+    let left = Math.round(x - sprite.width / 2);
+    const top = Math.round(y - sprite.height / 2);
+    // Keep clear of ladders.
+    for (let px = left; px < left + sprite.width; px += T / 2)
+      if (this.tile(px, y) === Tile.ladder) {
+        const ladder = Math.floor(px / T) * T;
+        left = ladder + T / 2 < x ? ladder + T + 6 : ladder - 6 - sprite.width;
+        break;
+      }
+    this.walls.push({ sprite, x: left, y: top });
+  }
+
+  // --- The page's side ---------------------------------------------------
+
+  start() {
+    this.last = performance.now();
+    // One picture right away: a link to the log book pauses the game at once.
+    this.step();
+    this.draw();
+    const loop = (now: number) => {
+      this.frame = requestAnimationFrame(loop);
+      const dt = Math.min(0.1, (now - this.last) / 1000);
+      this.last = now;
+      if (this.paused) return;
+      this.clock += dt;
+      let steps = 0;
+      while (this.clock >= 1 / 60 && steps++ < 6) {
+        this.step();
+        this.clock -= 1 / 60;
+      }
+      if (steps >= 6) this.clock = 0;
+      this.draw();
+      this.terrain.prepare(this.cam.x + this.w / 2, this.cam.y + this.h / 2, 5);
+    };
+    this.frame = requestAnimationFrame(loop);
+  }
+
+  stop() {
+    cancelAnimationFrame(this.frame);
+    this.sound.close();
+  }
+
+  resize() {
+    const ratio = window.devicePixelRatio || 1;
+    const w = Math.max(1, Math.round(this.canvas.clientWidth * ratio));
+    const h = Math.max(1, Math.round(this.canvas.clientHeight * ratio));
+    const scale = Math.max(1, Math.round(Math.sqrt((w * h) / (470 * 270))));
+    this.w = Math.ceil(w / scale);
+    this.h = Math.ceil(h / scale);
+    this.canvas.width = this.w;
+    this.canvas.height = this.h;
+    this.g.imageSmoothingEnabled = false;
+    this.surface.resize(this.w);
+    this.darkness.resize(this.w, this.h);
+    return scale / ratio;
+  }
+
+  press(action: Action) {
+    this.sound.wake();
+    this.held.add(action);
+    this.pressed.add(action);
+    this.tour = undefined;
+  }
+
+  release(action: Action) {
+    this.held.delete(action);
+  }
+
+  releaseAll() {
+    this.held.clear();
+  }
+
+  /** Scrolls the camera away from the hero, in game pixels. */
+  scroll(dx: number, dy: number, guided: boolean) {
+    this.tour ??= { x: this.cam.x + this.w / 2, y: this.cam.y + this.h / 2 };
+    const { tour } = this;
+    tour.x += dx;
+    tour.y = Math.max(
+      GROUND - this.h * 0.2,
+      Math.min((SKY + ROWS * REGION_H) * T - this.h * 0.4, tour.y + dy)
+    );
+    if (guided) {
+      // Passes every job's machine on the way down.
+      const row = (tour.y - GROUND) / (REGION_H * T) - 0.5;
+      const stop = (n: number) =>
+        n < 0 ? this.ex + 40 : this.machines[Math.min(ROWS - 1, n) * 3 + 1].x;
+      const from = Math.floor(row);
+      const u = Math.max(0, Math.min(1, (row - from - 0.25) * 2));
+      tour.x = stop(from) + (stop(from + 1) - stop(from)) * u * u * (3 - 2 * u);
+    }
+  }
+
+  /** Puts the hero in front of a region's machine. */
+  warp(id: string) {
+    const machine = this.machines.find(({ region }) => region.id === id);
+    if (!machine) return;
+    const side =
+      machine.place.machine * T - machine.place.x * T > (REGION_W * T) / 2
+        ? -1
+        : 1;
+    this.spawn = { x: machine.x + side * 126, y: machine.y };
+    Object.assign(this.me, this.spawn, {
+      vx: 0,
+      vy: 0,
+      facing: -side,
+      climbing: false,
+      on: undefined,
+    });
+    this.tour = undefined;
+    this.place = undefined;
+    this.snap();
+  }
+
+  private snap() {
+    const target = this.target();
+    this.cam.x = target.x;
+    this.cam.y = target.y;
+    this.bot = { x: this.me.x, y: this.me.y - 24 };
+  }
+
+  // --- The world's side --------------------------------------------------
+
+  private tile(px: number, py: number): number {
+    const x = Math.floor(px / T);
+    const y = Math.floor(py / T);
+    if (y < 0) return Tile.air;
+    if (x < 0 || x >= MAP_W || y >= MAP_H) return Tile.bedrock;
+    return this.world.tiles[at(x, y)];
+  }
+
+  private readonly ground: Ground = {
+    solid: (x, y) => isSolid(this.tile(x, y)),
+    floor: (x, y) =>
+      isSolid(this.tile(x, y)) ||
+      (this.tile(x, y) === Tile.ledge && ((y % T) + T) % T < 6),
+  };
+
+  private setTile(x: number, y: number, tile: number) {
+    this.world.tiles[at(x, y)] = tile;
+    this.terrain.touch(x, y);
+  }
+
+  private burst(
+    x: number,
+    y: number,
+    count: number,
+    colors: readonly string[],
+    speed = 1.6
+  ) {
+    for (let i = 0; i < count; i++)
+      this.bits.push({
+        x,
+        y,
+        vx: (Math.random() - 0.5) * speed * 2,
+        vy: -Math.random() * speed * 1.6,
+        life: 24 + Math.random() * 20,
+        color: colors[i % colors.length],
+        size: 1 + Math.floor(Math.random() * 2.5),
+        value: 0,
+        ghost: true,
+      });
+  }
+
+  private drop(
+    x: number,
+    y: number,
+    count: number,
+    look?: { glyphs: readonly string[]; color: string }
+  ) {
+    for (let i = 0; i < count; i++)
+      this.bits.push({
+        x,
+        y,
+        vx: (Math.random() - 0.5) * 3.6,
+        vy: -2.4 - Math.random() * 2.4,
+        life: 1500,
+        color: look?.color ?? '#5ec26a',
+        size: 5,
+        value: 1,
+        ghost: false,
+        text: look?.glyphs[i % look.glyphs.length],
+      });
+  }
+
+  private earn(count: number) {
+    this.save.commits += count;
+    this.events.save(this.save);
+  }
+
+  private say(text: string) {
+    this.note = { text, t: 0 };
+  }
+
+  private dig(tx: number, ty: number, power = 1): boolean {
+    if (tx < 0 || tx >= MAP_W || ty < SKY || ty >= MAP_H) return false;
+    const tile = this.world.tiles[at(tx, ty)];
+    if (!isSolid(tile)) return false;
+    const cx = tx * T + T / 2;
+    const cy = ty * T + T / 2;
+    const place = placeAt(this.world, tx, ty);
+    const region = place && this.region(place.id);
+    if (tile === Tile.bedrock || !region) {
+      this.sound.clink();
+      this.burst(cx, cy, 3, ['#fff4dc']);
+      return true;
+    }
+    const key = at(tx, ty);
+    const hits = (this.cracks.get(key) ?? 0) + power;
+    this.burst(cx, cy, 5, region.rock.slice(1));
+    this.sound.dig();
+    if (hits < (tile === Tile.plank ? 1 : 2)) {
+      this.cracks.set(key, hits);
+      return true;
+    }
+    this.cracks.delete(key);
+    this.setTile(tx, ty, Tile.air);
+    this.burst(cx, cy, 9, region.rock.slice(1), 2.2);
+    if (tile === Tile.ore) this.drop(cx, cy, 3);
+    if (tile === Tile.plank || region.build)
+      this.blocks = Math.min(20, this.blocks + 1);
+    return true;
+  }
+
+  private explode(x: number, y: number) {
+    this.sound.boom();
+    if (!this.calm) this.shake = 14;
+    for (let dy = -2; dy <= 2; dy++)
+      for (let dx = -2; dx <= 2; dx++)
+        if (dx * dx + dy * dy < 6)
+          this.dig(Math.floor(x / T) + dx, Math.floor((y - 6) / T) + dy, 2);
+    this.burst(x, y - 8, 30, ['#fff4dc', '#ffc93d', '#f07f2e', '#8d93a6'], 3.4);
+    if (Math.hypot(this.me.x - x, this.me.y - y) < 42) this.hurt(x);
+  }
+
+  private hurt(from: number) {
+    const { me } = this;
+    if (me.hurt > 0 || me.dead) return;
+    me.hurt = 80;
+    me.vx = me.x < from ? -2.6 : 2.6;
+    me.vy = -2.8;
+    me.climbing = false;
+    if (this.has('shield') && me.shield <= 0) {
+      me.shield = 600;
+      this.sound.clink();
+      this.burst(me.x, me.y - 8, 10, ['#3568c8', '#ffc93d', '#fff4dc']);
+      return;
+    }
+    this.sound.hurt();
+    if (!this.calm) this.shake = 6;
+    if (--me.hp > 0) return;
+    me.dead = 1;
+    const lost = Math.min(12, Math.floor(this.save.commits / 5));
+    this.earn(-lost);
+    this.burst(me.x, me.y - 8, lost + 6, ['#5ec26a', '#2e7d4f'], 3);
+  }
+
+  private blocked(x: number, y: number) {
+    for (const px of [x - HALF, x + HALF - 0.01])
+      for (const py of [y - 0.01, y - TALL / 2, y - TALL])
+        if (isSolid(this.tile(px, py))) return true;
+    return false;
+  }
+
+  private onLadder(y = this.me.y - 5) {
+    return this.tile(this.me.x, y) === Tile.ladder;
+  }
+
+  private step() {
+    this.ticks++;
+    const t = this.ticks / 60;
+    const { me } = this;
+    for (const p of this.platforms)
+      stepPlatform(p, this.platforms, {
+        t,
+        x: me.x,
+        y: me.y,
+        facing: me.facing,
+      });
+    this.stepHero(t);
+    this.stepFoes();
+    this.stepBits();
+    this.stepBoss();
+    for (const machine of this.machines) {
+      machine.since += 1 / 60;
+      if (machine.cooldown > 0) machine.cooldown--;
+    }
+    this.pressed.clear();
+    if (this.shake > 0) this.shake--;
+    if (this.banner && ++this.banner.t > 250) this.banner = undefined;
+    if (this.note && ++this.note.t > 170) this.note = undefined;
+
+    const place = placeAt(this.world, me.x / T, me.y / T - 0.5);
+    const deep =
+      place &&
+      me.y - TALL > (place.y + 1) * T &&
+      me.y < (place.y + REGION_H) * T;
+    if (place !== this.place && (deep || !place)) this.enter(place);
+    const region = this.region(this.place?.id ?? 'mai-swe');
+    if (this.place && region.quakes) {
+      const u = this.ticks % 900;
+      if (u < 80) {
+        if (!this.calm) this.shake = 3;
+        if (u % 9 === 0) this.quake();
+      }
+    }
+    const eye = this.tour
+      ? placeAt(this.world, this.tour.x / T, this.tour.y / T)
+      : this.place;
+    const dark: Rgb = eye ? this.region(eye.id).dark : [0.8, 0.75, 0.8];
+    for (let i = 0; i < 3; i++)
+      this.ambient[i] += (dark[i] - this.ambient[i]) * 0.04;
+
+    const target = this.target();
+    const pull = this.tour ? 0.18 : 0.11;
+    this.cam.x += (target.x - this.cam.x) * pull;
+    this.cam.y += (target.y - this.cam.y) * pull;
+  }
+
+  private target() {
+    const { me, tour, w, h } = this;
+    const x = tour ? tour.x - w / 2 : me.x + me.facing * 18 - w / 2;
+    const above = me.y <= GROUND + 6;
+    // On phones the buttons take the bottom, so look a little lower there.
+    const y = tour
+      ? tour.y - h / 2
+      : me.y - h * (above ? (h > w ? 0.62 : 0.76) : 0.56);
+    return {
+      x: Math.max(0, Math.min(MAP_W * T - w, x)),
+      y: Math.min((SKY + ROWS * REGION_H) * T - h * 0.9, y),
+    };
+  }
+
+  private enter(place?: Place) {
+    this.place = place;
+    if (!place) return;
+    const region = this.region(place.id);
+    this.banner = {
+      title: region.name,
+      line: region.line,
+      cloth: region.cloth,
+      t: 0,
+    };
+    this.sound.banner();
+    if (!this.save.seen.includes(region.id)) {
+      this.save.seen.push(region.id);
+      this.earn(2);
+    }
+    if (region.id === 'core') this.boss.wake();
+    else this.boss.sleep();
+  }
+
+  private quake() {
+    const { me } = this;
+    const x = me.x + (Math.random() - 0.5) * 180;
+    let y = me.y - 20;
+    while (y > me.y - 200 && !isSolid(this.tile(x, y))) y -= 8;
+    this.bits.push({
+      x,
+      y: y + 12,
+      vx: 0,
+      vy: 0.4,
+      life: 400,
+      color: '#8c91ab',
+      size: 6,
+      value: 0,
+      ghost: false,
+      hurts: true,
+    });
+  }
+
+  private stepHero(t: number) {
+    const { me, held, pressed } = this;
+    if (me.dead) {
+      if (++me.dead > 70) {
+        Object.assign(me, this.spawn, {
+          dead: 0,
+          hp: this.hearts,
+          vx: 0,
+          vy: 0,
+          hurt: 60,
+          climbing: false,
+          on: undefined,
+        });
+        this.boss.sleep();
+        if (this.place?.id === 'core') this.boss.wake();
+        this.snap();
+      }
+      return;
+    }
+    if (me.hurt > 0) me.hurt--;
+    if (me.shield > 0) me.shield--;
+    if (me.drop > 0) me.drop--;
+    me.wish = pressed.has('jump') ? CAN_JUMP : me.wish - 1;
+    const region = this.place ? this.region(this.place.id) : undefined;
+    const pull = region?.gravity ?? 1;
+    const swimming =
+      this.tile(me.x, me.y - 6) === Tile.liquid && region?.liquid === 'water';
+    const gravity = 0.27 * pull * (swimming ? 0.35 : 1);
+    const stunned = me.hurt > 62;
+
+    // Carried along.
+    if (me.on) {
+      const { dx, dy, belt } = me.on;
+      if (!me.on.on) me.on = undefined;
+      else {
+        if (!this.blocked(me.x + dx + belt, me.y)) me.x += dx + belt;
+        if (!this.blocked(me.x, me.y + dy)) me.y += dy;
+      }
+    }
+
+    const way = stunned
+      ? 0
+      : (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0);
+    if (way) me.facing = way;
+    const top = swimming ? 1.1 : 1.85;
+    me.vx +=
+      (way * top - me.vx) *
+      (stunned ? 0.03 : me.air > 0 && !me.climbing ? 0.14 : 0.24);
+    if (Math.abs(me.vx) < 0.04) me.vx = 0;
+
+    const upDown = (held.has('down') ? 1 : 0) - (held.has('up') ? 1 : 0);
+    if (
+      !me.climbing &&
+      !stunned &&
+      upDown &&
+      (this.onLadder() || (upDown > 0 && this.onLadder(me.y + 3)))
+    ) {
+      me.climbing = true;
+      me.on = undefined;
+    }
+    if (me.climbing) {
+      if (!this.onLadder() && !this.onLadder(me.y + 3)) me.climbing = false;
+      else {
+        me.vy = upDown * 1.35;
+        me.vx = way * 0.8;
+        if (upDown < 0 && !this.onLadder(me.y - 3)) me.vy = 0;
+        if (upDown < 0 && !this.onLadder(me.y - 6))
+          me.vy = Math.max(me.vy, -1.35);
+        me.x += (Math.floor(me.x / T) * T + T / 2 - me.x) * (way ? 0 : 0.2);
+      }
+    }
+    if (me.wish > 0 && (me.air < CAN_JUMP || me.climbing || swimming)) {
+      if (
+        held.has('down') &&
+        me.air === 0 &&
+        (me.on || this.tile(me.x, me.y + 2) === Tile.ledge)
+      )
+        me.drop = 12;
+      else {
+        me.vy = -5.4 * (pull < 1 ? 0.8 : 1) * (swimming ? 0.6 : 1);
+        this.sound.jump();
+        this.burst(me.x, me.y, 3, ['#d7dbe6'], 0.8);
+      }
+      me.wish = 0;
+      me.air = CAN_JUMP;
+      me.climbing = false;
+      me.on = undefined;
+    }
+    if (!me.climbing) {
+      me.vy = Math.min(swimming ? 1.4 : 6, me.vy + gravity);
+      if (me.vy < -1.6 && !held.has('jump') && me.hurt < 60)
+        me.vy += 0.35 * pull;
+    }
+
+    // Sideways.
+    if (!this.blocked(me.x + me.vx, me.y)) me.x += me.vx;
+    else {
+      // Walk up a lip of a few pixels, such as a column that is a bit higher.
+      while (!this.blocked(me.x + Math.sign(me.vx), me.y))
+        me.x += Math.sign(me.vx);
+      me.vx = 0;
+    }
+    me.x = Math.max(T + HALF, Math.min((MAP_W - 1) * T - HALF, me.x));
+
+    // Up and down.
+    const before = me.y;
+    const fast = me.vy;
+    let landed: Platform | undefined;
+    let down = false;
+    let y = me.y + me.vy;
+    if (me.vy < 0) {
+      if (this.blocked(me.x, y)) {
+        y = Math.ceil((y - TALL) / T) * T + TALL;
+        if (this.blocked(me.x, y)) y = before;
+        me.vy = 0;
+      }
+    } else {
+      const feet = Math.floor(y / T);
+      const edge = feet * T;
+      if (before <= edge + 0.01 && y >= edge) {
+        const under = [me.x - HALF, me.x + HALF - 0.01].map((px) =>
+          this.tile(px, edge + 1)
+        );
+        const ladder =
+          this.tile(me.x, edge + 1) === Tile.ladder &&
+          this.tile(me.x, edge - 2) !== Tile.ladder;
+        const soft = under.includes(Tile.ledge) || (ladder && !me.climbing);
+        if (
+          under.some(isSolid) ||
+          (soft && me.drop === 0 && !(ladder && upDown > 0))
+        ) {
+          y = edge;
+          down = true;
+        }
+      }
+      if (me.drop === 0 && !me.climbing)
+        for (const p of this.platforms) {
+          if (!p.on || me.x + HALF <= p.x || me.x - HALF >= p.x + p.w) continue;
+          const reach = p === me.on ? 6 : 3;
+          if (before <= p.y + reach && y >= p.y && p.y <= (down ? y : 1e9)) {
+            y = p.y;
+            down = true;
+            landed = p;
+          }
+        }
+    }
+    me.y = y;
+    me.on = landed;
+    if (landed) landed.ridden = true;
+    if (down) {
+      if (fast > 3 && me.air > 8) {
+        this.sound.land();
+        this.burst(me.x, me.y, 4, ['#d7dbe6'], 1);
+      }
+      if (landed?.kind === 'bounce') {
+        me.vy = held.has('jump') ? -7 : -4.6;
+        landed.timer = 9;
+        me.on = undefined;
+        me.air = CAN_JUMP;
+        this.sound.bounce();
+      } else {
+        me.vy = 0;
+        me.air = 0;
+        if (landed?.kind === 'beat' && me.on && fast > 1)
+          this.sound.note(landed.index + Math.floor(t / BEAT));
+      }
+      me.climbing = me.climbing && !isSolid(this.tile(me.x, me.y + 1));
+      if (
+        !landed &&
+        region &&
+        me.hurt === 0 &&
+        this.place &&
+        Math.abs(me.y - (this.place.y + 14) * T) < 2 &&
+        this.tile(me.x, me.y - 2) === Tile.air
+      )
+        this.spawn = { x: me.x, y: me.y };
+    } else me.air++;
+    if (down && way) me.step += 0.16;
+    else if (me.climbing && upDown) me.step += 0.12;
+
+    // Things that hurt.
+    const inside = this.tile(me.x, me.y - 3);
+    if (inside === Tile.spikes && me.vy >= 0 && me.y % T > 5)
+      this.hurt(me.x + me.facing);
+    if (inside === Tile.liquid && region?.liquid && region.liquid !== 'water')
+      this.hurt(me.x + me.facing);
+    for (const p of this.platforms) {
+      if (
+        (p.kind !== 'laser' && p.kind !== 'flame') ||
+        me.y > p.y + 2 ||
+        me.y < p.y - 60 ||
+        !hot(p, t)
+      )
+        continue;
+      if (
+        p.kind === 'laser'
+          ? Math.abs(me.x - p.x - p.w / 2) < 6
+          : me.y > p.y - 26 &&
+            me.x > p.x + 12 &&
+            me.x < p.x + p.w &&
+            Math.abs(((me.x - p.x - 24 + 18) % 36) - 18) < 7
+      )
+        this.hurt(me.x + me.facing);
+    }
+
+    if (me.swing > 0) {
+      me.swing--;
+      if (me.swing === 9) this.strike();
+    }
+    if (held.has('dig') && me.swing === 0 && !stunned) {
+      me.swing = 15;
+      me.dir = held.has('down')
+        ? [0, 1]
+        : held.has('up') && !me.climbing
+          ? [0, -1]
+          : [me.facing, 0];
+      this.sound.swing();
+    }
+    this.reach();
+  }
+
+  private strike() {
+    const { me } = this;
+    const [dx, dy] = me.dir;
+    const hx = me.x + dx * 13;
+    const hy = me.y - 8 + dy * 15;
+    let hit = false;
+    for (const f of this.foes)
+      if (
+        !f.dead &&
+        Math.abs(f.x - hx) < 9 + f.w / 2 &&
+        Math.abs(f.y - f.h / 2 - hy) < 9 + f.h / 2
+      ) {
+        this.beat(f, Math.sign(f.x - me.x) || 1);
+        hit = true;
+      }
+    if (hit) return;
+    if (dy)
+      this.dig(
+        Math.floor(me.x / T),
+        Math.floor((dy > 0 ? me.y + 4 : me.y - TALL - 6) / T)
+      );
+    else {
+      const x = Math.floor((me.x + dx * 11) / T);
+      const row = Math.floor((me.y - 6) / T);
+      if (
+        !this.dig(x, row) &&
+        !(Math.floor((me.y - TALL) / T) !== row && this.dig(x, row - 1))
+      )
+        this.crank();
+    }
+  }
+
+  private crank() {
+    const { me } = this;
+    for (const machine of this.machines) {
+      if (
+        Math.abs(me.x - machine.x) > 112 ||
+        Math.abs(me.y - 40 - machine.y + 40) > 60
+      )
+        continue;
+      this.sound.clink();
+      if (
+        machine.cooldown > 0 ||
+        (machine.region.id === 'core' && !this.save.merged)
+      )
+        return;
+      machine.since = 0;
+      machine.count++;
+      machine.cooldown = 240;
+      const first = !this.save.run.includes(machine.region.id);
+      if (first) {
+        this.save.run.push(machine.region.id);
+        this.say(
+          `${this.save.run.length} of ${this.machines.length} machines running`
+        );
+      }
+      this.sound.find();
+      this.drop(
+        machine.x + 60 * Math.sign(me.x - machine.x || 1) * 0.4,
+        machine.y - 60,
+        first ? 10 : 3,
+        machine.region.output
+      );
+      this.burst(
+        machine.x,
+        machine.y - 60,
+        14,
+        [machine.region.glow, '#fff4dc'],
+        2.6
+      );
+      if (machine.region.quakes) for (let i = 0; i < 5; i++) this.quake();
+      if (machine.region.quakes && !this.calm) this.shake = 40;
+      this.events.save(this.save);
+      return;
+    }
+  }
+
+  private beat(f: Foe, way: number) {
+    f.flash = 8;
+    f.vx = way * 2.4;
+    f.vy = -2;
+    f.fuse = 0;
+    this.sound.stomp();
+    if (--f.hp > 0) return;
+    f.dead = true;
+    this.burst(f.x, f.y - 5, 12, ['#fff4dc', '#ffc93d', '#8d93a6'], 2);
+    this.drop(f.x, f.y - 5, 1);
+  }
+
+  /** Works out what `use` would do here, and does it. */
+  private reach() {
+    const { me, pressed } = this;
+    this.hint = '';
+    this.near = -1;
+    const use = pressed.has('use');
+    if (Math.abs(me.y - GROUND) < 4) {
+      const at = me.x - this.ex;
+      const shelf = wares.findIndex(
+        (ware) => Math.abs(at - ware.x) < 9 && !this.has(ware.item)
+      );
+      if (shelf >= 0) {
+        const { item, price } = wares[shelf];
+        this.near = shelf;
+        this.hint = itemNames[item];
+        if (use && this.save.commits < price) {
+          this.say(`${price - this.save.commits} commits short`);
+          this.sound.clink();
+        } else if (use) {
+          this.save.commits -= price;
+          this.take(item);
+        }
+        return;
+      }
+      if (Math.abs(at - camp.mail) < 16 || Math.abs(at - camp.trophies) < 34) {
+        const mail = at > 0;
+        this.hint = mail ? 'Write to me' : 'Hackathon wins';
+        if (use) this.events.log(mail ? 'contact' : 'wins');
+        return;
+      }
+    }
+    const machine = this.machines.find(
+      (m) => Math.abs(me.x - m.x) < 66 && Math.abs(me.y - m.y) < 40
+    );
+    if (machine) {
+      const { id } = machine.region;
+      if (id === 'core' ? this.save.merged : this.save.run.includes(id)) {
+        this.hint = id === 'core' ? 'Say hi' : 'Read more';
+        if (use) this.events.log(id === 'core' ? 'contact' : id);
+        if (use || this.blocks === 0) return;
+      } else if (id !== 'core') this.hint = 'dig';
+    }
+    if (!use) return;
+    if (this.blocks > 0) this.lay();
+    else if (this.has('paint')) {
+      this.bits.push({
+        x: me.x + me.facing * 8,
+        y: me.y - 9,
+        vx: me.facing * 3.6,
+        vy: this.held.has('up') ? -3.6 : -0.8,
+        life: 90,
+        color: '#e0508a',
+        size: 5,
+        value: 0,
+        ghost: false,
+        text: 'paint',
+      });
+      this.sound.bounce();
+    }
+  }
+
+  /** Puts a block down in front of the hero, or below in mid-air. */
+  private lay() {
+    const { me } = this;
+    const x = Math.floor(me.x / T);
+    const y = Math.floor((me.y - 6) / T);
+    const spots: [number, number][] =
+      me.air > 2
+        ? [[x, Math.floor((me.y + 4) / T)]]
+        : [
+            [x + me.facing, y],
+            [x + me.facing, y - 1],
+          ];
+    for (const [tx, ty] of spots) {
+      if (ty < SKY || tx < 1 || tx >= MAP_W - 1) continue;
+      const tile = this.world.tiles[at(tx, ty)];
+      if (tile !== Tile.air && tile !== Tile.liquid) continue;
+      if (
+        tx * T < me.x + HALF &&
+        (tx + 1) * T > me.x - HALF &&
+        ty * T < me.y - 0.5 &&
+        (ty + 1) * T > me.y - TALL
+      )
+        continue;
+      this.blocks--;
+      this.pools = this.pools.filter((pool) => pool.x !== tx || pool.y !== ty);
+      this.setTile(tx, ty, Tile.plank);
+      this.sound.dig();
+      return;
+    }
+  }
+
+  private take(item: Fixture) {
+    this.save.items.push(item);
+    if (item === 'heart') this.me.hp = this.hearts;
+    this.say(itemNames[item]);
+    this.sound.find();
+    this.burst(this.me.x, this.me.y - 16, 16, ['#ffc93d', '#fff4dc'], 2.4);
+    this.events.save(this.save);
+  }
+
+  private stepFoes() {
+    const { me } = this;
+    const slow = this.has('limiter');
+    for (const f of this.foes) {
+      const far = Math.abs(f.x - me.x) + Math.abs(f.y - me.y);
+      if (f.dead || far > 700) continue;
+      if (slow && far < 150 && this.ticks % 2) continue;
+      if (
+        f.look === 'ghost' &&
+        Math.sign(f.x - me.x) === me.facing &&
+        f.flash === 0
+      )
+        f.t++;
+      else {
+        const place = placeAt(this.world, f.x / T, f.y / T - 0.5);
+        const gravity = 0.25 * ((place && this.region(place.id).gravity) ?? 1);
+        if (stepFoe(f, this.ground, me.x, me.y, gravity)) {
+          f.dead = true;
+          this.explode(f.x, f.y);
+          continue;
+        }
+      }
+      if (
+        me.dead ||
+        Math.abs(f.x - me.x) > f.w / 2 + HALF ||
+        f.y - f.h > me.y ||
+        f.y < me.y - TALL
+      )
+        continue;
+      if (me.vy > 0.3 && me.y < f.y - f.h * 0.35) {
+        me.vy = this.held.has('jump') ? -5 : -3.4;
+        me.air = CAN_JUMP;
+        this.beat(f, 0);
+      } else if (f.look !== 'fuse') this.hurt(f.x);
+    }
+    this.foes = this.foes.filter((f) => !f.dead);
+  }
+
+  private stepBits() {
+    const { me, bot } = this;
+    const helped = this.has('bot');
+    if (helped) {
+      bot.x += (me.x - me.facing * 14 - bot.x) * 0.07;
+      bot.y += (me.y - 22 + Math.sin(this.ticks / 20) * 3 - bot.y) * 0.07;
+    }
+    for (const b of this.bits) {
+      b.life--;
+      if (b.value) {
+        const d = Math.hypot(me.x - b.x, me.y - 8 - b.y);
+        const reach = helped ? 90 : 26;
+        if (b.life < 1470 && d < reach) {
+          b.vx += ((me.x - b.x) / d) * 0.5;
+          b.vy += ((me.y - 8 - b.y) / d) * 0.5 - 0.15;
+        }
+        if (b.life < 1475 && d < 11 && !me.dead) {
+          b.life = 0;
+          this.earn(b.value);
+          this.sound.commit();
+          continue;
+        }
+      }
+      b.vy = Math.min(5, b.vy + (b.hurts ? 0.07 : 0.15));
+      if (b.ghost) {
+        b.x += b.vx;
+        b.y += b.vy;
+        continue;
+      }
+      const wall = isSolid(this.tile(b.x + b.vx, b.y));
+      const floor = b.vy > 0 && this.ground.floor(b.x, b.y + b.vy + 3);
+      if (
+        b.text === 'paint' &&
+        (wall || floor || isSolid(this.tile(b.x, b.y + b.vy)))
+      ) {
+        b.life = 0;
+        this.splat(b.x, floor ? b.y - 8 : b.y);
+        continue;
+      }
+      if (b.hurts) {
+        if (Math.abs(b.x - me.x) < 8 && Math.abs(b.y - me.y + 7) < 10)
+          this.hurt(b.x);
+        if (floor) {
+          b.life = 0;
+          this.burst(b.x, b.y, 6, ['#8c91ab', '#dfe2ea']);
+        }
+      }
+      if (wall) b.vx *= -0.5;
+      else b.x += b.vx;
+      if (floor) {
+        b.vy *= b.vy > 1 ? -0.4 : 0;
+        b.vx *= 0.8;
+      } else if (b.vy < 0 && isSolid(this.tile(b.x, b.y + b.vy))) b.vy = 0;
+      else b.y += b.vy;
+    }
+    this.bits = this.bits.filter((b) => b.life > 0);
+
+    for (const prop of this.props) {
+      if (prop.done || prop.kind === 'lamp') continue;
+      if (
+        Math.abs(prop.x - me.x) > 11 ||
+        prop.y < me.y - 16 ||
+        prop.y > me.y + 18
+      )
+        continue;
+      if (prop.kind === 'fossil') {
+        this.hint = `Fossil: ${prop.what}`;
+        continue;
+      }
+      prop.done = true;
+      if (prop.kind === 'commit') {
+        this.earn(1);
+        this.sound.commit();
+        this.burst(prop.x, prop.y - 7, 4, ['#5ec26a']);
+      } else if (prop.kind === 'chest') {
+        this.sound.find();
+        this.drop(prop.x, prop.y - 8, 6);
+        if (me.hp < this.hearts) me.hp++;
+      } else if (prop.kind === 'item') this.take(prop.what as Fixture);
+      else {
+        this.save.trophies.push(prop.what as string);
+        this.say(trophyNames[prop.what as string]);
+        this.sound.find();
+        this.burst(prop.x, prop.y - 16, 18, ['#ffc93d', '#fff4dc'], 2.6);
+        this.earn(5);
+      }
+    }
+  }
+
+  private splat(x: number, y: number) {
+    const region = this.region('splat');
+    const mine = this.platforms.filter((p) => p.group === -1);
+    if (mine.length >= 3)
+      this.platforms.splice(this.platforms.indexOf(mine[0]), 1);
+    this.platforms.push({
+      kind: 'ledge',
+      region,
+      x: x - 14,
+      y: Math.round(y),
+      w: 28,
+      dx: 0,
+      dy: 0,
+      on: true,
+      shown: 1,
+      belt: 0,
+      home: x,
+      homeY: y,
+      range: 0,
+      index: 0,
+      group: -1,
+      timer: 0,
+      ridden: false,
+    });
+    this.burst(x, y, 14, ['#e0508a', '#ff9ac0', '#f0b040'], 2);
+  }
+
+  private stepBoss() {
+    const { boss, me } = this;
+    if (boss.state === 'done' || this.place?.id !== 'core') return;
+    const result = boss.step(me.x, me.y);
+    if (result) {
+      this.sound.boom();
+      if (!this.calm) this.shake = 16;
+      const x = (boss.halves[0].x + boss.halves[1].x) / 2;
+      this.burst(
+        x,
+        boss.halves[0].y - 16,
+        34,
+        ['#5ec26a', '#e23d3d', '#fff4dc'],
+        4
+      );
+      if (result === 'merged') {
+        this.save.merged = true;
+        const machine = this.machines.find(
+          (m) => m.region.id === 'core'
+        ) as Machine;
+        machine.count = 1;
+        machine.since = 0;
+        this.save.run.push('core');
+        this.drop(x, boss.halves[0].y - 20, 30, machine.region.output);
+        this.banner = {
+          title: 'Merged',
+          line: 'The door to main is open',
+          cloth: ['#2e7d4f', '#fff4dc'],
+          t: 0,
+        };
+        this.sound.find();
+        this.events.save(this.save);
+      } else this.say(`${3 - boss.hits} more`);
+    }
+    if (me.dead || boss.state === 'stunned') return;
+    for (const half of boss.halves)
+      if (
+        Math.abs(half.x - me.x) < 17 &&
+        me.y > half.y - 32 &&
+        me.y - TALL < half.y
+      )
+        this.hurt(half.x);
+  }
+
+  // --- Drawing -----------------------------------------------------------
+
+  private draw() {
+    const { g, pen, w, h, me, art, world } = this;
+    const t = this.ticks / 60;
+    const wobble = this.shake > 0 ? this.shake : 0;
+    const x = Math.round(
+      this.cam.x + (wobble ? (Math.random() - 0.5) * Math.min(5, wobble) : 0)
+    );
+    const y = Math.round(
+      this.cam.y + (wobble ? (Math.random() - 0.5) * Math.min(4, wobble) : 0)
+    );
+    const seen = (px: number, py: number, m = 40) =>
+      px > x - m && px < x + w + m && py > y - m && py < y + h + m;
+    g.fillStyle = '#0a070e';
+    g.fillRect(0, 0, w, h);
+    this.surface.draw(pen, x, y, w, h, this.name, this.ex);
+    this.terrain.draw(g, 'back', x, y, w, h);
+    const lights: Light[] = [];
+
+    for (const wall of this.walls)
+      if (seen(wall.x + wall.sprite.width / 2, wall.y, 120))
+        g.drawImage(wall.sprite, wall.x - x, wall.y - y);
+    for (const m of this.machines) {
+      if (!seen(m.x, m.y - 60, 130)) continue;
+      const jolt =
+        m.since < 0.4 && !this.calm ? Math.round(Math.sin(m.since * 60)) : 0;
+      pen.at(m.x - x + jolt, m.y - y, () =>
+        m.region.machine(pen, {
+          t,
+          run: m.since,
+          count: m.count,
+          beat: t / BEAT,
+          dx: me.x - m.x,
+          dy: me.y - m.y + 60,
+        })
+      );
+      lights.push({
+        x: m.x,
+        y: m.y - 62,
+        r: 150,
+        color: rgb(m.region.glow),
+        power: m.since < 8 ? 0.85 : 0.6,
+      });
+    }
+    if (y < GROUND)
+      pen.at(this.ex - x, GROUND - y, () =>
+        this.surface.camp(pen, art, t, {
+          trophies: trophyIds.map((id) => this.save.trophies.includes(id)),
+          stock: new Set(
+            wares.map((ware) => ware.item).filter((item) => !this.has(item))
+          ),
+          near: this.near,
+          touch: this.touch,
+        })
+      );
+    for (const pool of this.pools) {
+      const px = pool.x * T;
+      const py = pool.y * T;
+      if (!seen(px, py)) continue;
+      const [top, body, spark] = {
+        lava: ['#ffe08a', '#f0662e', '#ffb04a'],
+        water: ['#a0e0f0', '#2c7098', '#5aa0c0'],
+        oil: ['#ffe08a', '#c8842c', '#f0c860'],
+      }[pool.region.liquid as 'lava'];
+      const open = world.tiles[at(pool.x, pool.y - 1)] !== Tile.liquid;
+      pen.rect(px - x, py - y + (open ? 3 : 0), T, open ? 13 : T, body);
+      if (open)
+        for (let i = 0; i < T; i += 2)
+          pen.rect(
+            px - x + i,
+            py - y + 3 + Math.round(Math.sin(t * 2 + (px + i) / 7)),
+            2,
+            2,
+            top
+          );
+      const bubble = (t * 0.6 + hash(pool.x, pool.y)) % 1;
+      pen.rect(
+        px - x + hash(pool.x, 2) * 14,
+        py - y + 14 - bubble * 10,
+        2,
+        1,
+        spark
+      );
+      if (pool.region.liquid !== 'water' && pool.x % 2)
+        lights.push({ x: px, y: py, r: 60, color: [255, 150, 70], power: 0.5 });
+    }
+    this.terrain.draw(g, 'front', x, y, w, h);
+    for (const [key, hits] of this.cracks) {
+      const px = (key % MAP_W) * T - x;
+      const py = Math.floor(key / MAP_W) * T - y;
+      if (hits > 0) {
+        pen.line(px + 3, py + 2, px + 8, py + 8, '#17111f');
+        pen.line(px + 8, py + 8, px + 5, py + 14, '#17111f');
+        pen.line(px + 8, py + 8, px + 14, py + 6, '#17111f');
+      }
+    }
+    for (const p of this.platforms)
+      if (seen(p.x + p.w / 2, p.y, 90)) drawPlatform(pen, p, x, y, t);
+    for (const prop of this.props)
+      if (seen(prop.x, prop.y)) this.drawProp(prop, x, y, t, lights);
+    for (const f of this.foes) if (seen(f.x, f.y)) drawFoe(pen, art, f, x, y);
+    if (seen(this.boss.halves[0].x, this.boss.halves[0].y, 300)) {
+      this.boss.draw(pen, x, y, me.x);
+      if (this.boss.state !== 'done')
+        for (const half of this.boss.halves)
+          lights.push({
+            x: half.x,
+            y: half.y - 16,
+            r: 70,
+            color: half.side < 0 ? [120, 255, 140] : [255, 120, 100],
+            power: 0.6,
+          });
+    }
+    this.drawHero(x, y);
+    if (this.has('bot') && seen(this.bot.x, this.bot.y))
+      pen.sprite(art.bot, this.bot.x - x, this.bot.y - y, {
+        flip: me.facing < 0,
+      });
+    for (const b of this.bits) this.drawBit(b, x, y);
+
+    const lamp = this.has('lamp');
+    lights.push({
+      x: me.x,
+      y: me.y - 10,
+      r: lamp ? 165 : 105,
+      color: [255, 226, 176],
+      power: lamp ? 0.95 : 0.7,
+    });
+    if (this.tour)
+      lights.push({
+        x: x + w / 2,
+        y: y + h / 2,
+        r: Math.max(w, h) * 0.7,
+        color: [255, 240, 220],
+        power: 0.5,
+      });
+    if (y + h > GROUND) this.darkness.draw(g, x, y, this.ambient, lights);
+    this.drawAbove(x, y);
+  }
+
+  private drawProp(
+    prop: Prop,
+    x: number,
+    y: number,
+    t: number,
+    lights: Light[]
+  ) {
+    const { pen, art } = this;
+    const px = prop.x - x;
+    const py = prop.y - y;
+    const bob = Math.round(Math.sin(t * 2.4 + prop.x) * 1.5);
+    if (prop.kind === 'lamp') {
+      // Hangs from whatever is above it.
+      let top = prop.y - T;
+      while (top > prop.y - 90 && !isSolid(this.tile(prop.x, top))) top -= T;
+      pen.rect(
+        px,
+        Math.floor(top / T) * T + T - y,
+        1,
+        py - 8 - (Math.floor(top / T) * T + T - y),
+        '#17111f'
+      );
+      pen.sprite(art.lantern, px, py);
+      lights.push({
+        x: prop.x,
+        y: prop.y - 5,
+        r: 95,
+        color: rgb(prop.region.glow),
+        power: 0.75,
+      });
+    } else if (prop.kind === 'commit') {
+      if (!prop.done) pen.sprite(art.commit, px, py - 4 + bob);
+    } else if (prop.kind === 'chest')
+      pen.sprite(prop.done ? art.chestOpen : art.chest, px, py);
+    else if (prop.kind === 'fossil')
+      pen.sprite(art.fossil, px, py - 2, { alpha: 0.75 });
+    else {
+      const [light, mid, dark] = prop.region.platform;
+      pen.box(px - 9, py - 5, 18, 5, mid, inks.k, light, dark);
+      pen.box(px - 6, py - 9, 12, 4, mid, inks.k, light, dark);
+      if (prop.done) return;
+      pen.sprite(
+        prop.kind === 'trophy'
+          ? art.trophy
+          : art[itemArt[prop.what as Fixture]],
+        px,
+        py - 12 + bob
+      );
+      lights.push({
+        x: prop.x,
+        y: prop.y - 14,
+        r: 56,
+        color: [255, 220, 140],
+        power: 0.7,
+      });
+      if (Math.floor(t * 4) % 3 === 0)
+        pen.rect(
+          px + 8 * Math.sin(t * 9),
+          py - 18 + 6 * Math.cos(t * 7),
+          1,
+          1,
+          '#ffffff'
+        );
+    }
+  }
+
+  private drawBit(b: Bit, x: number, y: number) {
+    const { pen } = this;
+    const px = b.x - x;
+    const py = b.y - y;
+    if (b.value && b.life < 200 && b.life % 8 < 4) return;
+    if (b.hurts) pen.sprite(this.art.rockfall, px, py + 4);
+    else if (b.text === 'paint') pen.disc(px, py, 3, b.color);
+    else if (b.text)
+      pen.text(b.text, px, py - 7, b.color, {
+        align: 'center',
+        outline: '#17111f',
+      });
+    else if (b.value) pen.sprite(this.art.commit, px, py + 3);
+    else pen.rect(px, py, b.size, b.size, b.color);
+  }
+
+  private drawHero(x: number, y: number) {
+    const { me, pen, art } = this;
+    if (me.dead > 1) return;
+    if (me.hurt > 0 && me.hurt < 62 && me.hurt % 8 < 4) return;
+    let look: SpriteName = 'stand';
+    if (me.hurt >= 62) look = 'hurt';
+    else if (me.climbing) look = 'climb';
+    else if (me.air > 3) look = 'jump';
+    else if (Math.abs(me.vx) > 0.35)
+      look = (['run1', 'stand', 'run2', 'stand'] as const)[
+        Math.floor(me.step) % 4
+      ];
+    const px = Math.round(me.x) - x;
+    const py = Math.round(me.y) - y;
+    const flip =
+      look === 'climb' ? Math.floor(me.step) % 2 === 1 : me.facing < 0;
+    if (this.place?.id === 'moonqwake') pen.sprite(art.astro, px, py, { flip });
+    else pen.sprite(art[look], px, py, { flip });
+    if (me.swing > 2) {
+      const u = 1 - (me.swing - 2) / 13;
+      const { g } = this;
+      const base = me.dir[1] > 0 ? 2.2 : me.dir[1] < 0 ? -0.9 : 0.55;
+      const angle = base - 2.2 + Math.min(1, u * 1.8) * 2.2;
+      g.save();
+      g.translate(px, py - 8);
+      if (me.facing < 0) g.scale(-1, 1);
+      // Whole steps keep the pick from looking smeared.
+      g.rotate(Math.round(angle / 0.39) * 0.39);
+      g.drawImage(art.pick, 3, -8);
+      g.restore();
+    }
+    if (this.has('shield') && me.shield <= 0)
+      pen.sprite(art.shield, px + me.facing * 5, py - 2, { flip });
+  }
+
+  /** Banner, hearts and speech: not touched by the dark. */
+  private drawAbove(x: number, y: number) {
+    const { pen, art, w, me } = this;
+    // Hearts and commits, straight on the picture.
+    const m = this.touch ? 10 : 8;
+    for (let i = 0; i < this.hearts; i++)
+      pen.sprite(i < me.hp ? art.heart : art.heartEmpty, m + 5 + i * 10, m + 8);
+    pen.sprite(art.commit, m + 5, m + 21);
+    const score = String(this.save.commits);
+    pen.text(score, m + 12, m + 12, '#fff4dc', { outline: '#17111f' });
+    if (this.blocks > 0) {
+      const bx = m + 20 + pen.width(score);
+      pen.box(bx, m + 14, 7, 7, '#b98a52', inks.k, '#dcb47c');
+      pen.text(String(this.blocks), bx + 11, m + 12, '#fff4dc', {
+        outline: '#17111f',
+      });
+    }
+
+    const px = Math.round(me.x) - x;
+    const py = Math.round(me.y) - y;
+    const talk =
+      this.note?.text ?? (this.hint && this.hint !== 'dig' ? this.hint : '');
+    if (!me.dead && (talk || this.hint)) {
+      const key = this.touch
+        ? ''
+        : this.hint === 'dig'
+          ? 'X'
+          : this.note || this.hint.startsWith('Fossil')
+            ? ''
+            : 'C';
+      const label = talk;
+      const kw = key ? 12 : 0;
+      const lw = label ? pen.width(label) : 0;
+      const left = Math.max(
+        4,
+        Math.min(w - kw - lw - 8, Math.round(px - (kw + lw) / 2))
+      );
+      if (key) {
+        const press = Math.floor(this.ticks / 24) % 2;
+        pen.box(
+          left,
+          py - 38 + press,
+          10,
+          11 - press,
+          '#fff4dc',
+          inks.k,
+          '#ffffff',
+          '#c8b89a'
+        );
+        pen.text(key, left + 5, py - 38 + press, inks.k, { align: 'center' });
+      }
+      if (label)
+        pen.text(label, left + kw + 2, py - 38, '#fff4dc', {
+          outline: '#17111f',
+        });
+    }
+
+    if (this.banner) this.drawBanner(this.banner);
+  }
+
+  /** A cloth that unrolls from the top of the picture, and rolls up again. */
+  private drawBanner({ title, line, cloth, t }: NonNullable<Game['banner']>) {
+    const { pen, w } = this;
+    const ease = (u: number) => 1 - (1 - Math.max(0, Math.min(1, u))) ** 3;
+    const open = Math.min(ease(t / 26), ease((250 - t) / 20));
+    const scale = pen.width(title, 2) + 44 < w ? 2 : 1;
+    // Long lines wrap once on narrow screens.
+    const words = line.split(' ');
+    const lines = [''];
+    for (const word of words) {
+      const next = `${lines[lines.length - 1]} ${word}`.trim();
+      if (pen.width(next) > w - 60) lines.push(word);
+      else lines[lines.length - 1] = next;
+    }
+    const bw =
+      Math.max(pen.width(title, scale), ...lines.map((l) => pen.width(l))) + 34;
+    const full = 14 + scale * 11 + lines.length * 12 + 6;
+    const bh = Math.round(full * open);
+    if (bh < 4) return;
+    const left = Math.round((w - bw) / 2);
+    const top = this.h > this.w ? 58 : 16;
+    const [back, ink] = cloth;
+    const wave = (i: number) =>
+      this.calm ? 0 : Math.round(Math.sin(t / 13 + i / 17) * 1.4 * open);
+    const { g } = this;
+    for (let i = 0; i < bw; i++) {
+      // Two tails at the bottom.
+      const d = Math.abs(i - bw / 2) / (bw / 2);
+      const tail = Math.round(9 * open * (d > 0.5 ? (d - 0.5) * 2 : 0));
+      const length = bh + tail + wave(i);
+      pen.rect(left + i, top, 1, length + 1, inks.k);
+      if (i === 0 || i === bw - 1) continue;
+      pen.rect(left + i, top, 1, length, back);
+      g.globalAlpha = 0.16;
+      if (Math.sin(t / 13 + i / 17) > 0.35 && !this.calm)
+        pen.rect(left + i, top, 1, length, '#000000');
+      g.globalAlpha = 1;
+      if (i > 3 && i < bw - 4) pen.rect(left + i, top + length - 4, 1, 1, ink);
+    }
+    pen.rect(left + 4, top, 1, bh, ink);
+    pen.rect(left + bw - 5, top, 1, bh, ink);
+    pen.box(
+      left - 6,
+      top - 4,
+      bw + 12,
+      5,
+      '#8a5a34',
+      inks.k,
+      '#dba566',
+      '#5c3823'
+    );
+    for (const e of [left - 8, left + bw + 5])
+      pen.box(e, top - 5, 4, 7, '#ffc93d', inks.k);
+    g.save();
+    g.beginPath();
+    g.rect(left, top + 1, bw, bh - 2);
+    g.clip();
+    const slide = Math.round((bh - full) * 0.7);
+    pen.head(title, w / 2, top + 8 + slide, ink, { align: 'center', scale });
+    lines.forEach((l, i) =>
+      pen.text(l, w / 2, top + 13 + scale * 11 + i * 12 + slide, ink, {
+        align: 'center',
+      })
+    );
+    g.restore();
+  }
+}

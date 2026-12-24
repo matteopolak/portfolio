@@ -1,0 +1,313 @@
+/*
+ * Drawing whole pixels on a 2D canvas: no antialiasing, no fractions. The
+ * scenery, the sprites and the log book's sketches all go through a `Pen`.
+ */
+export type Rgb = readonly [number, number, number];
+
+export const T = 16;
+
+export function rgb(hex: string): Rgb {
+  const n = Number.parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+/** Repeatable random numbers in [0, 1). */
+export function random(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** A repeatable value in [0, 1) for a grid point. */
+export function hash(x: number, y: number, seed = 0) {
+  let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) + seed * 1442695;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+/** Smooth noise in [-1, 1]. */
+export function noise(x: number, y: number, seed = 0) {
+  const x0 = Math.floor(x);
+  const y0 = Math.floor(y);
+  const u = x - x0;
+  const v = y - y0;
+  const a = u * u * (3 - 2 * u);
+  const b = v * v * (3 - 2 * v);
+  const top = hash(x0, y0, seed) * (1 - a) + hash(x0 + 1, y0, seed) * a;
+  const low = hash(x0, y0 + 1, seed) * (1 - a) + hash(x0 + 1, y0 + 1, seed) * a;
+  return (top * (1 - b) + low * b) * 2 - 1;
+}
+
+/** 4 by 4 ordered dither thresholds in [0, 1). */
+export const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(
+  (n) => (n + 0.5) / 16
+);
+
+export function makeCanvas(w: number, h: number) {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(w));
+  canvas.height = Math.max(1, Math.round(h));
+  return canvas;
+}
+
+export function context(canvas: HTMLCanvasElement) {
+  const g = canvas.getContext('2d', { willReadFrequently: false });
+  if (!g) throw new Error('No 2D canvas');
+  g.imageSmoothingEnabled = false;
+  return g;
+}
+
+export type Palette = Readonly<Record<string, string>>;
+
+export const TEXT_FONT = '10px "Dig Text"';
+/** One font pixel is one screen pixel at this size; `scale` multiplies it. */
+const HEAD_SIZE = 56 / 3;
+
+type Align = 'left' | 'center' | 'right';
+
+export class Pen {
+  readonly g: CanvasRenderingContext2D;
+
+  constructor(g: CanvasRenderingContext2D) {
+    this.g = g;
+  }
+
+  /** Runs `draw` with the origin moved to (x, y). */
+  at(x: number, y: number, draw: () => void) {
+    this.g.save();
+    this.g.translate(Math.round(x), Math.round(y));
+    draw();
+    this.g.restore();
+  }
+
+  rect(x: number, y: number, w: number, h: number, color: string) {
+    this.g.fillStyle = color;
+    this.g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+  }
+
+  /** A filled box with an outline, a light top edge and a dark bottom edge. */
+  box(
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    fill: string,
+    line = '#17111f',
+    light?: string,
+    dark?: string
+  ) {
+    this.rect(x, y, w, h, line);
+    this.rect(x + 1, y + 1, w - 2, h - 2, fill);
+    if (light) this.rect(x + 1, y + 1, w - 2, 1, light);
+    if (dark) this.rect(x + 1, y + h - 2, w - 2, 1, dark);
+  }
+
+  ellipse(cx: number, cy: number, rx: number, ry: number, color: string) {
+    for (let y = -Math.ceil(ry); y < Math.ceil(ry); y++) {
+      const t = (y + 0.5) / ry;
+      if (Math.abs(t) >= 1) continue;
+      const half = Math.round(rx * Math.sqrt(1 - t * t));
+      if (half > 0) this.rect(cx - half, cy + y, half * 2, 1, color);
+    }
+  }
+
+  disc(cx: number, cy: number, r: number, color: string) {
+    this.ellipse(cx, cy, r, r, color);
+  }
+
+  line(
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    color: string,
+    size = 1
+  ) {
+    const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      this.rect(
+        x0 + (x1 - x0) * t - (size - 1) / 2,
+        y0 + (y1 - y0) * t - (size - 1) / 2,
+        size,
+        size,
+        color
+      );
+    }
+  }
+
+  /** A hanging cable between two points. */
+  cable(
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    sag: number,
+    color: string,
+    size = 1
+  ) {
+    let px = x0;
+    let py = y0;
+    for (let i = 1; i <= 14; i++) {
+      const t = i / 14;
+      const x = x0 + (x1 - x0) * t;
+      const y = y0 + (y1 - y0) * t + sag * 4 * t * (1 - t);
+      this.line(px, py, x, y, color, size);
+      px = x;
+      py = y;
+    }
+  }
+
+  poly(points: readonly (readonly [number, number])[], color: string) {
+    const ys = points.map((p) => p[1]);
+    for (let y = Math.floor(Math.min(...ys)); y < Math.max(...ys); y++) {
+      const cross: number[] = [];
+      for (let i = 0; i < points.length; i++) {
+        const [ax, ay] = points[i];
+        const [bx, by] = points[(i + 1) % points.length];
+        const m = y + 0.5;
+        if (ay <= m !== by <= m)
+          cross.push(ax + ((m - ay) / (by - ay)) * (bx - ax));
+      }
+      cross.sort((a, b) => a - b);
+      for (let i = 0; i + 1 < cross.length; i += 2) {
+        const left = Math.round(cross[i]);
+        this.rect(left, y, Math.round(cross[i + 1]) - left, 1, color);
+      }
+    }
+  }
+
+  text(
+    text: string,
+    x: number,
+    y: number,
+    color: string,
+    options: { align?: Align; outline?: string; alpha?: number } = {}
+  ) {
+    this.write(text, x, y + 8, TEXT_FONT, color, options);
+  }
+
+  /** The heavy letters: capitals are 10 pixels high at scale 1. */
+  head(
+    text: string,
+    x: number,
+    y: number,
+    color: string,
+    options: {
+      align?: Align;
+      outline?: string;
+      scale?: number;
+      alpha?: number;
+    } = {}
+  ) {
+    const scale = options.scale ?? 1;
+    this.write(
+      text,
+      x,
+      y + 10 * scale,
+      `${HEAD_SIZE * scale}px "Dig Head"`,
+      color,
+      options
+    );
+  }
+
+  private write(
+    text: string,
+    x: number,
+    base: number,
+    font: string,
+    color: string,
+    {
+      align = 'left',
+      outline,
+      alpha,
+    }: { align?: Align; outline?: string; alpha?: number }
+  ) {
+    const { g } = this;
+    g.save();
+    if (alpha !== undefined) g.globalAlpha = alpha;
+    g.font = font;
+    g.textBaseline = 'alphabetic';
+    const w = g.measureText(text).width;
+    const left = Math.round(
+      align === 'center' ? x - w / 2 : align === 'right' ? x - w : x
+    );
+    const y = Math.round(base);
+    if (outline) {
+      g.fillStyle = outline;
+      for (let dx = -1; dx <= 1; dx++)
+        for (let dy = -1; dy <= 1; dy++)
+          if (dx || dy) g.fillText(text, left + dx, y + dy);
+    }
+    g.fillStyle = color;
+    g.fillText(text, left, y);
+    g.restore();
+  }
+
+  width(text: string, head = 0) {
+    this.g.font = head ? `${HEAD_SIZE * head}px "Dig Head"` : TEXT_FONT;
+    return Math.round(this.g.measureText(text).width);
+  }
+
+  /** Draws a sprite with its feet at (x, y), centred on x. */
+  sprite(
+    sprite: Sprite,
+    x: number,
+    y: number,
+    options: { flip?: boolean; alpha?: number; scale?: number } = {}
+  ) {
+    const { g } = this;
+    const { flip = false, alpha, scale = 1 } = options;
+    const w = sprite.width * scale;
+    const h = sprite.height * scale;
+    const left = Math.round(x - w / 2);
+    const top = Math.round(y - h + scale);
+    g.save();
+    if (alpha !== undefined) g.globalAlpha = alpha;
+    if (flip) {
+      g.translate(left + w, top);
+      g.scale(-1, 1);
+      g.drawImage(sprite, 0, 0, w, h);
+    } else g.drawImage(sprite, left, top, w, h);
+    g.restore();
+  }
+}
+
+export type Sprite = HTMLCanvasElement;
+
+/** Rows of palette letters become a sprite with a one pixel outline. */
+export function makeSprite(
+  rows: readonly string[],
+  palette: Palette,
+  outline: string | null = '#17111f'
+): Sprite {
+  const w = Math.max(...rows.map((row) => row.length));
+  const canvas = makeCanvas(w + 2, rows.length + 2);
+  const g = context(canvas);
+  const on = (x: number, y: number) => {
+    const c = rows[y]?.[x];
+    return c !== undefined && c !== '.' && c !== ' ';
+  };
+  if (outline) {
+    g.fillStyle = outline;
+    for (let y = -1; y <= rows.length; y++)
+      for (let x = -1; x <= w; x++)
+        if (
+          !on(x, y) &&
+          (on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1))
+        )
+          g.fillRect(x + 1, y + 1, 1, 1);
+  }
+  rows.forEach((row, y) => {
+    for (let x = 0; x < row.length; x++)
+      if (on(x, y)) {
+        g.fillStyle = palette[row[x]] ?? '#ff00ff';
+        g.fillRect(x + 1, y + 1, 1, 1);
+      }
+  });
+  return canvas;
+}

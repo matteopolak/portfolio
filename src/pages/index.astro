@@ -1,20 +1,80 @@
 ---
-import Layout from '../layouts/Layout.astro';
-import { getPageMeta } from '../lib/content';
-import Header from '../components/Header.astro';
-import Experience from '../components/Experience.astro';
-import Projects from '../components/Projects.astro';
-import Education from '../components/Education.astro';
-import Skills from '../components/Skills.astro';
-import Achievements from '../components/Achievements.astro';
+import { getCollection } from 'astro:content';
+import digHeadUrl from '../assets/fonts/dig-head.woff2?url';
+import digTextUrl from '../assets/fonts/dig-text.woff2?url';
+import Head from '../components/Head.astro';
+import DigGame from '../components/svelte/DigGame.svelte';
+import { hackathonWins } from '../data/hackathon-wins';
+import { documentTitle } from '../data/pages';
+import { strata } from '../game/generate';
+import config from '../lib/config';
+import { getPageMeta, getProfile, getProjects } from '../lib/content';
+import { buildLogBook } from '../lib/log-book';
+
+/*
+ * The home page is a game (docs/game.md). Its log book holds the portfolio as
+ * text, rendered here, so the page also works without JavaScript. There is no
+ * ClientRouter: leaving the page always ends the game.
+ */
 const meta = getPageMeta('/');
+const rendered = new Map(
+  (await getCollection('projects')).map((entry) => [entry.id, entry.rendered?.html ?? ''])
+);
+const sections = buildLogBook({
+  profile: getProfile(),
+  projects: (await getProjects()).map((project) => ({
+    project,
+    html: (rendered.get(project.slug) ?? '').replaceAll(/<\/?p>/g, '').trim(),
+  })),
+  wins: hackathonWins,
+  regions: new Set(strata.flat()),
+});
 ---
 
-<Layout title={meta.title} description={meta.description}>
-  <Header />
-  <Experience />
-  <Projects />
-  <Education />
-  <Skills />
-  <Achievements />
-</Layout>
+<!doctype html>
+<html lang="en">
+  <head>
+    <Head
+      title={documentTitle(config.name, meta.title, true)}
+      pageTitle={meta.title}
+      description={meta.description}
+    />
+    <link rel="preload" href={digTextUrl} as="font" type="font/woff2" crossorigin="anonymous" />
+    <link rel="preload" href={digHeadUrl} as="font" type="font/woff2" crossorigin="anonymous" />
+  </head>
+  <body>
+    <main>
+      <DigGame client:load name={config.name} {sections} regions={strata.flat().length} />
+    </main>
+  </body>
+</html>
+
+<style is:global>
+  @font-face {
+    font-family: 'Dig Text';
+    src: url('../assets/fonts/dig-text.woff2') format('woff2');
+    font-display: swap;
+  }
+  @font-face {
+    font-family: 'Dig Head';
+    src: url('../assets/fonts/dig-head.woff2') format('woff2');
+    font-display: swap;
+  }
+
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+  body {
+    margin: 0;
+    background: #17111f;
+  }
+  /* The game is running: the page itself no longer scrolls. */
+  html.digging,
+  .digging body {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+</style>
