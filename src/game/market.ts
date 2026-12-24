@@ -2,7 +2,7 @@
  * The shop comes to whoever calls it: a mole on a plank under two balloons,
  * with everything it has in front of it.
  */
-import { keeper } from './camp.ts';
+import { keeper, tick } from './camp.ts';
 import { items, isTool, wares } from './items.ts';
 import { art, ball, ease, K } from './parts.ts';
 import type { Pen } from './pix.ts';
@@ -115,7 +115,7 @@ export class Market {
         alpha: has && !isTool(item) ? 0.45 : 1,
       });
       // Tags hang from the plank on a string.
-      const text = has ? (inHand === item ? 'on' : 'ok') : String(price);
+      const text = has ? (inHand === item ? 'on' : '') : String(price);
       const tw = Math.max(13, p.width(text) + 5);
       p.rect(cx, top + 5, 1, 4, K);
       p.box(
@@ -126,7 +126,8 @@ export class Market {
         has ? '#8fe08a' : price <= commits ? '#fff4dc' : '#c8b0a0',
         K
       );
-      p.text(text, cx + 0.5, top + 8, K, { align: 'center' });
+      if (text) p.text(text, cx + 0.5, top + 8, K, { align: 'center' });
+      else tick(p, cx, top + 13);
     });
     // The marker slides from one to the next.
     const mx = x + 36 + GAP * (this.at + 0.5);

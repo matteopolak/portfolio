@@ -347,6 +347,20 @@ interface Ware {
   sprite: HTMLCanvasElement;
   sold: boolean;
 }
+/** On the tag of what he has already. */
+export const tick = art(7, 6, 3, 3, (p) => {
+  for (const [x, y] of [
+    [0, 2],
+    [1, 3],
+    [2, 4],
+    [3, 3],
+    [4, 2],
+    [5, 1],
+    [6, 0],
+  ])
+    p.rect(x, y, 1, 2, '#1c5a30');
+});
+
 export function shop(
   p: Pen,
   t: number,
@@ -367,11 +381,12 @@ export function shop(
       p.sprite(sprite, x, -22);
     }
     // A tag on the front of the counter.
-    const text = sold ? 'sold' : String(price);
-    const w = p.width(text) + 5;
+    const text = String(price);
+    const w = sold ? 13 : p.width(text) + 5;
     const left = Math.round(x - w / 2);
-    p.box(left, -15, w, 11, sold ? '#c8b89a' : '#fff4dc', K);
-    p.text(text, x + 0.5, -15, sold ? '#8a7a68' : K, { align: 'center' });
+    p.box(left, -15, w, 11, sold ? '#8fe08a' : '#fff4dc', K);
+    if (sold) tick(p, left + 6, -10);
+    else p.text(text, x + 0.5, -15, K, { align: 'center' });
   }
   awning(p, 0, -47);
   // A lantern under the awning.
