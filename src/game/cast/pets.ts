@@ -51,6 +51,9 @@ export interface Pet {
   /** The place on the trail it goes to next, and how fast it runs there. */
   next: number;
   pace: number;
+  /** How much of its space suit it wears, and how hard its rockets push. */
+  suit: number;
+  push: number;
 }
 
 export const makePet = (
@@ -80,6 +83,8 @@ export const makePet = (
   up: 0,
   next: -1,
   pace: 0,
+  suit: 0,
+  push: 0,
 });
 
 /** Returns true when that has won it over. */
@@ -327,11 +332,60 @@ export interface Around {
   prey?: { x: number; y: number };
 }
 
+/** Where they float around him, from his feet. */
+const SLOTS = [
+  [-34, 4],
+  [34, -4],
+  [-52, -20],
+  [52, -24],
+  // The helper has a place of its own.
+  [8, -48],
+] as const;
+/** Something that keeps up with him where there is no ground. */
+export function float(
+  it: { x: number; y: number; vx: number; vy: number },
+  { x, y, vx, vy }: { x: number; y: number; vx: number; vy: number },
+  n: number,
+  t: number
+) {
+  const [sx, sy] = SLOTS[n % SLOTS.length];
+  const dx = x + sx + Math.sin(t / 47 + n * 2) * 7 - it.x;
+  const dy = y + sy + Math.sin(t / 33 + n) * 6 - it.y;
+  // Slows down to his speed, not to a stop.
+  const ax = dx * 0.005 - (it.vx - vx) * 0.09;
+  const ay = dy * 0.005 - (it.vy - vy) * 0.09;
+  it.vx += ax;
+  it.vy += ay;
+  it.x += it.vx;
+  it.y += it.vy;
+  // Never out of the picture, however fast he goes.
+  const far = Math.hypot(it.x - x, it.y - y);
+  if (far > 260) {
+    it.x = x + ((it.x - x) / far) * 260;
+    it.y = y + ((it.y - y) / far) * 260;
+  }
+  return Math.min(1, Math.hypot(dx * 0.005, dy * 0.005) * 5);
+}
+export function floatPet(pet: Pet, me: Parameters<typeof float>[1], n: number) {
+  pet.t++;
+  if (pet.joy > 0) pet.joy--;
+  const push = float(pet, me, n, pet.t);
+  pet.push += (push - pet.push) * 0.15;
+  pet.suit = Math.min(1, pet.suit + 0.04);
+  const look = Math.abs(pet.vx) > 0.5 ? pet.vx : me.x - pet.x;
+  if (Math.abs(look) > 0.5) pet.facing = Math.sign(look);
+  Object.assign(pet, { air: true, climb: false, up: 0, idle: 0, light: 0 });
+  Object.assign(pet, { lost: 0, next: -1, pace: 0 });
+}
+
 const FLIGHT = 40;
 
 export function stepPet(pet: Pet, on: Around) {
   const { me } = on;
   pet.t++;
+  // Takes it off once it is back.
+  if (pet.suit > 0) pet.suit = Math.max(0, pet.suit - 0.02);
+  pet.push *= 0.94;
   if (pet.joy > 0) pet.joy--;
   if (pet.work > 0) pet.work--;
   if (pet.light > 0) {
@@ -661,6 +715,52 @@ const heart = art(9, 8, 4.5, 4, (p) => {
   p.rect(2, 2, 1, 1, '#ffffff');
 });
 
+/** A bowl of glass with a collar, for a head that big. */
+const bowls = new Map<number, ReturnType<typeof art>>();
+export function helmet(p: Pen, x: number, y: number, r: number, turn = 0) {
+  let bowl = bowls.get(r);
+  if (!bowl) {
+    const c = Math.ceil(r) + 2;
+    bowl = art(c * 2, c * 2, c, c, (q) => {
+      for (let j = 0; j < c * 2; j++)
+        for (let i = 0; i < c * 2; i++) {
+          const [dx, dy] = [i + 0.5 - c, j + 0.5 - c];
+          const d = Math.hypot(dx, dy);
+          if (d > r + 1) continue;
+          const lit = dx + dy < -r * 0.2;
+          if (d > r) q.rect(i, j, 1, 1, K);
+          else if (d > r - 1) q.rect(i, j, 1, 1, lit ? '#e8fbff' : '#8fdcf4');
+          else
+            q.rect(
+              i,
+              j,
+              1,
+              1,
+              d > r - 2.6 && dx < -1 && dy < -1
+                ? 'rgba(255,255,255,0.75)'
+                : 'rgba(150,225,255,0.16)'
+            );
+        }
+      const w = Math.round(r * 0.75);
+      q.box(c - w, c + Math.round(r) - 2, w * 2, 3, '#b4bcc8', K);
+      q.rect(c - w + 1, c + Math.round(r) - 1, w, 1, '#f0f4ff');
+    });
+    bowls.set(r, bowl);
+  }
+  bowl(p, x, y, turn);
+}
+/** Two bottles and a nozzle, lying on its back. */
+const rocket = art(13, 9, 6, 7, (p) => {
+  p.box(1, 1, 9, 6, '#d8e0ee', K);
+  p.rect(2, 2, 7, 1, '#ffffff');
+  p.rect(2, 4, 7, 1, '#8791ab');
+  p.rect(2, 5, 7, 1, '#b4bed2');
+  p.rect(5, 1, 2, 6, '#e2443e');
+  p.rect(5, 2, 2, 1, '#ff8a6a');
+  p.box(0, 2, 2, 4, '#5d6683', K);
+  p.disc(10, 4, 1.4, '#ffc93d');
+});
+
 export function drawPet(p: Pen, pet: Pet, x: number, y: number) {
   const { g } = p;
   const { t, kind } = pet;
@@ -684,6 +784,17 @@ export function drawPet(p: Pen, pet: Pet, x: number, y: number) {
   g.save();
   g.translate(p.snap(x), p.snap(y));
   g.scale(pet.facing, 1);
+  // Leans into where it flies.
+  if (pet.suit) {
+    const { vx, vy } = pet;
+    g.translate(0, -8);
+    g.rotate(
+      Math.max(-0.7, Math.min(0.7, vy * 0.12)) * pet.suit +
+        Math.min(0.25, Math.abs(vx) * 0.06) * pet.suit +
+        Math.sin(t / 40) * 0.1 * pet.suit
+    );
+    g.translate(0, 8);
+  }
   // Paws to the rungs, nose to where it is going.
   if (pet.up > 0.02) {
     g.translate(2 * pet.up, -5 * pet.up);
@@ -743,7 +854,11 @@ export function drawPet(p: Pen, pet: Pet, x: number, y: number) {
         p.line(hip, from, foot, -1 - up, look.legs, 1);
         p.rect(foot - 0.5, -1 - up, paw, 1, look.paws);
       }
-  const lean = pet.air ? Math.max(-0.3, Math.min(0.3, pet.vy * 0.07)) : 0;
+  const lean = pet.suit
+    ? 0
+    : pet.air
+      ? Math.max(-0.3, Math.min(0.3, pet.vy * 0.07))
+      : 0;
   const piece = (
     made: Sprite,
     [ox, oy]: readonly [number, number],
@@ -770,6 +885,26 @@ export function drawPet(p: Pen, pet: Pet, x: number, y: number) {
     lean - down * (kind === 'cat' ? 0.85 : 0.3),
     1 + breath * 0.05
   );
+  if (pet.suit > 0) {
+    // Straps itself in; the fire comes out at the back.
+    const at = -look.leg - 6 - (1 - pet.suit) * 22;
+    const long = pet.push * 9 + (pet.push > 0.05 ? Math.sin(t * 1.3) * 1.5 : 0);
+    for (let i = 0; i < long; i++) {
+      const wide = 4 * (1 - i / long);
+      const hot = i / long;
+      p.rect(
+        -8 - i,
+        at - 2 - wide / 2,
+        1,
+        Math.max(1, wide),
+        hot < 0.35 ? '#fffbe0' : hot < 0.7 ? '#ffc848' : '#f07f2e'
+      );
+    }
+    g.save();
+    g.globalAlpha = Math.min(1, pet.suit * 3);
+    rocket(p, -1, at + 1);
+    g.restore();
+  }
   if (upright > 0.5) {
     // On its haunches, front paws together.
     p.round(-5, -5, 8, 6, 2, K);
@@ -800,6 +935,20 @@ export function drawPet(p: Pen, pet: Pet, x: number, y: number) {
         ? Math.sin(t * 0.35) * 0.16
         : (going ? Math.sin(stride * 2) * 0.05 : 0) + lean * 0.5
   );
+  if (pet.suit > 0) {
+    // Around all of its head, ears too.
+    const { width, height } = look.head(false);
+    const [ox, oy] = look.neck;
+    g.save();
+    g.globalAlpha = Math.min(1, pet.suit * 3);
+    helmet(
+      p,
+      hx + width / 2 - ox - 1,
+      headY + height / 2 - oy - 1 - (1 - pet.suit) * 26,
+      Math.round(Math.max(width, height) / 2 + 1)
+    );
+    g.restore();
+  }
   g.restore();
   if (sleeps) {
     const u = (t % 90) / 90;

@@ -1678,8 +1678,8 @@ export function bronify(p: Pen, s: MachineState) {
   for (const x of [-80, 80]) {
     speaker(p, x, 0);
     // The paper jumps out with every beat.
-    cones.small(p, x, -58, 0, 1 + thump * 0.08);
-    cones.large(p, x, -33, 0, 1 + thump * 0.09);
+    cones.small(p, x, -59, 0, 1 + thump * 0.08);
+    cones.large(p, x, -34, 0, 1 + thump * 0.09);
   }
   hoopStand(p, 0, 0);
   backboard(p, 0, -114);

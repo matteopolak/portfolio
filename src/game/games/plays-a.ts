@@ -470,10 +470,14 @@ export const claw: Rules = {
       if (x < 145) return LOW + (over - LOW) * clamp((x - 104) / 30, 0, 1);
       return over + ((got ? 56 : 74) - over) * clamp((x - 178) / 20, 0, 1);
     };
+    /** That far below the magnet, the way it points when it swings. */
+    const under = (far: number) => ({
+      x: arm.x - Math.sin(arm.turn) * (arm.y - 6 + far),
+      y: 6 + Math.cos(arm.turn) * (arm.y - 6 + far),
+    });
     /** Takes what is right under it, on the belt or on its way down. */
     const pull = () => {
-      const mx = arm.x - Math.sin(arm.turn) * 26;
-      const bottom = arm.y + HANG;
+      const { x: mx, y: bottom } = under(HANG);
       const near = (x: number, y: number) =>
         Math.abs(x - mx) < 15 && y - bottom > -8 && y - bottom < 22;
       const take = (kind: Good, x: number, y: number) => {
@@ -486,11 +490,11 @@ export const claw: Rules = {
         loose = undefined;
         return;
       }
-      const under = belt.findIndex(
+      const next = belt.findIndex(
         ({ x }) => x < END && x > 22 && near(x, BELT)
       );
-      if (under < 0) return;
-      const [it] = belt.splice(under, 1);
+      if (next < 0) return;
+      const [it] = belt.splice(next, 1);
       take(it.kind, it.x, BELT);
     };
     interface Loose {
@@ -631,9 +635,10 @@ export const claw: Rules = {
           s.sound.press();
           if (!power && got) {
             // Lets go of it, right where it hangs and as fast as it is.
+            const from = under(HANG);
             loose = {
-              x: arm.x - Math.sin(arm.turn) * 26 + got.dx,
-              y: arm.y + HANG + got.dy,
+              x: from.x + got.dx,
+              y: from.y + got.dy,
               vx: arm.vx * 0.6,
               vy: Math.max(0, arm.vy * 0.6),
               kind: got.kind,
@@ -760,16 +765,14 @@ export const claw: Rules = {
         }
 
         // Cab, cable and magnet.
-        const { x, y } = arm;
+        const { x } = arm;
         craneBack(p, x, -3);
         for (const side of [-1, 1]) {
           beltWheel(p, x + side * 14, -37, x / 5);
           p.line(x + side * 14, -33, x + side * 14, -30, K, 4);
           p.line(x + side * 14, -33, x + side * 14, -30, '#98a0b4', 2);
         }
-        const hang = y - 6;
-        const gx = x - Math.sin(arm.turn) * hang;
-        const gy = 6 + Math.cos(arm.turn) * hang;
+        const { x: gx, y: gy } = under(0);
         p.line(x, 8, gx, gy, K, 4);
         p.line(x, 8, gx, gy, '#c4cad8', 2);
         const it = got;
@@ -783,18 +786,21 @@ export const claw: Rules = {
           it && (() => crates[it.kind](p, it.dx, HANG + it.dy))
         );
         // Its pull, for as long as nothing hangs on it.
-        if (arm.on > 0.3 && !it)
+        if (arm.on > 0.3 && !it) {
+          p.g.save();
+          p.g.translate(p.snap(gx), p.snap(gy));
+          p.g.rotate(arm.turn);
           for (let i = 0; i < 3; i++) {
             const u = (s.t / 34 + i / 3) % 1;
             const wide = 5 + (1 - u) * 5;
-            const py = gy + 14 + (1 - u) * 17;
-            p.g.save();
+            const far = 14 + (1 - u) * 17;
             p.g.globalAlpha = Math.sin(u * Math.PI) * 0.8;
-            p.rect(gx - wide + 2, py + 1, wide * 2 - 4, 1, '#7ad3e8');
+            p.rect(2 - wide, far + 1, wide * 2 - 4, 1, '#7ad3e8');
             for (const side of [-1, 1])
-              p.rect(gx + side * wide - 1, py, 2, 1, '#d8f6ff');
-            p.g.restore();
+              p.rect(side * wide - 1, far, 2, 1, '#d8f6ff');
           }
+          p.g.restore();
+        }
         if (loose && !fallsIn) {
           const it2 = loose;
           p.at(it2.x, it2.y - 13, () => {

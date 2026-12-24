@@ -7,7 +7,8 @@
 import type { Brand } from '../art/buttons.ts';
 import type { Matter, Sound } from '../engine/audio.ts';
 import { at, isSolid, MAP_H, MAP_W, SKY, Tile } from '../world/generate.ts';
-import type { Doll, Pose } from '../art/hero.ts';
+import { drawHold, paintBay } from '../art/bay.ts';
+import { bootFire, type Doll, type Pose } from '../art/hero.ts';
 import type { Light } from '../engine/light.ts';
 import { art, blink, CREAM, ease, K } from '../engine/parts.ts';
 import { hash, noise, type Pen, T } from '../engine/pix.ts';
@@ -32,47 +33,6 @@ const GROUND = SKY * T;
 
 /* --- The room --------------------------------------------------------- */
 
-/** One big fan in the wall, and rails up to the roof behind the machine. */
-function hangar(p: Pen, r: () => number, mx: number) {
-  for (const side of [-1, 1]) {
-    const x = mx + side * 74;
-    p.box(x - 7, 26, 14, 200, '#2c3648', '#0e131c', '#46546c', '#1c2432');
-    for (let y = 34; y < 220; y += 18) {
-      p.line(x - 5, y, x + 5, y + 16, '#46546c');
-      p.line(x + 5, y, x - 5, y + 16, '#1c2432');
-    }
-  }
-  const fx = mx - 188;
-  p.disc(fx, 118, 46, '#0e131c');
-  p.disc(fx, 118, 43, '#2c3648');
-  p.disc(fx, 118, 37, '#0c1018');
-  for (let k = 0; k < 5; k++) {
-    const a = (k / 5) * Math.PI * 2 + 0.3;
-    for (let d = 5; d < 35; d++)
-      p.disc(
-        fx + Math.cos(a + d * 0.012) * d,
-        118 + Math.sin(a + d * 0.012) * d,
-        2 + d * 0.13,
-        '#34415a'
-      );
-  }
-  p.disc(fx, 118, 8, '#0e131c');
-  p.disc(fx, 118, 6, '#46546c');
-  // A plan of it on the wall, a little crooked by now.
-  const bx = mx + 146;
-  p.box(bx, 84, 78, 58, '#24508a', '#0e131c', '#4a80c0', '#163660');
-  for (let i = 1; i < 6; i++) p.rect(bx + i * 13, 87, 1, 52, '#2f609c');
-  for (let i = 1; i < 4; i++) p.rect(bx + 2, 84 + i * 14, 74, 1, '#2f609c');
-  p.line(bx + 39, 90, bx + 28, 112, '#cfe4ff');
-  p.line(bx + 39, 90, bx + 50, 112, '#cfe4ff');
-  p.line(bx + 28, 112, bx + 50, 112, '#cfe4ff');
-  p.line(bx + 28, 112, bx + 28, 128, '#cfe4ff');
-  p.line(bx + 50, 112, bx + 50, 128, '#cfe4ff');
-  p.line(bx + 28, 128, bx + 50, 128, '#cfe4ff');
-  for (const x of [31, 39, 47])
-    p.line(bx + x, 129, bx + x + (r() - 0.5) * 4, 136, '#ffc93d');
-}
-
 regionById.set('bay', {
   id: 'bay',
   kind: 'lair',
@@ -90,7 +50,7 @@ regionById.set('bay', {
   platform: ['#ffe08a', '#c8842c', '#6b4128'],
   gimmick: 'ledge',
   signs: [],
-  scene: hangar,
+  scene: paintBay,
   output: { glyphs: [], color: CREAM },
 });
 
@@ -1301,6 +1261,13 @@ export class Ride {
     if (!this.launch) {
       const { x: bx, y: by } = this.base;
       drawPit(p, bx - x, by - y, this.pit.bay, this.pit.hot);
+      const gone =
+        phase === 'rest' || phase === 'climb'
+          ? 0
+          : phase === 'start'
+            ? Math.min(1, this.t / 70)
+            : 1;
+      p.at(bx - x, by - y, () => drawHold(p, gone, t));
     }
     if (!blown) drawPuffs(p, this.smoke, x, y);
     const { off } = this;
@@ -1480,21 +1447,7 @@ export class Ride {
       g.save();
       g.scale(hero.facing, 1);
       g.rotate(hero.spin);
-      for (const side of [-2.5, 1.5]) {
-        const long =
-          this.boots *
-          (6 + Math.sin(t * 55 + side) * 2 + Math.sin(t * 31) * 1.5);
-        for (let i = 0; i < long; i++) {
-          const wide = 4 * (1 - i / long);
-          const c =
-            i < long * 0.35
-              ? '#fffbe0'
-              : i < long * 0.7
-                ? '#ffc848'
-                : '#f07f2e';
-          p.rect(side + 0.5 - wide / 2, 8 + i, Math.max(1, wide), 1.2, c);
-        }
-      }
+      bootFire(p, 8, this.boots, t);
       g.restore();
     }
     doll.draw(p, 0, 8, {

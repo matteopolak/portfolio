@@ -85,10 +85,12 @@ export class Litter extends System {
       const dy = me.y - 34 + Math.sin(t * 1.1 + 1) * 7 - bot.y;
       const far = Math.hypot(dx, dy) || 1;
       const push = Math.max(0, Math.min(0.2, (far - 7) * 0.0032));
-      bot.vx = (bot.vx + (dx / far) * push) * 0.955;
-      bot.vy = (bot.vy + (dy / far) * push) * 0.955;
-      bot.x += bot.vx;
-      bot.y += bot.vy + Math.sin(t * 5) * 0.12;
+      if (!this.friends.floating) {
+        bot.vx = (bot.vx + (dx / far) * push) * 0.955;
+        bot.vy = (bot.vy + (dy / far) * push) * 0.955;
+        bot.x += bot.vx;
+        bot.y += bot.vy + Math.sin(t * 5) * 0.12;
+      }
       // Looks where it flies, and at him when it has nowhere to go.
       const look = Math.abs(bot.vx) > 0.35 ? bot.vx : me.x - bot.x;
       if (Math.abs(look) > (Math.abs(bot.vx) > 0.35 ? 0 : 12))
