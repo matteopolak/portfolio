@@ -39,6 +39,7 @@ import {
   type Platform,
 } from './platforms.ts';
 import { regionById } from './regions.ts';
+import { ROOM_W } from './rooms.ts';
 import { paintSign } from './signs.ts';
 import { inks, loadSprites, type SpriteName, type Sprites } from './sprites.ts';
 import { camp, Surface, wares } from './surface.ts';
@@ -62,6 +63,7 @@ export interface Events {
   save(save: Save): void;
   /** Opens the log book, at an entry if there is one. */
   log(entry?: string): void;
+  map(): void;
 }
 
 const newSave = (): Save => ({
@@ -147,6 +149,17 @@ interface Prop {
   done: boolean;
 }
 
+/** What the map shows of one room. */
+export interface Room {
+  id: string;
+  name: string;
+  col: number;
+  row: number;
+  seen: boolean;
+  run: boolean;
+  here: boolean;
+}
+
 interface Wall {
   sprite: Sprite;
   x: number;
@@ -174,6 +187,8 @@ interface Machine {
   since: number;
   count: number;
   cooldown: number;
+  /** Middle of the teleporter. */
+  pad: number;
 }
 
 const HALF = 4;
@@ -207,6 +222,10 @@ export class Game {
   readonly save: Save;
   readonly sound = new Sound();
   touch = false;
+  /** The mouse, as a share of the picture, once it has moved. */
+  cursor?: { x: number; y: number };
+  /** The touch stick, up to 1 long, while it is held. */
+  aim?: { x: number; y: number };
   /** Stops the clock, for when the log book is open. */
   paused = false;
 
@@ -350,6 +369,8 @@ export class Game {
         since: 1e6,
         count: region.id === 'core' && this.save.merged ? 1 : 0,
         cooldown: 0,
+        // On the side of the room's other half, past anything on show.
+        pad: x + (place.machine - place.x > ROOM_W ? -144 : 144),
       });
       this.hang(region.signs[0], region, x, (place.y + 2) * T + 22);
       const spots = pedestals.get(region.id) ?? [];
@@ -587,21 +608,118 @@ export class Game {
   warp(id: string) {
     const machine = this.machines.find(({ region }) => region.id === id);
     if (!machine) return;
-    const side =
-      machine.place.machine * T - machine.place.x * T > (REGION_W * T) / 2
-        ? -1
-        : 1;
-    this.spawn = { x: machine.x + side * 126, y: machine.y };
+    const side = Math.sign(machine.pad - machine.x);
+    this.spawn = { x: machine.pad, y: machine.y };
+    this.arrive(-side);
+  }
+
+  /** Back to the camp. */
+  home() {
+    this.spawn = { x: this.ex + camp.start, y: GROUND };
+    this.arrive(-1);
+  }
+
+  private arrive(facing: number) {
     Object.assign(this.me, this.spawn, {
       vx: 0,
       vy: 0,
-      facing: -side,
+      facing,
+      dead: 0,
+      hp: Math.max(1, this.me.hp),
       climbing: false,
       on: undefined,
     });
     this.tour = undefined;
     this.place = undefined;
+    this.boss.sleep();
     this.snap();
+    this.sound.find();
+    this.burst(this.me.x, this.me.y - 8, 18, ['#8fffe0', '#fff4dc'], 2.4);
+  }
+
+  /** Every room, row by row, and where the hero is as a share of the map. */
+  map() {
+    const rooms = this.world.places.flatMap((place, i): Room[] =>
+      place.filler
+        ? []
+        : [
+            {
+              id: place.id,
+              name: this.region(place.id).name,
+              col: i % 3,
+              row: Math.floor(i / 3),
+              seen: this.save.seen.includes(place.id),
+              run:
+                place.id === 'core'
+                  ? this.save.merged
+                  : this.save.run.includes(place.id),
+              here: this.place === place,
+            },
+          ]
+    );
+    return {
+      rooms,
+      x: this.me.x / (MAP_W * T),
+      y: (this.me.y - 8 - GROUND) / (ROWS * REGION_H * T),
+    };
+  }
+
+  /** One room as it is right now, four pixels to a tile. */
+  drawRoom(canvas: HTMLCanvasElement, id: string) {
+    const place = this.world.places.find((p) => p.id === id && !p.filler);
+    if (!place) return;
+    const region = this.region(id);
+    const size = 4;
+    canvas.width = REGION_W * size;
+    canvas.height = REGION_H * size;
+    const pen = new Pen(context(canvas));
+    pen.rect(0, 0, canvas.width, canvas.height, region.back[3]);
+    const tileAt = (x: number, y: number) =>
+      this.world.tiles[at(place.x + x, place.y + y)];
+    for (let y = 0; y < REGION_H; y++)
+      for (let x = 0; x < REGION_W; x++) {
+        const tile = tileAt(x, y);
+        const px = x * size;
+        const py = y * size;
+        if (isSolid(tile)) {
+          const open = y > 0 && !isSolid(tileAt(x, y - 1));
+          pen.rect(
+            px,
+            py,
+            size,
+            size,
+            region.rock[(x * 7 + y * 3) % 5 ? 1 : 2]
+          );
+          if (open) pen.rect(px, py, size, 1, region.edge[0]);
+          if (tile === Tile.ore) pen.rect(px + 1, py + 1, 2, 2, '#5ec26a');
+        } else if (tile === Tile.ledge)
+          pen.rect(px, py, size, 2, region.platform[1]);
+        else if (tile === Tile.ladder) {
+          pen.rect(px, py, size, size, '#8a5a34');
+          pen.rect(px + 1, py + 1, 2, 3, region.back[2]);
+        } else if (tile === Tile.spikes)
+          pen.rect(px + 1, py + 1, 2, 3, '#d7dbe6');
+        else if (tile === Tile.liquid) pen.rect(px, py + 1, size, 3, '#f0662e');
+      }
+    for (const run of this.world.runs)
+      if (run.region === id)
+        pen.rect(
+          (run.x - place.x) * size,
+          (run.y - place.y) * size,
+          run.length * size,
+          2,
+          region.platform[0]
+        );
+    const mx = (place.machine - place.x) * size;
+    pen.box(
+      mx - 9,
+      14 * size - 20,
+      18,
+      20,
+      region.cloth[0],
+      inks.k,
+      region.glow
+    );
   }
 
   private snap() {
@@ -1214,6 +1332,15 @@ export class Game {
         return;
       }
     }
+    if (
+      this.machines.some(
+        (m) => Math.abs(me.x - m.pad) < 10 && Math.abs(me.y - m.y) < 6
+      )
+    ) {
+      this.hint = 'Teleport';
+      if (use) this.events.map();
+      if (use || this.blocks === 0) return;
+    }
     const machine = this.machines.find(
       (m) => Math.abs(me.x - m.x) < 66 && Math.abs(me.y - m.y) < 40
     );
@@ -1227,20 +1354,63 @@ export class Game {
     }
     if (!use) return;
     if (this.blocks > 0) this.lay();
-    else if (this.has('paint')) {
-      this.bits.push({
-        x: me.x + me.facing * 8,
-        y: me.y - 9,
-        vx: me.facing * 3.6,
-        vy: this.held.has('up') ? -3.6 : -0.8,
-        life: 90,
-        color: '#e0508a',
-        size: 5,
-        value: 0,
-        ghost: false,
-        text: 'paint',
-      });
-      this.sound.bounce();
+    else if (this.has('paint')) this.toss();
+  }
+
+  /** Paint is what the use button would do right now. */
+  get aims() {
+    return (
+      this.has('paint') &&
+      this.blocks === 0 &&
+      !this.me.dead &&
+      (!this.hint || this.hint === 'dig')
+    );
+  }
+
+  /** Where paint goes, from the hero: the stick, the cursor, or straight on. */
+  private throwTo() {
+    const { me, aim, cursor } = this;
+    let to = { x: me.facing * 90, y: this.held.has('up') ? -70 : 0 };
+    if (aim) to = { x: aim.x * 170, y: aim.y * 170 };
+    else if (cursor)
+      to = {
+        x: this.cam.x + cursor.x * this.w - me.x,
+        y: this.cam.y + cursor.y * this.h - me.y + 9,
+      };
+    // The arc that gets there: a steady pace, and as much lift as gravity takes.
+    const ticks = Math.max(8, Math.min(70, Math.hypot(to.x, to.y) / 4.6));
+    const vx = to.x / ticks;
+    const vy = to.y / ticks - 0.075 * (ticks + 1);
+    const slow = Math.min(1, 8 / Math.hypot(vx, vy));
+    return { x: me.x, y: me.y - 9, vx: vx * slow, vy: vy * slow };
+  }
+
+  toss() {
+    const from = this.throwTo();
+    const { me } = this;
+    if (from.vx) me.facing = Math.sign(from.vx);
+    this.bits.push({
+      ...from,
+      life: 120,
+      color: '#e0508a',
+      size: 5,
+      value: 0,
+      ghost: false,
+      text: 'paint',
+    });
+    this.sound.bounce();
+  }
+
+  /** The dotted arc while the stick is held. */
+  private drawAim(x: number, y: number) {
+    const dot = this.throwTo();
+    for (let i = 1; i < 60; i++) {
+      dot.vy = Math.min(5, dot.vy + 0.15);
+      dot.x += dot.vx;
+      dot.y += dot.vy;
+      if (isSolid(this.tile(dot.x, dot.y))) break;
+      if (i % 4 === 0)
+        this.pen.box(dot.x - x - 1, dot.y - y - 1, 3, 3, '#ff9ac0', inks.k);
     }
   }
 
@@ -1516,6 +1686,7 @@ export class Game {
         g.drawImage(wall.sprite, wall.x - x, wall.y - y);
       }
     for (const m of this.machines) {
+      if (seen(m.pad, m.y)) this.drawPad(m, x, y, t, lights);
       if (!seen(m.x, m.y - 60, 130)) continue;
       const jolt =
         m.since < 0.4 && !this.calm ? Math.round(Math.sin(m.since * 60)) : 0;
@@ -1630,7 +1801,40 @@ export class Game {
         power: 0.5,
       });
     if (y + h > GROUND) this.darkness.draw(g, x, y, this.ambient, lights);
+    if (this.aim && this.aims) this.drawAim(x, y);
     this.drawAbove(x, y);
+  }
+
+  private drawPad(
+    m: Machine,
+    x: number,
+    y: number,
+    t: number,
+    lights: Light[]
+  ) {
+    const { pen } = this;
+    const px = m.pad - x;
+    const py = m.y - y;
+    const lit = this.save.seen.includes(m.region.id);
+    pen.box(px - 13, py - 4, 26, 4, '#5a5468', inks.k, '#8d93a6');
+    pen.rect(px - 9, py - 5, 18, 2, lit ? '#8fffe0' : '#2b4a4e');
+    if (!lit) return;
+    pen.g.save();
+    for (let i = 0; i < 3; i++) {
+      const v = (t * 0.5 + i / 3) % 1;
+      pen.g.globalAlpha = Math.sin(v * Math.PI) * 0.7;
+      pen.rect(px - 8 + v * 2, py - 7 - v * 22, 16 - v * 4, 1, '#8fffe0');
+    }
+    pen.g.globalAlpha = 0.12;
+    pen.rect(px - 8, py - 30, 16, 25, '#8fffe0');
+    pen.g.restore();
+    lights.push({
+      x: m.pad,
+      y: m.y - 12,
+      r: 46,
+      color: [143, 255, 224],
+      power: 0.5,
+    });
   }
 
   private drawProp(
@@ -1836,7 +2040,7 @@ export class Game {
           '#ffffff',
           '#c8b89a'
         );
-        pen.text(key, left + 5, py - 38 + press, inks.k, { align: 'center' });
+        pen.text(key, left + 5, py - 37 + press, inks.k, { align: 'center' });
       }
       if (label)
         pen.text(label, left + kw + 2, py - 38, '#fff4dc', {

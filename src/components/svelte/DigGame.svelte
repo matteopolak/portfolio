@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { Action, Game, Save } from '../../game/game.ts';
+  import GameMap from './GameMap.svelte';
   import LogBook, { type LogSection } from './LogBook.svelte';
 
   const {
@@ -14,6 +15,7 @@
   let ready = $state(false);
   let open = $state(false);
   let entry = $state('');
+  let map = $state<ReturnType<Game['map']>>();
   let muted = $state(false);
   let touch = $state(false);
   let px = $state(2);
@@ -77,6 +79,18 @@
     history.replaceState(null, '', location.pathname + location.search);
   }
 
+  function unfold() {
+    if (!game || open) return;
+    game.paused = true;
+    game.releaseAll();
+    map = game.map();
+  }
+
+  function fold() {
+    map = undefined;
+    if (game) game.paused = false;
+  }
+
   function follow() {
     const id = decodeURIComponent(location.hash.slice(1));
     if (id === 'log') show();
@@ -84,7 +98,8 @@
   }
 
   function key(event: KeyboardEvent, down: boolean) {
-    if (!game || open || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (!game || open || map || event.ctrlKey || event.metaKey || event.altKey)
+      return;
     const { target } = event;
     // Links and buttons keep their own keys.
     if (
@@ -94,7 +109,8 @@
     )
       return;
     if (down && !event.repeat && event.code === 'KeyL') return show();
-    if (down && !event.repeat && event.code === 'KeyM') return mute();
+    if (down && !event.repeat && event.code === 'KeyM') return unfold();
+    if (down && !event.repeat && event.code === 'KeyN') return mute();
     const action = keys[event.code];
     if (!action) return;
     event.preventDefault();
@@ -106,6 +122,9 @@
     muted = !muted;
     if (game) game.sound.muted = muted;
   }
+
+  /** Set once the game's code is here: a new cave, from what was saved. */
+  let begin: ((stored?: Partial<Save>) => void) | undefined;
 
   onMount(() => {
     let gone = false;
@@ -121,30 +140,36 @@
         document.fonts.load('20px "Dig Head"'),
       ]);
       if (gone) return;
-      const stored = read();
-      game = new Game(
-        canvas,
-        name,
-        {
-          save(next) {
-            save = {
-              ...next,
-              seen: [...next.seen],
-              run: [...next.run],
-              trophies: [...next.trophies],
-            };
-            try {
-              localStorage.setItem(STORE, JSON.stringify(next));
-            } catch {
-              // Blocked storage: progress lasts as long as the page.
-            }
+      begin = (stored) => {
+        game?.stop();
+        game = new Game(
+          canvas,
+          name,
+          {
+            save(next) {
+              save = {
+                ...next,
+                seen: [...next.seen],
+                run: [...next.run],
+                trophies: [...next.trophies],
+              };
+              try {
+                localStorage.setItem(STORE, JSON.stringify(next));
+              } catch {
+                // Blocked storage: progress lasts as long as the page.
+              }
+            },
+            log: show,
+            map: unfold,
           },
-          log: show,
-        },
-        stored
-      );
-      game.touch = touch;
-      save = game.save;
+          stored
+        );
+        game.touch = touch;
+        game.sound.muted = muted;
+        save = game.save;
+        game.start();
+        if (import.meta.env.DEV) Object.assign(window, { dig: game });
+      };
       sketch = sketches.drawSketch;
       const resize = () => {
         if (!game) return;
@@ -153,12 +178,11 @@
         const ratio = window.devicePixelRatio || 1;
         px = Math.max(1, Math.round(Math.min(size, 2) * ratio)) / ratio;
       };
+      begin(read());
       resize();
       window.addEventListener('resize', resize, { signal });
       ready = true;
       document.documentElement.classList.add('digging');
-      game.start();
-      if (import.meta.env.DEV) Object.assign(window, { dig: game });
       follow();
     };
     void boot();
@@ -188,6 +212,11 @@
     canvas.addEventListener(
       'pointermove',
       (event) => {
+        if (game && event.pointerType === 'mouse')
+          game.cursor = {
+            x: event.offsetX / canvas.clientWidth,
+            y: event.offsetY / canvas.clientHeight,
+          };
         if (!drag || !game) return;
         const scale = canvas.width / canvas.clientWidth;
         const dx = event.clientX - drag.x;
@@ -208,6 +237,43 @@
       document.documentElement.classList.remove('digging');
     };
   });
+
+  let stick = $state<{ x: number; y: number; dx: number; dy: number }>();
+
+  /** The use button: with paint in hand, holding it brings up a stick to aim. */
+  function aimer(node: HTMLElement) {
+    const reach = () => 30 * px;
+    const down = (event: PointerEvent) => {
+      event.preventDefault();
+      node.setPointerCapture(event.pointerId);
+      if (!game?.aims) return game?.press('use');
+      game.sound.wake();
+      stick = { x: event.clientX, y: event.clientY, dx: 0, dy: 0 };
+    };
+    const move = (event: PointerEvent) => {
+      if (!stick || !game) return;
+      const dx = event.clientX - stick.x;
+      const dy = event.clientY - stick.y;
+      const far = Math.hypot(dx, dy);
+      const short = Math.min(1, reach() / (far || 1));
+      stick = { ...stick, dx: dx * short, dy: dy * short };
+      // A small wobble is still a plain tap.
+      game.aim =
+        far > 8 ? { x: stick.dx / reach(), y: stick.dy / reach() } : undefined;
+    };
+    const up = (event: PointerEvent) => {
+      game?.release('use');
+      if (!stick) return;
+      stick = undefined;
+      if (event.type === 'pointerup' && game?.aims) game.toss();
+      if (game) game.aim = undefined;
+    };
+    node.addEventListener('pointerdown', down);
+    node.addEventListener('pointermove', move);
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
+      node.addEventListener(type, up as EventListener);
+    node.addEventListener('contextmenu', (event) => event.preventDefault());
+  }
 
   /** A touch button: held for as long as the finger is on it. */
   function pad(node: HTMLElement, action: Action) {
@@ -233,6 +299,9 @@
   ></canvas>
   <h1>{name}</h1>
   <nav aria-label="Primary navigation">
+    {#if ready}
+      <button type="button" onclick={unfold}>Map</button>
+    {/if}
     <a
       href="#log"
       onclick={(event) => {
@@ -245,7 +314,7 @@
     <a href="/projects">Projects</a>
     <a href="/resume.pdf">Résumé</a>
   </nav>
-  {#if ready && touch && !open}
+  {#if ready && touch && !open && !map}
     <div class="pad moves">
       <button type="button" class="up" use:pad={'up'} aria-label="Up">↑</button>
       <button type="button" class="left" use:pad={'left'} aria-label="Left"
@@ -259,12 +328,40 @@
       >
     </div>
     <div class="pad acts">
-      <button type="button" class="use" use:pad={'use'}>use</button>
+      <button type="button" class="use" use:aimer>use</button>
       <button type="button" class="hit" use:pad={'dig'}>dig</button>
       <button type="button" class="hop" use:pad={'jump'}>jump</button>
     </div>
+    {#if stick}
+      <div class="stick" style:left={`${stick.x}px`} style:top={`${stick.y}px`}>
+        <i style:translate={`${stick.dx}px ${stick.dy}px`}></i>
+      </div>
+    {/if}
   {/if}
 </div>
+
+{#if map}
+  <GameMap
+    {map}
+    {px}
+    draw={(node, id) => game?.drawRoom(node, id)}
+    onclose={fold}
+    onwarp={(id) => {
+      if (id) game?.warp(id);
+      else game?.home();
+      fold();
+    }}
+    onrestart={() => {
+      try {
+        localStorage.removeItem(STORE);
+      } catch {
+        // Nothing was kept.
+      }
+      fold();
+      begin?.();
+    }}
+  />
+{/if}
 
 <LogBook
   {sections}
@@ -334,7 +431,14 @@
     display: flex;
     gap: calc(var(--px) * 9);
   }
-  nav a {
+  nav button {
+    padding: 0;
+    font: inherit;
+    cursor: pointer;
+    background: none;
+    border: 0;
+  }
+  nav :is(a, button) {
     color: #fff4dc;
     text-decoration: none;
     text-shadow:
@@ -347,10 +451,10 @@
       var(--px) calc(var(--px) * -1) 0 #17111f,
       calc(var(--px) * -1) calc(var(--px) * -1) 0 #17111f;
   }
-  nav a:hover {
+  nav :is(a, button):hover {
     color: #ffc93d;
   }
-  nav a:focus-visible {
+  nav :is(a, button):focus-visible {
     outline: var(--px) solid #ffc93d;
     outline-offset: var(--px);
   }
@@ -392,6 +496,24 @@
   }
   .hop {
     grid-area: hop;
+  }
+  .stick {
+    position: absolute;
+    width: calc(var(--px) * 72);
+    height: calc(var(--px) * 72);
+    margin: calc(var(--px) * -36);
+    pointer-events: none;
+    background: rgb(23 17 31 / 0.45);
+    border: var(--px) solid #fff4dc;
+    border-radius: 50%;
+  }
+  .stick i {
+    position: absolute;
+    inset: calc(var(--px) * 22);
+    background: #e0508a;
+    border: var(--px) solid #17111f;
+    border-radius: 50%;
+    box-shadow: inset 0 calc(var(--px) * 2) 0 #ff9ac0;
   }
   .pad button {
     height: calc(var(--px) * 30);

@@ -17,19 +17,19 @@ export const MAP_W = REGION_W * COLS;
 export const SKY = 24;
 
 /**
- * Rows from new to old. The first of a row stays in the middle. A row of two
- * has solid ground where the third would be.
+ * Rows from new to old. The first of a row stays in the middle. A shorter row
+ * has solid ground where the others would be.
  */
 export const strata: readonly (readonly string[])[] = [
-  ['mai-swe', 'minecraft', 'jai'],
-  ['shopify-swe', 'uoplan', 'bronify'],
-  ['solace-swe', 'owl', 'wary'],
-  ['splat', 'grill', 'axum-codec'],
-  ['miner', 'ira', 'basket'],
-  ['ciena-swe', 'crave', 'quasi'],
-  ['moonqwake', 'noteboard', 'statpixel'],
-  ['baerscript', 'name-index', 'jukebox'],
-  ['core', 'stock-predict'],
+  ['mai-swe', 'minecraft', 'uoplan'],
+  ['shopify-swe', 'bronify', 'owl'],
+  ['solace-swe', 'wary', 'splat'],
+  ['axum-codec', 'grill', 'ira'],
+  ['miner', 'basket', 'crave'],
+  ['ciena-swe', 'quasi', 'moonqwake'],
+  ['noteboard', 'statpixel', 'name-index'],
+  ['baerscript', 'jukebox', 'stock-predict'],
+  ['core'],
 ];
 
 export const ROWS = strata.length;

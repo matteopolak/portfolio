@@ -117,7 +117,7 @@ test('things are inside their region and in the open', () => {
 });
 
 /** In the log book, but left out of the cave. */
-const logOnly = new Set(['thearchon']);
+const logOnly = new Set(['jai', 'thearchon']);
 
 test('every job and project has a region', () => {
   const ids = strata.flat();
