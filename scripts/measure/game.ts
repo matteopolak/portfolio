@@ -151,11 +151,15 @@ if (flags.has('profile')) {
 await watch(page, 'title', 5000);
 await page.keyboard.press('Space');
 await watch(page, 'surface', 4000);
-await page.keyboard.down('ArrowLeft');
-await watch(page, 'walk', 3500);
-await page.keyboard.up('ArrowLeft');
+await page.keyboard.down('ArrowRight');
+await watch(page, 'walk', 2500);
+await page.keyboard.up('ArrowRight');
+// Down takes hold of the ladder on the way back.
 await page.keyboard.down('ArrowDown');
-await watch(page, 'ladder', 9000);
+await page.keyboard.down('ArrowLeft');
+await page.waitForTimeout(6000);
+await page.keyboard.up('ArrowLeft');
+await watch(page, 'ladder', 6000);
 await page.keyboard.up('ArrowDown');
 await watch(page, 'cave', 5000);
 if (flags.has('profile')) await profile(session);

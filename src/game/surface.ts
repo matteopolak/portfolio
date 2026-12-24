@@ -174,7 +174,7 @@ export class Surface {
     if (w !== this.sky.width) this.hills = undefined;
     this.room = room;
     this.sky = makeCanvas(w, GROUND + 24);
-    const g = context(this.sky);
+    const g = context(this.sky, false, false);
     const image = g.createImageData(w, GROUND + 24);
     const { data } = image;
     const colors = bands.map(([y, c]) => [y + 150, rgb(c)] as const);
@@ -261,17 +261,56 @@ export class Surface {
       touch: boolean;
       /** A controller is in use. */
       pad: boolean;
+      /** The part of it that is on the screen. */
+      left: number;
+      right: number;
     }
   ) {
+    const seen = (x: number, half: number) =>
+      x + half > state.left && x - half < state.right;
     const s = camp.trophies;
-    cabinet(p, s, 0);
-    for (let i = 0; i < trophyIds.length; i++)
-      cup(p, sprites, s - 23.5 + (i % 4) * 16, i < 4 ? -28 : -10, t, i);
-    p.at(camp.tent, 0, () => tent(p, t));
-    p.at(camp.fire, 0, () => fire(p, t));
-    // How to play, painted on a board.
-    const k = camp.keys;
-    board(p, k, 0);
+    if (seen(s, 60)) {
+      cabinet(p, s, 0);
+      for (let i = 0; i < trophyIds.length; i++)
+        cup(p, sprites, s - 23.5 + (i % 4) * 16, i < 4 ? -28 : -10, t, i);
+    }
+    if (seen(camp.tent, 70)) p.at(camp.tent, 0, () => tent(p, t));
+    if (seen(camp.fire, 60)) p.at(camp.fire, 0, () => fire(p, t));
+    if (seen(camp.keys, 80)) this.drawKeys(p, state.touch, state.pad);
+    if (seen(camp.shop, 90)) p.at(camp.shop, 0, () => shop(p, t, state.goods));
+    if (!seen(camp.mail, 40)) return;
+    p.at(camp.mail, 0, () => mailbox(p, state.mail));
+    // Makes room for the hint.
+    p.text('contact', camp.mail, -58, '#fff4dc', {
+      alpha: Math.max(0, Math.min(1, 1 - state.mail * 1.5)),
+      align: 'center',
+      outline: '#3b2350',
+    });
+  }
+
+  /** The board with the keys on it, as it was painted last. */
+  private keys?: { for: string; picture: HTMLCanvasElement };
+
+  private drawKeys(pen: Pen, touch: boolean, pad: boolean) {
+    const { fine } = pen;
+    const [w, h, x, y] = [160, 130, 80, 122];
+    const what = `${fine} ${touch} ${pad}`;
+    if (this.keys?.for !== what) {
+      const picture = makeCanvas(w * fine, h * fine);
+      const g = context(picture);
+      g.scale(fine, fine);
+      g.translate(x, y);
+      const p = new Pen(g);
+      p.fine = fine;
+      this.paintKeys(p, touch, pad);
+      this.keys = { for: what, picture };
+    }
+    pen.g.drawImage(this.keys.picture, pen.snap(camp.keys) - x, -y, w, h);
+  }
+
+  /** How to play, painted on a board. */
+  private paintKeys(p: Pen, touch: boolean, pad: boolean) {
+    board(p, 0, 0);
     const key = (x: number, y: number, label: string) => {
       const w = p.width(label) + 6;
       p.box(x, y, w, 11, '#fff4dc', '#17111f', '#ffffff', '#c8b89a');
@@ -279,7 +318,7 @@ export class Surface {
       return x + w + 3;
     };
     const rows = [0, 1, 2, 3, 4].map((i) => i * ROW - 97);
-    if (state.touch) {
+    if (touch) {
       const lines = [
         'Drag to walk,',
         'further to run.',
@@ -288,18 +327,18 @@ export class Surface {
         'Pinch to zoom.',
       ];
       lines.forEach((line, i) =>
-        p.text(line, k, rows[i], '#4a2a1c', { align: 'center' })
+        p.text(line, 0, rows[i], '#4a2a1c', { align: 'center' })
       );
     } else {
-      const says = (x: number, y: number, pad: string, text: string) => {
-        const next = x + drawButton(p, x, y, pad) + 3;
+      const says = (x: number, y: number, button: string, text: string) => {
+        const next = x + drawButton(p, x, y, button) + 3;
         p.text(text, next, y, '#4a2a1c');
       };
       // Two columns, five rows.
-      const [a, b] = [k - 56, k + (state.pad ? 4 : 9)];
+      const [a, b] = [-56, pad ? 4 : 9];
       const types = (x: number, y: number, label: string, text: string) =>
         p.text(text, key(x, y, label), y, '#4a2a1c');
-      if (state.pad) {
+      if (pad) {
         says(a, rows[0], 'A', 'jump');
         says(b, rows[0], 'X', 'dig');
         says(a, rows[1], 'RB', 'run');
@@ -309,7 +348,7 @@ export class Surface {
         says(a, rows[3], 'start', 'map');
         says(b, rows[3], 'LT', 'swap');
         says(a, rows[4], 'back', 'log');
-        drawPad(p, k + 30, rows[4]);
+        drawPad(p, 30, rows[4]);
       } else {
         types(a, rows[0], 'shift', 'run');
         drawMouse(p, b, rows[0] - 1);
@@ -321,16 +360,8 @@ export class Surface {
         types(a, rows[3], 'M', 'map');
         types(b, rows[3], 'Q', 'swap');
         types(a, rows[4], 'L', 'log');
-        drawPad(p, k + 30, rows[4]);
+        drawPad(p, 30, rows[4]);
       }
     }
-    p.at(camp.shop, 0, () => shop(p, t, state.goods));
-    p.at(camp.mail, 0, () => mailbox(p, state.mail));
-    // Makes room for the hint.
-    p.text('contact', camp.mail, -58, '#fff4dc', {
-      alpha: Math.max(0, Math.min(1, 1 - state.mail * 1.5)),
-      align: 'center',
-      outline: '#3b2350',
-    });
   }
 }
