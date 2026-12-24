@@ -23,12 +23,12 @@ const lap = (v: number, n: number) => ((v % n) + n) % n;
 /* --- Ciena: log lines drop through a chute; the errors get a bin each. ----- */
 
 const LINES: [string, number][] = [
-  ['ERR timeout', 0],
-  ['ok synced', -1],
-  ['ERR disk', 1],
-  ['ok ack', -1],
-  ['ERR panic', 2],
-  ['ERR route', 0],
+  ['no answer', 0],
+  ['all synced', -1],
+  ['disk full', 1],
+  ['got it', -1],
+  ['gave up', 2],
+  ['no route', 0],
 ];
 const BINS = ['net', 'disk', 'code'];
 const TINTS = ['#ff8a80', '#ffd35c', '#c89aff'];
@@ -38,7 +38,8 @@ const slip = (p: Pen, text: string, bin: number, w: number, known: number) => {
   p.box(-w / 2, -6, w, 12, CREAM, K, '#ffffff', '#c8b8a8');
   p.rect(-w / 2 + 1, -5, 4, 10, '#c8b8a8');
   if (known) p.rect(-w / 2 + 1, 5 - known * 10, 4, known * 10, c);
-  const ink = bin < 0 ? '#3a6a4a' : '#a02c3c';
+  // Nothing gives it away before it has been read.
+  const ink = known < 0.5 ? '#3a3048' : bin < 0 ? '#3a6a4a' : '#a02c3c';
   if (w < 40) {
     p.rect(-w / 2 + 7, -3, w - 11, 1, ink);
     p.rect(-w / 2 + 7, 0, w - 13, 1, ink);
@@ -1227,7 +1228,7 @@ export function stock(p: Pen, s: MachineState) {
   }
   // The memory they share goes round below.
   p.box(-42, -14, 80, 14, '#24583c', K, '#5a9a78', '#12301f');
-  p.text('lstm', -2, -13, '#ffe08a', { align: 'center' });
+  p.text('memory', -2, -13, '#ffe08a', { align: 'center' });
   // The guess hangs in a ball of glass and settles before every close.
   const [bx, by] = [78, -72];
   p.disc(bx, by, 33, K);

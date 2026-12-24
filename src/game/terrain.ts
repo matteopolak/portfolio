@@ -40,6 +40,10 @@ const TOP = SKY * T;
 const SCENE_W = 640;
 const SCENE_H = 256;
 const MIDDLE = 304;
+/** How many pixels one of a rough picture stands for. */
+const ROUGH = 4;
+/** Chunks next to each other. */
+const WIDE = MAP_W / (CHUNK_W / T);
 
 interface Look {
   region: Region;
@@ -75,6 +79,11 @@ export class Terrain {
   private readonly scenes = new Map<string, Uint8ClampedArray>();
   private readonly soil: number;
   private readonly chunks = new Map<number, Chunk>();
+  private readonly roughs = new Map<
+    number,
+    Record<'back' | 'front', HTMLCanvasElement>
+  >();
+  private sketched = 0;
   private job?: { key: number; steps: Generator<void, Chunk> };
 
   constructor(world: World) {
@@ -443,7 +452,13 @@ export class Terrain {
             this.job = { key: this.key(cx, cy), steps: this.build(cx, cy) };
             break;
           }
-        if (!this.job) return;
+        // With nothing else to do, the rough pictures of all the rest.
+        if (!this.job) {
+          if (this.sketched >= WIDE * (DEEP + 1)) return;
+          const n = this.sketched++;
+          this.rough(n % WIDE, Math.floor(n / WIDE));
+          continue;
+        }
       }
       const step = this.job.steps.next();
       if (step.done) {
@@ -453,20 +468,57 @@ export class Terrain {
     }
   }
 
-  /** Whether all that is in this picture has been painted. */
-  ready(x: number, y: number, w: number, h: number) {
-    for (
-      let cy = Math.max(0, Math.floor((y - TOP) / CHUNK_H) + 1);
-      cy <= Math.min(DEEP, Math.floor((y + h - TOP) / CHUNK_H) + 1);
-      cy++
-    )
-      for (
-        let cx = Math.max(0, Math.floor(x / CHUNK_W));
-        cx <= Math.min(MAP_W / 20 - 1, Math.floor((x + w) / CHUNK_W));
-        cx++
-      )
-        if (!this.chunks.has(this.key(cx, cy))) return false;
-    return true;
+  /** One pixel in four, for what is only seen flying past. */
+  private rough(cx: number, cy: number) {
+    const key = this.key(cx, cy);
+    const known = this.roughs.get(key);
+    if (known) return known;
+    const [w, h] = [CHUNK_W / ROUGH, CHUNK_H / ROUGH];
+    const back = makeCanvas(w, h);
+    const front = makeCanvas(w, h);
+    const [bg, fg] = [context(back, true), context(front, true)];
+    const [b, f] = [bg.createImageData(w, h), fg.createImageData(w, h)];
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const px = cx * CHUNK_W + x * ROUGH + ROUGH / 2;
+        const py = TOP + (cy - 1) * CHUNK_H + y * ROUGH + ROUGH / 2;
+        const o = (y * w + x) * 4;
+        const [tx, ty] = [Math.floor(px / T), Math.floor(py / T)];
+        const tile = this.tile(tx, ty);
+        if (isSolid(tile)) {
+          const look = this.looks[this.lookAt(px, py, false)];
+          const open = !isSolid(this.tile(tx, ty - 1)) && py % T < ROUGH;
+          const near = this.depth(tx, ty);
+          const c = open
+            ? look.edge[0]
+            : look.rock[
+                Math.max(0, Math.min(4, Math.round(look.rockAt(px, py))))
+              ];
+          for (let k = 0; k < 3; k++) f.data[o + k] = c[k] * (open ? 1 : near);
+          f.data[o + 3] = 255;
+        } else if (tile === Tile.ladder && px % T > 2 && px % T < 14) {
+          f.data.set([140, 92, 50, 255], o);
+        }
+        if (py < TOP || py >= MAP_H * T) continue;
+        const look = this.looks[this.lookAt(px, py, true)];
+        let c: ArrayLike<number> =
+          look.back[Math.max(0, Math.min(4, Math.round(look.backAt(px, py))))];
+        const scene = this.sceneOf(look);
+        const sx = (((px - look.ox) % SCENE_W) + SCENE_W) % SCENE_W;
+        const sy =
+          look.region.kind === 'cave' ? (py - look.oy) % SCENE_H : py - look.oy;
+        if (scene && sy >= 0 && sy < SCENE_H) {
+          const i = (sy * SCENE_W + sx) * 4;
+          if (scene[i + 3] > 127) c = scene.subarray(i, i + 3);
+        }
+        for (let k = 0; k < 3; k++) b.data[o + k] = c[k];
+        b.data[o + 3] = 255;
+      }
+    bg.putImageData(b, 0, 0);
+    fg.putImageData(f, 0, 0);
+    const made = { back, front };
+    this.roughs.set(key, made);
+    return made;
   }
 
   draw(
@@ -475,7 +527,9 @@ export class Terrain {
     x: number,
     y: number,
     w: number,
-    h: number
+    h: number,
+    /** On the way past: what is not painted yet stays rough. */
+    fast = false
   ) {
     const last = Math.floor((y + h - TOP) / CHUNK_H) + 1;
     for (
@@ -489,14 +543,24 @@ export class Terrain {
         cx++
       )
         g.drawImage(
-          this.get(cx, cy)[layer],
+          (fast && !this.chunks.has(this.key(cx, cy))
+            ? this.rough(cx, cy)
+            : this.get(cx, cy))[layer],
           cx * CHUNK_W - x,
-          TOP + (cy - 1) * CHUNK_H - y
+          TOP + (cy - 1) * CHUNK_H - y,
+          CHUNK_W,
+          CHUNK_H
         );
   }
 
   /** Call after changing a tile. */
   touch(tx: number, ty: number) {
+    this.roughs.delete(
+      this.key(
+        Math.floor((tx * T) / CHUNK_W),
+        Math.floor((ty * T - TOP) / CHUNK_H) + 1
+      )
+    );
     const x0 = (tx - 3) * T;
     const y0 = (ty - 3) * T;
     const size = 7 * T;

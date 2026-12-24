@@ -484,37 +484,50 @@ export const pipes: Rules = {
 export const logs: Rules = {
   title: 'Error hunt',
   stand: -2,
-  how: ['Zap every ERROR before it is gone.', '↑ ↓ to aim, space to zap'],
-  goal: 12,
+  how: ['Read closely: zap what went wrong.', '↑ ↓ to aim, space to zap'],
+  goal: 10,
   lives: 3,
   start: (s) => {
+    // No labels and no colours: only the words tell.
     const fine = [
-      'INFO link up',
-      'INFO synced',
-      'WARN retry',
-      'INFO ack 200',
-      'DEBUG tick',
-      'WARN slow',
-      'INFO errors: 0',
+      'finished with 0 errors',
+      'link is up again',
+      'backup saved',
+      'retry worked',
+      'nobody was timed out',
+      'failure drill passed',
+      'crash report: none',
+      'disk 41% full',
+      'old logs deleted as planned',
+      'user logged out',
+      'error page now loads faster',
+      'lost packet found',
     ];
     const errors = [
-      'ERROR timeout',
-      'ERROR no route',
-      'ERROR disk full',
-      'ERROR refused',
+      'gave up after 5 tries',
+      'nobody answered',
+      'no space left',
+      'could not find the way',
+      'saved 0 of 12 files',
+      'still waiting since Tuesday',
+      'door 3 will not open',
+      'password expired overnight',
+      'got half of the message',
+      'fan 2 stopped turning',
+      'clock is 9 hours behind',
+      'same reply came in twice',
     ];
+    const fresh = (list: readonly string[]): string =>
+      s.pick(list.filter((text) => !lines.some((line) => line.text === text)));
     // Has been running for a while already.
-    let lines = Array.from({ length: 9 }, (_, i) => ({
-      y: 4 + i * 15,
-      text: s.pick(fine),
-      bad: false,
-      hit: 0,
-    }));
+    let lines: { y: number; text: string; bad: boolean; hit: number }[] = [];
+    for (let i = 0; i < 9; i++)
+      lines.push({ y: 4 + i * 15, text: fresh(fine), bad: false, hit: 0 });
     let aim = 4;
     let seen = 4;
     let flash = 0;
     let since = 0;
-    const speed = () => 0.32 + s.score * 0.025;
+    const speed = () => 0.24 + s.score * 0.016;
     const row = (y: number) => Math.round((y - 8) / 15);
     const zap = () => {
       flash = 8;
@@ -536,7 +549,7 @@ export const logs: Rules = {
           if (line.hit) line.hit++;
           if (line.y < -8 && line.bad && !line.hit) {
             line.hit = 1;
-            s.bad(120, 20, 'missed one');
+            s.bad(120, 20, 'that one was bad');
           }
         }
         lines = lines.filter(({ y, hit: gone }) => y > -16 && gone < 16);
@@ -545,7 +558,7 @@ export const logs: Rules = {
           since = bad ? 0 : since + 1;
           lines.push({
             y: PH - 10,
-            text: s.pick(bad ? errors : fine),
+            text: fresh(bad ? errors : fine),
             bad,
             hit: 0,
           });
@@ -582,12 +595,7 @@ export const logs: Rules = {
                 );
               continue;
             }
-            const c = text.startsWith('ERROR')
-              ? '#ff8a80'
-              : text.startsWith('WARN')
-                ? '#ffd35c'
-                : '#7ad3e8';
-            p.text(text, 28, y, c);
+            p.text(text, 28, y, '#9ad8e8');
             p.text(`${(120 - y) | 0}`, 220, y, '#3a4a5a', { align: 'right' });
           }
         });
@@ -951,17 +959,20 @@ export const week: Rules = {
 };
 
 /* Bronify: free throws. */
-const ballArt = art(18, 18, 9, 9, (p) => {
-  p.disc(9, 9, 9, K);
-  p.disc(9, 9, 8, '#f07f2e');
-  p.disc(7, 7, 4, '#ffa85a');
-  p.rect(9, 1, 1, 16, '#7a3018');
-  p.rect(1, 9, 16, 1, '#7a3018');
-  for (const y of [4, 5, 12, 13]) {
-    p.rect(3, y, 2, 1, '#7a3018');
-    p.rect(13, y, 2, 1, '#7a3018');
-  }
-});
+const ballArt = figure(
+  [
+    '..olkoo..',
+    '.lllkooo.',
+    'ollokoook',
+    'kolokookd',
+    'okkkkkkko',
+    'kooookood',
+    'oooookodk',
+    '.ooookdd.',
+    '..ookod..',
+  ],
+  { o: '#f0822e', l: '#ffb466', d: '#c05a20', k: '#94421a' }
+);
 export const hoops: Rules = {
   title: 'Crunch time',
   how: ['Hold space for power, let go to shoot.'],
@@ -969,17 +980,174 @@ export const hoops: Rules = {
   lives: 4,
   start: (s) => {
     const G = 0.09;
+    /** Of the ball, and half the ring. */
+    const R = 5;
+    const RING = 12;
     const [ux, uy] = [0.6, 0.8];
     const from = { x: 34, y: 124 };
+    interface Ball {
+      x: number;
+      y: number;
+      vx: number;
+      vy: number;
+      spin: number;
+      /** Through the ring, and whether it has counted yet. */
+      in: boolean;
+      done: boolean;
+      /** Touched the ring or the board on its way. */
+      hit: boolean;
+      t: number;
+    }
     let hoop = { x: 180, y: 82 };
     let power = 0;
-    let ball:
-      | { x: number; y: number; vx: number; vy: number; in: boolean }
-      | undefined;
-    let net = 0;
+    let balls: Ball[] = [];
+    const live = () => balls.find(({ done }) => !done);
     let fresh = false;
     let back = 20;
     const seen = { ...hoop };
+    /** The ring gives way and swings back; the board only shakes. */
+    let bend = 0;
+    let bendBy = 0;
+    let shake = 0;
+    let bits: { x: number; y: number; vx: number; vy: number; t: number }[] =
+      [];
+    // The net: knots on threads, which the ball pushes about.
+    const COLS = 6;
+    const ROWS = 4;
+    const rest = (i: number, k: number) => {
+      const half = RING - 1.5 - k * 1.9;
+      return { x: (i / (COLS - 1)) * half * 2 - half, y: 3 + k * 4.4 };
+    };
+    const knots = Array.from({ length: COLS * ROWS }, (_, n) => ({
+      ...rest(n % COLS, Math.floor(n / COLS)),
+      vx: 0,
+      vy: 0,
+    }));
+    const tug = (ball: Ball) => {
+      for (const knot of knots) {
+        const [dx, dy] = [seen.x + knot.x - ball.x, seen.y + knot.y - ball.y];
+        const far = Math.hypot(dx, dy);
+        if (far > R + 1.5) continue;
+        const push = (R + 1.5 - far) * 0.2;
+        knot.vx += (dx / (far || 1)) * push + ball.vx * 0.05;
+        knot.vy += Math.max(0, ball.vy) * 0.12;
+      }
+    };
+    const swing = () => {
+      knots.forEach((knot, n) => {
+        const k = Math.floor(n / COLS);
+        const home = rest(n % COLS, k);
+        // The top row is tied to the ring.
+        if (!k) return Object.assign(knot, home, { y: home.y + bend });
+        const above = knots[n - COLS];
+        const up = rest(n % COLS, k - 1);
+        knot.vx += (home.x - up.x + above.x - knot.x) * 0.16;
+        knot.vy += (home.y - up.y + above.y - knot.y) * 0.16;
+        knot.vx += (home.x - knot.x) * 0.05;
+        knot.vy += (home.y - knot.y) * 0.05;
+        knot.vx *= 0.84;
+        knot.vy *= 0.84;
+        // The threads only give so much.
+        const slack = 1.5 + k;
+        const hold = (v: number, at: number) =>
+          Math.max(at - slack, Math.min(at + slack, v));
+        knot.x = hold(knot.x + knot.vx, home.x);
+        knot.y = hold(knot.y + knot.vy, home.y);
+      });
+    };
+    const spark = (x: number, y: number) => {
+      for (let i = 0; i < 6; i++)
+        bits.push({
+          x,
+          y,
+          vx: (s.random() - 0.5) * 2.4,
+          vy: -s.random() * 1.6,
+          t: 0,
+        });
+    };
+    /** Bounces off a point: the ring's ends and the board's corners. */
+    const knock = (ball: Ball, x: number, y: number) => {
+      const [dx, dy] = [ball.x - x, ball.y - y];
+      const far = Math.hypot(dx, dy);
+      if (far >= R + 1 || !far) return 0;
+      const [nx, ny] = [dx / far, dy / far];
+      const into = ball.vx * nx + ball.vy * ny;
+      ball.x = x + nx * (R + 1);
+      ball.y = y + ny * (R + 1);
+      if (into >= 0) return 0;
+      ball.vx -= nx * into * 1.6;
+      ball.vy -= ny * into * 1.6;
+      ball.spin = -ball.spin * 0.6 + nx * 0.1;
+      ball.hit = true;
+      return -into;
+    };
+    const fly = (ball: Ball) => {
+      ball.t++;
+      ball.vy += G;
+      const above = ball.y < hoop.y;
+      ball.x += ball.vx;
+      ball.y += ball.vy;
+      if (!ball.in && !ball.done) {
+        for (const side of [-1, 1]) {
+          const hard = knock(ball, hoop.x + side * RING, hoop.y + 2);
+          if (hard < 0.15) continue;
+          bendBy += Math.min(2.2, hard * 0.9);
+          spark(hoop.x + side * RING, hoop.y);
+          s.sound.clink();
+        }
+        // The board behind the ring.
+        const board = hoop.x + 17;
+        if (ball.y > hoop.y - 32 && ball.y < hoop.y + 8) {
+          if (ball.vx > 0 && ball.x + R > board && ball.x < board + 6) {
+            ball.x = board - R;
+            ball.vx *= -0.6;
+            ball.spin *= -0.5;
+            ball.hit = true;
+            shake = 12;
+            spark(board, ball.y);
+            s.sound.bounce();
+          }
+        } else if (knock(ball, board + 2, hoop.y - 32) > 0.15) {
+          shake = 8;
+          s.sound.bounce();
+        }
+        if (
+          above &&
+          ball.y >= hoop.y &&
+          ball.vy > 0 &&
+          Math.abs(ball.x - hoop.x) < RING - 2
+        ) {
+          ball.in = true;
+          s.sound.swing();
+        }
+      }
+      if (ball.in && ball.y < hoop.y + 24) {
+        // The net slows it down and keeps it in the middle.
+        ball.vx += (hoop.x - ball.x) * 0.06;
+        ball.vx *= 0.8;
+        ball.vy = Math.min(ball.vy, 1.7);
+        tug(ball);
+      }
+      if (ball.y > 135 && ball.vy > 0) {
+        ball.y = 135;
+        ball.vy *= -0.55;
+        ball.vx *= 0.8;
+        ball.spin = ball.vx / R;
+        if (ball.vy < -0.4) s.sound.bounce();
+      }
+      const out = ball.x > PW + 30 || ball.x < -30;
+      if (ball.done || !(out || (ball.t > 20 && ball.y >= 134))) return;
+      ball.done = true;
+      ball.t = 0;
+      power = 0;
+      back = 0;
+      if (!ball.in)
+        return s.bad(hoop.x, hoop.y - 20, ball.hit ? 'so close' : 'air ball');
+      s.good(hoop.x, hoop.y - 20, ball.hit ? 'lucky bounce' : 'swish');
+      // Far enough away for the ball to come down into it.
+      const y = s.int(64, 98);
+      hoop = { x: s.int(38 + (from.y - y) * 2, 200), y };
+    };
     const speed = (u: number) => 2.6 + u * 2.7;
     const need = () => {
       const [d, h] = [hoop.x - from.x, from.y - hoop.y];
@@ -988,76 +1156,59 @@ export const hoops: Rules = {
     };
     return {
       step({ held }) {
-        if (net) net--;
         back++;
-        if (!ball) {
+        if (!live()) {
           seen.x += (hoop.x - seen.x) * 0.14;
           seen.y += (hoop.y - seen.y) * 0.14;
         }
-        if (ball) {
-          const above = ball.y < hoop.y;
-          ball.vy += G;
-          ball.x += ball.vx;
-          ball.y += ball.vy;
-          if (above && ball.y >= hoop.y && Math.abs(ball.x - hoop.x) < 13) {
-            ball.in = true;
-            net = 24;
-            ball.vx *= 0.2;
-            ball.x += (hoop.x - ball.x) * 0.6;
-            s.sound.swing();
-          } else if (
-            !ball.in &&
-            above &&
-            ball.y > hoop.y - 2 &&
-            Math.abs(Math.abs(ball.x - hoop.x) - 15) < 2
-          ) {
-            ball.vy *= -0.5;
-            s.sound.clink();
-          }
-          // The board behind the rim.
-          if (
-            !ball.in &&
-            ball.vx > 0 &&
-            Math.abs(ball.x - hoop.x - 20) < 4 &&
-            ball.y > hoop.y - 34 &&
-            ball.y < hoop.y + 4
-          ) {
-            ball.vx *= -0.55;
-            s.sound.bounce();
-          }
-          if (ball.y < 138 && ball.x < PW + 20 && ball.x > -20) return;
-          const scored = ball.in;
-          ball = undefined;
-          power = 0;
-          back = 0;
-          if (scored)
-            s.good(hoop.x, hoop.y, s.pick(['swish', 'yes', 'bank it']));
-          else s.bad(hoop.x, hoop.y, 'off');
-          if (scored) {
-            // Far enough away for the ball to come down into it.
-            const y = s.int(64, 98);
-            hoop = { x: s.int(38 + (from.y - y) * 2, 200), y };
-          }
-          return;
+        bendBy = (bendBy - bend * 0.2) * 0.86;
+        bend += bendBy;
+        if (shake) shake--;
+        for (const ball of balls) fly(ball);
+        // What has been thrown rolls away.
+        balls = balls.filter(
+          ({ done, t, x }) => !done || (t < 90 && x > -20 && x < PW + 20)
+        );
+        swing();
+        for (const bit of bits) {
+          bit.t++;
+          bit.x += bit.vx;
+          bit.y += bit.vy;
+          bit.vy += 0.1;
         }
+        bits = bits.filter(({ t }) => t < 18);
+        if (live()) return;
         if (!held.has('go')) fresh = true;
         if (held.has('go') && fresh) power += 0.009;
         else if (power) {
           const v = speed(power > 1 ? 2 - power : power);
-          ball = { ...from, vx: v * ux, vy: -v * uy - G / 2, in: false };
+          balls.push({
+            ...from,
+            vx: v * ux,
+            vy: -v * uy - G / 2,
+            spin: 0.14,
+            in: false,
+            done: false,
+            hit: false,
+            t: 0,
+          });
           fresh = false;
           s.sound.bounce();
         }
         if (power > 2) power = 0.01;
       },
-      bot: () => (!ball && fresh && power < need() - 0.004 ? ['go'] : []),
-      hero: () => ({
-        x: from.x - 14,
-        y: 140,
-        pose: ball && ball.vy < -1 ? 'jump' : 'stand',
-      }),
+      bot: () => (!live() && fresh && power < need() - 0.004 ? ['go'] : []),
+      hero: () => {
+        const ball = live();
+        return {
+          x: from.x - 14,
+          y: 140,
+          pose: ball && ball.vy < -1 && ball.t < 40 ? 'jump' : 'stand',
+        };
+      },
       draw(p) {
         const { x, y } = seen;
+        const jolt = Math.round(Math.sin(shake * 1.6) * (shake / 7));
         p.box(x + 25, y - 12, 8, 152 - y, '#5a5468', K, '#8d87a0');
         p.box(x + 23, 112, 12, 24, '#c83a34', K, '#ff7a6a', '#8f2a20');
         p.box(x + 17, 135, 26, 5, '#5a5468', K, '#8d87a0');
@@ -1070,11 +1221,11 @@ export const hoops: Rules = {
           ],
           '#8d87a0'
         );
-        p.box(x + 18, y - 34, 6, 40, CREAM, K, '#ffffff', '#c8b89a');
-        p.rect(x + 18, y - 16, 2, 12, '#c83a34');
-        p.rect(x + 11, y, 8, 3, '#c83a34');
+        p.box(x + 17 + jolt, y - 34, 6, 42, CREAM, K, '#ffffff', '#c8b89a');
+        p.rect(x + 18 + jolt, y - 18, 2, 13, '#c83a34');
+        p.box(x + RING - 1, y + 1, 8, 4, '#a83028', K, '#f0503c');
         const u = power > 1 ? 2 - power : power;
-        if (power && !ball) {
+        if (power && !live()) {
           // The first half of the way.
           const v = speed(u);
           for (let i = 1; i < 11; i++) {
@@ -1090,21 +1241,62 @@ export const hoops: Rules = {
         }
         // The next ball rolls in from the side.
         const roll = 1 - ease(back / 16);
-        const at = ball ?? { x: from.x - roll * 54, y: from.y - u * 4 };
-
-        p.ellipse(x, y, 13, 3, '#8f2a20');
-        ballArt(p, at.x, at.y, ball ? s.t * 0.12 : -roll * 6);
-        for (let i = -3; i < 4; i++)
-          p.line(
-            x + i * 4,
-            y + 2,
-            x + i * 2.6 + Math.sin(net + i) * (net / 12),
-            y + 16,
-            '#f0e6dc'
-          );
-        for (let i = 0; i < 2; i++)
-          p.rect(x - 10 + i * 2, y + 6 + i * 5, 20 - i * 4, 1, '#c8bcc8');
-        p.box(x - 14, y + 1, 28, 3, '#f0503c', K, '#ff9a70');
+        const threads = (behind: boolean) => {
+          for (let k = 1; k < ROWS; k++)
+            for (let i = 0; i < COLS; i++) {
+              const a = knots[k * COLS + i];
+              // Crossed threads: half of them at the back.
+              const to = i + (behind ? 1 : -1);
+              if (to < 0 || to >= COLS) continue;
+              const b = knots[(k - 1) * COLS + to];
+              const c = behind ? '#a89cb0' : '#fff8f0';
+              p.line(x + a.x, y + a.y, x + b.x, y + b.y, c);
+            }
+          if (!behind)
+            for (let i = 0; i < COLS - 1; i++) {
+              const a = knots[(ROWS - 1) * COLS + i];
+              const b = knots[(ROWS - 1) * COLS + i + 1];
+              p.line(x + a.x, y + a.y, x + b.x, y + b.y, '#d8ccd8');
+            }
+        };
+        const ring = (front: boolean) => {
+          for (let i = -RING; i <= RING; i++) {
+            const deep = 2.4 * Math.sqrt(Math.max(0, 1 - (i / RING) ** 2));
+            // The end that is not on the board gives way the most.
+            const give = bend * (0.5 - i / RING / 2);
+            const at = y + 2 + give + (front ? deep : -deep);
+            p.rect(x + i, at - 1, 1, 4, K);
+            p.rect(x + i, at, 1, 2, front ? '#f0503c' : '#8f2a20');
+            if (front) p.rect(x + i, at, 1, 1, '#ff9a70');
+          }
+        };
+        const drawBall = ({ x: bx, y: by, spin, t, done, vy }: Ball) => {
+          const flat = by >= 134 && vy < 0 ? 0.14 : 0;
+          const { g } = p;
+          g.save();
+          g.globalAlpha = done ? Math.min(1, (90 - t) / 20) : 1;
+          g.translate(p.snap(bx), p.snap(by + flat * 5));
+          g.scale(1 + flat, 1 - flat);
+          g.rotate(spin * t);
+          g.drawImage(ballArt(), -ballArt().width / 2, -ballArt().height / 2);
+          g.restore();
+        };
+        for (const ball of balls) if (!ball.in) drawBall(ball);
+        ring(false);
+        threads(true);
+        for (const ball of balls) if (ball.in) drawBall(ball);
+        threads(false);
+        ring(true);
+        if (!live()) {
+          const { g } = p;
+          g.save();
+          g.translate(p.snap(from.x - roll * 54), p.snap(from.y - u * 4));
+          g.rotate(-roll * 8);
+          g.drawImage(ballArt(), -ballArt().width / 2, -ballArt().height / 2);
+          g.restore();
+        }
+        for (const { x: bx, y: by, t } of bits)
+          p.rect(bx, by, t > 10 ? 1 : 2, t > 10 ? 1 : 2, '#ffe08a');
         p.box(-10, 38, 13, 88, '#5a5468', K, '#8d87a0');
         p.box(-8, 40, 9, 84, '#241320', K);
         p.rect(-7, 123 - u * 82, 7, u * 82, u > 0.8 ? '#ff6a5c' : '#ffc93d');

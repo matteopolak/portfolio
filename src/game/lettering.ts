@@ -1,5 +1,5 @@
 /* Every name in letters of its own: painted, shaken, and with some letters
- * swapped for a thing it is about. Made up here; none of them are logos. */
+ * swapped for a thing it is about. Made up here; the logos are in logos.ts. */
 import { K } from './parts.ts';
 import { context, hash, makeCanvas, Pen } from './pix.ts';
 

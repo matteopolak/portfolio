@@ -65,11 +65,14 @@ export const regions: readonly Region[] = [
       {
         medium: 'screen',
         lines: [
-          'Fixed 2 segfaults that crashed',
+          'Found the 2 bugs that crashed',
           'Cowork dozens of times a day',
         ],
       },
-      { medium: 'screen', lines: ['False failures', 'cut from 80% to 1-2%'] },
+      {
+        medium: 'screen',
+        lines: ['8 in 10 failed tests were fine.', 'Now it is 1 or 2 in 100'],
+      },
     ],
     scene(p, r) {
       for (let x = 20; x < 640; x += 100) {
@@ -174,8 +177,8 @@ export const regions: readonly Region[] = [
         p.rect(49 + i * 11, y, 8, 1, i === 3 ? '#c0f0c0' : '#a8d8ff');
       });
       monitor(p, -99, -110, 66, 34, '#10243a');
-      p.head('215', -66, -105, '#ffffff', { align: 'center' });
-      p.text('paired evals', -66, -92, '#a8d8ff', { align: 'center' });
+      p.text('is the AI', -66, -106, '#a8d8ff', { align: 'center' });
+      p.text('right?', -66, -94, '#ffffff', { align: 'center' });
       lever(p, -88, s);
     },
     output: { glyphs: ['ok', 'pass', '+1'], color: '#5ec26a' },
@@ -205,7 +208,7 @@ export const regions: readonly Region[] = [
       { medium: 'wood', lines: ['Dig blocks here,', 'and put them back down'] },
       {
         medium: 'wood',
-        lines: ['Every byte of the protocol', 'and renderer, rebuilt'],
+        lines: ['Graphics and multiplayer,', 'all built from scratch'],
       },
     ],
     scene(p, r) {
@@ -279,11 +282,11 @@ export const regions: readonly Region[] = [
     signs: [
       {
         medium: 'wood',
-        lines: ['AI tools that move stock', 'for thousands of merchants'],
+        lines: ['Thousands of shops order', 'stock by asking an AI'],
       },
       {
         medium: 'wood',
-        lines: ['Fixed: 30% of workflows', 'broken in the mobile app'],
+        lines: ['3 in 10 shop workflows broke', 'on phones. Now they work'],
       },
     ],
     scene(p, r) {
@@ -630,11 +633,11 @@ export const regions: readonly Region[] = [
     signs: [
       {
         medium: 'screen',
-        lines: ['Event broker auditing:', '400% more throughput'],
+        lines: ['It logs who sent what,', '5 times as fast as before'],
       },
       {
         medium: 'screen',
-        lines: ['Rate limits, so one loud', 'neighbour slows nobody'],
+        lines: ['One noisy customer', "can't slow the others"],
       },
     ],
     scene(p, r) {
@@ -682,7 +685,7 @@ export const regions: readonly Region[] = [
     id: 'owl',
     kind: 'project',
     name: 'owl',
-    line: 'A compiled language on LLVM',
+    line: 'A programming language of its own',
     rock: ['#3a1f33', '#5a3448', '#7c4a5c', '#a06a72', '#c98f86'],
     rockTexture: 'brick',
     edge: ['#f0b27a', '#c47c60'],
@@ -697,7 +700,10 @@ export const regions: readonly Region[] = [
     fly: 'ghost',
     signs: [
       { medium: 'neon', lines: ['150,000 lines', 'compiled every second'] },
-      { medium: 'paper', lines: ['Loops unroll.', 'Dead code goes away.'] },
+      {
+        medium: 'paper',
+        lines: ['Work that changes nothing', 'gets thrown out'],
+      },
     ],
     scene(p, r) {
       const node = (x: number, y: number, d: number) => {
@@ -742,7 +748,7 @@ export const regions: readonly Region[] = [
     id: 'wary',
     kind: 'project',
     name: 'wary',
-    line: 'Validation for Rust, no allocator needed',
+    line: 'Checks data before your program trusts it',
     rock: ['#33363b', '#54585e', '#6e7378', '#8b9094', '#c0c4c4'],
     rockTexture: 'concrete',
     edge: ['#ffc93d', '#3a3a3a'],
@@ -765,7 +771,7 @@ export const regions: readonly Region[] = [
       },
       {
         medium: 'stencil',
-        lines: ['Works without std,', 'or even an allocator'],
+        lines: ['Small enough for chips', 'with hardly any memory'],
       },
     ],
     scene(p, r) {
@@ -887,7 +893,7 @@ export const regions: readonly Region[] = [
       },
       {
         medium: 'paper',
-        lines: ['EfficientNet, trained', 'on photos of food'],
+        lines: ['It learned by looking', 'at photos of food'],
       },
     ],
     scene(p, r) {
@@ -928,7 +934,7 @@ export const regions: readonly Region[] = [
     id: 'axum-codec',
     kind: 'project',
     name: 'axum-codec',
-    line: 'One handler, every wire format',
+    line: 'One web server, many formats',
     rock: ['#14213f', '#26407a', '#345a9c', '#5080c0', '#9ac0e8'],
     rockTexture: 'tiles',
     edge: ['#ffe08a', '#c8963c'],
@@ -944,11 +950,11 @@ export const regions: readonly Region[] = [
     signs: [
       {
         medium: 'screen',
-        lines: ['JSON, CBOR, YAML, TOML:', 'ask, and it answers in kind'],
+        lines: ['Ask in any of these, and', 'it answers in the same one'],
       },
       {
         medium: 'screen',
-        lines: ['Borrows straight from', 'the request when it can'],
+        lines: ['Reads the message where', 'it lies, without a copy'],
       },
     ],
     scene(p, r, mx) {
@@ -1222,7 +1228,7 @@ export const regions: readonly Region[] = [
     id: 'ira',
     kind: 'project',
     name: 'ira',
-    line: 'A 3D game engine on wgpu',
+    line: 'A 3D game engine',
     rock: ['#0b1a2c', '#12385a', '#1a5080', '#38b0d8', '#c0f4ff'],
     rockTexture: 'wire',
     edge: ['#c0f4ff', '#38b0d8'],
@@ -1237,7 +1243,10 @@ export const regions: readonly Region[] = [
     walk: 'imp',
     fly: 'eye',
     signs: [
-      { medium: 'neon', lines: ['100,000+ objects,', 'real-time physics'] },
+      {
+        medium: 'neon',
+        lines: ['100,000+ things at once,', 'and all of them can fall'],
+      },
       { medium: 'neon', lines: ['Not looking at it?', 'Then it is not drawn'] },
     ],
     scene(p, r) {
@@ -1266,7 +1275,7 @@ export const regions: readonly Region[] = [
     id: 'basket',
     kind: 'project',
     name: 'basket',
-    line: 'An HTTP/1.1 stack from nothing',
+    line: 'The language of the web, from nothing',
     rock: ['#5a3a1c', '#8a5e30', '#a87a42', '#c89a5c', '#ecc88c'],
     rockTexture: 'wicker',
     edge: ['#f8f0dc', '#c84a4a'],
@@ -1281,7 +1290,10 @@ export const regions: readonly Region[] = [
     fly: 'moth',
     signs: [
       { medium: 'wood', lines: ['GET /lunch', '200 OK'] },
-      { medium: 'wood', lines: ['Client and server,', 'parser and all'] },
+      {
+        medium: 'wood',
+        lines: ['Asks for pages, serves them,', 'all written from scratch'],
+      },
     ],
     scene(p, r) {
       p.ellipse(120, 224, 190, 70, '#557a4a');
@@ -1340,9 +1352,9 @@ export const regions: readonly Region[] = [
     signs: [
       {
         medium: 'screen',
-        lines: ['Terabytes of logs a day,', 'sorted by a Rust service'],
+        lines: ['Reads terabytes of logs a day', 'and finds what went wrong'],
       },
-      { medium: 'screen', lines: ['On-call fixes', 'landed 30% faster'] },
+      { medium: 'screen', lines: ['Broken things get', 'fixed 30% sooner'] },
     ],
     scene(p, r) {
       for (let x = 6; x < 640; x += 58) {
@@ -1688,7 +1700,10 @@ export const regions: readonly Region[] = [
         medium: 'screen',
         lines: ['Keeps the history of Hypixel', 'players, charts what changed'],
       },
-      { medium: 'screen', lines: ['Rust, Skia', 'and a Discord bot'] },
+      {
+        medium: 'screen',
+        lines: ['Ask for your stats', 'right inside Discord'],
+      },
     ],
     scene(p, r) {
       for (let x = 16; x < 640; x += 76) {
@@ -1874,7 +1889,10 @@ export const regions: readonly Region[] = [
         medium: 'neon',
         lines: ['Songs and playlists from', 'several streaming services'],
       },
-      { medium: 'neon', lines: ['ffmpeg in the back,', 'effects up front'] },
+      {
+        medium: 'neon',
+        lines: ['Ask in Discord, and it', 'plays, with effects'],
+      },
     ],
     scene(p, r) {
       for (let y = 0; y < 3; y++)
@@ -1914,7 +1932,7 @@ export const regions: readonly Region[] = [
     id: 'stock-predict',
     kind: 'project',
     name: 'stock-predict',
-    line: "Tomorrow's price, guessed by an LSTM",
+    line: "Tomorrow's price, guessed",
     rock: ['#14201c', '#243a30', '#345044', '#4a6a58', '#88a890'],
     rockTexture: 'marble',
     edge: ['#e0c878', '#94783c'],
@@ -1931,7 +1949,7 @@ export const regions: readonly Region[] = [
     signs: [
       {
         medium: 'screen',
-        lines: ['Sliding windows of prices', 'into a stacked LSTM'],
+        lines: ['Looks at past prices', 'and guesses the next one'],
       },
       { medium: 'screen', lines: ['Past performance', 'is just a platform'] },
     ],

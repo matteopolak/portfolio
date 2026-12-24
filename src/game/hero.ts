@@ -3,8 +3,8 @@
  * sprite of its own; the parts turn around their joints and move smoothly from
  * one pose to the next. It looks right; the game mirrors it.
  */
-import { figure } from './parts.ts';
-import type { Palette, Pen } from './pix.ts';
+import { K } from './parts.ts';
+import { makeSprite, rgb, type Palette, type Pen } from './pix.ts';
 
 export type Pose = 'stand' | 'run' | 'jump' | 'fall' | 'climb' | 'hurt';
 
@@ -26,98 +26,95 @@ interface Joints {
 }
 
 const metal: Palette = {
-  // Hat and lamp.
-  y: '#f2b632',
-  Y: '#ffdf80',
-  o: '#b8761c',
-  w: '#fffbe0',
-  // Shell, screen, joints.
-  a: '#e4e8ee',
-  b: '#b4bcc8',
-  c: '#7c8696',
-  d: '#4c5464',
-  t: '#3f9c94',
-  T: '#2a6e6c',
-  k: '#16202c',
+  // Hat and lamp, gloves and boots.
+  y: '#ffc53a',
+  Y: '#fff0a0',
+  o: '#e08a24',
+  O: '#a85a1c',
+  w: '#ffffff',
+  // Shell, light and round; dark joints; a screen for a face.
+  a: '#f6f2ea',
+  b: '#cfd3e0',
+  c: '#98a0b8',
+  d: '#6a7390',
+  D: '#4a5270',
+  k: '#1b2440',
+  K: '#2c3a62',
   e: '#7affe0',
-  r: '#e8643c',
+  r: '#ff6a5a',
+  // Dungarees.
+  t: '#3f86c8',
+  T: '#2c5f9c',
+  l: '#7cc0ee',
 };
+
+/** A part with its outline, without, and in the shade of the body. */
+interface Piece {
+  edged: HTMLCanvasElement;
+  plain: HTMLCanvasElement;
+  shade: HTMLCanvasElement;
+}
+function piece(rows: readonly string[], palette: Palette) {
+  let made: Piece | undefined;
+  const dark = Object.fromEntries(
+    Object.entries(palette).map(([key, color]) => [
+      key,
+      `rgb(${rgb(color)
+        .map((v, i) => Math.round(v * [0.66, 0.68, 0.78][i]))
+        .join()})`,
+    ])
+  );
+  return () =>
+    (made ??= {
+      edged: makeSprite(rows, palette, K),
+      plain: makeSprite(rows, palette, 'transparent'),
+      shade: makeSprite(rows, dark, 'transparent'),
+    });
+}
+
+const hat = [
+  '...yyyyy...',
+  '..yYYyyyy..',
+  '.yYYyyyywwo',
+  '.yYyyyyywwo',
+  'ooooooooooo',
+];
+const face = (...rows: string[]) =>
+  piece([...hat, ...rows, '..bbbbbbb..'], metal);
 const parts = {
-  head: figure(
+  head: face('.aaKKKKKKb.', '.aakekkekb.', '.aakekkekb.', '.bakkkkkkb.'),
+  blink: face('.aaKKKKKKb.', '.aakkkkkkb.', '.aakekkekb.', '.bakkkkkkb.'),
+  ouch: face('.aaKKKKKKb.', '.aarkrrkrb.', '.aakrkkrkb.', '.barkrrkrb.'),
+  behind: piece(
     [
-      '..yYYyyy..',
-      '.yYYyyyyw.',
-      '.yyyyyyyww',
-      'ooooooooo.',
-      '.babbbbbc.',
-      '.bakkkkkk.',
-      '.bakekkek.',
-      '.bakekkek.',
-      '.bckkkkkk.',
-      '..ccccccc.',
+      '...yyyyy...',
+      '..yYYyyyy..',
+      '.yYYyyyyyo.',
+      '.yYyyyyyyo.',
+      'ooooooooooo',
+      '.aaaaaaaab.',
+      '.aabddddbb.',
+      '.aabbbbbbb.',
+      '.babddddbb.',
+      '..bbbbbbb..',
     ],
     metal
   ),
-  blink: figure(
-    [
-      '..yYYyyy..',
-      '.yYYyyyyw.',
-      '.yyyyyyyww',
-      'ooooooooo.',
-      '.babbbbbc.',
-      '.bakkkkkk.',
-      '.bakkkkkk.',
-      '.bakekkek.',
-      '.bckkkkkk.',
-      '..ccccccc.',
-    ],
+  trunk: piece(
+    ['.aabab.', 'atatatb', 'tlttttT', 'tlyyttT', 'tlttttT', '.ttttT.'],
     metal
   ),
-  ouch: figure(
-    [
-      '..yYYyyy..',
-      '.yYYyyyyw.',
-      '.yyyyyyyww',
-      'ooooooooo.',
-      '.babbbbbc.',
-      '.barkkrkr.',
-      '.bakrkkrk.',
-      '.barkkrkr.',
-      '.bckkkkkk.',
-      '..ccccccc.',
-    ],
+  trunkBehind: piece(
+    ['.aabab.', 'atabatb', 'tlttttT', 'tltttTT', 'tlttttT', '.ttttT.'],
     metal
   ),
-  behind: figure(
-    [
-      '..yYYyyy..',
-      '.yYYyyyyo.',
-      '.yyyyyyyo.',
-      '.oooooooo.',
-      '.babbbbbc.',
-      '.babddbbc.',
-      '.babbbbbc.',
-      '.babddbbc.',
-      '.bbbbbbcc.',
-      '..ccccccc.',
-    ],
-    metal
-  ),
-  trunk: figure(
-    ['.ttttt.', 'tattttT', 'tttrrtT', 'tttrrtT', 'tttttTT', '.ddddd.'],
-    metal
-  ),
-  trunkBehind: figure(
-    ['.ttttt.', 'tacccaT', 'tcdddcT', 'tcdddcT', 'tacccaT', '.ddddd.'],
-    metal
-  ),
-  arm: figure(['ab', 'bc', 'bc', 'dd'], metal),
-  fore: figure(['bb', 'bc', 'ooo', 'o.o'], metal),
-  leg: figure(['bbc', 'bbc', 'ddd'], metal),
-  shin: figure(['bbc.', 'bbc.', 'oooo', 'dddd'], metal),
+  arm: piece(['ab', 'ab', 'bc', 'cc'], metal),
+  fore: piece(['ab', 'bc', 'yoo', 'ooO'], metal),
+  leg: piece(['ttT', 'ttT', 'ttT'], metal),
+  shin: piece(['ttT.', 'abb.', 'yooo', 'OOOO'], metal),
 };
-const pack = figure(['aab', 'abb', 'rbb', 'abb', 'bbc'], metal);
-const dome = figure(
+const pack = piece(['aab', 'abb', 'obb', 'abb', 'bbc'], metal);
+const dome = piece(
   [
     '...wwwwww...',
     '.wwe....eww.',
@@ -236,22 +233,41 @@ const from = ([x, y]: Point, angle: number, length: number): Point => [
   y + Math.cos(angle) * length,
 ];
 
-/** Draws a part with the pixel (ox, oy) of its art on the joint. */
+type Hung = { part: Piece; at: DOMMatrix; dim: boolean };
+let queue: Hung[] = [];
+/** Puts a part up with the pixel (ox, oy) of its art on the joint. */
 function hang(
   p: Pen,
-  part: HTMLCanvasElement,
+  part: Piece,
   [x, y]: Point,
   angle: number,
   ox: number,
-  oy: number
+  oy: number,
+  /** On the far side of the body. */
+  dim = false
 ) {
   const { g } = p;
   g.save();
   g.translate(x, y);
   g.rotate(-angle);
   // One more for the outline.
-  g.drawImage(part, -ox - 1, -oy - 1);
+  g.translate(-ox - 1, -oy - 1);
+  queue.push({ part, at: g.getTransform(), dim });
   g.restore();
+}
+/** Draws what hangs there as one figure, with a single line around it. */
+function flush({ g }: Pen) {
+  g.save();
+  for (const { part, at } of queue) {
+    g.setTransform(at);
+    g.drawImage(part.edged, 0, 0);
+  }
+  for (const { part, at, dim } of queue) {
+    g.setTransform(at);
+    g.drawImage(dim ? part.shade : part.plain, 0, 0);
+  }
+  g.restore();
+  queue = [];
 }
 
 export class Doll {
@@ -312,16 +328,19 @@ export class Doll {
     const neck = from(hip, Math.PI - j.lean, 6.5);
     const leg = (thigh: number, knee: number, side: number) => {
       const top: Point = [hip[0] + side, hip[1]];
-      hang(p, parts.leg(), top, thigh, 1.5, 0.5);
-      hang(p, parts.shin(), from(top, thigh, 3), thigh - knee, 1.5, 0);
+      const dim = side < 0 && !back;
+      hang(p, parts.leg(), top, thigh, 1.5, 0.5, dim);
+      hang(p, parts.shin(), from(top, thigh, 3), thigh - knee, 1.5, 0, dim);
     };
     const arm = (angle: number, elbow: number, side: number) => {
       const top: Point = [neck[0] + side, neck[1] + 1.4];
-      hang(p, parts.fore(), from(top, angle, 3.2), angle + elbow, 1, 0);
-      hang(p, parts.arm(), top, angle, 1, 0.5);
+      const dim = side < 0 && !back;
+      hang(p, parts.fore(), from(top, angle, 3.2), angle + elbow, 1, 0, dim);
+      hang(p, parts.arm(), top, angle, 1, 0.5, dim);
     };
     if (this.pose === 'climb') {
       this.climb(p);
+      flush(p);
       g.restore();
       return;
     }
@@ -340,9 +359,12 @@ export class Doll {
           ? parts.blink()
           : parts.head();
     const top: Point = [neck[0], neck[1] + 0.6 + j.nod];
-    hang(p, head, top, j.lean * 0.5, 4.6, 10);
+    hang(p, head, top, j.lean * 0.5, 5, 10);
     if (spaced) hang(p, dome(), top, j.lean * 0.5, 5.6, 11);
+    // The near arm has a line of its own, so that it stands out.
+    flush(p);
     arm(j.fa, j.fe, back ? 4 : 1);
+    flush(p);
     g.restore();
   }
 
@@ -369,8 +391,8 @@ export class Doll {
       a: number,
       b: number,
       side: number,
-      upper: HTMLCanvasElement,
-      lower: HTMLCanvasElement,
+      upper: Piece,
+      lower: Piece,
       ox: number
     ) => {
       const dx = end[0] - top[0];
@@ -414,6 +436,6 @@ export class Doll {
       );
     }
     hang(p, parts.trunkBehind(), [sway, high], 0, 3.5, 0);
-    hang(p, parts.behind(), [sway * 1.4, high + 0.6], sway * 0.05, 4.6, 10);
+    hang(p, parts.behind(), [sway * 1.4, high + 0.6], sway * 0.05, 5, 10);
   }
 }

@@ -69,7 +69,7 @@ export interface Round {
   draw: (pen: Pen, view: View) => void;
   /** In front of the hero. */
   front?: (pen: Pen) => void;
-  /** Left out, he stands at `stand` and hits things. */
+  /** Left out, he stands at a desk at `stand`. */
   hero?: () => Actor;
   /** The keys it would hold right now. */
   bot: () => readonly Key[];
@@ -253,8 +253,11 @@ export class Play {
     this.t = 0;
   }
 
+  /** Ticks until he is at his place in a game without a chamber. */
+  walk = OPEN;
+
   private get length() {
-    return this.rules.chamber ? DOOR : OPEN;
+    return this.rules.chamber ? DOOR : this.phase === 'open' ? this.walk : OPEN;
   }
 
   /** From 0, the cave as it was, to 1, ready to play. */
@@ -295,7 +298,11 @@ export class Play {
       if (this.t > 40 && (input.hit.has('go') || input.click)) {
         this.match = this.fresh();
         this.to('ready');
-      } else if (this.t > 260) this.leave();
+      } else if (
+        this.t > 260 ||
+        (this.t > 25 && ['left', 'right'].some((k) => input.hit.has(k as Key)))
+      )
+        this.leave();
     } else if (this.t >= this.length) this.done = true;
   }
 }

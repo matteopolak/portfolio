@@ -2,15 +2,25 @@
 import { context, makeCanvas, Pen, type Sprite } from './pix.ts';
 import type { Sign } from './types.ts';
 
-export function paintSign(sign: Sign, glow: string): Sprite {
+export function paintSign(
+  sign: Sign,
+  glow: string,
+  logo?: HTMLCanvasElement
+): Sprite {
   const measure = new Pen(context(makeCanvas(1, 1)));
-  const w = Math.max(...sign.lines.map((line) => measure.width(line))) + 18;
+  // A logo stands to the left of the words.
+  const side = logo ? logo.width + 7 : 0;
+  const w =
+    Math.max(...sign.lines.map((line) => measure.width(line))) + 18 + side;
   const h = sign.lines.length * 12 + 12;
   const canvas = makeCanvas(w, h + 10);
   const p = new Pen(context(canvas));
   const write = (color: string, y: number, outline?: string) =>
     sign.lines.forEach((line, i) =>
-      p.text(line, w / 2, y + i * 12, color, { align: 'center', outline })
+      p.text(line, (w + side) / 2, y + i * 12, color, {
+        align: 'center',
+        outline,
+      })
     );
   if (sign.medium === 'wood') {
     p.rect(12, 0, 1, 10, '#6b4128');
@@ -54,5 +64,11 @@ export function paintSign(sign: Sign, glow: string): Sprite {
     write('rgba(10,8,14,0.55)', 11);
     write('#f0ead6', 10);
   }
+  if (logo)
+    p.g.drawImage(
+      logo,
+      8,
+      Math.round((sign.medium === 'paper' ? 7 : 9) + (h - logo.height) / 2)
+    );
   return canvas;
 }
