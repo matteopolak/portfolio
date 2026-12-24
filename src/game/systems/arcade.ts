@@ -533,12 +533,13 @@ export class Arcade extends System {
     const game = (match?: Match) =>
       pen.at(at.x - PW / 2, at.y - PH, () => this.drawMatch(play, view, match));
     /** On a sheet around its middle, where the camera does not matter. */
-    const sheet = (name: 'before' | 'after', match?: Match) =>
+    const sheet = (name: 'before' | 'after', match?: Match) => () =>
       aside(pen, name, STAGE, this.ticks, () => {
         pen.at(-PW / 2, -PH, () => this.drawMatch(play, view, match));
         if (!play.old) desk(0, 0);
       });
-    const shift = (before: Sheet, after: Sheet, u: number, out = false) =>
+    type Side = () => Sheet;
+    const shift = (before: Side, after: Side, u: number, out = false) =>
       pen.at(at.x, at.y, () =>
         drawShift(pen, before, after, u, {
           title: play.rules.title,
@@ -557,11 +558,12 @@ export class Arcade extends System {
     } else if (play.turn > 0) {
       const after = sheet('after');
       const { leaving } = this;
-      const cave = aside(pen, 'before', STAGE, this.ticks, () =>
-        pen.at(-at.x, -at.y, () => {
-          for (const draw of leaving) draw();
-        })
-      );
+      const cave = () =>
+        aside(pen, 'before', STAGE, this.ticks, () =>
+          pen.at(-at.x, -at.y, () => {
+            for (const draw of leaving) draw();
+          })
+        );
       if (play.phase === 'close' && !play.early)
         shift(after, cave, 1 - play.turn, true);
       else shift(cave, after, play.turn);

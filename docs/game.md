@@ -108,6 +108,7 @@ No packages. Two pixel fonts are in `src/assets/fonts/`, both under the SIL Open
 - `Terrain` paints a chunk tile by tile, only the parts that can be seen, and in small steps. `prepare` in `game.ts` paints the first picture like that before anything starts, so that the page still answers.
 - `engine/screen.ts` looks at the time between pictures. Under 50 a second it draws as many pixels as should fit in that time; the browser stretches the rest. What it found is kept in `localStorage` under `dig-pixels`. Screens faster than 60 Hz only draw when the game has moved.
 - Whatever falls to pieces is painted aside first (`aside` in `wreck.ts`). Those sheets only show the stage, at no more than three pixels for one of the art, and are painted again every third tick. Do not cut hundreds of pieces out of a canvas as big as the screen: a browser that paints with the graphics card hands all of it over again and again, and that takes most of a frame.
+- `Pen.disc` takes discs from a sheet with all sizes of that color, once the color is asked for often: smoke would be thousands of rectangles in every picture. A sheet is never changed once something was drawn from it, as the browser then copies all of it.
 - The font of the other pages is not preloaded here (`textFont` in `Head.astro`), and speculation rules fetch a page as soon as its link is pointed at.
 
 ### Measuring it

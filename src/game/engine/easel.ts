@@ -18,6 +18,7 @@ export function stamp(
 }
 
 class Easel extends Pen {
+  protected override readonly stamps = false;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly w: number;
   private readonly h: number;
