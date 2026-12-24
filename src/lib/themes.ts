@@ -1,5 +1,5 @@
 /*
- * The site's curated colour themes (see docs/theme-switching.md). Each theme
+ * The site's curated colour themes. Each theme
  * has paper and ink, a muted grey, and three accents: a fill, the text colour
  * to use on that fill (`on`) and the colour for accent-coloured text on paper
  * (`text`). Every pair is checked for WCAG AAA by tests/palette-contrast.test.ts.

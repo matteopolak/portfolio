@@ -3053,11 +3053,18 @@ export class Game {
     const { pen } = this;
     const { broken, rules } = play;
     const { chamber, title } = rules;
+    // What is in front of him comes later, unless all of it moves or breaks.
+    const all =
+      !this.fronted(play) || (!chamber && (play.shown < 1 || !!play.old));
+    const whole = () => {
+      match.draw(pen, view);
+      if (all) match.round.front?.(pen);
+    };
     const paint = () =>
       chamber
-        ? match.draw(pen, view)
+        ? whole()
         : // Belts end in housings 22 wide, and nothing is seen beyond them.
-          inside(pen, -23, -80, PW + 46, PH + 80, () => match.draw(pen, view));
+          inside(pen, -23, -80, PW + 46, PH + 80, whole);
     if (match.over !== 'lost' || !broken || this.calm) return paint();
     drawWreck(
       pen,

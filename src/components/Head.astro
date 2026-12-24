@@ -29,7 +29,7 @@ const personId = new URL('/#person', Astro.site).href;
 const websiteId = new URL('/#website', Astro.site).href;
 const pageId = `${canonicalUrl.href}#webpage`;
 const canonicalPath = canonicalPathname(Astro.url.pathname);
-// Every page but the playgrounds and the 404 page has a markdown variant (docs/markdown-variants.md).
+// Every page but the playgrounds and the 404 page has a markdown variant.
 const markdownPath = markdownPathFor(canonicalPath);
 const sectionNames: Record<string, string> = {
   blog: 'Blog',
@@ -118,7 +118,7 @@ const structuredData = {
 const serializedStructuredData = JSON.stringify(structuredData).replaceAll('<', '\\u003c');
 import { themeCss } from '../lib/themes';
 
-// WebMCP origin-trial token (docs/webmcp.md). Rendered only when the variable
+// WebMCP origin-trial token. Rendered only when the variable
 // is set at build time; nothing about the page changes without it.
 const originTrialToken = import.meta.env.PUBLIC_WEBMCP_ORIGIN_TRIAL_TOKEN?.trim();
 ---

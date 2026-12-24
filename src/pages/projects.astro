@@ -17,7 +17,7 @@ const projects = await getCollection('projects');
 const timeline = await getTimeline();
 
 const entryFor = (slug: string) => projects.find((project) => project.id === slug)!;
-let eventIndex = 0;
+const events = timeline.filter((item) => item.kind !== 'project');
 ---
 
 <Layout title={meta.title} description={meta.description}>
@@ -29,7 +29,7 @@ let eventIndex = 0;
   <ol class="project-journey">
     {
       timeline.map((item) => {
-        const side = item.kind === 'project' ? undefined : eventIndex++ % 2 === 0 ? 'left' : 'right';
+        const side = item.kind === 'project' ? undefined : events.indexOf(item) % 2 === 0 ? 'left' : 'right';
 
         const anchor = item.kind === 'project' ? item.slug : item.id;
         const anchorLabel = timelineTitle(item);

@@ -2,6 +2,6 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
-  /** Chrome origin-trial token for WebMCP, set at build time (docs/webmcp.md). */
+  /** Chrome origin-trial token for WebMCP, set at build time. */
   readonly PUBLIC_WEBMCP_ORIGIN_TRIAL_TOKEN?: string;
 }

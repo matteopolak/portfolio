@@ -1,7 +1,7 @@
 /*
  * `pnpm lighthouse [--no-upload]`: runs Lighthouse CI over the built site
  * (`pnpm build` first) for the mobile and desktop presets and saves the
- * reports to .lighthouseci/<preset>/. See docs/performance.md.
+ * reports to .lighthouseci/<preset>/.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
