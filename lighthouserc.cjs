@@ -1,5 +1,5 @@
 /*
- * Lighthouse CI configuration (see docs/performance.md).
+ * Lighthouse CI configuration.
  * `LHCI_FORM_FACTOR=mobile|desktop` picks the preset; `pnpm lighthouse` runs both.
  * Scores are asserted per category: accessibility, SEO and best practices are
  * errors, performance is a warning at the measured level minus a margin.

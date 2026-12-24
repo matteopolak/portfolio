@@ -34,7 +34,7 @@ The homepage, Blog, and Projects use a shared thick horizontal bar above the pag
 
 ## How to change it
 
-- Change colours in `src/lib/themes.ts` (see [theme-switching.md](./theme-switching.md)). Keep foreground/background pairings high contrast.
+- Change colours in `src/lib/themes.ts`. Keep foreground/background pairings high contrast.
 - Change shared spacing and widths in `.site-shell`, `.resume-section`, `.editorial-item`, and `.article-layout`.
 - Keep `data-astro-history="push"` on links between site pages. Without it, Astro falls back to its automatic history heuristic, which may decline to add an entry when a route cannot be transitioned.
 - Change the strip in `src/game/strip.ts`; its height is `STRIP` there and in the styles of `CaveStrip.svelte`.
@@ -66,7 +66,7 @@ Gotchas:
 
 ## Configuration
 
-The design has no environment variables or runtime flags. Colours are theme tokens, defined per theme in `src/lib/themes.ts` and emitted into the page by `Head.astro` (see [theme-switching.md](./theme-switching.md)). `src/styles/global.css` only holds theme-independent tokens:
+The design has no environment variables or runtime flags. Colours are theme tokens, defined per theme in `src/lib/themes.ts` and emitted into the page by `Head.astro`. `src/styles/global.css` only holds theme-independent tokens:
 
 ```css
 --bauhaus-cell: 30px;

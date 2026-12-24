@@ -8,7 +8,7 @@
  * Every page but the playgrounds must announce its markdown variant
  * (`<link rel="alternate" type="text/markdown">`), the file must exist in
  * dist, and its frontmatter title/description and first heading must match
- * the HTML page (docs/markdown-variants.md). llms.txt must exist and link
+ * the HTML page. llms.txt must exist and link
  * only markdown files that exist.
  */
 import { readdir, readFile } from 'node:fs/promises';

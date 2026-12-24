@@ -1,6 +1,6 @@
 # Blog
 
-Blog posts are Markdown (`.md`) or MDX (`.mdx`) files in `src/content/blog/`. MDX posts can use the build-time chart components, see [blog-charts.md](./blog-charts.md). They are rendered as static pages at `/blog/[slug]`.
+Blog posts are Markdown (`.md`) or MDX (`.mdx`) files in `src/content/blog/`. MDX posts can use the build-time chart components. They are rendered as static pages at `/blog/[slug]`.
 
 ## Writing a post
 
