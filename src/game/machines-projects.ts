@@ -1,5 +1,55 @@
 /* More machines, by the same rules as machines.ts. */
 import {
+  answer,
+  backboard,
+  beltFrame,
+  block,
+  bracket,
+  brassName,
+  camRail,
+  cheese,
+  cones,
+  crown,
+  drumCurve,
+  drumFace,
+  easel,
+  easelClip,
+  emitter,
+  errorPole,
+  errorScreen,
+  evalScreens,
+  flange,
+  funnel,
+  furnace,
+  haze,
+  hood,
+  hoopStand,
+  hubStand,
+  inboxPole,
+  inboxes,
+  ingots,
+  links,
+  lintel,
+  log,
+  marks,
+  menuPole,
+  menuScreen,
+  meter,
+  portal,
+  projector,
+  rail,
+  reader,
+  rig,
+  slate,
+  speaker,
+  stem,
+  tile,
+  track,
+  trolley,
+  tunnel,
+  workbench,
+} from './art-rooms.ts';
+import {
   column,
   art,
   blink,
@@ -9,7 +59,6 @@ import {
   inside,
   K,
   lever,
-  monitor,
   moved,
   span,
   panel,
@@ -28,7 +77,7 @@ const land = (u: number) => {
 
 /* --- Lodestone: blocks fall out of a dropper and add up to a world. ------ */
 
-const block = (top: string, light: string, dark: string, speck: string) =>
+const cube = (top: string, light: string, dark: string, speck: string) =>
   art(18, 19, 9, 14, (p) => {
     // A cube seen from above a corner: two wide pixels for every one down.
     for (let i = 0; i < 9; i++) {
@@ -53,13 +102,13 @@ const block = (top: string, light: string, dark: string, speck: string) =>
       p.rect(x, y, 2, 1, speck);
   });
 const blocks = {
-  s: block('#a8a8b0', '#8a8a94', '#6a6a74', '#5a5a64'),
-  d: block('#a06e48', '#8a5a38', '#6e452a', '#5a3820'),
-  g: block('#7ac04a', '#8a5a38', '#6e452a', '#5a9a38'),
-  w: block('#6ab4f0', '#4a8ad8', '#3a70b8', '#a0dcff'),
-  o: block('#a8a8b0', '#8a8a94', '#6a6a74', '#62d9e2'),
-  l: block('#4a8a3a', '#3c7430', '#2c5a24', '#6aac4a'),
-  t: block('#c09a60', '#7a5634', '#5c3f26', '#4a3220'),
+  s: cube('#a8a8b0', '#8a8a94', '#6a6a74', '#5a5a64'),
+  d: cube('#a06e48', '#8a5a38', '#6e452a', '#5a3820'),
+  g: cube('#7ac04a', '#8a5a38', '#6e452a', '#5a9a38'),
+  w: cube('#6ab4f0', '#4a8ad8', '#3a70b8', '#a0dcff'),
+  o: cube('#a8a8b0', '#8a8a94', '#6a6a74', '#62d9e2'),
+  l: cube('#4a8a3a', '#3c7430', '#2c5a24', '#6aac4a'),
+  t: cube('#c09a60', '#7a5634', '#5c3f26', '#4a3220'),
 };
 /** Bottom layer first, each from the back corner to the front one. */
 const chunk: [number, number, number, keyof typeof blocks][] = [];
@@ -123,10 +172,7 @@ export function minecraft(p: Pen, s: MachineState) {
   const n = (u / 0.62) * chunk.length;
   const sink = span(u, 0.88, 0.99) * 92;
   // Dropper on its frame.
-  for (const x of [-46, 40]) {
-    p.box(x, -124, 7, 104, '#7a5634', K, '#b98a52', '#4a3220');
-    p.rect(x + 3, -118, 1, 94, '#5c3f26');
-  }
+  for (const x of [-43, 43]) stem(p, x, -18);
   inside(p, -48, -120, 96, 101, () => {
     // Out of the dropper in the middle, and sideways on the way down.
     const drop = (x: number, y: number, age: number): [number, number] => [
@@ -151,48 +197,35 @@ export function minecraft(p: Pen, s: MachineState) {
       });
     }
   });
-  p.box(-54, -131, 108, 10, '#87593a', K, '#cfa268', '#4a2f1e');
-  for (let x = -48; x < 44; x += 16) p.rect(x, -127, 9, 1, '#6f4a30');
+  lintel(p, 0, -126);
   // It opens its mouth for every block, and gives a jolt.
   const spit = n < chunk.length ? Math.max(0, 1 - (n % 1) * 3) : 0;
   dropper(p, 0, -121 - spit * 2);
   p.rect(-6, -114 - spit * 2, 12, 4 + spit * 3, '#17111f');
   // The table it stands on, and the bytes that come in at its side.
-  p.box(-54, -21, 109, 21, '#87593a', K, '#cfa268', '#4a2f1e');
-  for (let i = 0; i < 7; i++) p.rect(-49 + i * 15, -15, 11, 11, '#6f4a30');
-  panel(p, -112, -40, 48, 40, ['#565a69', '#7d8292', '#c8ccd8'], false);
-  p.rect(-108, -35, 40, 22, K);
-  p.rect(-107, -34, 38, 20, '#1c2420');
-  inside(p, -107, -34, 38, 20, () => {
+  workbench(p, 0, 0);
+  reader(p, -87, 0);
+  inside(p, -109, -39, 40, 22, () => {
     const off = moved(s, 9, 40);
     for (let i = 0; i < 4; i++)
       p.text(
         ['1f 8b', '08 00', 'c0 de', 'ff 0a'][i],
         -105,
-        -35 + ((i * 10 + off) % 40) - 10,
+        -39 + ((i * 10 + off) % 40) - 10,
         '#7ae08a'
       );
   });
   for (let i = 0; i < 4; i++)
     p.rect(
       -105 + i * 9,
-      -9,
+      -11,
       5,
       3,
       blink(s.t + i * 0.3, 1.5) ? '#ffc93d' : '#3c3f4c'
     );
-  p.box(-66, -14, 14, 7, '#565a69', K, '#8d93a6');
   // Furnace, for warmth.
-  p.box(68, -28, 30, 28, '#7d8292', K, '#b8bcc8', '#565a69');
-  for (const [x, y] of [
-    [70, -22],
-    [88, -25],
-    [84, -4],
-    [71, -6],
-  ])
-    p.rect(x, y, 6, 2, '#5c6070');
-  p.rect(74, -17, 18, 13, K);
-  flames[Math.floor(s.t * 9) % 4](p, 83, -4, 0, 0.75);
+  furnace(p, 83, 0);
+  flames[Math.floor(s.t * 9) % 4](p, 83, -4, 0, 1.1);
   for (let i = 0; i < 4; i++) p.rect(76 + i * 4, -7, 2, 3, '#565a69');
   lever(p, 110, s);
 }
@@ -401,38 +434,8 @@ const dishes = [
 ];
 
 export function crave(p: Pen, s: MachineState) {
-  // Hood over the pot, on two posts, that the cards leave through.
-  for (const x of [-37, 33])
-    column(p, x + 2.5, -106, 106, ['#4e2016', '#7e3c28', '#b8684a'], 5);
-  p.box(-17, -123, 34, 5, '#a85a3c', K, '#e08a5c', '#6e3424');
-  p.poly(
-    [
-      [-14, -121],
-      [14, -121],
-      [40, -104],
-      [-40, -104],
-    ],
-    K
-  );
-  p.poly(
-    [
-      [-13, -120],
-      [13, -120],
-      [37, -105],
-      [-37, -105],
-    ],
-    '#a85a3c'
-  );
-  p.poly(
-    [
-      [-12, -120],
-      [-4, -120],
-      [-22, -105],
-      [-34, -105],
-    ],
-    '#c8744c'
-  );
-  p.rect(-31, -103, 62, 3, '#2a1418');
+  // The cards leave through a hood.
+  hood(p, 0, 0);
 
   // The fire: a heap of logs with flames behind and in front.
   const f = Math.floor(s.t * 9);
@@ -485,8 +488,7 @@ export function crave(p: Pen, s: MachineState) {
     [6, -6, 30],
     [-16, -10, 32],
   ]) {
-    p.box(x, y, w, 6, '#7a4c2e', K, '#a9713f', '#4a2c1c');
-    p.box(x + w - 5, y, 5, 6, '#dba566', K);
+    log(p, x, y, 0, w / 32, 1);
   }
   for (const [x, k] of [
     [-34, 3],
@@ -495,17 +497,16 @@ export function crave(p: Pen, s: MachineState) {
     flames[(f + k) % 4](p, x, 0, 0, k === 1 ? -0.9 : 0.9, 0.9);
 
   // Tasting table: every heart makes the next card fit better.
-  p.box(66, -34, 44, 34, '#a85a3c', K, '#e08a5c', '#6e3424');
-  p.rect(70, -26, 36, 2, '#6e3424');
-  p.box(62, -38, 52, 6, '#fff0d8', K, '#ffffff', '#d8a888');
+  block(p, 88, 0);
+  cheese(p, 104, -39);
   const taste = (loop + 0.4) % 1;
   const chew = Math.abs(Math.sin(s.t * 8)) * (taste < 0.5 ? 1.5 : 0);
-  p.sprite(mouse(), 88, -37 + chew);
+  p.sprite(mouse(), 85, -38 + chew);
   if (taste < 0.6) {
     const v = taste / 0.6;
     heart(
       p,
-      88 + Math.sin(v * 7) * 4,
+      85 + Math.sin(v * 7) * 4,
       -62 - v * 22,
       0,
       land(v * 3) * (1 - span(v, 0.75, 1))
@@ -749,7 +750,7 @@ const counter = art(56, 44, 28, 44, (p) => {
   ])
     p.rect(x, 4 + (x % 2), w, 1, '#d0c4b4');
 });
-const bell = art(18, 16, 9, 15, (p) => {
+export const bell = art(18, 16, 9, 15, (p) => {
   p.round(7, 0, 4, 4, 1, K);
   p.rect(8, 1, 2, 2, '#ffe08a');
   for (let k = 0; k < 11; k++) {
@@ -805,7 +806,7 @@ export function grill(p: Pen, s: MachineState) {
   const jolt =
     u > 0.33 && u < 0.4 ? Math.sin(((u - 0.33) / 0.07) * Math.PI) * 2 : 0;
   const cy = -116 + lean * 13 - jolt;
-  p.box(-34, -131, 68, 8, '#5a5468', K, '#a8a2bc', '#332e40');
+  camRail(p, 0, -127);
   for (const [w, c, d] of [
     [10, '#6a6480', '#a8a2bc'],
     [6, '#a8adbe', '#e8ecf4'],
@@ -832,8 +833,8 @@ export function grill(p: Pen, s: MachineState) {
     );
     p.g.restore();
   }
-  monitor(p, 40, -120, 74, 58, '#122420');
-  column(p, 77, -63, 50, ['#3a3548', '#5a5468', '#a8a2bc'], 6);
+  menuPole(p, 77, -40);
+  menuScreen(p, 38, -122);
   // The list scrolls off once the dish is served, and the next one is awaited.
   const clear = span(u, 0.9, 0.99) * 54;
   meal.found.forEach(([name, sure, col, row], i) => {
@@ -975,27 +976,16 @@ export function miner(p: Pen, s: MachineState) {
   inside(p, -112, -34, 224, 34, () => {
     for (let i = -1; i < 5; i++) {
       const x = 66 - i * 44 - step * 44;
-      p.box(x - 31, -21, 12, 6, '#8d93a6', K, '#d7dbe6');
-      p.box(x - 24, -18, 12, 6, '#6a6f82', K, '#a8adb8');
+      links(p, x - 22, -20);
       // Still hot when it is new.
       const heat = i < 0 || (!i && u < 0.06) ? 2 : !i && u < 0.12 ? 1 : 0;
-      p.box(
-        x - 14,
-        -32,
-        28,
-        28,
-        ['#e08a20', '#f0a82c', '#ffc93d'][heat],
-        K,
-        '#fff0a0',
-        '#94501a'
-      );
-      p.rect(x - 11, -29, 22, 22, ['#f0a040', '#f8c060', '#ffe08a'][heat]);
-      p.text(String((n - i + 940) % 1000), x, -24, '#5a3010', {
+      ingots[heat](p, x, -4);
+      p.text(String((n - i + 940) % 1000), x, -25, '#5a3010', {
         align: 'center',
       });
     }
   });
-  p.box(-112, -5, 224, 5, '#43301f', K, '#7a4c2e');
+  track(p, 0, 0);
   // What was inside the rock flies out of it and into the funnel on top.
   if (u > 0.62 && u < 0.82) {
     const v = (u - 0.62) / 0.2;
@@ -1007,29 +997,22 @@ export function miner(p: Pen, s: MachineState) {
       );
   }
   // The machine over it.
-  p.box(-66, -112, 132, 76, '#7a4c2e', K, '#dba566', '#43301f');
-  for (const [x, y] of [
-    [-62, -108],
-    [59, -108],
-    [-62, -42],
-    [59, -42],
-  ])
-    p.rect(x, y, 3, 3, '#dba566');
-  p.box(-54, -106, 108, 15, '#2a1c14', K, '#5a3622');
+  funnel(p, 0, -112);
+  rig(p, 0, -34);
   if (found)
-    p.text('block found!', 0, -104, blink(s.t, 3) ? '#fff4b0' : '#ffb04a', {
+    p.text('block found!', 0, -106, blink(s.t, 3) ? '#fff4b0' : '#ffb04a', {
       align: 'center',
     });
   else {
-    p.text('nonce', -35, -104, '#c07a34');
+    p.text('nonce', -35, -106, '#c07a34');
     const nonce = Math.floor(s.t * 9127) % 1000000;
-    p.text(String(nonce).padStart(6, '0'), 0, -104, '#ffb04a');
+    p.text(String(nonce).padStart(6, '0'), 0, -106, '#ffb04a');
   }
   for (let i = 0; i < 6; i++) {
     const x = -55 + i * 19;
-    p.box(x, -86, 17, 32, CREAM, K, '#ffffff', '#c8b89a');
+    drumFace(p, x, -86);
     const at = ((reel(i, u, n) % 16) + 16) % 16;
-    inside(p, x + 1, -85, 15, 30, () => {
+    inside(p, x, -86, 17, 32, () => {
       for (const d of [0, 1]) {
         const c = Math.floor(at) + d;
         const zero = i < 4 && u > 0.28 + i * 0.065 && u < 0.9;
@@ -1041,24 +1024,16 @@ export function miner(p: Pen, s: MachineState) {
           { align: 'center' }
         );
       }
-      p.rect(x + 1, -85, 15, 4, 'rgba(90,60,30,0.35)');
-      p.rect(x + 1, -59, 15, 4, 'rgba(90,60,30,0.35)');
     });
+    drumCurve(p, x, -86);
   }
-  p.box(-55, -50, 110, 9, K, K);
   const full = found ? 1 - span(u, 0.9, 1) : u / 0.62;
-  for (let i = 0; i < 18; i++)
-    p.rect(
-      -53 + i * 6,
-      -48,
-      4,
-      5,
-      i / 18 < full ? (found ? '#ffc93d' : '#5ec26a') : '#2e3a34'
-    );
-  // The funnel, its neck set into the lid.
-  p.box(-9, -115, 18, 6, '#a9713f', K, '#dba566');
-  p.box(-15, -121, 30, 8, '#8a5a34', K, '#dba566', '#5a3622');
-  p.rect(-12, -119, 24, 2, K);
+  for (let i = 0; i < 18; i++) {
+    const on = i / 18 < full;
+    const x = -53 + i * 6;
+    p.rect(x, -46, 4, 4, on ? (found ? '#f0a02c' : '#3c9a50') : '#2c2a36');
+    p.rect(x, -46, 4, 1, on ? (found ? '#fff0a0' : '#a8f0a8') : '#3e3b4c');
+  }
   // Picks at both sides break ore out of the rock while it searches.
   const rest = span(u, 0.6, 0.66) - span(u, 0.94, 1);
   for (const side of [-1, 1]) {
@@ -1082,7 +1057,7 @@ export function miner(p: Pen, s: MachineState) {
       p.rect(-9, -70 - nugget, 2, 1, '#fff0a8');
     }
     p.g.restore();
-    p.box(side * 71 - 7, -62, 14, 9, '#5a5468', K, '#8d93a6');
+    bracket(p, side * 73, -57);
     p.g.save();
     p.g.translate(side * 76, -58);
     p.g.scale(-side, 1);
@@ -1130,7 +1105,7 @@ const GLOW = ['#102a44', '#154a6c', '#1f7a98', '#38b0d8', '#80e0f0', '#e0fcff'];
 
 export function ira(p: Pen, s: MachineState) {
   const a = moved(s, 0.7, TAU, 1);
-  const tip = 0.85 + Math.sin(s.t * 0.4) * 0.35;
+  const tip = 1 + Math.sin(s.t * 0.4) * 0.22;
   const [ca, sa, ct, st] = [
     Math.cos(a),
     Math.sin(a),
@@ -1138,29 +1113,21 @@ export function ira(p: Pen, s: MachineState) {
     Math.sin(tip),
   ];
   const cy = -70;
+  const lean = Math.sin(s.t * 0.33) * 0.4;
+  const [cl, sl] = [Math.cos(lean), Math.sin(lean)];
   const points = RING.map(([x, y, z]) => {
-    // Rolls around itself first, then tips over.
-    const u = x * ca - y * sa;
-    const v = x * sa + y * ca;
-    const y1 = v * ct - z * st;
-    const z1 = v * st + z * ct;
+    // Spins like a wheel, is tipped towards us, and leans to and fro.
+    const [x1, z0] = [x * ca - z * sa, x * sa + z * ca];
+    const y0 = y * ct - z0 * st;
+    const z1 = y * st + z0 * ct;
+    const u = x1 * cl - y0 * sl;
+    const y1 = x1 * sl + y0 * cl;
     const d = 118 / (4 + z1);
     return [u * d, cy + y1 * d, z1, u, y1] as const;
   });
   const plane = cy + Math.sin(s.t * 0.9) * 40;
-  // Stage and frame.
-  p.box(-62, -14, 124, 14, '#12385a', K, '#38b0d8', '#0b1a2c');
-  p.box(-50, -20, 100, 7, '#0b1a2c', K, '#2a80a8');
-  p.rect(-46, -18, 92, 2, '#80f0ff');
-  for (const x of [-68, 62]) {
-    p.box(x, -128, 7, 128, '#12385a', K, '#38b0d8', '#0b1a2c');
-    p.box(x - 2, plane - 5, 11, 10, '#e0fcff', K, '#ffffff', '#38b0d8');
-  }
-  p.box(-68, -132, 137, 7, '#12385a', K, '#38b0d8');
-  p.g.save();
-  p.g.globalAlpha = 0.07;
-  p.rect(-61, -125, 123, 105, '#80f0ff');
-  p.g.restore();
+  projector(p, 0, 0);
+  haze(p, -61, -124);
   // Above the light only wires, below it the finished thing.
   inside(p, -61, -125, 123, plane + 125, () => {
     SIDES.forEach(([q, , , w], i) => {
@@ -1185,7 +1152,7 @@ export function ira(p: Pen, s: MachineState) {
         const [q, w, e] = side.map((i) => points[i]);
         const flat =
           (w[0] - q[0]) * (e[1] - q[1]) - (w[1] - q[1]) * (e[0] - q[0]);
-        if (flat < 0) return;
+        if (flat > 0) return;
         // How much the face looks at the lamp up on the left.
         const [ux, uy, uz] = [w[3] - q[3], w[4] - q[4], w[2] - q[2]];
         const [vx, vy, vz] = [e[3] - q[3], e[4] - q[4], e[2] - q[2]];
@@ -1195,12 +1162,8 @@ export function ira(p: Pen, s: MachineState) {
           ux * vy - uy * vx,
         ];
         const long = Math.hypot(nx, ny, nz) || 1;
-        const light = Math.abs((nx * 0.5 + ny * 0.7 + nz * 0.5) / long);
-        const facing = (nx * -0.5 + ny * -0.6 + nz * 0.6) / long;
-        const tone = Math.max(
-          0,
-          Math.min(5, Math.round(light * 2.4 + facing * 2 + 1.4))
-        );
+        const facing = (nx * -0.5 + ny * -0.65 + nz * -0.57) / long;
+        const tone = Math.max(0, Math.min(5, Math.round(1.8 + facing * 3.2)));
         // A little larger than it is, so that no gaps show between them.
         const mx = side.reduce((sum, i) => sum + points[i][0], 0) / 4;
         const my = side.reduce((sum, i) => sum + points[i][1], 0) / 4;
@@ -1208,8 +1171,8 @@ export function ira(p: Pen, s: MachineState) {
           side.map(
             (i) =>
               [
-                points[i][0] + Math.sign(points[i][0] - mx) * 0.6,
-                points[i][1] + Math.sign(points[i][1] - my) * 0.6,
+                points[i][0] + Math.sign(points[i][0] - mx),
+                points[i][1] + Math.sign(points[i][1] - my),
               ] as const
           ),
           GLOW[tone]
@@ -1218,11 +1181,12 @@ export function ira(p: Pen, s: MachineState) {
   });
   p.g.save();
   p.g.globalAlpha = 0.35;
-  p.rect(-61, plane - 2, 123, 4, '#80f0ff');
+  p.rect(-58, plane - 2, 117, 4, '#80f0ff');
   p.g.restore();
-  p.rect(-61, plane, 123, 1, '#ffffff');
+  p.rect(-58, plane, 117, 1, '#ffffff');
+  for (const side of [-1, 1]) emitter(p, side * 66, plane, 0, -side, 1);
   // What it costs.
-  p.box(74, -84, 42, 52, '#0b1a2c', K, '#38b0d8');
+  meter(p, 97, 0);
   p.text(
     `${238 + Math.floor(hash(Math.floor(s.t * 2), 1) * 6)}`,
     79,
@@ -1240,11 +1204,17 @@ export function ira(p: Pen, s: MachineState) {
         -37 - h,
         2,
         h,
-        h > 24 ? '#f0785a' : '#5ec26a'
+        h > 24 ? '#f0785a' : '#3fae78'
+      );
+      p.rect(
+        77 + i * 3 - (off % 3),
+        -37 - h,
+        2,
+        1,
+        h > 24 ? '#ffd0b0' : '#b8ffd8'
       );
     }
   });
-  p.box(91, -32, 8, 32, '#12385a', K);
   lever(p, -84, s);
 }
 
@@ -1275,10 +1245,7 @@ export function splat(p: Pen, s: MachineState) {
 
   const roll = span(loop, 0.9, 1);
   // Easel.
-  p.line(-64, -118, -78, 0, K, 6);
-  p.line(-64, -118, -78, 0, '#8a5a34', 4);
-  p.line(24, -118, 38, 0, K, 6);
-  p.line(24, -118, 38, 0, '#8a5a34', 4);
+  easel(p, -21, 0);
   p.box(-76, -118, 110, 88, '#f8f0dc', K, '#ffffff', '#c8b89a');
   inside(p, -74, -116, 106, 84, () => {
     // The finished sheet is pulled up, with a new one behind it.
@@ -1305,8 +1272,7 @@ export function splat(p: Pen, s: MachineState) {
         }
     }
   });
-  p.box(-86, -31, 130, 7, '#8a5a34', K, '#c08a50', '#5c3823');
-  p.ellipse(-21, -118, 5, 4, K);
+  easelClip(p, -21, -117);
   // The cannon follows its next target.
   const next = SHOTS[n % shots];
   const last = SHOTS[Math.max(0, n - 1)];
@@ -1315,7 +1281,7 @@ export function splat(p: Pen, s: MachineState) {
   const ty = -115 + last.y + (next.y - last.y) * e;
   const [mx, my] = [84, -31];
   const turn = Math.atan2(ty - 16 - my, tx - mx);
-  p.box(94, -98, 8, 94, '#5a5468', K, '#8d93a6');
+  errorPole(p, 98, 0);
   if (n < shots && u > 0.5) {
     const v = (u - 0.5) * 2;
     const [sx, sy] = [mx + Math.cos(turn) * 34, my + Math.sin(turn) * 34];
@@ -1337,7 +1303,7 @@ export function splat(p: Pen, s: MachineState) {
     n < shots && u > 0.5 ? next.c : last.c
   );
   // How far off it still is.
-  p.box(56, -120, 56, 26, '#241d33', K, '#5a5468');
+  errorScreen(p, 54, -123);
   p.text('error', 61, -119, '#d0c4d8');
   p.text(
     `${(9.4 * Math.max(roll, 1 - at / shots) ** 1.5 + 0.4).toFixed(1)}%`,
@@ -1362,6 +1328,8 @@ const COURSES: [string, string, number, number, number][] = [
   ['CEG', '#7ad0b0', 1, 32, 24],
   ['HIS', '#f0a860', 3, 14, 24],
 ];
+const TILES = COURSES.map(([, c, , , h]) => tile(c, h));
+const CLASHING = COURSES.map(([, c, , , h]) => tile(c, h, '#ff3b30'));
 /** Which course goes to which day and hour. */
 const MOVES = [
   [6, 2, 36],
@@ -1377,15 +1345,10 @@ const chalk = art(12, 14, 1.5, 12.5, (p) => {
 
 export function uoplan(p: Pen, s: MachineState) {
   const u = moved(s, 0.12, 1, 1) % 1;
-  p.box(-86, -120, 172, 106, '#3f5a48', '#5c3823', '#5a7a62', '#2c4234');
-  p.box(-90, -124, 180, 6, '#8a5a34', K, '#dba566');
-  p.box(-90, -16, 180, 6, '#8a5a34', K, '#dba566');
-  for (const x of [-74, 66]) p.box(x, -10, 8, 10, '#5c3823', K);
+  slate(p, 0, 0);
   ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].forEach((d, i) =>
-    p.text(d, -64 + i * 32, -118, '#c8e0c8', { align: 'center' })
+    p.text(d, -64 + i * 32, -115, '#d8ecd8', { align: 'center' })
   );
-  for (let i = 1; i < 5; i++) p.rect(-80 + i * 32, -105, 1, 86, '#5a7a62');
-  for (let i = 0; i < 5; i++) p.rect(-82, -104 + i * 17, 164, 1, '#4b6855');
   // A new term wipes everything off the top and brings the next in below.
   const wipe = span(u, 0.86, 1);
   const spot = (i: number) => {
@@ -1405,7 +1368,7 @@ export function uoplan(p: Pen, s: MachineState) {
     return { x, y, held, moved: move >= 0 && u > 0.32 + move * 0.33 };
   };
   const draw = (i: number, off: number, fresh = false) => {
-    const [name, c, day, hour, h] = COURSES[i];
+    const [name, , day, hour, h] = COURSES[i];
     const {
       x,
       y,
@@ -1415,18 +1378,10 @@ export function uoplan(p: Pen, s: MachineState) {
       ? { x: -78 + day * 32, y: -104 + hour, held: 0, moved: false }
       : spot(i);
     const clash = i > 5 && !done && !held && blink(s.t, 2);
-    if (held) p.rect(x + 3, y + 4, 28, h, 'rgba(20,30,24,0.4)');
-    p.box(
-      x - held / 2,
-      y - held + off,
-      28,
-      h,
-      c,
-      clash ? '#ff3b30' : K,
-      '#fff4dc',
-      'rgba(0,0,0,0.25)'
-    );
-    p.text(name, x + 14 - held / 2, y + off - held + h / 2 - 6, K, {
+    // The higher it is held, the farther away its shadow falls.
+    if (held) p.round(x + held, y + held + 1, 28, h, 4, 'rgba(14,24,20,0.45)');
+    (clash ? CLASHING : TILES)[i](p, x - held / 2, y - held + off);
+    p.text(name, x + 14 - held / 2, y + off - held + h / 2 - 4, K, {
       align: 'center',
     });
   };
@@ -1467,6 +1422,7 @@ export function uoplan(p: Pen, s: MachineState) {
       mark(b, c, (ticked - 1 / 3) * 1.5);
     }
   });
+  rail(p, 0, -122);
   // The arm: a carriage on the top rail with a claw on two bars.
   let [ax, ay] = [70, -104];
   let grab = 1;
@@ -1490,8 +1446,9 @@ export function uoplan(p: Pen, s: MachineState) {
       side < 0 ? '#d7dbe6' : '#6a6478'
     );
   grabber(p, ax, ay - 16, 0.12 + grab * 0.4);
-  p.box(ax - 13, -132, 26, 12, '#d8584a', K, '#ff9a80', '#8a2c28');
-  for (const side of [-1, 1]) roller(p, ax + side * 7, -121, ax / 3);
+  trolley(p, ax, -122);
+  const lamp = grab < 0.5 ? '#8fe06a' : '#ffd35c';
+  p.rect(ax - 4, -128, 8, 2, lamp);
   // The chalk lies on the ledge until it is needed.
   const up = span(u, 0.7, 0.74) - span(u, 0.84, 0.88);
   let [cx, cz] = [left + wide * wrote, -32 + Math.sin(wrote * 40) * 7];
@@ -1510,6 +1467,7 @@ export function uoplan(p: Pen, s: MachineState) {
 /* --- Solace: one hub, and everybody gets just the mail they asked for. ----- */
 
 const TOPICS = ['#ff8a6a', '#ffd35c', '#8fe0ff'];
+const INBOXES = inboxes(TOPICS);
 const envelopes = TOPICS.map((c) =>
   art(16, 12, 8, 6, (p) => {
     p.box(0, 0, 16, 12, CREAM, K, '#ffffff', '#d0c4b0');
@@ -1632,13 +1590,11 @@ export function solace(p: Pen, s: MachineState) {
   for (const [x, y, w] of [[-90, -64, 56], ...rows.map((y) => [34, y, 52])]) {
     p.rect(x, y - 6, w, 1, 'rgba(210,255,244,0.6)');
     p.rect(x, y - 4, w, 1, 'rgba(210,255,244,0.22)');
-    for (const f of [0.22, 0.74])
-      p.box(x + w * f, y - 10, 5, 20, '#4a9090', K, '#9ad8c8');
+    for (const f of [0.22, 0.74]) flange(p, x + w * f + 2, y);
   }
   // The hub turns by a sixth for every letter.
   const turn = (Math.floor(loop) + ease((loop % 1) * 1.6)) * (TAU / 6);
-  panel(p, -10, -36, 20, 36, ['#0f3038', '#2a6a74', '#7ac0b8'], false);
-  panel(p, -26, -8, 52, 8, ['#0f3038', '#2a6a74', '#7ac0b8'], false);
+  hubStand(p, 0, 0);
   p.disc(0, -64, 36, K);
   p.disc(0, -64, 35, '#1f8a78');
   rotor(p, 0, -64, turn);
@@ -1652,13 +1608,9 @@ export function solace(p: Pen, s: MachineState) {
   postbox(p, -101, 0, 0, 1 + gulp, 1 - gulp);
   p.text('pub', -101, -53, '#7a2a24', { align: 'center' });
   // Everybody has one topic, and a flag that goes up for it.
+  inboxPole(p, 101, 0);
   rows.forEach((y, i) => {
-    p.rect(98, y + 10, 5, 22, '#4a9090');
-    panel(p, 87, y - 14, 28, 28, ['#0f3038', '#2a6070', '#7ac0b8'], false);
-    p.rect(89, y - 12, 23, 2, TOPICS[i]);
-    p.rect(87, y - 7, 3, 14, '#0b1c24');
-    p.rect(94, y - 2, 15, 3, '#0b1c24');
-    p.rect(94, y - 8, 15, 3, TOPICS[i]);
+    INBOXES[i](p, 101, y);
     p.g.save();
     p.g.translate(112, y + 6);
     p.g.rotate((1 - flags[i]) * (Math.PI / 2));
@@ -1666,7 +1618,255 @@ export function solace(p: Pen, s: MachineState) {
     p.rect(2, -18, 7, 6, TOPICS[i]);
     p.g.restore();
   });
-  p.rect(98, -16, 5, 16, '#4a9090');
   lever(p, -48, s);
+}
+
+/* --- bronify: a hoop between two speakers, with karaoke on its backboard. --- */
+
+const basketball = art(18, 18, 9, 9, (p) => {
+  p.disc(9, 9, 9, K);
+  for (let y = -8; y < 8; y++)
+    for (let x = -8; x < 8; x++) {
+      const [a, b] = [x + 0.5, y + 0.5];
+      if (a * a + b * b > 62) continue;
+      const seam =
+        x === 0 ||
+        y === 0 ||
+        Math.abs(Math.hypot(Math.abs(a) - 10.5, b) - 6.4) < 0.55;
+      const light = a + b;
+      const skin = light < -5 ? '#ffb46a' : light > 5 ? '#c85a20' : '#f07f2e';
+      p.rect(9 + x, 9 + y, 1, 1, seam ? '#7a3018' : skin);
+    }
+});
+
+export function bronify(p: Pen, s: MachineState) {
+  const thump = Math.max(0, 1 - (s.beat % 1) * 3);
+  for (const x of [-80, 80]) {
+    speaker(p, x, 0);
+    // The paper jumps out with every beat.
+    cones.small(p, x, -58, 0, 1 + thump * 0.08);
+    cones.large(p, x, -33, 0, 1 + thump * 0.09);
+  }
+  hoopStand(p, 0, 0);
+  backboard(p, 0, -114);
+  const lines = ['step back', 'one more', 'from deep', 'at the horn'];
+  const at = Math.floor(s.beat / 2) % lines.length;
+  const u = (s.beat % 2) / 2;
+  // The next line pushes the sung one up behind the edge of the board.
+  const up = Math.round(span(u, 0.88, 1) * 15);
+  inside(p, -47, -111, 94, 15, () => {
+    for (const [i, color] of [
+      [0, '#8a6a92'],
+      [0, '#ffc93d'],
+      [1, '#8a6a92'],
+    ] as const) {
+      const line = lines[(at + i) % lines.length];
+      const y = -109 - up + i * 15;
+      const w = p.width(line);
+      if (color === '#ffc93d')
+        inside(
+          p,
+          -Math.round(w / 2) - 1,
+          -111,
+          Math.min(w + 2, Math.round((u / 0.8) * w) + 1),
+          15,
+          () => p.text(line, 0, y, color, { align: 'center' })
+        );
+      else if (i === 0 || up) p.text(line, 0, y, color, { align: 'center' });
+    }
+  });
+  // It sits a little loose and nods along.
+  crown(p, 0, -114, Math.sin(s.beat * Math.PI) * 0.035);
+
+  // The ball bounces to the beat; a hit sends it up and through the net.
+  const shot = s.run < 2 ? s.run / 2 : -1;
+  const bounce = Math.abs(Math.sin(s.beat * Math.PI));
+  let x = -46;
+  let y = -9 - bounce * 24;
+  if (shot >= 0 && shot < 0.5) {
+    const u = shot * 2;
+    x = -46 + 46 * u;
+    y = -9 - 61 * u - 172 * u * (1 - u);
+  } else if (shot >= 0.5 && shot < 0.72) {
+    const u = (shot - 0.5) / 0.22;
+    x = 0;
+    y = -70 + 61 * u * u;
+  } else if (shot >= 0.72) {
+    const u = (shot - 0.72) / 0.28;
+    x = -46 * u;
+    y = -9 - Math.abs(Math.sin(u * Math.PI * 2)) * 18 * (1 - u / 2);
+  }
+  const through = shot >= 0.44 && shot < 0.66;
+  const ball = () => {
+    // Squashed a little where it touches the ground.
+    const flat = shot < 0 ? Math.max(0, 1 - bounce * 5) * 0.16 : 0;
+    p.g.save();
+    p.g.translate(x, p.snap(y + flat * 9));
+    p.g.scale(1 + flat, 1 - flat);
+    basketball(p, 0, 0, x / 9 + s.beat * 1.4);
+    p.g.restore();
+  };
+  if (x < -34)
+    p.ellipse(
+      x,
+      -1,
+      4 + 5 * Math.max(0, 1 + (y + 9) / 60),
+      2,
+      'rgba(23,17,31,0.5)'
+    );
+  // Back of the rim, then the ball if it is dropping in, then the front.
+  p.ellipse(0, -66, 17, 5, K);
+  p.ellipse(0, -66, 16, 4, '#8f2a20');
+  p.ellipse(0, -66, 13, 2, '#2a1236');
+  if (through) ball();
+  const swish =
+    shot > 0.5 && shot < 0.85 ? Math.round(Math.sin(shot * 50) * 2) : 0;
+  const half = (k: number) => 14 - k * 1.7 + (through ? 1.5 : 0);
+  for (let k = 0; k < 4; k++)
+    for (let i = 0; i < 6; i++) {
+      const at = (n: number, row: number) =>
+        -half(row) + (n / 6) * half(row) * 2 + (row / 4) * swish;
+      const top = -63 + k * 5;
+      p.line(at(i, k), top, at(i + 1, k + 1), top + 5, '#f0e6dc');
+      p.line(at(i + 1, k), top, at(i, k + 1), top + 5, '#c8bcc8');
+    }
+  for (let i = -16; i < 16; i++) {
+    const drop = Math.round(4 * Math.sqrt(1 - ((i + 0.5) / 16.5) ** 2));
+    p.rect(i, -67 + drop, 1, 4, K);
+    p.rect(i, -67 + drop, 1, 3, '#f0503c');
+    p.rect(i, -67 + drop, 1, 1, '#ff9a70');
+  }
+  if (!through) ball();
+  lever(p, 46, s);
+}
+
+/* --- Microsoft AI: answers roll past a judge that stamps them. ------------- */
+
+/** The judge: a screen for a face, brass for a name, and a wig in curls. */
+const judgeHead = art(72, 64, 36, 60, (p) => {
+  // Shoulders of a black robe, with a white collar.
+  p.round(8, 42, 56, 22, 10, K);
+  p.round(9, 43, 54, 24, 9, '#3a2c50');
+  p.rect(18, 44, 36, 1, '#6a5488');
+  for (const x of [14, 20, 51, 57]) p.rect(x, 50, 1, 14, '#241a36');
+  p.poly(
+    [
+      [28, 44],
+      [44, 44],
+      [40, 60],
+      [32, 60],
+    ],
+    '#fff4dc'
+  );
+  p.rect(35, 46, 2, 14, '#c8b89a');
+  // A round head with a visor.
+  p.round(14, 6, 44, 42, 15, K);
+  p.round(15, 7, 42, 40, 14, '#3c5070');
+  p.round(15, 7, 38, 36, 14, '#5d7699');
+  p.round(19, 9, 18, 5, 2, '#b9cbdc');
+  p.round(19, 16, 34, 21, 9, K);
+  p.round(20, 17, 32, 19, 8, '#16283c');
+  p.round(23, 18, 14, 2, 1, '#34506e');
+  p.round(30, 40, 12, 3, 1, '#26324a');
+  const curl = (x: number, y: number, r: number) => {
+    p.disc(x, y, r + 1, K);
+    p.disc(x, y, r, '#c8c4d4');
+    p.disc(x - 0.5, y - 1, r - 1, '#f4f0fa');
+    p.rect(x - 1, y, 2, 1, '#a8a2b8');
+  };
+  for (const side of [-1, 1])
+    for (let i = 3; i >= 0; i--)
+      curl(36 + side * (26 - (i === 0 ? 2 : 0)), 15 + i * 9, 5);
+  for (const x of [17, 24, 48, 55]) curl(x, 9, 5);
+  for (const x of [30, 42, 36]) curl(x, 7, 6);
+});
+/** A stamp of turned wood; it stands on its rubber. */
+const gavel = art(28, 22, 14, 22, (p) => {
+  p.round(8, 0, 12, 7, 3, K);
+  p.round(9, 1, 10, 5, 2, '#d9a040');
+  p.rect(11, 1, 5, 1, '#ffe08a');
+  p.rect(10, 7, 8, 3, K);
+  p.rect(11, 7, 6, 3, '#a86a3c');
+  p.round(2, 9, 24, 9, 4, K);
+  p.round(3, 10, 22, 8, 3, '#8a5432');
+  p.rect(6, 11, 13, 1, '#d8a068');
+  p.rect(4, 14, 20, 1, '#6e4128');
+  p.box(4, 16, 20, 6, '#c42a30', K, '#ff8078', '#7a1420');
+});
+
+// The eval line: answers roll past a judge that stamps them.
+export function judge(p: Pen, s: MachineState) {
+  // The belt moves one paper on, stops, and the judge stamps what is there.
+  const steps = moved(s, 24, 216) / 36;
+  const part = steps % 1;
+  const go = Math.min(1, part / 0.5);
+  const gone = 36 * (Math.floor(steps) + go * go * (3 - 2 * go));
+  const drop =
+    part < 0.56
+      ? 0
+      : part < 0.66
+        ? ((part - 0.56) / 0.1) ** 2
+        : part < 0.76
+          ? 1
+          : Math.max(0, 1 - (part - 0.76) / 0.2);
+  beltFrame(p, 0, 0);
+  for (let i = 0; i < 17; i++)
+    p.rect(-100 + ((i * 12 + gone) % 200), -28, 6, 1, '#5a5470');
+  for (let i = 0; i < 8; i++) roller(p, -87 + i * 25, -21, gone / 4 + i);
+  inside(p, -100, -60, 200, 60, () => {
+    for (let i = 0; i < 6; i++) {
+      const far = i * 36 + gone;
+      const x = Math.round(-108 + (far % 216));
+      const ok = hash(Math.floor(far / 216), i, 3) > 0.25;
+      answer(p, x, -30);
+      // The mark is left while the stamp still covers the paper.
+      if (x > 0 || (x === 0 && part > 0.7)) {
+        (ok ? marks.ok : marks.no)(p, x, -38);
+        p.text(ok ? 'ok' : 'x', x, -43, CREAM, { align: 'center' });
+      }
+    }
+  });
+  // Everything hangs from a beam between the two hatches.
+  portal(p, 0, 0);
+  for (const x of [-104, 104]) tunnel(p, x, 0);
+  const y = Math.round(drop * 17);
+  for (const [w, c] of [
+    [10, K],
+    [8, '#8d93a6'],
+  ] as const)
+    p.rect(-w / 2, -76, w, 16 + y, c);
+  p.rect(-3, -76, 2, 16 + y, '#d7dbe6');
+  gavel(p, 0, -49 + y);
+  if (drop === 1)
+    for (const [a, b] of [
+      [-15, -40],
+      [14, -40],
+      [-17, -33],
+      [16, -33],
+    ])
+      p.rect(a, b, 2, 2, '#fff4dc');
+  judgeHead(p, 0, -68);
+  // Looks down at the paper as the stamp falls.
+  const eye = Math.min(1, drop * 3) * 3;
+  const shut = drop > 0.6 || s.t % 4 < 0.12;
+  for (const side of [-11, 5]) {
+    p.rect(side, -103 + eye + (shut ? 3 : 0), 6, shut ? 2 : 7, '#7ad3e8');
+    if (!shut) p.rect(side + 1, -102 + eye, 2, 2, '#e8fbff');
+  }
+  brassName(p, 0, -78);
+  p.text('judge', 0, -82, '#4a2f1e', { align: 'center' });
+  evalScreens[0](p, 40, -112);
+  for (let k = 0; k < 3; k++) p.rect(46, -99 + k * 10, 48, 1, '#1a3450');
+  const push = Math.min(1, s.run / 0.5, Math.max(0, 6.5 - s.run) / 0.5);
+  const tall = 0.7 + 0.3 * push * push * (3 - 2 * push);
+  [18, 23, 27, 30].forEach((h, i) => {
+    const y = -71 - h * tall;
+    p.rect(49 + i * 11, y, 8, -71 - y, i === 3 ? '#5ec26a' : '#3c8fb5');
+    p.rect(49 + i * 11, y, 8, 1, i === 3 ? '#c0f0c0' : '#a8d8ff');
+  });
+  evalScreens[1](p, -101, -112);
+  p.text('is the AI', -66, -106, '#a8d8ff', { align: 'center' });
+  p.text('right?', -66, -94, '#ffffff', { align: 'center' });
+  lever(p, -88, s);
 }
 export { flames, land };

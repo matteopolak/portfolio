@@ -1,7 +1,56 @@
 /* The last of the machines, by the same rules as machines.ts. */
+import {
+  beacon,
+  binOf,
+  catalogue,
+  chain,
+  classifier,
+  cones,
+  cradle,
+  drumShade,
+  ducts,
+  fanBlades,
+  feed,
+  flapBoard,
+  flapLeaf,
+  gate,
+  hinge,
+  hotBeacon,
+  indexCard,
+  island,
+  jukeBack,
+  jukeCase,
+  keyGlow,
+  keypad,
+  keys,
+  knob,
+  lampFoot,
+  lineRail,
+  memory,
+  opTile,
+  pillarOf,
+  plinth,
+  rack,
+  reelOf,
+  screenGlare,
+  seerBall,
+  seerFoot,
+  seerShine,
+  seismograph,
+  sleeves,
+  slotOf,
+  spindle,
+  stampOf,
+  statCard,
+  telly,
+  tellyKnob,
+  tickerCase,
+  toneArm,
+  tray,
+  valve,
+} from './art-rooms.ts';
 import { land } from './machines-projects.ts';
 import {
-  column,
   art,
   blink,
   CREAM,
@@ -10,13 +59,10 @@ import {
   inside,
   K,
   lever,
-  monitor,
   moved,
   span,
   ticker,
-  panel,
   fire,
-  type Tone,
 } from './parts.ts';
 import { blend, context, hash, makeCanvas, type Pen } from './pix.ts';
 import { songs } from './songs.ts';
@@ -78,21 +124,20 @@ export function ciena(p: Pen, s: MachineState) {
   const long = p.width(text) + 14;
   const ride =
     u < 0.5 ? -112 + span(u, 0, 0.24) * 131 : 19 - span(u, 0.55, 0.97) * 131;
-  p.box(-66, -122, 172, 7, '#4a4468', K, '#9c94b8');
-  // Fan of the four ways it can go.
-  for (let i = 0; i < 4; i++) p.line(19, -72, x4(i), -44, K, 14);
-  for (let i = 0; i < 4; i++) p.line(19, -72, x4(i), -44, '#6a6494', 12);
-  for (let i = 0; i < 4; i++) p.line(19, -72, x4(i), -44, '#2a2744', 9);
+  lineRail(p, -68, -118);
+  // Four ways it can go.
+  ducts(p, 19, -72);
   p.g.save();
   p.g.globalAlpha = span(u, 0.4, 0.46) - span(u, 0.76, 0.9);
-  if (p.g.globalAlpha) p.line(19, -72, target(bin), -42, '#5a5488', 10);
+  if (p.g.globalAlpha) p.line(19, -72, target(bin), -43, '#c8508c', 4);
   p.g.restore();
   inside(p, -66, -124, 172, 82, () => {
     // The grips let go once it is known where it belongs.
     const grip = 14 + fold * 4;
     for (const side of [-1, 1]) {
-      p.rect(ride + side * grip - 1, -116, 2, 13, '#9c94b8');
-      p.box(ride + side * grip - 3, -104, 6, 4, '#c03a5c', K);
+      p.rect(ride + side * grip - 2, -116, 4, 13, K);
+      p.rect(ride + side * grip - 1, -116, 2, 13, '#bcb0e4');
+      p.box(ride + side * grip - 4, -105, 8, 5, '#d8486c', K, '#ffc0cc');
     }
     p.box(ride - 22, -119, 44, 5, '#6a6494', K, '#c8c0e0');
     if (fall >= 1) return;
@@ -105,45 +150,31 @@ export function ciena(p: Pen, s: MachineState) {
     );
   });
   // Rack the logs come from.
-  panel(p, -114, -112, 48, 112, ['#1c1a2e', '#343050', '#9c94b8'], false);
+  rack(p, -90, 0);
   for (let i = 0; i < 6; i++) {
-    p.box(-109, -106 + i * 17, 38, 13, '#1c1a2e', K, '#4a4468');
-    for (let k = 0; k < 4; k++)
-      p.rect(
-        -105 + k * 5,
-        -101 + i * 17,
-        3,
-        3,
-        hash(i * 9 + k, Math.floor(s.t * 3 + i)) > 0.4 ? '#5ec26a' : '#2c4438'
-      );
-    const spin = s.t * 6 + i;
-    p.disc(-79, -99.5 + i * 17, 4, '#4a4468');
-    p.line(
-      -79 - Math.cos(spin) * 3,
-      -99.5 + i * 17 - Math.sin(spin) * 3,
-      -79 + Math.cos(spin) * 3,
-      -99.5 + i * 17 + Math.sin(spin) * 3,
-      '#9c94b8'
-    );
+    for (let k = 0; k < 4; k++) {
+      const on = hash(i * 9 + k, Math.floor(s.t * 3 + i)) > 0.4;
+      p.rect(-106 + k * 5, -103 + i * 17, 3, 3, on ? '#5ec26a' : '#2c4438');
+      if (on) p.rect(-106 + k * 5, -103 + i * 17, 2, 1, '#d0ffd0');
+    }
+    fanBlades(p, -77, -101.5 + i * 17, s.t * 6 + i);
   }
   // The slot they leave it by.
-  p.box(-70, -106, 5, 20, '#1c1a2e', K, '#9c94b8');
+  slotOf(p, -66, -96);
   // The classifier: an eye over the rail and a pointer that picks the way.
-  panel(p, -1, -130, 40, 18, ['#7a2038', '#c03a5c', '#ff9ab0']);
+  classifier(p, 19, -121);
   for (let i = 0; i < 3; i++)
     p.rect(
       13 + i * 5,
-      -126,
+      -127,
       3,
       2,
       read > 0.3 && Math.floor(s.t * 12) % 3 === i ? '#fff4b0' : '#5a1830'
     );
-  p.disc(19, -111, 9, K);
-  p.disc(19, -111, 8, '#8d87a0');
-  p.disc(19, -111, 6, '#241d33');
-  p.disc(19, -111, 5, read > 0.3 ? '#fff4b0' : '#c03a5c');
-  p.disc(19 + read, -110, 2, read > 0.3 ? '#ff9a3c' : '#5a1830');
-  p.rect(16, -114, 2, 2, '#ffffff');
+  p.disc(19, -112, 5, read > 0.3 ? '#fff4b0' : '#c03a5c');
+  p.disc(18.5, -112.5, 3, read > 0.3 ? '#ffffff' : '#e85a78');
+  p.disc(19 + read, -111, 2, read > 0.3 ? '#ff9a3c' : '#5a1830');
+  p.rect(16, -115, 2, 2, '#ffffff');
   if (read > 0.05) {
     p.g.save();
     p.g.globalAlpha = read * 0.4;
@@ -171,26 +202,13 @@ export function ciena(p: Pen, s: MachineState) {
     const x = x4(i);
     const mine = i === (bin < 0 ? 0 : bin + 1);
     const bump = mine ? Math.sin(span(u, 0.7, 0.86) * Math.PI) * 2 : 0;
-    panel(
-      p,
-      x - 18,
-      -42 + bump,
-      36,
-      42 - bump,
-      ['#2c2844', '#4a4468', '#9c94b8'],
-      false
-    );
-    // A funnel on top, where its way ends.
-    p.box(x - 13, -47 + bump, 26, 6, '#6a6494', K, '#c8c0e0', '#2c2844');
-    p.rect(x - 9, -45 + bump, 18, 2, '#1c1a2e');
+    HOPPERS[i](p, x, 0, 0, 1, 1 - bump / 48);
     if (i === 0) {
       shredder(p, x, s.t, n, u);
       continue;
     }
     const c = TINTS[i - 1];
-    p.rect(x - 15, -38 + bump, 30, 3, c);
-    p.text(BINS[i - 1], x, -34 + bump, c, { align: 'center' });
-    p.rect(x - 12, -19 + bump, 24, 13, '#1c1a2e');
+    p.text(BINS[i - 1], x, -37 + bump, K, { align: 'center' });
     // The new one drops onto the pile, which sinks under it.
     const come = mine ? span(u, 0.72, 0.86) : 0;
     const count = sorted(n, i - 1);
@@ -204,6 +222,7 @@ export function ciena(p: Pen, s: MachineState) {
   }
   lever(p, 107, s);
 }
+const HOPPERS = ['#7a70a8', ...TINTS].map(binOf);
 const pointer = art(7, 26, 3, 0, (p) => {
   p.box(0, 0, 7, 20, '#c03a5c', K, '#ff9ab0');
   p.rect(1, 1, 2, 18, '#ff9ab0');
@@ -237,9 +256,9 @@ function shredder(p: Pen, x: number, t: number, n: number, u: number) {
   let since = -1;
   for (let k = 0; k < 6 && since < 0; k++)
     if (LINES[lap(n - k, 6)][1] < 0 && (k || u > 0.7)) since = k + u - 0.7;
-  for (const side of [-1, 1]) wheel(p, x + side * 7, -31, t * 5 * -side);
-  p.rect(x - 14, -20, 28, 15, '#1c1a2e');
-  inside(p, x - 14, -20, 28, 15, () => {
+  p.round(x - 15, -38, 30, 16, 4, K);
+  for (const side of [-1, 1]) wheel(p, x + side * 7, -30, t * 5 * -side);
+  inside(p, x - 12, -18, 24, 12, () => {
     for (let k = 0; k < 13; k++) {
       const y = -26 + Math.max(0, since - hash(k, 9) * 0.4) * 60;
       if (since >= 0) p.rect(x - 13 + ((k * 7) % 26), y, 2, 5, CREAM);
@@ -389,7 +408,8 @@ const QUAKES = [
   [0.8, 0.05, 0.7],
 ];
 export function moonqwake(p: Pen, s: MachineState) {
-  const [r, mx, my] = [40, -34, -74];
+  // It floats, up and down a little.
+  const [r, mx, my] = [40, -34, -74 + Math.sin(s.t * 0.9) * 1.5];
   const turn = moved(s, 0.045, 1, 1);
   moonBall(p, mx, my, r, turn);
   // A quake lights up where it happens, if that side is in view.
@@ -400,17 +420,30 @@ export function moonqwake(p: Pen, s: MachineState) {
     shake = Math.max(shake, (1 - u) ** 2);
     moonQuake(p, mx, my, r, [long, lat], turn, u);
   }
-  // It floats over a ring of light.
-  for (const [i, c] of ['#2a5a78', '#4a9ac0', '#c0f0ff'].entries())
-    p.ellipse(mx, -18, 30 - i * 7, 5 - i * 1.4, c);
-  p.box(mx - 38, -16, 76, 16, '#5a5468', K, '#a8adb8', '#34303f');
+  // What holds it up is a bowl full of light.
+  cradle(p, mx, 0);
+  const glow = 0.8 + Math.sin(s.t * 2.2) * 0.2;
+  for (const [i, c] of ['#2f7a9c', '#5ab8dc', '#d4f6ff'].entries())
+    p.ellipse(mx, -20, (30 - i * 8) * glow, 3 - i * 0.8, c);
+  p.g.save();
+  p.g.globalAlpha = 0.1 * glow;
+  p.poly(
+    [
+      [mx - 24, -22],
+      [mx - 36, -46],
+      [mx + 36, -46],
+      [mx + 24, -22],
+    ],
+    '#a8f0ff'
+  );
+  p.g.restore();
   for (let i = 0; i < 5; i++)
     p.rect(
-      mx - 30 + i * 13,
-      -10,
-      7,
+      mx - 28 + i * 13,
+      -5,
       4,
-      blink(s.t + i * 0.2, 1) ? '#ff8a4a' : '#7a4a34'
+      2,
+      blink(s.t + i * 0.2, 1) ? '#ffb05a' : '#7a4a34'
     );
   // The drum: paper goes round, a pen on an arm writes on it.
   const wave = (k: number) => {
@@ -421,51 +454,57 @@ export function moonqwake(p: Pen, s: MachineState) {
     }
     if (k > s.t - s.run && s.run < 3)
       a = Math.max(a, 1 - (k - s.t + s.run) / 3);
-    return (Math.sin(k * 47) + Math.sin(k * 31 + 1) * 0.6) * (0.6 + a * 13);
+    return (Math.sin(k * 21) + Math.sin(k * 29 + 1) * 0.6) * (0.6 + a * 13);
   };
   const step = Math.floor(s.t * 14);
   const part = (s.t * 14) % 1;
-  const was = -55 + wave(step / 14);
-  const ny = was + (-55 + wave((step + 1) / 14) - was) * part;
-  p.box(24, -92, 86, 10, '#5a5468', K, '#a8adb8');
-  p.box(24, -28, 86, 10, '#5a5468', K, '#a8adb8');
-  p.box(34, -18, 66, 18, '#d98a1f', K, '#ffe08a', '#8a4a10');
-  for (let i = 0; i < 4; i++) p.rect(42 + i * 14, -12, 8, 6, '#8a4a10');
-  p.rect(30, -83, 74, 56, K);
-  p.rect(31, -82, 72, 54, '#f4ecd8');
-  p.rect(31, -82, 7, 54, '#c8bca4');
-  p.rect(93, -82, 10, 54, '#c8bca4');
-  inside(p, 31, -82, 72, 54, () => {
+  const mid = -59;
+  const was = mid + wave(step / 14);
+  const ny = was + (mid + wave((step + 1) / 14) - was) * part;
+  seismograph(p, 71, 0);
+  inside(p, 31, -86, 72, 54, () => {
     const off = lap(s.t * 14, 12);
     for (let x = 0; x < 8; x++)
-      p.rect(97 - x * 12 - off, -82, 1, 54, '#dccfb4');
-    for (let y = 0; y < 5; y++) p.rect(31, -77 + y * 11, 72, 1, '#dccfb4');
-    // Drawn once and carried away: only the newest bit still changes.
-    p.line(91 - part, was, 91, ny, '#c8402c');
-    for (let x = 0; x < 58; x++)
-      p.line(
-        90 - part - x,
-        -55 + wave((step - x - 1) / 14),
-        91 - part - x,
-        -55 + wave((step - x) / 14),
-        '#c8402c'
-      );
+      p.rect(97 - x * 12 - off, -84, 1, 52, '#dccba8');
+    for (let y = 0; y < 5; y++) p.rect(31, mid - 22 + y * 11, 72, 1, '#dccba8');
+    // Drawn once and carried away: only the newest bit still changes. Every
+    // stroke is one upright bar, from one height to the next.
+    const bar = (x: number, a: number, b: number) =>
+      p.rect(x, Math.min(a, b), 1, Math.abs(a - b) + 1, '#c8402c');
+    bar(91 - part, was, ny);
+    let to = was;
+    for (let x = 0; x < 59; x++) {
+      const from = mid + wave((step - x - 1) / 14);
+      bar(90 - part - x, from, to);
+      to = from;
+    }
   });
-  p.line(112, -40, 92, ny, K, 4);
-  p.line(112, -40, 92, ny, '#8d93a6', 2);
-  p.disc(91, ny, 2, '#c8402c');
-  p.disc(112, -40, 4, K);
-  p.disc(112, -40, 3, '#ffc93d');
+  drumShade(p, 31, -86);
+  // Lamps on the chest tell how strong it is.
+  for (let i = 0; i < 6; i++)
+    p.rect(
+      55 + i * 4,
+      -14,
+      3,
+      3,
+      shake * 7 > i ? ['#7ae08a', '#ffe06a', '#ff6a4c'][i >> 1] : '#4a3030'
+    );
+  // The arm: a weight at its far end, and a nib.
+  const [ax, ay] = [113, -52];
+  p.line(ax, ay, 92, ny, K, 4);
+  p.line(ax, ay, 92, ny, '#b8c0d2', 2);
+  p.line(ax, ay - 1, 92, ny - 1, '#f2f6ff');
+  p.disc(91, ny, 2.5, K);
+  p.disc(91, ny, 1.5, '#ff6a4c');
+  knob(p, ax, ay);
   const jolt = shake * Math.sin(s.t * 60) * 1.5;
   p.at(jolt, 0, () => {
-    p.rect(66, -108, 3, 16, '#8d93a6');
-    p.disc(67.5, -110, 5, K);
-    p.disc(
-      67.5,
-      -110,
-      4,
-      shake > 0.25 && blink(s.t, 5) ? '#ff5a3c' : '#6a3a34'
-    );
+    lampFoot(p, 67, -94);
+    beacon(p, 67, -108);
+    if (shake > 0.25 && blink(s.t, 5)) {
+      hotBeacon(p, 67, -108);
+      p.disc(67, -109, 11, 'rgba(255,90,60,0.22)');
+    }
   });
   lever(p, -100, s);
 }
@@ -530,10 +569,10 @@ const PEOPLE = [
     ],
   },
 ];
+const KEYS = keys(NOTE_COLORS);
+const [WHITE] = keys(['#ffffff']);
 export function noteboard(p: Pen, s: MachineState) {
-  p.box(-102, -124, 204, 104, '#1c1c2c', K, '#6a5aa8', '#0e0e18');
-  p.box(-106, -22, 212, 8, '#50428c', K, '#8a7ad0');
-  for (const x of [-84, 74]) p.box(x, -14, 10, 14, '#50428c', K);
+  keypad(p, 0, 0);
   const head = lap(s.beat * 4, 16);
   // Every person goes to four tiles in turn, and presses each on and later off.
   const time = moved(s, 0.42, 8, 1);
@@ -576,29 +615,18 @@ export function noteboard(p: Pen, s: MachineState) {
       const hit = on ? Math.max(0, 1 - since / 2.2) : 0;
       const grow = (own === undefined ? 1 : land(own * 3)) + hit * 0.3;
       const [cx, cy] = [-92 + x * 12 + 5, -118 + y * 13 + 5];
-      p.rect(cx - 5, cy - 5, 10, 11, x % 4 ? '#2a2740' : '#353052');
       // Pressed off, it shrinks away.
       const left = 1 - (leaving.get(y * 16 + x) ?? 1) * 5;
-      if (!on && left > 0) {
-        p.rect(cx - 5 * left, cy - 5 * left, 10 * left, 10 * left, '#ffffff');
-        p.rect(
-          cx - 4 * left,
-          cy - 4 * left,
-          8 * left,
-          8 * left,
-          NOTE_COLORS[y]
-        );
-      }
+      if (!on && left > 0) KEYS[y](p, cx, cy + 0.5, 0, left);
       if (!on) continue;
-      const half = 5 * grow;
-      p.rect(
-        cx - half,
-        cy - half,
-        half * 2,
-        half * 2.1,
-        hit > 0.4 ? '#ffffff' : NOTE_COLORS[y]
-      );
-      p.rect(cx - half, cy - half, half * 2, 2, '#ffffff');
+      if (hit > 0.02) {
+        p.g.save();
+        p.g.globalAlpha = hit;
+        keyGlow(p, cx, cy + 0.5);
+        p.g.restore();
+      }
+      KEYS[y](p, cx, cy + 0.5, 0, grow);
+      if (hit > 0.4) WHITE(p, cx, cy + 0.5, 0, grow);
       if (hit > 0.02) {
         p.g.save();
         p.g.globalAlpha = hit;
@@ -612,7 +640,7 @@ export function noteboard(p: Pen, s: MachineState) {
         p.g.restore();
       }
     }
-  inside(p, -94, -120, 192, 96, () => {
+  inside(p, -97, -120, 194, 94, () => {
     p.rect(-93 + head * 12, -120, 2, 96, 'rgba(255,255,255,0.75)');
     for (let k = 1; k < 7; k++)
       p.rect(
@@ -692,48 +720,8 @@ export function statpixel(p: Pen, s: MachineState) {
   const u = loop % 1;
   const n = lap(Math.floor(loop), 4);
   // An island in the air for the duel, held by chains.
-  for (const x of [-108, -34]) {
-    for (let y = -130; y < -44; y += 6) {
-      p.box(x - 1, y, 4, 5, '#4a4f62', '#8d93a6');
-      p.rect(x, y + 4, 2, 3, '#c8ccd8');
-    }
-    p.box(x - 2, -45, 6, 5, '#8d93a6', K, '#d7dbe6');
-  }
-  p.box(-116, -40, 92, 8, '#6ab04a', K, '#a0e070');
-  p.poly(
-    [
-      [-114, -32],
-      [-26, -32],
-      [-42, -18],
-      [-62, -20],
-      [-76, -10],
-      [-98, -20],
-    ],
-    '#8a5a38'
-  );
-  p.poly(
-    [
-      [-110, -32],
-      [-70, -32],
-      [-80, -22],
-      [-94, -26],
-    ],
-    '#a87048'
-  );
-  // Grass hangs over the edge, and there are stones in the earth.
-  for (let i = 0; i < 22; i++) {
-    const h = 2 + Math.floor(hash(i, 8) * 4);
-    p.rect(-114 + i * 4, -33, 4, h, i % 2 ? '#6ab04a' : '#4f8c3a');
-  }
-  for (const [x, y] of [
-    [-88, -22],
-    [-60, -26],
-    [-74, -16],
-    [-46, -25],
-  ]) {
-    p.rect(x, y, 5, 3, '#6a452c');
-    p.rect(x, y, 4, 1, '#c08a5c');
-  }
+  for (const x of [-105, -33]) chain(p, x, -36);
+  island(p, -70, -40);
   const swing = lap(s.t * 1.5, 1);
   const hit = swing > 0.42 && swing < 0.6;
   const player = (
@@ -788,8 +776,7 @@ export function statpixel(p: Pen, s: MachineState) {
       '#fff4b0'
     );
   }
-  p.box(8, -128, 100, 58, '#a0522a', K, '#f0a868', '#3a1a10');
-  monitor(p, 13, -123, 76, 40, '#141826');
+  telly(p, 58, 0);
   for (let i = 0; i < 11; i++) {
     const tall = (k: number) =>
       5 + ((Math.sin(i * 1.7 + lap(k, 4) * 1.6) + 1) / 2) * 14 + i * 1.1;
@@ -798,36 +785,30 @@ export function statpixel(p: Pen, s: MachineState) {
     p.rect(18 + i * 6, -86 - now, 4, now, i === 10 ? '#ffc93d' : '#5a8ac8');
     p.rect(18 + i * 6, -86 - now, 4, 1, i === 10 ? '#fff4b0' : '#a8d0ff');
   }
-  for (const [i, y] of [-118, -106, -94].entries()) {
-    p.disc(98, y, 4, K);
-    p.disc(98, y, 3, Math.floor(s.t * 2) % 3 === i ? '#ffc93d' : '#6a3a1c');
+  for (const [i, y] of [-116, -103].entries()) {
+    tellyKnob(p, 99, y);
+    const lit = Math.floor(s.t * 2) % 2 === i;
+    p.disc(99, y, 3, lit ? '#ffc93d' : '#7a4020');
+    p.rect(97, y - 2, 2, 1, lit ? '#fff4dc' : '#b87848');
   }
-  p.box(12, -76, 92, 7, '#3a1a10', K);
-  for (const x of [10, 98])
-    column(p, x + 4.5, -70, 70, ['#5a2810', '#8a4420', '#c4703c'], 8);
   // Down out of the slot while it is printed, then off into the box.
   const out = span(u, 0.1, 0.62);
   const drop = span(u, 0.84, 0.97);
   inside(p, 18, -70, 80, 57, () => {
     p.at(58, -70 - 52 + out * 53 + drop * 62, () => {
-      p.box(-36, 0, 72, 50, '#343b56', '#11131e', '#8a96c0', '#1c2136');
-      p.rect(-31, 5, 16, 16, '#d8a078');
-      p.rect(-31, 5, 16, 5, '#6a3a24');
-      p.rect(-28, 13, 3, 3, K);
-      p.rect(-21, 13, 3, 3, K);
+      statCard(p, 0, 0);
       p.text('Wins', -10, 3, '#8a96c0');
       p.text(`+${3 + (n % 5)}`, 32, 3, '#5ec26a', { align: 'right' });
       p.text('K/D', -10, 13, '#8a96c0');
       p.text('+0.4', 32, 13, '#5ec26a', { align: 'right' });
       for (let i = 0; i < 12; i++) {
-        const h = 4 + i * 1.1 + hash(i, n) * 7;
+        const h = 3 + i * 0.8 + hash(i, n) * 6;
         p.rect(-31 + i * 5.3, 45 - h, 4, h, '#e0a040');
         p.rect(-31 + i * 5.3, 45 - h, 4, 1, '#ffe0a0');
       }
     });
   });
-  p.box(12, -14, 92, 14, '#a0522a', K, '#f0a868', '#3a1a10');
-  p.rect(20, -16, 76, 3, K);
+  tray(p, 58, 0);
   lever(p, -8, s);
 }
 
@@ -835,19 +816,11 @@ export function statpixel(p: Pen, s: MachineState) {
 
 /** From 17 down to 1, by the rule on the sign. */
 const SEQ = [17, 52, 26, 13, 40, 20, 10, 5, 16, 8, 4, 2, 1];
-const pillar = art(26, 110, 0, 12, (p) => {
-  p.box(2, 8, 21, 104, '#c8a862', K, '#f0d898');
-  for (const [x, c] of [
-    [6, '#e8cc84'],
-    [10, '#a88848'],
-    [14, '#e0c078'],
-    [18, '#8a6c34'],
-  ] as const)
-    p.rect(x, 12, 2, 100, c);
-  for (let i = 0; i < 6; i++)
-    p.rect(3, 24 + i * 17 + (i % 2) * 3, 19, 1, '#a88848');
-  p.box(0, 0, 26, 12, '#e0c078', K, '#fff0c0', '#a88848');
-});
+const OPS = {
+  new: opTile('#8a5ab0'),
+  up: opTile('#e07a3c'),
+  half: opTile('#2a9a9c'),
+};
 const scarab = figure(
   [
     '..yy.yy..',
@@ -894,12 +867,12 @@ export function baerscript(p: Pen, s: MachineState) {
         label = String(Math.round(at(3) + (value - at(3)) * work));
       }
       if (i > 4) h = 8 + (i === 5 ? slide * (height(at(4)) - 8) : 0);
-      pillar(p, x(i), -10 - h);
+      pillarOf(p, x(i), -10 - h);
       // The copy is carved in as it comes up.
       const deep = i === 5 ? span(slide, 0.5, 1) : 1;
       if (i === 5) label = String(at(4));
       if (i < 6 && deep)
-        p.text(label, x(i) + 13, -22 - h, '#4a3a1c', {
+        p.text(label, x(i) + 13, -21 - h, '#4a3a1c', {
           align: 'center',
           alpha: deep,
         });
@@ -930,22 +903,13 @@ export function baerscript(p: Pen, s: MachineState) {
     const show = Math.min(1, u * 9, (0.6 - u) * 9);
     p.g.save();
     p.g.globalAlpha = show;
-    p.box(
-      x(4) - 4,
-      -44,
-      34,
-      14,
-      fresh ? '#8a5ab0' : up ? '#e07a3c' : '#2a9a9c',
-      K,
-      '#fff0c0'
-    );
+    (fresh ? OPS.new : up ? OPS.up : OPS.half)(p, x(4) + 13, -37);
     p.text(fresh ? 'new' : up ? 'x3 +1' : '/ 2', x(4) + 13, -43, '#fff8e0', {
       align: 'center',
     });
     p.g.restore();
   }
-  p.box(-114, -11, 228, 11, '#a88848', K, '#f0d898', '#5a4420');
-  for (let i = 0; i < 14; i++) p.rect(-108 + i * 16, -6, 9, 2, '#6e5628');
+  plinth(p, 0, 0);
   lever(p, 119, s);
 }
 
@@ -961,6 +925,7 @@ const WORDS = [
   'BREAD',
   'RUST',
 ];
+const STAMPS = { free: stampOf('#2f9a4a'), taken: stampOf('#c83a34') };
 const ABC = ' ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 export function nameIndex(p: Pen, s: MachineState) {
   const loop = moved(s, 0.3, 8, 1);
@@ -969,8 +934,32 @@ export function nameIndex(p: Pen, s: MachineState) {
   const word = WORDS[lap(n, 8)];
   const before = WORDS[lap(n - 1, 8)];
   const free = lap(n, 8) === 6 || lap(n, 8) === 1;
-  p.box(-94, -124, 188, 58, '#6e4a36', K, '#c09a6c', '#3c261a');
-  p.box(-89, -119, 178, 42, '#1c1622', K);
+  // Its card comes out of the drawers, is stamped, and goes back in.
+  const out = span(u, 0.5, 0.6) - span(u, 0.88, 0.97);
+  const down = span(u, 0.62, 0.68) - span(u, 0.74, 0.82);
+  inside(p, -60, -66, 120, 37, () => {
+    const y = -28 - out * 32;
+    indexCard(p, 0, y - 1);
+    p.text(word.toLowerCase(), -33, y + 1, '#4a3a4a');
+    if (u > 0.68) {
+      const x = free ? -18 : 18;
+      p.round(x - 16, y + 13, 32, 11, 2, free ? '#2f9a4a' : '#c83a34');
+      p.text(free ? 'free' : 'taken', x, y + 12, CREAM, { align: 'center' });
+    }
+  });
+  // One stamp for each answer; the right one comes down on the card.
+  for (const [x, stamp, mine] of [
+    [-18, STAMPS.free, free],
+    [18, STAMPS.taken, !free],
+  ] as const) {
+    // Comes down from behind the case, on a rod.
+    p.rect(x - 3, -66, 6, mine ? down * 22 : 0, K);
+    p.rect(x - 2, -66, 2, mine ? down * 22 : 0, '#f2f6ff');
+    p.rect(x, -66, 2, mine ? down * 22 : 0, '#868ea6');
+    stamp(p, x, -58 + (mine ? down * 22 : 0));
+  }
+  catalogue(p, 0, 0);
+  flapBoard(p, 0, 0);
   for (let k = 0; k < 8; k++) {
     const x = -86 + k * 22;
     // Clicks through a few letters and stops on the right one.
@@ -991,7 +980,7 @@ export function nameIndex(p: Pen, s: MachineState) {
       p.g.translate(x, -98);
       p.g.scale(1, scale);
       inside(p, 0, top ? -17 : 0, 21, 17, () => {
-        p.box(0, -17, 20, 34, '#3a3248', K, '#5a5468', '#241d33');
+        flapLeaf(p, 0, 0);
         p.head(c, 11, -6, CREAM, { align: 'center' });
         if (shade) p.rect(1, -16, 18, 32, `rgba(0,0,0,${shade})`);
       });
@@ -1007,45 +996,8 @@ export function nameIndex(p: Pen, s: MachineState) {
       else half(next, false, Math.max(0.03, fold * 2 - 1), (1 - fold) * 0.7);
     }
     p.rect(x, -99, 20, 1, 'rgba(23,17,31,0.5)');
-    p.rect(x - 1, -101, 2, 5, '#8d93a6');
-    p.rect(x + 19, -101, 2, 5, '#8d93a6');
+    for (const side of [0, 20]) hinge(p, x + side, -98);
   }
-  for (const x of [-84, 74])
-    column(p, x + 5, -66, 66, ['#3a241a', '#5e3e30', '#8a6246'], 9);
-  // Its card comes out of the drawers, is stamped, and goes back in.
-  const out = span(u, 0.5, 0.6) - span(u, 0.88, 0.97);
-  const down = span(u, 0.62, 0.68) - span(u, 0.74, 0.82);
-  inside(p, -60, -66, 120, 37, () => {
-    const y = -28 - out * 32;
-    p.box(-38, y, 76, 40, CREAM, K, '#ffffff', '#d0c0a0');
-    p.rect(-37, y + 11, 74, 1, '#e08a80');
-    p.text(word.toLowerCase(), -33, y + 1, '#4a3a4a');
-    if (u > 0.68) {
-      const x = free ? -18 : 18;
-      p.rect(x - 16, y + 13, 32, 11, free ? '#2f9a4a' : '#c83a34');
-      p.text(free ? 'free' : 'taken', x, y + 12, CREAM, { align: 'center' });
-    }
-  });
-  // One stamp for each answer; the right one comes down on the card.
-  for (const [x, c, light, mine] of [
-    [-18, '#2f9a4a', '#8ae0a0', free],
-    [18, '#c83a34', '#ff9a90', !free],
-  ] as const) {
-    const y = -65 + (mine ? down * 30 : 0);
-    p.rect(x - 4, -78, 8, y + 66, K);
-    p.rect(x - 3, -78, 6, y + 66, '#8d93a6');
-    p.rect(x - 3, -78, 2, y + 66, '#d7dbe6');
-    p.box(x - 12, y - 14, 24, 8, '#a9713f', K, '#dba566', '#6b4128');
-    p.box(x - 17, y - 7, 34, 8, c, K, light);
-  }
-  p.box(-46, -32, 92, 32, '#8a6246', K, '#c09a6c', '#54362a');
-  for (let k = 0; k < 6; k++) {
-    const x = -42 + (k % 3) * 29;
-    const y = -28 + Math.floor(k / 3) * 13;
-    p.box(x, y, 26, 11, '#6e4a36', K, '#a87c56');
-    p.rect(x + 9, y + 5, 8, 2, '#ffe0a8');
-  }
-  p.box(-42, -36, 84, 5, '#54362a', K, '#c09a6c');
   lever(p, 62, s);
 }
 
@@ -1059,6 +1011,7 @@ const DISCS = [
   '#b08aff',
   '#ffa05a',
 ];
+const SLEEVES = sleeves(DISCS);
 const records = DISCS.map((c) =>
   art(41, 41, 20.5, 20.5, (p) => {
     p.disc(20, 20, 20, K);
@@ -1081,33 +1034,28 @@ export function jukebox(p: Pen, s: MachineState) {
   const loop = moved(s, 0.075, 6, 1);
   const n = lap(Math.floor(loop), 6);
   const u = loop % 1;
-  // Tubes of light around an arch.
-  p.ellipse(0, -82, 58, 52, K);
-  p.rect(-58, -82, 116, 82, K);
+  // Light in the tubes; the case has gaps where they show.
   const wave = s.beat * 0.8;
-  for (let i = 0; i < 3; i++) {
-    const at = i * 2 + Math.floor(wave);
-    const c = blend(
+  const hue = (i: number) => {
+    const at = i + Math.floor(wave);
+    return blend(
       DISCS[lap(at, 6)],
       DISCS[lap(at + 1, 6)],
       span(lap(wave, 1), 0.55, 1)
     );
-    p.ellipse(0, -82, 56 - i * 5, 50 - i * 5, c);
-    p.rect(-56 + i * 5, -82, 112 - i * 10, 82, c);
-  }
-  p.ellipse(0, -82, 41, 35, K);
-  p.rect(-41, -82, 82, 82, K);
-  p.ellipse(0, -82, 40, 34, '#4a1c42');
-  p.rect(-40, -82, 80, 81, '#4a1c42');
+  };
+  p.ellipse(0, -82, 50, 44, hue(0));
+  for (let k = 0; k < 4; k++) p.rect(-50, -82 + k * 14, 100, 14, hue(k + 1));
   for (let i = 0; i < 9; i++) {
     const v = lap(i / 9 + s.t * 0.14, 1);
-    for (const x of [-49, 49]) {
+    for (const x of [-45, 45]) {
       p.g.save();
       p.g.globalAlpha = Math.min(1, v * 5, (1 - v) * 5) * 0.9;
-      p.disc(x + Math.sin(v * 14 + i) * 2, -6 - v * 78, 2.2, '#fff4dc');
+      p.disc(x + Math.sin(v * 14 + i) * 2, -32 - v * 56, 2.2, '#fff4dc');
       p.g.restore();
     }
   }
+  jukeBack(p, 0, 0);
   // The window with the mechanism.
   const played = span(u, 0.12, 0.2) - span(u, 0.92, 0.99);
   // It gathers speed once it lies there, and runs out before it goes.
@@ -1122,29 +1070,20 @@ export function jukebox(p: Pen, s: MachineState) {
       const from = slot === 5 ? 5 : slot + 1;
       const x = -37 + (from + (slot - from) * moves) * 11;
       const sunk = slot === 0 ? moves : slot === 5 ? 1 - moves : 0;
-      if (sunk < 1)
-        p.box(x + 3, -65 + sunk * 11, 9, 10, DISCS[i], K, '#ffffff');
+      if (sunk < 1) SLEEVES[i](p, x + 2, -69 + sunk * 14);
     }
     // Out of the rack from below, up onto the spindle, and back the same way.
     const y = -34 - played * 50;
     records[n](p, 0, y, spin);
-    p.box(-2, y + 19, 5, 40, '#8d93a6', K, '#ffffff');
-    p.box(-9, y + 17, 19, 4, '#d98a1f', K, '#ffe08a');
+    spindle(p, 0, y + 17);
   });
   // The needle waits at the side, and follows the groove inwards.
   const arm =
     (span(u, 0.2, 0.26) - span(u, 0.86, 0.92)) *
     (0.48 + Math.max(0, u - 0.26) * 0.55);
-  p.g.save();
-  p.g.translate(31, -103);
-  p.g.rotate(arm);
-  p.box(-2, 0, 4, 25, '#d7dbe6', K, '#ffffff');
-  p.box(-3, 22, 6, 7, '#d98a1f', K, '#ffe08a');
-  p.g.restore();
-  p.disc(31, -103, 5, K);
-  p.disc(31, -103, 4, '#ffc93d');
+  toneArm(p, 27, -98, arm);
+  jukeCase(p, 0, 0);
   // Title, equalizer, speaker.
-  p.box(-37, -56, 74, 17, '#1c1024', K, '#ffc93d', '#b8761c');
   // The new title pushes the old one out.
   const turn = Math.round(moves * 14);
   inside(p, -34, -54, 68, 13, () => {
@@ -1159,19 +1098,13 @@ export function jukebox(p: Pen, s: MachineState) {
     const beat = 1 - lap(s.beat * 2, 1);
     const h =
       1 + loud * (1 + Math.abs(Math.sin(s.t * 5 + i * 1.7)) * 7 + beat * 3);
-    p.rect(-35 + i * 5, -26 - h, 4, h, DISCS[Math.floor(i / 3)]);
+    const x = -34.5 + i * 5;
+    const c = DISCS[Math.floor(i / 3)];
+    p.rect(x, -27 - h * 0.85, 4, h * 0.85, c);
+    p.rect(x, -28 - h * 0.85, 4, 1, '#fff4dc');
   }
-  p.box(-37, -24, 74, 22, '#8a3468', K, '#c85a98', '#4a1c42');
   const thump = loud * (1 - lap(s.beat * 2, 1)) ** 2;
-  for (const x of [-18, 18]) {
-    p.disc(x, -13, 9, K);
-    p.disc(x, -13, 8, '#5a2450');
-    p.disc(x, -13, 5 + thump * 1.5, '#2a1024');
-    p.disc(x, -13, 2 + thump, '#ffc93d');
-  }
-  for (const i of [-1, 0, 1])
-    p.rect(i * 4 - 1, -20 + ((i + 1) % 2) * 4, 2, 14, '#5a2450');
-  p.box(-62, -4, 124, 4, '#c85a98', K);
+  for (const x of [-23, 23]) cones.small(p, x, -15.5, 0, 1 + thump * 0.12);
   lever(p, 76, s);
 }
 
@@ -1199,60 +1132,44 @@ export function stock(p: Pen, s: MachineState) {
     p.rect(x, top, 1, Math.max(2, Math.abs(a - b)), up ? '#c0ffd0' : '#ffc0b0');
   };
   // The tape of candles runs in from the left.
-  const green: Tone = ['#1c4a34', '#3a7a58', '#8ad0a8'];
-  column(p, -81, -46, 40, green, 11);
-  monitor(p, -116, -110, 70, 64, '#0c1a14');
-  inside(p, -113, -107, 64, 58, () => {
-    for (let y = 0; y < 5; y++) p.rect(-113, -100 + y * 12, 64, 1, '#173026');
+  tickerCase(p, -81, 0);
+  inside(p, -113, -106, 64, 54, () => {
     for (let i = -1; i < 9; i++)
-      candle(-115 + (i + 1 - off) * 8, k0 + i - 8, -76, 5);
+      candle(-115 + (i + 1 - off) * 8, k0 + i - 8, -79, 5);
   });
-  // Its foot counts along.
-  panel(p, -102, -12, 42, 12, ['#12301f', '#24583c', '#5a9a78'], false);
-  for (let i = 0; i < 6; i++)
-    p.rect(-97 + i * 6, -7, 3, 2, i === k0 % 6 ? '#ffe08a' : '#12301f');
+  screenGlare(p, -115, -107);
   // Three cells; each has a gate that opens as much as it wants to remember.
-  p.rect(-46, -81, 88, 12, K);
-  p.rect(-46, -79, 88, 8, '#173026');
-  inside(p, -46, -79, 92, 8, () => {
+  feed(p, -2, -75);
+  inside(p, -48, -79, 92, 8, () => {
     for (let i = 0; i < 9; i++) {
       const v = lap(run * 0.25 + i / 9, 1);
-      p.rect(-50 + v * 96, -76, 4, 2, i % 2 ? '#ffe08a' : '#5ee08a');
+      p.rect(-52 + v * 98, -76, 4, 2, i % 2 ? '#ffe08a' : '#5ee08a');
     }
   });
   for (let i = 0; i < 3; i++) {
     const x = -30 + i * 28;
     const phase = lap(run * 0.5 - i * 0.28, 1);
     const open = Math.sin(phase * Math.PI) ** 2;
-    panel(p, x - 12, -100, 24, 50, ['#12301f', '#24583c', '#6ab088'], false);
-    p.rect(x - 8, -90, 16, 28, '#0c1a14');
-    p.rect(x - 8, -76, 16, 2, '#ffe08a');
-    p.box(x - 8, -90 - open * 7, 16, 14, '#8a9a90', K, '#d8e8dc');
-    p.box(x - 8, -75 + open * 7, 16, 14, '#8a9a90', K, '#d8e8dc');
-    p.box(x - 13, -104, 26, 14, '#3a7a58', K, '#8ad0a8', '#1c4a34');
-    p.text(['old', 'new', 'out'][i], x, -103, '#eafff0', { align: 'center' });
-    p.box(x - 13, -60, 26, 11, '#3a7a58', K, '#8ad0a8', '#1c4a34');
-    p.rect(x - 7, -56, 14 * open, 2, '#ffe08a');
-    column(p, x, -50, 36, green, 9);
-    p.rect(x - 2, -49 + ((s.t * 14 + i * 9) % 32), 3, 3, '#ffe08a');
+    valve(p, x, -20);
+    inside(p, x - 9, -90, 18, 32, () => {
+      // Light gets through where the two halves have parted.
+      p.rect(x - 9, -76 - open * 7, 18, 3 + open * 14, '#1d3a28');
+      p.rect(x - 9, -76, 18, 2, '#ffe08a');
+      gate(p, x, -90 - open * 8);
+      gate(p, x, -59 + open * 8, 0, 1, -1);
+    });
+    p.rect(x - 8, -90, 1, 28, 'rgba(230,255,240,0.5)');
+    p.text(['old', 'new', 'out'][i], x, -107, '#f0fff4', { align: 'center' });
+    p.rect(x - 1, -44, 3, 17, '#0c1c16');
+    p.rect(x - 1, -44 + ((s.t * 14 + i * 9) % 15), 3, 2, '#ffe08a');
   }
   // The memory they share goes round below.
-  panel(p, -46, -17, 88, 17, ['#12301f', '#24583c', '#5a9a78'], false);
-  for (const x of [-37, 33]) {
-    const turn = run * 0.8;
-    p.disc(x, -8, 6, K);
-    p.disc(x, -8, 5, '#8ad0a8');
-    for (let n = 0; n < 3; n++) {
-      const a = turn + (n * TAU) / 3;
-      p.rect(x - 1 + Math.cos(a) * 3, -9 + Math.sin(a) * 3, 2, 2, '#12301f');
-    }
-  }
-  p.text('memory', -2, -14, '#ffe08a', { align: 'center' });
+  memory(p, -2, 0);
+  for (const x of [-38, 34]) reelOf(p, x, -12, run * 0.8);
+  p.text('memory', -2, -17, '#ffe08a', { align: 'center' });
   // The guess hangs in a ball of glass and settles before every close.
   const [bx, by] = [78, -72];
-  p.disc(bx, by, 33, K);
-  p.disc(bx, by, 32, '#1c3a34');
-  p.disc(bx - 3, by - 3, 27, '#28524a');
+  seerBall(p, bx, by);
   inside(p, bx - 27, by - 25, 54, 50, () => {
     for (let i = -1; i < 4; i++)
       candle(bx - 24 + (i - off) * 9 + 4, k0 + i - 3, by, 6);
@@ -1285,29 +1202,10 @@ export function stock(p: Pen, s: MachineState) {
     p.disc(x, y, 3, '#ffe08a');
     p.disc(x, y, 1, '#ffffff');
   });
-  p.disc(bx - 15, by - 17, 5, 'rgba(255,255,255,0.35)');
-  p.disc(bx - 19, by - 11, 2, 'rgba(255,255,255,0.35)');
-  p.box(bx - 18, -42, 36, 8, '#d98a1f', K, '#ffe08a', '#8a4a10');
-  p.poly(
-    [
-      [bx - 14, -34],
-      [bx + 14, -34],
-      [bx + 24, 0],
-      [bx - 24, 0],
-    ],
-    K
-  );
-  p.poly(
-    [
-      [bx - 13, -34],
-      [bx + 13, -34],
-      [bx + 22, -1],
-      [bx - 22, -1],
-    ],
-    '#24583c'
-  );
+  seerShine(p, bx, by);
+  seerFoot(p, bx, 0);
   const up = price(k0 + 1) > price(k0);
-  p.text(up ? '▲' : '▼', bx, -26, up ? '#5ee08a' : '#ff6a5c', {
+  p.text(up ? '▲' : '▼', bx, -25, up ? '#5ee08a' : '#ff6a5c', {
     align: 'center',
   });
   lever(p, 48, s);
