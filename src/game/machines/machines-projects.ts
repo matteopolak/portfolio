@@ -1,4 +1,5 @@
 /* More machines, by the same rules as machines.ts. */
+import { feeder } from '../art/freight.ts';
 import { basketBall } from '../art/basketball.ts';
 import { drawMouth, drawStrips, pushed, type Mouth } from '../art/strips.ts';
 import {
@@ -48,7 +49,6 @@ import {
   tile,
   track,
   trolley,
-  tunnel,
   workbench,
 } from '../art/art-rooms.ts';
 import {
@@ -1875,7 +1875,8 @@ export function judge(p: Pen, s: MachineState) {
   // Everything hangs from a beam between the two hatches.
   portal(p, 0, 0);
   for (const { door, lean } of doors) drawStrips(p, door, lean, s.t);
-  for (const x of [-104, 104]) tunnel(p, x, 0);
+  feeder(p, -104, 0, 1);
+  feeder(p, 104, 0, -1);
   const y = Math.round(drop * 17);
   for (const [w, c] of [
     [10, K],

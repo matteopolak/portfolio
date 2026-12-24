@@ -1802,25 +1802,6 @@ export const scanHead = art(16, 14, 8, 7, (p) => {
   mould(p, [0, 0, 16, 14], rounded(0, 0, 16, 14, 4), STEEL);
   mould(p, [3, 4, 10, 6], rounded(3, 4, 10, 6, 3), () => '#2a1418');
 });
-/** The front of a booth with a round roof; its doorway is at the side. */
-export const booth = art(38, 72, 19, 71, (p) => {
-  mould(p, [2, 4, 34, 68], rounded(2, 4, 34, 80, 12), LEAD);
-  p.rect(12, 9, 14, 2, LEAD[0]);
-  p.rect(12, 11, 14, 1, LEAD[4]);
-  // A round window with a lamp behind it, in a frame of brass.
-  mould(p, [9, 15, 20, 20], rounded(9, 15, 20, 20, 10), GOLD);
-  mould(p, [12, 18, 14, 14], rounded(12, 18, 14, 14, 7), () => '#3a2a1c');
-  p.disc(19, 25, 4, '#d8802c');
-  p.disc(18, 24, 2, '#ffd98a');
-  p.rect(14, 20, 3, 1, '#fff0c0');
-  // A plate with vents.
-  mould(p, [7, 39, 24, 18], rounded(7, 39, 24, 18, 3), LEAD);
-  for (let y = 43; y < 54; y += 4) {
-    p.rect(11, y, 16, 2, LEAD[0]);
-    p.rect(11, y + 2, 16, 1, LEAD[4]);
-  }
-  for (const x of [5, 32]) for (const y of [20, 60]) bolt(p, x, y);
-});
 const treads = (w: number) =>
   art(w, 20, 0, 1, (p) => {
     mould(p, [0, 0, w, 20], rounded(0, 0, w, 20, 3), LEAD);
@@ -2009,18 +1990,6 @@ export const portal = art(232, 128, 116, 127, (p) => {
   mould(p, [2, 0, 228, 11], rounded(2, 0, 228, 11, 4), SKY);
   p.rect(6, 5, 220, 1, SKY[0]);
   for (let x = 10; x < 226; x += 12) bolt(p, x, 5, SKY);
-});
-export const tunnel = art(34, 60, 17, 59, (p) => {
-  mould(p, [2, 1, 30, 58], rounded(2, 1, 30, 70, 11), sheen(SKY, 12, 14));
-  mould(p, [6, 9, 22, 18], rounded(6, 9, 22, 18, 6), SKY);
-  for (let k = 0; k < 4; k++) {
-    p.rect(9, 13 + k * 3, 16, 1, K);
-    p.rect(9, 14 + k * 3, 16, 1, SKY[4]);
-  }
-  p.rect(8, 32, 18, 2, '#3c8fe0');
-  p.rect(8, 32, 18, 1, '#a8dcff');
-  for (const x of [8, 25]) bolt(p, x, 41);
-  mould(p, [0, 51, 34, 9], rounded(0, 51, 34, 9, 3), STEEL);
 });
 /** The frame of the belt; only what moves is drawn over it. */
 export const beltFrame = art(200, 34, 100, 33, (p) => {
