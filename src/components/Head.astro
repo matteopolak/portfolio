@@ -22,7 +22,7 @@ interface Props {
   textFont?: boolean;
 }
 
-const { title, pageTitle, description, type = 'website', publishedTime, noindex = false, themeColor = '#fdf7e5', textFont = true } = Astro.props;
+const { title, pageTitle, description, type = 'website', publishedTime, noindex = false, themeColor = '#17111f', textFont = true } = Astro.props;
 const canonicalUrl = new URL(canonicalPathname(Astro.url.pathname), Astro.site);
 const socialImageUrl = new URL(ogImageUrl, Astro.site);
 const personId = new URL('/#person', Astro.site).href;
@@ -116,7 +116,6 @@ const structuredData = {
 };
 
 const serializedStructuredData = JSON.stringify(structuredData).replaceAll('<', '\\u003c');
-import { themeCss } from '../lib/themes';
 
 // WebMCP origin-trial token. Rendered only when the variable
 // is set at build time; nothing about the page changes without it.
@@ -142,24 +141,6 @@ const originTrialToken = import.meta.env.PUBLIC_WEBMCP_ORIGIN_TRIAL_TOKEN?.trim(
 {
   originTrialToken && <meta http-equiv="origin-trial" content={originTrialToken} />
 }
-<style is:inline set:html={themeCss()}></style>
-<script is:inline>
-  // Applies the saved theme before first paint and keeps it across client-side navigations.
-  (function () {
-    try {
-      const saved = localStorage.getItem('site-theme');
-      if (saved && /^[a-z]+$/.test(saved))
-        document.documentElement.dataset.siteTheme = saved;
-    } catch (error) {
-      // Blocked storage: the default theme stays.
-    }
-    document.addEventListener('astro:before-swap', function (event) {
-      const current = document.documentElement.dataset.siteTheme;
-      if (current) event.newDocument.documentElement.dataset.siteTheme = current;
-      else delete event.newDocument.documentElement.dataset.siteTheme;
-    });
-  })();
-</script>
 <title>{title}</title>
 
 <link rel="canonical" href={canonicalUrl} />

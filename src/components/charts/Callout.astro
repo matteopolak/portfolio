@@ -14,31 +14,40 @@ const label = { note: 'Note', tip: 'Tip', warning: 'Warning' }[type];
 </aside>
 
 <style>
+  /* A scrap of paper with a tag at the top. */
   .callout {
-    margin: 1.75rem 0;
-    padding: 1rem 1.25rem;
-    border: 1px solid color-mix(in oklch, var(--callout) 60%, transparent);
-    border-radius: var(--radius);
-    background: color-mix(in oklch, var(--callout) 8%, transparent);
+    position: relative;
+    margin: 2.75rem var(--px) 1.75rem;
+    padding: 1.5rem 1.25rem 1rem;
+    background: var(--paper-bright);
+    box-shadow:
+      var(--frame),
+      inset 0 var(--px) 0 var(--callout);
   }
 
   .callout--note {
     --callout: var(--accent-2);
-    --callout-text: var(--accent-2-text);
   }
   .callout--tip {
     --callout: var(--accent-3);
-    --callout-text: var(--accent-3-text);
   }
   .callout--warning {
     --callout: var(--accent-1);
-    --callout-text: var(--accent-1-text);
   }
 
   .callout__label {
-    margin: 0 0 0.25rem;
-    color: var(--callout-text);
-    font-weight: 600;
+    position: absolute;
+    top: -16px;
+    left: 14px;
+    margin: 0;
+    padding: 0 10px 2px;
+    color: var(--line);
+    font: 20px / 26px var(--font-text);
+    font-synthesis: none;
+    background: var(--callout);
+    box-shadow:
+      var(--frame),
+      inset 0 var(--px) 0 rgb(255 255 255 / 0.35);
   }
 
   .callout__body > :first-child {

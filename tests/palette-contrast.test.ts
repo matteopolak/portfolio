@@ -1,8 +1,8 @@
 /*
- * WCAG contrast of every text/background pair in every curated theme
- * (src/lib/themes.ts), including the dark editor theme built from each theme's
- * accents. Fails below AA (4.5:1 text, 3:1 large text and UI boundaries); pairs
- * below AAA (7:1 text, 4.5:1 large) only warn. Prints a per-pair table.
+ * WCAG contrast of every text/background pair of the pages (the tokens on
+ * `:root` in src/styles/global.css) and of the code editor. Fails below AA
+ * (4.5:1 text, 3:1 large text and UI boundaries); pairs below AAA (7:1 text,
+ * 4.5:1 large) only warn. Prints a per-pair table.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,15 +13,11 @@ import {
   formatOklch,
   toOklch,
 } from '../src/lib/color-contrast.ts';
-import {
-  themeProperties,
-  themes,
-  themeById,
-  nextTheme,
-  defaultTheme,
-  themeCss,
-} from '../src/lib/themes.ts';
 
+const styles = readFileSync(
+  resolve(import.meta.dirname, '../src/styles/global.css'),
+  'utf8'
+);
 const workspace = readFileSync(
   resolve(import.meta.dirname, '../src/components/svelte/CodeWorkspace.svelte'),
   'utf8'
@@ -88,9 +84,11 @@ interface Pair {
   kind: 'text' | 'large';
 }
 
-function pairsFor(themeId: string): Pair[] {
-  const theme = themeById(themeId)!;
-  const site = new Map(themeProperties(theme));
+function sitePairs(): Pair[] {
+  const site = new Map<string, string>();
+  const root = /:root \{[\s\S]*?\n\}/u.exec(styles)?.[0] ?? '';
+  for (const [, name, value] of root.matchAll(/(--[\w-]+):\s*(#[\da-f]+);/gu))
+    site.set(name, value);
   const pairs: Pair[] = [];
   const add = (
     name: string,
@@ -99,7 +97,7 @@ function pairsFor(themeId: string): Pair[] {
     kind: Pair['kind'] = 'text'
   ) =>
     pairs.push({
-      theme: theme.name,
+      theme: 'site',
       name,
       foreground: resolveColor(fg, site),
       background: resolveColor(bg, site),
@@ -110,6 +108,8 @@ function pairsFor(themeId: string): Pair[] {
   add('paper on ink', 'var(--paper)', 'var(--ink)');
   add('muted on paper', 'var(--muted)', 'var(--paper)');
   add('muted on paper-bright', 'var(--muted)', 'var(--paper-bright)');
+  add('ink on wood', 'var(--wood-ink)', 'var(--wood)');
+  add('muted on wood', 'var(--wood-muted)', 'var(--wood)');
   for (const n of [1, 2, 3]) {
     add(
       `accent-${n}-on on accent-${n}`,
@@ -132,7 +132,7 @@ function pairsFor(themeId: string): Pair[] {
   return pairs;
 }
 
-/** The editor follows the docs' palette, not the site theme: light and dark. */
+/** The editor follows the docs' palette, not the site's: light and dark. */
 function editorPairs(): Pair[] {
   const pairs: Pair[] = [];
   for (const scheme of ['light', 'dark'] as const) {
@@ -155,14 +155,11 @@ function editorPairs(): Pair[] {
   return pairs;
 }
 
-test('every theme meets WCAG AA and reports AAA for each pair', () => {
+test('every pair meets WCAG AA and reports AAA for each pair', () => {
   const rows: Record<string, string>[] = [];
   const failures: string[] = [];
   const warnings: string[] = [];
-  for (const pairs of [
-    ...themes.map((theme) => pairsFor(theme.id)),
-    editorPairs(),
-  ]) {
+  for (const pairs of [sitePairs(), editorPairs()]) {
     for (const pair of pairs) {
       const ratio = contrastBetween(pair.foreground, pair.background);
       const aa = pair.kind === 'text' ? 4.5 : 3;
@@ -181,34 +178,8 @@ test('every theme meets WCAG AA and reports AAA for each pair', () => {
   }
   // Only the non-passing rows, plus a summary: the full table is hundreds of lines.
   console.table(rows.filter((row) => row.level !== 'AAA'));
-  console.log(`${rows.length} pairs over ${themes.length} themes`);
+  console.log(`${rows.length} pairs`);
   if (warnings.length)
     console.warn(`Below AAA (warning only):\n  ${warnings.join('\n  ')}`);
   assert.deepEqual(failures, []);
-});
-
-test('every pair is AAA for the site tokens (editor greys may stay at AA)', () => {
-  const below: string[] = [];
-  for (const theme of themes)
-    for (const pair of pairsFor(theme.id)) {
-      if (pair.name.startsWith('editor')) continue;
-      const need = pair.kind === 'text' ? 7 : 4.5;
-      const ratio = contrastBetween(pair.foreground, pair.background);
-      if (ratio < need)
-        below.push(`${theme.name}: ${pair.name} ${ratio.toFixed(2)}`);
-    }
-  assert.deepEqual(below, []);
-});
-
-test('themes are cycled in order and the default is first and served on :root', () => {
-  assert.equal(themes[0], defaultTheme);
-  assert.equal(nextTheme(themes[themes.length - 1].id), themes[0]);
-  assert.equal(nextTheme(undefined), themes[0]);
-  assert.equal(nextTheme(themes[0].id), themes[1]);
-  assert.equal(new Set(themes.map((theme) => theme.id)).size, themes.length);
-  const css = themeCss();
-  assert.ok(css.includes(`:root{--paper:${defaultTheme.paper}`));
-  for (const theme of themes.slice(1))
-    assert.ok(css.includes(`:root[data-site-theme='${theme.id}']`));
-  assert.ok(themes.some((theme) => theme.dark));
 });

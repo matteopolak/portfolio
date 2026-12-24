@@ -20,6 +20,9 @@
 <script lang="ts">
   import { direction } from '../../game/engine/menu.ts';
   import { tick } from 'svelte';
+  import type { Brand } from '../../game/art/buttons.ts';
+  import PadKey from './PadKey.svelte';
+  import Pixels from './Pixels.svelte';
 
   interface Props {
     sections: LogSection[];
@@ -37,12 +40,10 @@
     onclose: () => void;
     onpick: (id: string) => void;
     onwarp: (id: string) => void;
-    sketch?: (
-      canvas: HTMLCanvasElement,
-      id: string,
-      seen: boolean,
-      t: number
-    ) => boolean;
+    /** Whose controller is in use, if one is. */
+    brand?: Brand;
+    /** The pictures, once they are there. */
+    art?: typeof import('../../game/art/book.ts');
   }
   const {
     sections,
@@ -57,7 +58,8 @@
     onclose,
     onpick,
     onwarp,
-    sketch,
+    brand,
+    art,
   }: Props = $props();
 
   let book: HTMLElement;
@@ -84,7 +86,6 @@
   function flip(back: boolean) {
     for (const move of moves) move.cancel();
     moves = [];
-    leaf?.remove();
     if (still()) return;
     const small = matchMedia('(max-width: 700px)').matches;
     const go = (at: string, frames: Keyframe[], pseudoElement?: string) => {
@@ -129,15 +130,7 @@
     ];
     go('.spread', flap, '::before');
     if (!small) {
-      go('.chapter.shown:not(.single) .left', flap);
-      // Goes over both halves: the left part of it turns over as a copy.
-      if (copyLeft()) {
-        go('.leaf', flap);
-        go('.chapter.shown.single .right', [
-          { clipPath: 'inset(0 0 0 37%)' },
-          { clipPath: 'inset(0 0 0 37%)' },
-        ]);
-      }
+      go('.chapter.shown .left', flap);
     }
     const behind = `translateY(${px * 26}px)`;
     go('.ribbons', [
@@ -156,40 +149,10 @@
         closing = false;
         for (const move of moves) move.cancel();
         moves = [];
-        leaf?.remove();
       },
       // Another one took over.
       () => {}
     );
-  }
-  let leaf: HTMLElement | undefined;
-  function copyLeft() {
-    const right = book.querySelector<HTMLElement>(
-      '.chapter.shown.single .right'
-    );
-    if (!right) return false;
-    const copy = right.cloneNode(true) as HTMLElement;
-    for (const el of copy.querySelectorAll('[id]')) el.removeAttribute('id');
-    Object.assign(copy.style, {
-      width: `${right.offsetWidth}px`,
-      height: '100%',
-      boxSizing: 'border-box',
-    });
-    leaf = document.createElement('div');
-    leaf.className = 'leaf';
-    leaf.inert = true;
-    leaf.ariaHidden = 'true';
-    Object.assign(leaf.style, {
-      position: 'absolute',
-      inset: '0 63% 0 0',
-      zIndex: '1',
-      overflow: 'hidden',
-      transformOrigin: 'right',
-    });
-    leaf.append(copy);
-    right.after(leaf);
-    copy.scrollTop = right.scrollTop;
-    return true;
   }
   let page = $state<HTMLElement>();
   const section = $derived(
@@ -220,27 +183,49 @@
     if (page) page.scrollTop = 0;
   });
 
-  /** Paints the region; it moves once it has been found. */
-  function picture(
-    canvas: HTMLCanvasElement,
-    options: { id: string; found: boolean; show: boolean }
-  ) {
-    let timer = 0;
-    const update = ({ id, found, show }: typeof options) => {
-      clearInterval(timer);
-      if (!sketch || !show) return;
-      const start = performance.now();
-      sketch(canvas, id, found, 4);
-      if (found && !matchMedia('(prefers-reduced-motion: reduce)').matches)
-        timer = window.setInterval(
-          () =>
-            sketch(canvas, id, true, 4 + (performance.now() - start) / 1000),
-          90
-        );
-    };
-    update(options);
-    return { update, destroy: () => clearInterval(timer) };
+  /** To the section beside this one. */
+  export function leafTo(way: -1 | 1) {
+    const at = sections.indexOf(section) + way;
+    if (sections[at]) onpick(sections[at].id);
   }
+  export const scroll = (by: number) => page?.scrollBy(0, by * 14);
+
+  type Art = NonNullable<Props['art']>;
+  /** Keeps something running on a canvas for as long as it is there. */
+  function runs(canvas: HTMLCanvasElement, start: Start) {
+    const stop = start(canvas);
+    return { destroy: () => stop?.() };
+  }
+  type Start = (canvas: HTMLCanvasElement) => (() => void) | undefined;
+  const picture =
+    (from: Art, id: string): Start =>
+    (canvas) =>
+      from.openPicture(canvas, id, px);
+  const pets = ['dog', 'cat', 'rabbit', 'duck'] as const;
+  const ground =
+    (from: Art, n: number): Start =>
+    (canvas) =>
+      from.openGround(canvas, pets[n % pets.length], px);
+  /** A name in its own letters, or a logo. */
+  const copy =
+    (made: HTMLCanvasElement): Start =>
+    (canvas) => {
+      canvas.width = made.width;
+      canvas.height = made.height;
+      canvas.getContext('2d')?.drawImage(made, 0, 0);
+      return undefined;
+    };
+  /** As big as there is room for. */
+  const heading = (from: Art, id: string, text: string) => {
+    const big = from.lettering(id, text, from.inkOn(id, '#9e2440'), 2);
+    return big.width < 270
+      ? { made: big, size: 2 }
+      : {
+          made: from.lettering(id, text, from.inkOn(id, '#9e2440'), 1),
+          size: 1,
+        };
+  };
+  const tabs = ['briefcase', 'gear', 'cup', 'miner', 'email'] as const;
 
   function keydown(event: KeyboardEvent) {
     if (!ready || !open) return;
@@ -297,6 +282,15 @@
   }
 </script>
 
+{#snippet name(made: HTMLCanvasElement, size: number, text: string)}
+  {#key made}
+    <span class="letters" style={`--s:${size}; --w:${made.width / size}`}
+      ><span>{text}</span><canvas aria-hidden="true" use:runs={copy(made)}
+      ></canvas></span
+    >
+  {/key}
+{/snippet}
+
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
 <section
   id="log"
@@ -321,12 +315,21 @@
             if (!ready) return;
             event.preventDefault();
             onpick(id);
-          }}>{label}</a
+          }}
+          ><span class="mark"><Pixels icon={tabs[i]} size="var(--px)" /></span
+          >{label}</a
         >
       {/each}
+      {#if brand}
+        <span class="pads turn">
+          <PadKey name="LB" {brand} />
+          <PadKey name="RB" {brand} />
+        </span>
+      {/if}
     </nav>
     <div class="spread">
-      {#each sections as { id, label, entries } (id)}
+      {#each sections as { id, label, entries }, n (id)}
+        {@const here = section.id === id && (open || closing)}
         <div
           class={[
             'chapter',
@@ -350,22 +353,54 @@
                         event.preventDefault();
                         onpick(item.id);
                       }}
-                      ><span>{item.title}</span><i
+                    >
+                      {#if art && here}
+                        {@const logo = art.logos[item.id]?.()}
+                        <b class="name">
+                          {#if logo}<canvas
+                              class="logo"
+                              aria-hidden="true"
+                              use:runs={copy(logo)}
+                              style={`--w:${logo.width}`}
+                            ></canvas>{/if}
+                          {@render name(
+                            art.lettering(
+                              item.id,
+                              item.title,
+                              art.inkOn(item.id, '#4a3042'),
+                              1
+                            ),
+                            1,
+                            item.title
+                          )}
+                        </b>
+                      {:else}<b>{item.title}</b>{/if}
+                      <i
                         class={{
                           known: known(item.id),
-                          run: run.includes(item.id),
+                          run:
+                            run.includes(item.id) || trophies.includes(item.id),
                         }}
-                      ></i></a
-                    >
+                      ></i>
+                    </a>
                   </li>
                 {/each}
               </ol>
-              {#if id !== 'wins'}
-                <p class="tally">
-                  {entries.filter((e) => known(e.id)).length} of {entries.length}
-                  found
-                </p>
-              {/if}
+              <p class="tally">
+                {entries.filter((e) => known(e.id)).length} of {entries.length} found
+              </p>
+            {:else if art && here}
+              <div class="photo">
+                <canvas
+                  aria-hidden="true"
+                  use:runs={picture(art, entries[0].id)}
+                ></canvas>
+              </div>
+            {/if}
+            {#if art && here}
+              <div class="ground">
+                <canvas aria-hidden="true" use:runs={ground(art, n)}></canvas>
+              </div>
             {/if}
           </div>
           <div
@@ -377,7 +412,7 @@
               }
             }
           >
-            {#each entries as item (item.id)}
+            {#each entries as item, i (item.id)}
               {@const on = section.id === id && current.id === item.id}
               <article id={item.id} class={{ shown: on }}>
                 {#if entries.length > 1}
@@ -385,24 +420,21 @@
                     >← {label}</button
                   >
                 {/if}
-                {#if item.region}
-                  <div class="picture">
-                    <canvas
-                      width="208"
-                      height="136"
-                      aria-hidden="true"
-                      use:picture={{
-                        id: item.id,
-                        found: seen.includes(item.id),
-                        show: ready && open && on,
-                      }}
-                    ></canvas>
-                  </div>
-                {/if}
-                <h3>{item.title}</h3>
+                <h3>
+                  {#if art && here && on}
+                    {@const { made, size } = heading(art, item.id, item.title)}
+                    {@render name(made, size, item.title)}
+                  {:else}{item.title}{/if}
+                </h3>
                 {#each item.notes as note (note)}<p class="note">
                     {note}
                   </p>{/each}
+                {#if art && here && on && entries.length > 1 && (item.region || id === 'wins')}
+                  <div class={['picture', { stage: !item.region }]}>
+                    <canvas aria-hidden="true" use:runs={picture(art, item.id)}
+                    ></canvas>
+                  </div>
+                {/if}
                 <ul>
                   <!-- eslint-disable-next-line svelte/no-at-html-tags -->
                   {#each item.text as line (line)}<li>{@html line}</li>{/each}
@@ -419,6 +451,12 @@
                       >{link.label}</a
                     >{/each}
                 </p>
+                {#if art && here && on}
+                  <div class="ground">
+                    <canvas aria-hidden="true" use:runs={ground(art, n + i + 1)}
+                    ></canvas>
+                  </div>
+                {/if}
               </article>
             {/each}
           </div>
@@ -444,7 +482,9 @@
       class="close"
       type="button"
       onclick={onclose}
-      aria-label="Close the log book">×</button
+      aria-label="Close the log book"
+      >{#if brand}<span class="pads"><PadKey name="B" {brand} /></span
+        >{/if}<Pixels icon="shut" size="var(--cross, var(--px))" /></button
     >
   </div>
 </section>
@@ -472,7 +512,8 @@
   .close,
   .back,
   .warp,
-  .picture {
+  .picture,
+  .mark {
     display: none;
   }
 
@@ -612,8 +653,8 @@
     background: rgb(10 7 14 / 0.55);
   }
   .game .book {
-    width: calc(100% - var(--px) * 12);
-    max-width: calc(var(--px) * 452);
+    width: calc(100% - var(--px) * 32);
+    max-width: calc(var(--px) * 480);
     padding: 0;
   }
   .game.closing {
@@ -624,9 +665,9 @@
     --page: #f3e4c4;
     --spine: 37%;
     /* How far the leather sticks out. */
-    --out: calc(var(--px) * -10);
+    --out: calc(var(--px) * -14);
     position: relative;
-    height: min(calc(var(--px) * 270), calc(100dvh - var(--px) * 44));
+    height: min(calc(var(--px) * 306), calc(100dvh - var(--px) * 60));
     background: none;
   }
   /* A board for each half, so that the left one can turn over. */
@@ -636,27 +677,22 @@
     top: 0;
     bottom: 0;
     background: var(--page);
-    /* Page edges, then the leather. */
-    box-shadow:
-      0 0 0 calc(var(--px) * 1) #17111f,
-      0 0 0 calc(var(--px) * 2) #cdb48a,
-      0 0 0 calc(var(--px) * 3) #fff4dc,
-      0 0 0 calc(var(--px) * 4) #cdb48a,
-      0 0 0 calc(var(--px) * 5) #17111f,
-      0 0 0 calc(var(--px) * 9) #6e3a2c,
-      0 0 0 calc(var(--px) * 10) #17111f;
+    border: 0 solid;
+    border-image: url('../../assets/site/book.png') 22 / calc(var(--px) * 22) /
+      calc(var(--px) * 14) round;
+    image-rendering: pixelated;
     content: '';
   }
   .game .spread::before {
     left: 0;
-    width: calc(var(--spine) + 2px);
-    transform-origin: right;
-    clip-path: inset(var(--out) 1px var(--out) var(--out));
+    width: calc(var(--spine) + var(--px) * 24);
+    transform-origin: calc(100% - var(--px) * 24);
+    clip-path: inset(var(--out) calc(var(--px) * 24) var(--out) var(--out));
   }
   .game .spread::after {
     right: 0;
-    left: calc(var(--spine) - 2px);
-    clip-path: inset(var(--out) var(--out) var(--out) 1px);
+    left: calc(var(--spine) - var(--px) * 24);
+    clip-path: inset(var(--out) var(--out) var(--out) calc(var(--px) * 24));
   }
   .game .chapter {
     position: relative;
@@ -678,12 +714,13 @@
     place-content: center;
     justify-items: center;
     pointer-events: none;
-    background: #6e3a2c;
+    background: url('../../assets/site/leather.png') 0 0 / calc(var(--px) * 64);
     border: var(--px) solid #17111f;
     box-shadow:
-      inset 0 0 0 var(--px) #965440,
+      inset calc(var(--px) * -1) var(--px) 0 #9c5e44,
       inset calc(var(--px) * 9) 0 0 #562a20,
       inset calc(var(--px) * 10) 0 0 #17111f;
+    image-rendering: pixelated;
     transform: perspective(1000px) rotateY(-90deg);
     transform-origin: left;
   }
@@ -710,10 +747,18 @@
   }
   .game .ribbons {
     position: relative;
-    padding-bottom: calc(var(--px) * 9);
+    padding-bottom: calc(var(--px) * 13);
   }
   .game .ribbon {
+    display: flex;
+    align-items: center;
     transform: translateY(calc(var(--px) * 3));
+    box-shadow:
+      0 calc(var(--px) * -1) 0 #17111f,
+      var(--px) 0 0 #17111f,
+      calc(var(--px) * -1) 0 0 #17111f,
+      inset 0 var(--px) 0 rgb(255 255 255 / 0.35),
+      inset calc(var(--px) * -1) 0 0 rgb(23 17 31 / 0.3);
   }
   .game .ribbon[aria-current] {
     padding-bottom: calc(var(--px) * 5);
@@ -723,15 +768,29 @@
     position: absolute;
     top: 0;
     right: 0;
-    display: block;
-    width: calc(var(--px) * 17);
-    height: calc(var(--px) * 17);
+    display: grid;
+    width: calc(var(--px) * 19);
+    height: calc(var(--px) * 19);
     padding: 0;
     font: inherit;
     color: #fff4dc;
     cursor: pointer;
     background: #6e3a2c;
     border: var(--px) solid #17111f;
+    box-shadow: inset 0 var(--px) 0 #9c5e44;
+    place-items: center;
+  }
+  .pads {
+    display: flex;
+    gap: calc(var(--px) * 2);
+    align-self: center;
+  }
+  .close .pads {
+    position: absolute;
+    right: calc(100% + var(--px) * 4);
+  }
+  .game .close:hover {
+    background: #9e2440;
   }
   .game .chapter {
     display: none;
@@ -741,100 +800,207 @@
     display: grid;
     grid-template-columns: 37% 1fr;
   }
-  .game .chapter.shown.single {
-    grid-template-columns: 1fr;
-  }
-  .game .single .left {
-    display: none;
-  }
   .game .page {
     overflow-y: auto;
     scrollbar-width: thin;
     scrollbar-color: #b89a78 transparent;
     /* Ruled paper: the text sits on the lines. */
-    background: linear-gradient(
-        transparent calc(var(--line) - var(--px)),
-        #e6d1a8 0
-      )
-      0 calc(var(--px) * -2) / 100% var(--line) local;
+    background: url('../../assets/site/paper.png') 0 calc(var(--px) * -2) /
+      calc(var(--px) * 128) local;
+    image-rendering: pixelated;
   }
+  /* The pages bend down into the spine. */
   .game .left {
     box-shadow:
-      inset calc(var(--px) * -1) 0 0 #b89a78,
-      inset calc(var(--px) * -4) 0 0 #e0c99c,
-      inset calc(var(--px) * -10) 0 0 #ead6ae;
+      inset calc(var(--px) * -1) 0 0 #a88a68,
+      inset calc(var(--px) * -3) 0 0 #d2b888,
+      inset calc(var(--px) * -7) 0 0 rgb(200 168 118 / 0.55),
+      inset calc(var(--px) * -13) 0 0 rgb(200 168 118 / 0.3);
+  }
+  .game .right {
+    box-shadow:
+      inset calc(var(--px) * 3) 0 0 rgb(200 168 118 / 0.45),
+      inset calc(var(--px) * 8) 0 0 rgb(200 168 118 / 0.25);
   }
   .game article {
     display: none;
   }
+  /* What lives at the bottom of a page stays there, however short that is. */
+  .game .left,
   .game article.shown {
-    display: block;
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+    box-sizing: border-box;
   }
-  .game .left a[aria-current] {
-    color: #9e2440;
+  .game .page {
+    padding-bottom: 0;
   }
-  .game .left a[aria-current] span::before {
-    content: '→ ';
+  .game .right {
+    display: flex;
+    flex-direction: column;
   }
-  .left a span {
+  .game article.shown {
+    flex: 1 0 auto;
+  }
+  .ground {
+    flex: none;
+    margin: auto calc(var(--px) * -14) 0;
     overflow: hidden;
+    image-rendering: pixelated;
+  }
+  .ground canvas {
+    display: block;
+    cursor: pointer;
+  }
+  .left a b {
+    overflow: hidden;
+    font-weight: 400;
     white-space: nowrap;
   }
-  /* A stamp per entry: empty, found, machine running. */
+  .game .left a {
+    align-items: center;
+    height: calc(var(--px) * 19.5);
+    padding: 0 calc(var(--px) * 4);
+    margin: 0 calc(var(--px) * -4);
+  }
+  .game .left a:hover {
+    background: rgb(200 134 44 / 0.18);
+  }
+  /* Marked with a pen. */
+  .game .left a[aria-current] {
+    background: #ffd968;
+    box-shadow:
+      inset 0 calc(var(--px) * 1) 0 #ffe9a0,
+      inset 0 calc(var(--px) * -2) 0 #eab23c;
+  }
+  .name {
+    display: flex;
+    gap: calc(var(--px) * 5);
+    align-items: center;
+    height: 100%;
+  }
+  .logo {
+    width: calc(var(--px) * var(--w));
+  }
+  /* The picture of a name is much taller than the name is. */
+  .letters {
+    position: relative;
+    display: block;
+    flex: none;
+    width: calc(var(--px) * var(--s) * (var(--w) - 16));
+    height: calc(var(--px) * var(--s) * 13);
+  }
+  .letters > span {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    opacity: 0;
+  }
+  .letters canvas {
+    position: absolute;
+    top: calc(var(--px) * var(--s) * -6);
+    left: calc(var(--px) * var(--s) * -8);
+    width: calc(var(--px) * var(--s) * var(--w));
+    max-width: none;
+  }
+  .game h3 {
+    margin: 0 0 calc(var(--px) * 4);
+    line-height: calc(var(--px) * 26);
+  }
+  .game canvas {
+    image-rendering: pixelated;
+  }
+  .photo {
+    margin: 0 0 var(--line);
+    overflow: hidden;
+    border: calc(var(--px) * 4) solid #fff8e8;
+    box-shadow:
+      0 0 0 var(--px) #17111f,
+      calc(var(--px) * 2) calc(var(--px) * 3) 0 var(--px) rgb(74 48 66 / 0.35);
+    rotate: -1deg;
+  }
+  .photo canvas {
+    display: block;
+  }
+  /* A stamp per entry: found, or its machine running. */
   .game .left i {
     flex: none;
-    width: calc(var(--px) * 6);
-    height: calc(var(--px) * 6);
-    margin: calc(var(--px) * 4) calc(var(--px) * 4) 0 0;
-    border: var(--px) solid #c8a884;
+    width: calc(var(--px) * 9);
+    height: calc(var(--px) * 9);
+    margin: 0 calc(var(--px) * 3);
   }
-  .game .left i.known {
-    background: #5ec26a;
-    border-color: #2e7d4f;
+  .game .left i:is(.known, .run) {
+    background: url('../../assets/site/stamps.png') 0 0 / calc(var(--px) * 18);
   }
   .game .left i.run {
-    background: #ffc93d;
-    border-color: #a8641c;
+    background-position-x: calc(var(--px) * -9);
   }
   .tally {
     display: none;
   }
   .game .tally {
     display: block;
-    margin-top: var(--line);
+    margin: var(--line) 0;
     color: #76505f;
   }
-  /* The picture is taped onto the page, tall in whole lines. */
   .game .picture {
-    position: relative;
+    display: grid;
+    justify-items: center;
+    margin: calc(var(--px) * 6) calc(var(--px) * -8) 0;
+  }
+  .game .stage canvas {
+    border: var(--px) solid #17111f;
+    box-shadow:
+      0 0 0 calc(var(--px) * 2) #ffc93d,
+      0 0 0 calc(var(--px) * 3) #17111f;
+  }
+  .game .stage {
+    padding: calc(var(--px) * 4) 0;
+  }
+  .game .mark {
     display: block;
-    width: calc(var(--px) * 208);
-    max-width: 100%;
-    height: calc(var(--line) * 11);
+    margin: 0 calc(var(--px) * 4) 0 0;
   }
-  .game .picture canvas {
-    display: block;
-    width: 100%;
-    height: calc(var(--px) * 136);
-    object-fit: cover;
-    image-rendering: pixelated;
+  /* Tags with a string through them. */
+  .game .links {
+    gap: calc(var(--px) * 7);
   }
-  .game .picture::before,
-  .game .picture::after {
-    position: absolute;
-    top: calc(var(--px) * -4);
-    left: calc(var(--px) * 12);
-    width: calc(var(--px) * 26);
-    height: calc(var(--px) * 8);
-    background: #e0b86a;
-    opacity: 0.85;
-    content: '';
+  .game .links a,
+  .game .warp {
+    display: inline-block;
+    padding: 0 calc(var(--px) * 7) calc(var(--px) * 2);
+    margin: var(--px);
+    font: inherit;
+    color: #33202f;
+    cursor: pointer;
+    background: #dba566;
+    border: 0;
+    box-shadow:
+      0 calc(var(--px) * -1) 0 #17111f,
+      0 var(--px) 0 #17111f,
+      var(--px) 0 0 #17111f,
+      calc(var(--px) * -1) 0 0 #17111f,
+      inset 0 var(--px) 0 #f0c98a,
+      inset 0 calc(var(--px) * -2) 0 #b98048;
   }
-  .game .picture::after {
-    right: calc(var(--px) * 12);
-    left: auto;
+  .game .links a:hover {
+    background-color: #f0c98a;
   }
-  .game .warp,
+  .game .warp {
+    color: #fff4dc;
+    background: #2e8a4e;
+    box-shadow:
+      0 calc(var(--px) * -1) 0 #17111f,
+      0 var(--px) 0 #17111f,
+      var(--px) 0 0 #17111f,
+      calc(var(--px) * -1) 0 0 #17111f,
+      inset 0 var(--px) 0 #6fdc84,
+      inset 0 calc(var(--px) * -2) 0 #1d5a38;
+  }
+  .game .warp:hover {
+    background: #3aa862;
+  }
   .game .back {
     display: inline;
     padding: 0;
@@ -850,8 +1016,7 @@
   }
 
   @media (max-width: 700px) {
-    .game .chapter.shown,
-    .game .chapter.shown.single {
+    .game .chapter.shown {
       display: block;
     }
     .game .spread {
@@ -869,12 +1034,16 @@
       height: 100%;
       box-shadow: none;
     }
+    .game .mark {
+      display: none;
+    }
     .game .chapter:not(.picked) .right,
     .game .chapter.picked .left {
       display: none;
     }
     .game .back {
       display: block;
+      align-self: start;
       margin-bottom: var(--line);
     }
     .game .ribbons {
@@ -901,9 +1070,8 @@
       left: calc(100% + var(--px) * 18);
       width: calc(var(--px) * 32);
       height: calc(var(--px) * 32);
-      font:
-        calc(var(--px) * 37.333) / 1 'Dig Head',
-        monospace;
+      --cross: calc(var(--px) * 2);
+
       background: #9e2440;
       border-color: #fff4dc;
       border-radius: 50%;
@@ -912,7 +1080,7 @@
       width: calc(100% - var(--px) * 116);
     }
     .game .spread {
-      height: min(calc(var(--px) * 270), calc(100dvh - var(--px) * 66));
+      height: min(calc(var(--px) * 306), calc(100dvh - var(--px) * 72));
     }
   }
   @media (pointer: coarse) and (max-width: 700px) {

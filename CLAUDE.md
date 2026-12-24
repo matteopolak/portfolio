@@ -74,11 +74,11 @@ Markdown posts go in `src/content/blog/`. Frontmatter requires `title` and `date
 
 ### Svelte islands
 
-Stateful UI (palette button, blog TOC, Bauhaus pattern, code workspace) is Svelte 5 in `src/components/svelte/`, mounted as SSR'd Astro islands. Keep workers, CodeMirror/LSP and anything covered by `node --test` in plain `.ts`, keep COOP/COEP headers, and never use `client:only` for content. See `docs/svelte-islands.md`. `pnpm check:seo` validates built-page metadata.
+Stateful UI (the game, its log book, blog TOC, code workspace) and the animated bits of the pages are Svelte 5 in `src/components/svelte/`, mounted as SSR'd Astro islands. Keep workers, CodeMirror/LSP and anything covered by `node --test` in plain `.ts`, keep COOP/COEP headers, and never use `client:only` for content. See `docs/svelte-islands.md`. `pnpm check:seo` validates built-page metadata.
 
 ### Styling
 
-Tailwind CSS v4 + DaisyUI v5, configured via `@tailwindcss/vite` plugin in `astro.config.ts`. No separate `tailwind.config.*` file — configuration is inline.
+The site looks like the game: tokens and shared classes are in `src/styles/global.css`, and `scripts/draw-walls.ts` paints its rock and wood (see `docs/site-design.md`). Tailwind CSS v4 is configured via the `@tailwindcss/vite` plugin in `astro.config.ts`; there is no separate `tailwind.config.*` file.
 
 ## Docs
 

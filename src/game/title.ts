@@ -97,7 +97,6 @@ export class Title implements Scene {
         goods: goodsLeft(save),
         mail: 0,
         touch: this.touch,
-        pad: false,
         left: x - ex,
         right: x - ex + w,
       })

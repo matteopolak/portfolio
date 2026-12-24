@@ -26,7 +26,7 @@
 
 - **Copy and metadata:** `src/data/code-demos.ts`. Titles become `<title>` and `og:title` (with the site name appended) through `Head.astro`.
 - **Adding a language:** add it to both registries. In `src/data/code-demos.ts`, add the route, copy and workspace props. In `src/lib/code-demos.ts`, add the initializer and action ID. The modal, the page, the sitemap entry and the card link then follow automatically, but the card's action still needs a branch in `projects.astro`.
-- **Page chrome:** `PlaygroundLayout.astro` and the `[language].astro` styles. The loader overlay hides on `[data-playground-page][data-demo-state='ready']` (`ProjectDemoLoading.astro`).
+- **Page chrome:** `PlaygroundLayout.astro` and the `[language].astro` styles. The loader overlay hides on `[data-playground-page][data-demo-state='ready']` (`ProjectDemoLoading.svelte`).
 - Keep the `data-code-*` hooks stable (tests and `modal_browser.py` use them).
 
 ## Configuration

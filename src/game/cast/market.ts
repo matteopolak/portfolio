@@ -3,7 +3,7 @@
  * for all it has and a keeper in the last place. Under it hang the chosen thing
  * in a case of its own, a slate that says what it does, and the two buttons.
  */
-import { drawButton } from '../art/buttons.ts';
+import { type Brand, drawKey } from '../art/buttons.ts';
 import { awning, bigKeeper, gem, planks, tick } from '../art/camp.ts';
 import { drawWare } from '../art/goods.ts';
 import { items, isTool, wares } from './items.ts';
@@ -129,7 +129,9 @@ export class Market {
       inHand?: string;
       commits: number;
       /** What the buttons are called: none on a touch screen. */
-      keys?: 'pad' | 'keys';
+      /** Whether there is anything to press. */
+      keys: boolean;
+      pad?: Brand;
     }
   ) {
     // The cave steps back a little.
@@ -151,7 +153,7 @@ export class Market {
   }
 
   private drawStall(p: Pen, t: number, state: Parameters<Market['draw']>[3]) {
-    const { owned, inHand, commits, keys } = state;
+    const { owned, inHand, commits, keys, pad } = state;
     cabinet(p, 0, 0);
     // A light on the one that is chosen.
     const { x: lx, y: ly } = this.at;
@@ -235,7 +237,8 @@ export class Market {
       : price > commits
         ? ''
         : 'buy';
-    if (text) this.button(p, 'buy', text, keys && (keys === 'pad' ? 'A' : 'E'));
+    if (text)
+      this.button(p, 'buy', text, keys ? (pad ? 'A' : 'E') : undefined, pad);
     else {
       const has = owned(item);
       const { x, y, w } = BUTTONS.buy;
@@ -247,7 +250,7 @@ export class Market {
         { align: 'center', outline: K }
       );
     }
-    this.button(p, 'leave', 'leave', keys && (keys === 'pad' ? 'B' : 'Q'));
+    this.button(p, 'leave', 'leave', keys ? (pad ? 'B' : 'Q') : undefined, pad);
   }
 
   /** The chosen thing, big, on a stand that turns with it. */
@@ -308,12 +311,18 @@ export class Market {
     lines.forEach((line, i) => p.text(line, x + 8, y + 18 + i * 11, '#fff4dc'));
   }
 
-  private button(p: Pen, which: Button, text: string, key?: string) {
+  private button(
+    p: Pen,
+    which: Button,
+    text: string,
+    key?: string,
+    pad?: Brand
+  ) {
     const { x, y, w, h } = BUTTONS[which];
     (which === 'buy' ? ticket : exit)(p, x, y);
     const wide = p.width(text) + (key ? 14 : 0);
     let left = x + (w - wide) / 2 - (which === 'leave' ? 2 : 0);
-    if (key) left += drawButton(p, left, y + (h - 11) / 2, key) + 3;
+    if (key) left += drawKey(p, left, y + (h - 11) / 2, key, pad) + 3;
     p.text(text, left, y + (h - 11) / 2, '#fff4dc', { outline: K });
   }
 }

@@ -8,7 +8,7 @@ import { codeDemoPages, playgroundPages } from '../data/code-demos';
 import { getPageMeta, getTimeline } from '../lib/content';
 import { timelineDate, timelineTitle } from '../lib/content/timeline';
 import { timelineCopy } from '../data/pages';
-import { ExternalLink } from '@lucide/astro';
+import PageIntro from '../components/PageIntro.astro';
 import AnchorLink from '../components/AnchorLink.astro';
 
 const meta = getPageMeta('/projects');
@@ -18,13 +18,11 @@ const timeline = await getTimeline();
 
 const entryFor = (slug: string) => projects.find((project) => project.id === slug)!;
 const events = timeline.filter((item) => item.kind !== 'project');
+const built = timeline.filter((item) => item.kind === 'project');
 ---
 
 <Layout title={meta.title} description={meta.description}>
-  <header class="page-intro projects-intro">
-    <span class="page-intro__index page-intro__index--projects" aria-hidden="true"></span>
-    <h1>{meta.heading}</h1>
-  </header>
+  <PageIntro title={meta.heading!} pet="dog" />
 
   <ol class="project-journey">
     {
@@ -46,11 +44,12 @@ const events = timeline.filter((item) => item.kind !== 'project');
             ]}
             data-journey-id={item.id}
           >
-            {item.kind !== 'project' && <span class="journey-entry__node" aria-hidden="true"></span>}
-            <div class="journey-entry__content">
+            {item.kind !== 'project' && <span class="journey-entry__lamp" aria-hidden="true"></span>}
+            <div class="journey-entry__content pixel-text">
               {item.kind === 'project' ? (
                 <ProjectCard
                   project={entryFor(item.slug)}
+                  flip={built.indexOf(item) % 2 === 0}
                   playground={playgroundPages.find((demo) => demo.slug === item.slug)?.path}
                   action={
                     item.slug === 'minecraft'
@@ -79,10 +78,10 @@ const events = timeline.filter((item) => item.kind !== 'project');
                   <p class="hackathon-win__description">{item.win.description}</p>
                   <p class="hackathon-win__links">
                     <a href={item.win.submissionUrl} target="_blank" rel="noopener noreferrer">
-                      Hackathon <ExternalLink aria-hidden="true" size={12} />
+                      Hackathon
                     </a>
                     <a href={item.win.repositoryUrl} target="_blank" rel="noopener noreferrer">
-                      GitHub <ExternalLink aria-hidden="true" size={12} />
+                      GitHub
                     </a>
                   </p>
                 </article>
@@ -108,14 +107,9 @@ const events = timeline.filter((item) => item.kind !== 'project');
 </Layout>
 
 <style>
-  .projects-intro {
-    margin-bottom: clamp(3.5rem, 7vw, 5rem);
-  }
-
   .project-journey {
     display: grid;
-    gap: 0;
-    margin: 0 0 6rem;
+    margin: 0 0 3rem;
     padding: 0;
     list-style: none;
   }
@@ -124,193 +118,117 @@ const events = timeline.filter((item) => item.kind !== 'project');
     position: relative;
     scroll-margin-top: 1.5rem;
   }
-
   .journey-entry--project {
-    z-index: 1;
+    padding: 1.75rem 0;
   }
 
-  .journey-entry--project + .journey-entry--project {
-    margin-top: 2rem;
-  }
-
+  /* What happened in between hangs beside a ladder down to the next room. */
   .journey-entry--event {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 3rem minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) 44px minmax(0, 1fr);
+    column-gap: 40px;
     align-items: center;
-    min-height: 4rem;
-    padding: 0.35rem 0;
+    min-height: 96px;
   }
-
-  .journey-entry--project + .journey-entry--event {
-    margin-top: 1.5rem;
-  }
-
-  .journey-entry--event:has(+ .journey-entry--project) {
-    margin-bottom: 1.5rem;
-  }
-
   .journey-entry--event::before {
     position: absolute;
-    top: -1px;
-    bottom: -1px;
-    left: 50%;
-    width: 1px;
-    transform: translateX(-50%);
-    background: color-mix(in oklch, var(--ink) 45%, var(--paper));
+    top: 0;
+    bottom: 0;
+    left: calc(50% - 22px);
+    width: 44px;
+    background: url('../assets/site/ladder.png') 0 0 / 44px 24px repeat-y;
     content: '';
   }
-
-  .journey-entry--project + .journey-entry--event::before {
-    top: -1.5rem;
-  }
-
-  .journey-entry--event:has(+ .journey-entry--project)::before {
-    bottom: -1.5rem;
-  }
-
   .journey-entry--left .journey-entry__content {
     grid-column: 1;
+    grid-row: 1;
+    text-align: right;
   }
-
   .journey-entry--right .journey-entry__content {
     grid-column: 3;
+    grid-row: 1;
   }
-
-  .journey-entry__node {
+  .journey-entry__lamp {
     position: absolute;
-    z-index: 3;
-    top: 50%;
-    left: 50%;
-    width: 0.42rem;
-    aspect-ratio: 1;
-    transform: translate(-50%, -50%);
-    border-radius: 50%;
-    background: var(--accent-2);
+    z-index: 1;
+    top: calc(50% - 15px);
+    left: calc(50% - 40px);
+    width: 24px;
+    height: 30px;
+    background: url('../assets/site/lantern.png') 0 0 / 96px 30px;
+    animation: flicker 0.7s steps(4) infinite;
+    filter: drop-shadow(0 0 14px rgb(255 201 61 / 0.6));
+  }
+  .journey-entry--right .journey-entry__lamp {
+    left: calc(50% + 16px);
+  }
+  @keyframes flicker {
+    to {
+      background-position-x: -96px;
+    }
   }
 
-  .journey-entry--career .journey-entry__node {
-    background: var(--accent-1);
-  }
-
-  .journey-entry--hackathon .journey-entry__node {
-    width: 0.54rem;
-    background: color-mix(in oklch, var(--accent-1) 52%, var(--accent-2));
-  }
-
-  .milestone {
-    position: relative;
-    padding: 0.25rem 0;
-  }
-
-  .journey-entry--left .milestone {
-    margin-left: auto;
-    text-align: right;
-  }
-
-  .milestone__date {
-    display: block;
-    color: var(--muted);
-    font-size: 0.64rem;
-    font-weight: 700;
-    letter-spacing: 0.035em;
-  }
-
-  .milestone h2 {
-    margin: 0.18rem 0 0;
-    font-size: 1rem;
-    line-height: 1.18;
-  }
-
+  .milestone,
   .hackathon-win {
-    max-width: 25rem;
-    padding: 0.45rem 0;
+    padding: 14px 0;
   }
-
-  .journey-entry--left .hackathon-win {
-    margin-left: auto;
-    text-align: right;
-  }
-
+  .milestone__date,
   .hackathon-win__meta {
+    display: block;
     margin: 0;
-    color: var(--muted);
-    font-size: 0.68rem;
-    font-weight: 700;
-    line-height: 1.35;
+    color: var(--accent-2-text);
   }
-
-  .hackathon-win__meta > span[aria-hidden='true'] {
-    margin: 0 0.18rem;
+  h2 {
+    margin: 0;
+    font: inherit;
   }
-
+  /* Takes no room, so that the names line up with what is under them. */
+  .journey-entry--event :global(.anchor-link) {
+    position: absolute;
+    margin: 0;
+    padding: 0 0.55rem;
+    font-size: 20px;
+    line-height: 26px;
+  }
   .hackathon-win h2 {
-    margin: 0.18rem 0 0;
-    font-size: 0.94rem;
-    line-height: 1.2;
+    font:
+      37.333px / 32px var(--font-head);
+    font-synthesis: none;
   }
-
   .hackathon-win h2 span {
     color: var(--muted);
-    font-size: inherit;
-    font-weight: 600;
+    font:
+      20px / 26px var(--font-text);
   }
-
   .hackathon-win__description {
-    margin: 0.34rem 0 0;
-    color: color-mix(in oklch, var(--ink) 72%, var(--paper));
-    font-size: 0.74rem;
-    line-height: 1.4;
+    margin: 4px 0 0;
+    color: var(--muted);
   }
-
   .hackathon-win__links {
     display: flex;
-    flex-wrap: wrap;
-    gap: 0.75rem;
-    margin: 0.36rem 0 0;
-    font-size: 0.68rem;
-    font-weight: 750;
+    gap: 18px;
+    margin: 4px 0 0;
   }
-
   .journey-entry--left .hackathon-win__links {
     justify-content: flex-end;
   }
 
-  .hackathon-win__links a {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.22rem;
-    color: var(--ink);
-    text-underline-offset: 0.16rem;
-  }
-
   @media (max-width: 52rem) {
-    .projects-intro {
-      margin-bottom: 3rem;
-    }
-
     .journey-entry--event {
       display: block;
       min-height: 0;
-      padding: 0.7rem 0 0.7rem 2rem;
+      padding-left: 64px;
     }
-
     .journey-entry--event::before {
-      left: 0.65rem;
+      left: 0;
     }
-
-    .journey-entry__node {
-      left: 0.65rem;
+    .journey-entry--event .journey-entry__lamp {
+      left: 32px;
+      top: 18px;
     }
-
-    .journey-entry--left .milestone,
-    .journey-entry--right .milestone,
-    .journey-entry--left .hackathon-win,
-    .journey-entry--right .hackathon-win {
-      max-width: none;
-      margin-left: 0;
+    .journey-entry--left .journey-entry__content {
       text-align: left;
     }
-
     .journey-entry--left .hackathon-win__links {
       justify-content: flex-start;
     }

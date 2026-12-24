@@ -17,10 +17,10 @@ const { id, label } = Astro.props;
     display: inline-block;
     padding: 0.45rem 0.55rem;
     margin: -0.45rem -0.55rem -0.45rem calc(0.4em - 0.55rem);
-    border-radius: var(--radius-xs);
-    color: var(--muted);
-    font-size: 0.7em;
-    font-weight: 700;
+        color: var(--muted);
+    font:
+      20px / 1 var(--font-text);
+    vertical-align: middle;
     text-decoration: none;
     opacity: 0;
     transition: opacity 120ms ease;
@@ -32,9 +32,7 @@ const { id, label } = Astro.props;
     opacity: 1;
   }
 
-  :global(h2:hover) > .anchor-link,
-  :global(h2:hover) > :global(.project-card__name) > .anchor-link,
-  :global(.project-card__name:hover) > .anchor-link {
+  :global(h2:hover) > .anchor-link {
     opacity: 1;
   }
 

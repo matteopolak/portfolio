@@ -47,7 +47,7 @@ has `closedby="none"` and every `cancel` event is prevented; both are needed,
 because Chrome lets a repeated Escape close a dialog whose `cancel` was
 prevented unless `closedby` says otherwise.
 
-`ProjectDemoLoading.astro` is composed into each modal: over the whole 16:9 stage
+`ProjectDemoLoading.svelte` is composed into each modal: over the whole 16:9 stage
 for Minecraft, and over the workspace body (below its header) for the editors. The small state
 helper (`setDemoLoading`/`watchDemoLoading` in `src/lib/code-demos.ts`, used by
 `src/lib/project-actions.ts`) listens on every `dialog[data-project-demo]` for three bubbling events: `project-demo-progress`,
@@ -79,7 +79,7 @@ session and is terminated when the modal closes.
 Open and close demo dialogs only through `openDialog`, `closeAnimated` and
 `onDialogClosed`; a bare `showModal()` or `close` listener reintroduces the
 reopen race. Edit `DemoModal.astro` for the dialog frame and animation, and
-`ProjectDemoLoading.astro` for shared loading visuals. New demos should wrap their
+`ProjectDemoLoading.svelte` for shared loading visuals. New demos should wrap their
 content in `DemoModal`, compose the loader into it, and emit the same three events from their
 runtime boundary; avoid adding demo-specific loading markup. Keep progress
 monotonic and normalized to `0..1`. Readiness must mean the demo can accept its

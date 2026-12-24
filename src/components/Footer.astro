@@ -1,0 +1,64 @@
+---
+import Camp from './svelte/Camp.svelte';
+import Pixels from './svelte/Pixels.svelte';
+import config from '../lib/config';
+
+/* The bottom of the shaft: a camp, and how to get in touch. */
+const links = [
+  { icon: 'github', label: 'GitHub', href: `https://github.com/${config.github}` },
+  {
+    icon: 'linkedin',
+    label: 'LinkedIn',
+    href: `https://www.linkedin.com/in/${config.linkedin}`,
+  },
+  { icon: 'email', label: 'Email', href: `mailto:${config.email}` },
+] as const;
+---
+
+<footer class="site-footer">
+  <ul>
+    {
+      links.map(({ icon, label, href }) => (
+        <li>
+          <a class:list={['button', icon]} {href} rel="me" aria-label={label} title={label}>
+            <Pixels {icon} size="var(--px)" />
+          </a>
+        </li>
+      ))
+    }
+  </ul>
+  <Camp client:visible={{ rootMargin: '300px' }} />
+  <div class="site-footer__ground"></div>
+</footer>
+
+<style>
+  .site-footer {
+    position: relative;
+    z-index: 1;
+    margin-top: 3rem;
+  }
+  .site-footer__ground {
+    height: 64px;
+    background: url('../assets/site/rock.png') 50% 0 / 432px 384px;
+  }
+  ul {
+    display: flex;
+    gap: 16px;
+    justify-content: center;
+    padding: 0;
+    margin: 0 0 1rem;
+    list-style: none;
+  }
+  .button {
+    padding: 4px;
+  }
+  .github {
+    --tile: #3a3248;
+  }
+  .linkedin {
+    --tile: #2f6fc0;
+  }
+  .email {
+    --tile: #c8406f;
+  }
+</style>

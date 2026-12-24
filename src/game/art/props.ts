@@ -1,5 +1,5 @@
 /* What the minigames stand on, hang from and come out of. */
-import { art, column,  K, panel } from '../engine/parts.ts';
+import { art, column, K, panel } from '../engine/parts.ts';
 import { rgb, type Pen } from '../engine/pix.ts';
 import { PH, PW } from '../games/play.ts';
 

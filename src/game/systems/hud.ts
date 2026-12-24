@@ -3,7 +3,7 @@ import { APART } from '../cast/actors.ts';
 import { BANNER, drawBanner, type Banner } from '../art/banner.ts';
 import { drawBossBar, redEdge, skull } from '../art/hud.ts';
 import { items, pause } from '../cast/items.ts';
-import { drawButton } from '../art/buttons.ts';
+import { drawKey } from '../art/buttons.ts';
 import { inks } from '../art/sprites.ts';
 import { camp } from '../art/surface.ts';
 import { INTO, SHUT, GROUND } from '../world/measures.ts';
@@ -124,9 +124,10 @@ export class Hud extends System {
         outline: '#17111f',
       });
     }
-    if (!play && !this.trips.jump && !this.combat.fight) {
-      const { name, deep } = this.atlas.where;
-      const down = deep ? `${deep} m down` : 'surface';
+    // Up there the name in the sky says it already.
+    const { name, deep } = this.atlas.where;
+    if (deep && !play && !this.trips.jump && !this.combat.fight) {
+      const down = `${deep} m down`;
       const { danger } = this.cave;
       pen.poly(
         [
@@ -202,23 +203,7 @@ export class Hud extends System {
       let left = Math.max(4, Math.min(w - all - 6, px - all / 2));
       const press = Math.floor(this.ticks / 24) % 2;
       parts.forEach(([key, label], i) => {
-        if (key && this.controls.pad)
-          drawButton(pen, left, py - 40 + press, key);
-        else if (key) {
-          pen.box(
-            left,
-            py - 40 + press,
-            11,
-            13 - press,
-            '#fff4dc',
-            inks.k,
-            '#ffffff',
-            '#c8b89a'
-          );
-          pen.text(key, left + 5.5, py - 39 + press, inks.k, {
-            align: 'center',
-          });
-        }
+        if (key) drawKey(pen, left, py - 39 + press, key, this.controls.pad);
         pen.text(label, left + (key ? 15 : 2), py - 38, '#fff4dc', {
           outline: '#17111f',
         });

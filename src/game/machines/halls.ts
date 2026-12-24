@@ -288,6 +288,36 @@ function halves(p: Pen, text: string, w: number) {
   return split(at.reduce((a, b) => (longest(b) < longest(a) ? b : a)));
 }
 
+/** The little stage of a win, with what was built there; from its corner. */
+export function drawStage(
+  p: Pen,
+  id: string,
+  w: number,
+  h: number,
+  t: number,
+  near = false
+) {
+  const { g } = p;
+  const x = w / 2;
+  const light = hallColors.wins[2];
+  g.drawImage(theatre(w, h), 0, 0);
+  // A spotlight, and where it falls on the boards.
+  g.save();
+  g.globalAlpha = 0.15 + (near ? 0.12 : 0) + Math.sin(t * 1.7) * 0.015;
+  p.poly(
+    [
+      [x - 10, 0],
+      [x + 10, 0],
+      [x + 50, STAGE],
+      [x - 50, STAGE],
+    ],
+    light
+  );
+  p.ellipse(x, STAGE, 50, 2, light);
+  g.restore();
+  p.at(x, STAGE, () => emblems[id]?.(p, t));
+}
+
 const AWARD = ['#8ff0a8', '#ffb060', '#8fdcf4', '#ff9ad0'];
 
 export function drawExhibit(
@@ -324,22 +354,7 @@ export function drawExhibit(
     p.fine = fine;
     g.restore();
   } else {
-    g.drawImage(theatre(w, h), p.snap(left), p.snap(top));
-    // A spotlight, and where it falls on the boards.
-    g.save();
-    g.globalAlpha = 0.15 + (near ? 0.12 : 0) + Math.sin(t * 1.7) * 0.015;
-    p.poly(
-      [
-        [x - 10, top],
-        [x + 10, top],
-        [x + 50, top + STAGE],
-        [x - 50, top + STAGE],
-      ],
-      light
-    );
-    p.ellipse(x, top + STAGE, 50, 2, light);
-    g.restore();
-    p.at(x, top + STAGE, () => emblems[e.id]?.(p, t));
+    p.at(left, top, () => drawStage(p, e.id, w, h, t, near));
     const { event = '', awards = [] } = e;
     const turn = t / 4.5;
     const n = Math.floor(turn) % awards.length;

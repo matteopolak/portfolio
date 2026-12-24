@@ -8,22 +8,22 @@ Stateful UI is written as Svelte 5 (runes) components mounted as Astro islands t
 
 Components live in `src/components/svelte/`; `svelte.config.js` uses `vitePreprocess`. Everything is server-rendered into the static HTML (no `client:only` for content), then hydrated:
 
-| Component                                         | Directive                            | Why                                                                                 |
-| ------------------------------------------------- | ------------------------------------ | ----------------------------------------------------------------------------------- |
-| `PaletteButton` (in `Nav.astro`)                  | `client:load` + `transition:persist` | Survives `ClientRouter`; reapplies the palette on `astro:page-load`                 |
-| `DigGame` with `LogBook` (home page)              | `client:load`                        | The page is the game; the log book's text is SSR'd (see [game.md](./game.md))       |
-| `BlogToc`                                         | `client:idle`                        | List is SSR'd; only scroll tracking needs JS                                        |
-| `CaveStrip` (top of every page but the home page) | `client:idle`                        | Decorative canvas; its code loads on idle, and the space is reserved                |
-| `BauhausPattern` in `ProjectDemoLoading`          | none (SSR only)                      | Pure CSS animation, no JS needed                                                    |
-| `CodeWorkspace` on `/playground/<id>`             | `client:load`                        | The page is the editor                                                              |
-| `CodeWorkspace` in `CodeDemoModal`                | `client:idle`                        | Hydrated before the dialog opens (`client:visible` never fires for a closed dialog) |
+| Component                                         | Directive                                             | Why                                                                                                                                      |
+| ------------------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `DigGame` with `LogBook` (home page)              | `client:load`                                         | The page is the game; the log book's text is SSR'd (see [game.md](./game.md)). On other pages `src/game/anywhere.ts` mounts it on demand |
+| `CaveStrip` (top of every page but the home page) | `client:idle`                                         | Decorative canvas; its code loads on idle, and the space is reserved                                                                     |
+| `PetWalk`, `Camp`, `RoomWindow`, `Lettering`      | `client:visible`                                      | Decorative canvases (see [site-design.md](./site-design.md)); names stay in the HTML as text                                             |
+| `BlogToc`                                         | `client:idle`                                         | List is SSR'd; only scroll tracking needs JS                                                                                             |
+| `ProjectDemoLoading`                              | `client:visible`, `client:load` on the Lodestone page | The drill; the text beside it is SSR'd                                                                                                   |
+| `CodeWorkspace` on `/playground/<id>`             | `client:load`                                         | The page is the editor                                                                                                                   |
+| `CodeWorkspace` in `CodeDemoModal`                | `client:idle`                                         | Hydrated before the dialog opens (`client:visible` never fires for a closed dialog)                                                      |
 
-Islands remount on `ClientRouter` navigations, so converted code does not use `astro:page-load` except where the island is persisted.
+Islands remount on `ClientRouter` navigations, so converted code does not use `astro:page-load`.
 
 ## How to change it
 
 - **Workers stay in TS.** `new Worker(new URL('./worker.ts', import.meta.url))` and `?worker` imports live in `.ts` files (`jai/workspace-ui.ts`, `quasi-playground.ts`, `baerscript-playground.ts`), never in `.svelte`.
-- **Logic covered by `node --test` stays `.ts`** (tests cannot import `.svelte` or `.svelte.ts`). That is why `workspace-chrome.ts` is a plain interface + registry, and `bauhaus-regenerate.ts` is pure.
+- **Logic covered by `node --test` stays `.ts`** (tests cannot import `.svelte` or `.svelte.ts`). That is why `workspace-chrome.ts` is a plain interface + registry.
 - **Do not move server-rendered nodes before hydration.** The dock layout (`code-workspace-layout.ts`) re-parents nodes of `CodeWorkspace.svelte`; runtimes therefore call `whenWorkspaceMounted(panel)` before `initializeWorkspaceLayout`.
 - `.svelte` files are checked by `svelte-check` (part of `pnpm check`) and `oxlint` (rune globals in `oxlint.config.ts`); `oxfmt` formats them (`svelte: true` in `oxfmt.config.ts`).
 - Svelte prunes selectors that match no element in the template, so attributes set only by imperative code (`[aria-pressed]`, `[data-state]`) are wrapped in `:global(...)` in `CodeWorkspace.svelte`.

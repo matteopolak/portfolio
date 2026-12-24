@@ -1,0 +1,33 @@
+---
+import PetWalk from './svelte/PetWalk.svelte';
+import type { PetKind } from '../game/cast/pets';
+
+/* The name of a page, on a ledge that somebody lives on. */
+interface Props {
+  title: string;
+  pet: PetKind;
+}
+const { title, pet } = Astro.props;
+---
+
+<header class="page-intro">
+  <h1 class="big-title">{title}</h1>
+  <div class="page-intro__ledge">
+    <PetWalk client:idle kind={pet} />
+    <div class="page-intro__rock"></div>
+  </div>
+</header>
+
+<style>
+  .page-intro__ledge {
+    position: relative;
+    z-index: -1;
+    margin: -0.75rem calc(var(--side) * -1 - 1rem) 0;
+  }
+  .page-intro__rock {
+    height: 26px;
+    margin-top: -2px;
+    background: url('../assets/site/rock.png') 0 -40px / 432px 384px;
+    box-shadow: 0 var(--px) 0 var(--line);
+  }
+</style>

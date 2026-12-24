@@ -1,4 +1,5 @@
 /* The minigames: how they open, run, and make way again. */
+import { drawHint, wordFor } from '../art/buttons.ts';
 import {
   type Actor,
   DARK,
@@ -137,7 +138,7 @@ export class Arcade extends System {
           .replace('Hold space', 'Hold')
           .replace(/\bspace\b/, 'a tap')
       : this.controls.pad
-        ? text.replace(/\bspace\b/, 'A')
+        ? text.replace(/\bspace\b/, wordFor('A', this.controls.pad))
         : text;
   }
 
@@ -606,21 +607,22 @@ export class Arcade extends System {
       ? touch
         ? 'tap to go again, or walk off'
         : this.controls.pad
-          ? 'A to go again, or walk off'
+          ? '{A} to go again, or walk off'
           : 'space to go again, or walk off'
       : touch
         ? 'tap to start'
         : this.controls.pad
-          ? 'A starts, B leaves'
+          ? '{A} starts, {B} leaves'
           : 'any key starts, Q leaves';
-    const wide = pen.width(line) + 14;
-    pen.box(w / 2 - wide / 2, y + PH + 8, wide, 15, '#241a30', inks.k);
-    pen.text(
+    drawHint(
+      pen,
       line,
       w / 2,
       y + PH + 10,
       this.ticks % 60 < 44 ? '#8fffe0' : '#4fa898',
-      { align: 'center' }
+      this.controls.pad ?? 'xbox',
+      (left, wide) =>
+        pen.box(left - 7, y + PH + 8, wide + 14, 15, '#241a30', inks.k)
     );
   }
 

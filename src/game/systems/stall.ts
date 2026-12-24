@@ -127,11 +127,8 @@ export class Stall extends System {
       owned: (item) => this.hero.has(item),
       inHand: this.tools.tool,
       commits: this.save.commits,
-      keys: this.controls.pad
-        ? 'pad'
-        : this.controls.touch
-          ? undefined
-          : 'keys',
+      keys: !this.controls.touch,
+      pad: this.controls.pad,
     });
   }
 

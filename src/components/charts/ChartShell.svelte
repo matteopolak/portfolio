@@ -32,7 +32,7 @@
     <!-- Revealed by lib/charts/data-dialog.ts; without JS the hidden table below still serves screen readers. -->
     <button
       type="button"
-      class="chart__data-button"
+      class="button button--plain chart__data-button"
       data-chart-data
       aria-haspopup="dialog"
       hidden
@@ -89,9 +89,8 @@
 
   .chart__title {
     margin: 0 0 0.75rem;
-    font-size: 1rem;
-    font-weight: 750;
-    line-height: 1.3;
+    font: 20px / 26px var(--font-text);
+    font-synthesis: none;
   }
 
   .chart__caption {
@@ -121,29 +120,12 @@
   }
 
   .chart__data-button {
-    display: inline-flex;
     flex: none;
-    align-items: center;
-    gap: 0.35rem;
     margin-left: auto;
-    padding: 0.2rem 0.55rem;
-    color: var(--muted);
-    background: transparent;
-    border: 1px solid var(--soft-rule);
-    border-radius: var(--radius-sm);
-    font: 650 0.78rem var(--font-sans);
-    cursor: pointer;
-    transition:
-      color 120ms ease,
-      border-color 120ms ease;
+    padding: 0 10px 2px;
   }
 
   .chart__data-button[hidden] {
     display: none;
-  }
-
-  .chart__data-button:hover {
-    color: var(--ink);
-    border-color: var(--ink);
   }
 </style>

@@ -2,6 +2,7 @@
 import { type Key } from '../games/play.ts';
 import { isSolid } from '../world/generate.ts';
 import { T } from '../engine/pix.ts';
+import type { Brand } from '../art/buttons.ts';
 import { type Action } from '../state.ts';
 import { System } from './system.ts';
 
@@ -14,8 +15,10 @@ const playKey = (action: Action): Key | undefined =>
 
 export class Controls extends System {
   touch = false;
-  /** A controller is what was used last. */
-  pad = false;
+  /** Whose controller, if that is what was used last. */
+  pad?: Brand;
+  /** Shakes the controller: how strongly, from 0 to 1, and for how long. */
+  rumble?: (strong: number, ms: number) => void;
   /** A button or a finger is down at `cursor`, or was just now. */
   digging = false;
   poked = false;
@@ -145,8 +148,8 @@ export class Controls extends System {
   }
 
   /** A controller was plugged in, or used again. */
-  welcome() {
-    this.pad = true;
+  welcome(brand: Brand) {
+    this.pad = brand;
     this.hud.say('Controller ready');
   }
 
@@ -168,7 +171,14 @@ export class Controls extends System {
     return true;
   }
 
+  private shook = 0;
+
   tick() {
+    // Whatever shakes the picture is felt too.
+    const { shake } = this.camera;
+    if (this.pad && shake > this.shook + 1)
+      this.rumble?.(Math.min(1, 0.2 + shake / 24), Math.min(400, shake * 18));
+    this.shook = shake;
     this.pressed.clear();
   }
 }

@@ -1,4 +1,7 @@
 ---
+import { regionById } from '../game/world/regions';
+import Pixels from './svelte/Pixels.svelte';
+import RoomWindow from './svelte/RoomWindow.svelte';
 import {
   codeDemoPages,
   playgroundPages,
@@ -18,6 +21,8 @@ const page = playgroundPages.find(({ id }) => id === name);
 if (!page) throw new Error(`Unknown playground "${name}"`);
 const { id: _id, ...workspace } =
   codeDemoPages.find(({ id }) => id === name)?.workspace ?? {};
+// The jai toolchain has no room in the cave.
+const room = regionById.has(name) ? name : undefined;
 const title = page.title.replace(/ playground$/, '');
 ---
 
@@ -27,23 +32,24 @@ const title = page.title.replace(/ playground$/, '');
   data-playground-embed-props={JSON.stringify(workspace)}
 >
   <section class="playground-embed__card" data-playground-embed-card aria-labelledby={`pe-${name}`}>
+    {room && <div class="playground-embed__room"><RoomWindow client:visible id={room} /></div>}
+    <p class="playground-embed__label pixel-text" id={`pe-${name}`}>
+      {title}, runs in your browser
+    </p>
     <button
       type="button"
-      class="playground-embed__start"
+      class="button button--play playground-embed__start"
       data-playground-embed-start
       aria-label={`Start the ${title} playground`}
       aria-describedby={`pe-${name}-status`}
     >
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"></path></svg>
+      <Pixels icon="play" size="2px" />Start
     </button>
     <p class="playground-embed__status" id={`pe-${name}-status`} data-playground-embed-status aria-live="polite"></p>
-    <p class="playground-embed__label" id={`pe-${name}`}>
-      {title} <span>· runs in your browser</span>
-    </p>
     <noscript><p class="playground-embed__status">Running it needs JavaScript. <a href={page.path}>Open the full page</a>.</p></noscript>
   </section>
   <div class="playground-embed__stage" data-playground-embed-stage hidden></div>
-  <button type="button" class="playground-embed__fullscreen" data-playground-embed-fullscreen hidden>
+  <button type="button" class="button button--plain playground-embed__fullscreen" data-playground-embed-fullscreen hidden>
     Full screen
   </button>
 </div>
@@ -57,123 +63,73 @@ const title = page.title.replace(/ playground$/, '');
 <style>
   .playground-embed {
     position: relative;
-    margin: 2rem 0;
+    width: calc(100% - var(--px) * 2);
+    margin: 2rem var(--px);
     aspect-ratio: 16 / 9;
     min-height: 16rem;
     max-height: 80dvh;
-    border: 1px solid var(--soft-rule);
-    border-radius: var(--radius-lg);
     color: var(--ink);
-    background: color-mix(in oklch, var(--paper-bright) 75%, transparent);
+    background: #0f0a17;
+    box-shadow: 0 0 0 var(--px) var(--rule);
   }
 
   .playground-embed__card {
     position: relative;
-    display: grid;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    align-items: center;
+    justify-content: center;
     height: 100%;
-    place-items: center;
     padding: 1rem;
+    overflow: hidden;
     text-align: center;
   }
 
+  /* The room in the cave, behind the button. */
+  .playground-embed__room {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    opacity: 0.45;
+  }
+
   .playground-embed__label {
-    position: absolute;
-    right: 1rem;
-    bottom: 1rem;
-    left: 1rem;
+    z-index: 1;
     margin: 0;
-    font-size: 0.875rem;
-    font-weight: 700;
-  }
-
-  .playground-embed__label span {
-    color: var(--muted);
-    font-weight: 500;
-  }
-
-  /* Just below the centred button, so the button itself stays centred. */
-  .playground-embed__status {
-    position: absolute;
-    top: calc(50% + 2.75rem);
-    right: 1rem;
-    left: 1rem;
-    margin: 0;
-    color: var(--muted);
-    font-size: 0.8125rem;
+    text-shadow:
+      2px 0 var(--line),
+      -2px 0 var(--line),
+      0 2px var(--line),
+      0 -2px var(--line);
   }
 
   .playground-embed__start {
-    display: grid;
-    width: 4rem;
-    height: 4rem;
-    padding: 0;
-    place-items: center;
-    border: 0;
-    border-radius: 50%;
-    color: var(--accent-2-on);
-    background: var(--accent-2);
-    cursor: pointer;
-    transition: transform 120ms ease;
+    z-index: 1;
   }
-
-  .playground-embed__start:hover {
-    transform: scale(1.06);
-  }
-
-  .playground-embed__start svg {
-    width: 1.75rem;
-    height: 1.75rem;
-    fill: currentColor;
-  }
-
-  /* Loading: the triangle gives way to a spinner ring. */
   .playground-embed__start:disabled {
     cursor: progress;
-    transform: none;
+    filter: grayscale(0.8);
+    animation: playground-embed-wait 0.9s steps(2) infinite;
   }
-
-  .playground-embed__start:disabled svg {
-    display: none;
-  }
-
-  .playground-embed__start:disabled::after {
-    width: 1.6rem;
-    height: 1.6rem;
-    border: 3px solid currentColor;
-    border-right-color: transparent;
-    border-radius: 50%;
-    content: '';
-    animation: playground-embed-spin 0.8s linear infinite;
-  }
-
-  @keyframes playground-embed-spin {
-    to {
-      rotate: 1turn;
+  @keyframes playground-embed-wait {
+    50% {
+      translate: 0 2px;
     }
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .playground-embed__start {
-      transition: none;
-    }
-
-    .playground-embed__start:disabled::after {
-      animation-duration: 2.4s;
-    }
-  }
-
-  .playground-embed__start:focus-visible,
-  .playground-embed__fullscreen:focus-visible {
-    outline: 3px solid var(--accent-3);
-    outline-offset: 2px;
+  .playground-embed__status {
+    z-index: 1;
+    margin: 0;
+    color: var(--ink);
+    font-size: 0.875rem;
   }
 
   .playground-embed__stage {
     width: 100%;
     height: 100%;
     overflow: hidden;
-    /* Inner radius of the frame, so the workspace inside can't poke past it. */
-    border-radius: calc(var(--radius-lg) - 1px);
   }
 
   .playground-embed__fullscreen {
@@ -181,16 +137,15 @@ const title = page.title.replace(/ playground$/, '');
     top: 0.5rem;
     right: 0.5rem;
     z-index: 2;
-    padding: 0.3rem 0.65rem;
-    border: 1px solid oklch(100% 0 0 / 0.25);
-    border-radius: var(--radius-sm);
-    color: white;
-    background: oklch(9% 0 0 / 0.78);
-    font: 650 0.78rem var(--font-sans);
-    cursor: pointer;
   }
 
   .playground-embed__fullscreen[hidden] {
     display: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .playground-embed__start:disabled {
+      animation: none;
+    }
   }
 </style>

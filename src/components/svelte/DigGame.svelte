@@ -10,6 +10,9 @@
   import { direction } from '../../game/engine/menu.ts';
   import GameMap from './GameMap.svelte';
   import Pixels from './Pixels.svelte';
+  import type { Brand, PadButton } from '../../game/art/buttons.ts';
+  import type { icons } from './icons.ts';
+  import PadKey from './PadKey.svelte';
   import LogBook, { type LogSection } from './LogBook.svelte';
 
   const {
@@ -17,6 +20,8 @@
     sections,
     regions,
     links,
+    onready,
+    onleave,
   }: {
     name: string;
     sections: LogSection[];
@@ -27,7 +32,21 @@
       label: string;
       href: string;
     }[];
+    /** The surface can be seen. */
+    onready?: () => void;
+    /** On top of another page: goes back to that. */
+    onleave?: () => void;
   } = $props();
+  /** The address is that of the page behind it, if there is one. */
+  const alone = $derived(!onleave);
+  const address = (hash: string) => {
+    if (alone)
+      history.replaceState(
+        null,
+        '',
+        hash || location.pathname + location.search
+      );
+  };
 
   let canvas: HTMLCanvasElement;
   let game: Game | undefined;
@@ -44,7 +63,7 @@
   let digger = $state<HTMLCanvasElement>();
   let open = $state(false);
   let entry = $state('');
-  let map = $state<ReturnType<Game['map']>>();
+  let map = $state<ReturnType<Game['atlas']['map']>>();
   let muted = $state(false);
   let touch = $state(false);
   let play = $state(false);
@@ -59,13 +78,17 @@
   let ending = $state(false);
   let flying = $state(false);
   /** Something to use here, and something to throw. */
+  /** Whose controller is in use, if one is. */
+  let brand = $state<Brand>();
+  let book = $state<ReturnType<typeof LogBook>>();
+  let chart = $state<ReturnType<typeof GameMap>>();
   let usable = $state(false);
   let inHand = $state.raw<HTMLCanvasElement>();
   /** Whether the name in the sky can be seen. */
   let sky = $state(true);
   let title: HTMLElement;
   let save = $state<Save>();
-  let sketch = $state<typeof import('../../game/art/sketch.ts').drawSketch>();
+  let art = $state.raw<typeof import('../../game/art/book.ts')>();
 
   const STORE = 'dig-save';
   const keys: Record<string, Action> = {
@@ -138,6 +161,7 @@
     riding = game.voyage.riding;
     ending = game.voyage.ending;
     flying = game.voyage.flying;
+    brand = game.controls.pad;
     if (touch) {
       usable = game.hands.usable;
       inHand = game.hands.inHand;
@@ -203,7 +227,7 @@
       game.paused = true;
       game.controls.releaseAll();
     }
-    history.replaceState(null, '', `#${id || 'log'}`);
+    address(`#${id || 'log'}`);
   }
 
   function close() {
@@ -214,7 +238,7 @@
       game.logbook.shut();
       refocus();
     }
-    history.replaceState(null, '', location.pathname + location.search);
+    address('');
   }
 
   function unfold() {
@@ -239,7 +263,10 @@
   function key(event: KeyboardEvent, down: boolean) {
     // Escape makes some pages take the keys away from a frame inside them.
     if (event.code === 'Escape') refocus();
-    if (game && event.isTrusted) game.controls.pad = false;
+    if (event.isTrusted) {
+      if (game) game.controls.pad = undefined;
+      brand = undefined;
+    }
     if (open || map || event.ctrlKey || event.metaKey || event.altKey) return;
     const { target } = event;
     // Links and buttons keep their own keys.
@@ -398,7 +425,10 @@
       window.addEventListener('resize', resize, { signal });
       ready = true;
       document.documentElement.classList.add('digging');
-      follow();
+      if (alone) follow();
+      // The play button of the page has been pressed already.
+      else start();
+      onready?.();
 
       const Game = await rest;
       if (gone) return;
@@ -431,7 +461,7 @@
           stored,
           title
         );
-        next.touch = touch;
+        next.controls.touch = touch;
         next.sound.muted = muted;
         await next.prepare();
         if (gone) return;
@@ -446,7 +476,7 @@
       restart = () => void begin(newSave());
       wish?.();
       wish = undefined;
-      sketch = (await import('../../game/art/sketch.ts')).drawSketch;
+      art = await import('../../game/art/book.ts');
     };
     void boot();
 
@@ -455,7 +485,7 @@
     window.addEventListener('blur', () => game?.controls.releaseAll(), {
       signal,
     });
-    window.addEventListener('hashchange', follow, { signal });
+    if (alone) window.addEventListener('hashchange', follow, { signal });
     canvas.addEventListener(
       'wheel',
       (event) => {
@@ -495,7 +525,7 @@
       'pointerdown',
       (event) => {
         if (!game) return;
-        if (event.pointerType === 'mouse') game.controls.pad = false;
+        if (event.pointerType === 'mouse') game.controls.pad = undefined;
         canvas.setPointerCapture(event.pointerId);
         if (event.pointerType !== 'mouse' && !waiting) {
           const first = [...fingers.values()][0];
@@ -649,7 +679,22 @@
       menu: () => open || !!map,
       map: unfold,
       log: () => take(),
+      begin: () => ready && start(),
+      shoulder: (way) =>
+        open ? book?.leafTo(way) : chart?.zoom(way > 0 ? 1.5 : 1 / 1.5),
+      scroll: (by) => book?.scroll(by),
     });
+    // The mouse was moved: whoever does that has it in the hand.
+    window.addEventListener(
+      'pointermove',
+      (event) => {
+        const far = Math.abs(event.movementX) + Math.abs(event.movementY);
+        if (event.pointerType !== 'mouse' || far < 3) return;
+        if (game) game.controls.pad = undefined;
+        brand = undefined;
+      },
+      { signal }
+    );
     signal.addEventListener('abort', pads);
 
     return () => {
@@ -686,9 +731,17 @@
     ask.call(document.documentElement, { navigationUI: 'hide' }).catch(cannot);
   }
 
-  const hud = $derived([
+  interface Hud {
+    icon: keyof typeof icons;
+    label: string;
+    key: string;
+    /** The same on a controller. */
+    on?: PadButton;
+    act: () => void;
+  }
+  const hud = $derived<Hud[]>([
     {
-      icon: 'home' as const,
+      icon: 'home',
       label: 'back to the surface',
       key: 'H',
       act() {
@@ -696,18 +749,19 @@
         refocus();
       },
     },
-    { icon: 'map' as const, label: 'map', key: 'M', act: unfold },
+    { icon: 'map', label: 'map', key: 'M', on: 'menu', act: unfold },
     {
-      icon: 'shop' as const,
+      icon: 'shop',
       label: 'shop',
       key: 'B',
+      on: 'RS',
       act() {
         game?.stall.shop();
         refocus();
       },
     },
     {
-      icon: muted ? ('mute' as const) : ('sound' as const),
+      icon: muted ? 'mute' : 'sound',
       label: muted ? 'sound on' : 'sound off',
       key: 'N',
       act() {
@@ -844,12 +898,17 @@
     aria-label={`A cave with ${regions} regions, one for every job and project. The log book has all of it as text.`}
   ></canvas>
   <h1>{name}</h1>
-  <nav aria-label="Primary navigation">
+  <nav aria-label="Primary navigation" class={{ away: open }}>
     {#if play}
       <button type="button" onclick={() => game?.arcade.quit()}
-        >{touch ? 'leave' : 'leave (Q)'}</button
+        >{#if brand}<PadKey name="B" {brand} /> leave{:else}{touch
+            ? 'leave'
+            : 'leave (Q)'}{/if}</button
       >
     {:else}
+      {#if onleave}
+        <button type="button" onclick={onleave}>back to the page</button>
+      {/if}
       <a
         href="#log"
         onclick={(event) => {
@@ -858,7 +917,7 @@
           take();
         }}>log book</a
       >
-      <a href="/blog">blog</a>
+      {#if alone}<a href="/blog">blog</a>{/if}
       <a
         href="/projects"
         onclick={(event) => {
@@ -895,7 +954,7 @@
         in:scale={{ duration: 220, start: 0.4, delay: 120 }}
         out:scale={{ duration: 180, start: 0.4 }}
       ></canvas>
-    {:else if ready && waiting}
+    {:else if ready && waiting && alone}
       <button
         type="button"
         class="play"
@@ -904,7 +963,8 @@
       >
         <Pixels icon="play" size="calc(var(--big) * 2)" />Play
       </button>
-      {#if !touch}<p class="hint">or press space</p>{/if}
+      {#if brand}<p class="hint">or press <PadKey name="A" {brand} /></p>
+      {:else if !touch}<p class="hint">or press space</p>{/if}
     {/if}
   </div>
   {#if ending}
@@ -936,21 +996,23 @@
             refocus();
           }}
         >
-          {#if !touch}<kbd>space</kbd>{/if}Back down to earth
+          {#if brand}<PadKey name="A" {brand} />{:else if !touch}<kbd>space</kbd
+            >{/if}Back down to earth
         </button>{/if}
     </section>
   {/if}
   {#if ready && !waiting && !play && !open && !map && !shopping && !riding}
     <div class={['hud', { touch }]}>
-      {#each hud as { icon, label, key, act } (label)}
+      {#each hud as { icon, label, key, on, act } (label)}
         <button
           type="button"
-          title={key ? `${label} (${key})` : label}
+          title={key && !brand ? `${label} (${key})` : label}
           aria-label={label}
           onclick={act}
         >
           <Pixels {icon} size="var(--px)" />
-          {#if !touch}<kbd>{key}</kbd>{/if}
+          {#if brand}{#if on}<PadKey name={on} {brand} />{/if}
+          {:else if !touch}<kbd>{key}</kbd>{/if}
         </button>
       {/each}
     </div>
@@ -1009,7 +1071,9 @@
 
 {#if map}
   <GameMap
+    bind:this={chart}
     {map}
+    {brand}
     {px}
     draw={(node) => game?.atlas.drawMap(node)}
     onclose={fold}
@@ -1035,12 +1099,14 @@
 {/if}
 
 <LogBook
+  bind:this={book}
+  {brand}
   {sections}
   {ready}
   {open}
   {entry}
   {px}
-  {sketch}
+  {art}
   seen={save?.seen ?? []}
   run={save?.run ?? []}
   trophies={save?.trophies ?? []}
@@ -1467,6 +1533,9 @@
   .hud kbd {
     font: inherit;
     color: #ffc93d;
+  }
+  .away {
+    visibility: hidden;
   }
   nav {
     position: absolute;

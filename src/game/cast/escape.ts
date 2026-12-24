@@ -4,6 +4,7 @@
  * way, gets out of hand, and throws the hero into the sky, where the contact
  * details are. Afterwards the cave is put back tile by tile.
  */
+import type { Brand } from '../art/buttons.ts';
 import type { Sound } from '../engine/audio.ts';
 import { at, isSolid, MAP_H, MAP_W, SKY, Tile } from '../world/generate.ts';
 import type { Doll, Pose } from '../art/hero.ts';
@@ -1261,7 +1262,7 @@ export class Ride {
   }
 
   /** How hot it is, and what the keys do; in the space of the hearts. */
-  drawOver(p: Pen, w: number, h: number, touch: boolean, pad: boolean) {
+  drawOver(p: Pen, w: number, h: number, touch: boolean, pad?: Brand) {
     if (this.launch || !['start', 'dig', 'mad'].includes(this.phase)) return;
     const mad = this.phase === 'mad';
     const x = Math.round(w / 2 - 50);

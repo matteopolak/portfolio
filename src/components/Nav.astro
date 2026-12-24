@@ -1,214 +1,131 @@
 ---
-import { ArrowDown } from '@lucide/astro';
-import PaletteButton from './svelte/PaletteButton.svelte';
+import Pixels from './svelte/Pixels.svelte';
+import config from '../lib/config';
+
+/* Carved into the roof of the cave that goes by (`CaveStrip`). */
 const { pathname } = Astro.url;
-
 const links = [
-  { name: 'Portfolio', href: '/' },
-  { name: 'Blog', href: '/blog' },
-  { name: 'Projects', href: '/projects' },
+  { name: 'log book', href: '/#log' },
+  { name: 'blog', href: '/blog' },
+  { name: 'projects', href: '/projects' },
+  { name: 'résumé', href: '/resume.pdf' },
 ];
-
-const isActive = (href: string) =>
-  href === '/'
-    ? pathname === '/' || pathname.startsWith('/index')
-    : pathname.startsWith(href);
 ---
 
-<nav class="site-nav" aria-label="Primary navigation">
-  <PaletteButton client:load transition:persist="site-palette" />
-  <a
-    class="site-nav__mark"
-    href="/"
-    aria-label="Matthew Polak, home"
-    data-astro-history="push"
-  >
-    <svg viewBox="0 0 56 56" aria-hidden="true">
-      <defs>
-        <clipPath id="nav-m-clip">
-          <path d="M5 51V5H15L28 23L41 5H51V51H40V22L28 39L16 22V51Z" />
-        </clipPath>
-      </defs>
-      <g clip-path="url(#nav-m-clip)">
-        <rect width="56" height="56" fill="var(--paper)" />
-        <circle class="mark-2" cx="48" cy="48" r="52" />
-        <circle class="mark-1" cx="48" cy="48" r="34" />
-        <circle class="mark-3" cx="48" cy="48" r="17" />
-      </g>
-    </svg>
-  </a>
+<nav class="site-nav pixel-text" aria-label="Primary navigation">
+  <a class="site-nav__name" href="/">{config.name}</a>
   <div class="site-nav__links">
     {
       links.map(({ name, href }) => (
         <a
           href={href}
           data-astro-history="push"
-          aria-current={isActive(href) ? 'page' : undefined}
-          class:list={['site-nav__link', { 'is-active': isActive(href) }]}
+          aria-current={pathname.startsWith(href) ? 'page' : undefined}
         >
-          <span class="site-nav__label" data-text={name}>
-            {name}
-          </span>
+          {name}
         </a>
       ))
     }
   </div>
-  <a
-    href="/resume.pdf"
-    class="site-nav__resume"
-  >
-    Résumé <ArrowDown aria-hidden="true" />
+  <!-- Opens the game on top of the page (src/game/anywhere.ts). -->
+  <a class="button button--play" href="/" data-play>
+    <Pixels icon="play" size="var(--px)" />Play
   </a>
 </nav>
 
+<script>
+  const game = () => import('../game/anywhere');
+  const wanted = (event: Event) =>
+    (event.target as Element).closest?.('[data-play]');
+
+  document.addEventListener('pointerover', (event) => {
+    if (wanted(event)) void game().then(({ fetchGame }) => fetchGame());
+  });
+  document.addEventListener(
+    'click',
+    (event) => {
+      if (!wanted(event) || event.metaKey || event.ctrlKey || event.shiftKey)
+        return;
+      event.preventDefault();
+      event.stopPropagation();
+      void game().then(({ playHere }) => playHere());
+    },
+    // Before the router takes it for a link to the home page.
+    true
+  );
+</script>
+
 <style>
   .site-nav {
+    position: absolute;
+    z-index: 2;
+    top: 0;
+    right: 0;
+    left: 0;
     display: flex;
+    gap: 18px;
     align-items: center;
-    gap: 0.75rem;
-    padding: 0.65rem 0;
+    height: 52px;
+    padding: 0 18px;
+    text-shadow: var(--outline);
   }
-
-  .site-nav__mark {
-    display: grid;
-    width: 3.25rem;
-    aspect-ratio: 1;
-    padding: 0.65rem;
-    flex: 0 0 auto;
-    place-items: center;
-    background: var(--ink);
-  }
-
-  .site-nav__mark svg {
-    display: block;
-    width: 100%;
-    height: auto;
-  }
-
-  .mark-1 {
-    fill: var(--accent-1);
-    transition: fill 500ms ease;
-  }
-
-  .mark-2 {
-    fill: var(--accent-2);
-    transition: fill 500ms ease;
-  }
-
-  .mark-3 {
-    fill: var(--accent-3);
-    transition: fill 500ms ease;
-  }
-
-  .site-nav__links {
-    display: flex;
-    align-items: center;
-    gap: 0;
-  }
-
-  .site-nav__link,
-  .site-nav__resume {
-    position: relative;
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    padding: 0.55rem 0.75rem;
-    border-radius: var(--radius-sm);
-    font-size: 0.78rem;
-    font-weight: 700;
-    line-height: 1.1;
+  .site-nav a:not(.button) {
+    padding: 6px 0;
     text-decoration: none;
   }
-
-  /* Reserve the active (bolder) width so toggling weight never shifts siblings. */
-  .site-nav__label {
-    display: inline-flex;
-    flex-direction: column;
-    align-items: center;
+  .site-nav__name {
+    margin-right: auto;
+    font:
+      37.333px / 28px var(--font-head);
   }
-
-  .site-nav__label::after {
-    display: block;
-    height: 0;
-    overflow: hidden;
-    font-weight: 800;
-    pointer-events: none;
-    user-select: none;
-    visibility: hidden;
-    content: attr(data-text) / '';
+  .site-nav__links {
+    display: flex;
+    gap: 18px;
   }
-
-  .site-nav__link.is-active {
-    font-weight: 800;
-    color: var(--ink);
+  .site-nav [aria-current] {
+    color: var(--accent-2-text);
   }
-
-  .site-nav__link.is-active::after {
+  .button {
+    gap: 10px;
+    padding-inline: 12px;
+    text-shadow: 0 var(--px) 0 #1c5230;
+  }
+  /* A gleam runs over it every few seconds, as it does in the game. */
+  .button {
+    position: relative;
+    overflow: clip;
+    overflow-clip-margin: var(--px);
+  }
+  .button::after {
     position: absolute;
-    bottom: -0.1rem;
-    left: 50%;
-    width: 0.42rem;
-    aspect-ratio: 1;
-    border-radius: 50%;
-    background: var(--accent-1);
-    transform: translateX(-50%);
+    inset: 0 auto 0 0;
+    width: 14px;
+    background: rgb(255 255 255 / 0.35);
     content: '';
+    transform: translateX(-300%) skewX(-20deg);
+    animation: gleam 4s linear infinite;
   }
-
-  .site-nav__link:nth-child(2).is-active::after {
-    background: var(--accent-2);
+  @keyframes gleam {
+    0%,
+    70% {
+      transform: translateX(-300%) skewX(-20deg);
+    }
+    100% {
+      transform: translateX(900%) skewX(-20deg);
+    }
   }
-
-  .site-nav__link:nth-child(3).is-active::after {
-    background: var(--accent-3);
-  }
-
-  .site-nav__link:not(.is-active):hover {
-    color: var(--ink);
-    background: color-mix(in oklch, var(--ink) 8%, var(--paper));
-  }
-
-  .site-nav__resume {
-    margin-left: auto;
-    padding: 0.65rem 0.8rem;
-    color: var(--accent-3-on);
-    background: var(--accent-3);
-  }
-
-  .site-nav__resume:hover {
-    color: var(--accent-1-on);
-    background: var(--accent-1);
-  }
-
-  .site-nav__resume :global(svg) {
-    width: 0.9rem;
-    height: 0.9rem;
-    stroke-width: 3;
-  }
-
   @media (max-width: 44rem) {
     .site-nav {
-      gap: 0.85rem;
+      flex-wrap: wrap;
+      gap: 0 16px;
+      align-content: center;
+      height: 88px;
+      padding: 0 14px;
     }
-
-    .site-nav__mark {
-      width: 2.75rem;
-      padding: 0.55rem;
-    }
-
     .site-nav__links {
-      gap: 0;
-    }
-
-    .site-nav__link,
-    .site-nav__resume {
-      font-size: 0.68rem;
-    }
-
-    .site-nav__resume {
-      padding: 0.55rem 0.6rem;
+      flex-basis: 100%;
+      order: 1;
+      justify-content: space-between;
     }
   }
-
-
 </style>

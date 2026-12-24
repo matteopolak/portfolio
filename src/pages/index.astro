@@ -1,16 +1,13 @@
 ---
-import { getCollection } from 'astro:content';
 import digHeadUrl from '../assets/fonts/dig-head.woff2?url&no-inline';
 import digTextUrl from '../assets/fonts/dig-text.woff2?url&no-inline';
 import '../styles/dig-fonts.css';
 import Head from '../components/Head.astro';
 import DigGame from '../components/svelte/DigGame.svelte';
-import { hackathonWins } from '../data/hackathon-wins';
 import { documentTitle } from '../data/pages';
-import { strata } from '../game/world/generate';
 import config from '../lib/config';
-import { getPageMeta, getProfile, getProjects } from '../lib/content';
-import { buildLogBook } from '../lib/log-book';
+import { getPageMeta } from '../lib/content';
+import { gameProps } from '../lib/game-page';
 
 /*
  * The home page is a game (docs/game.md). Its log book holds the portfolio as
@@ -18,18 +15,7 @@ import { buildLogBook } from '../lib/log-book';
  * ClientRouter: leaving the page always ends the game.
  */
 const meta = getPageMeta('/');
-const rendered = new Map(
-  (await getCollection('projects')).map((entry) => [entry.id, entry.rendered?.html ?? ''])
-);
-const sections = buildLogBook({
-  profile: getProfile(),
-  projects: (await getProjects()).map((project) => ({
-    project,
-    html: (rendered.get(project.slug) ?? '').replaceAll(/<\/?p>/g, '').trim(),
-  })),
-  wins: hackathonWins,
-  regions: new Set(strata.flat()),
-});
+const game = await gameProps();
 ---
 
 <!doctype html>
@@ -72,21 +58,7 @@ const sections = buildLogBook({
       }
     </script>
     <main>
-      <DigGame
-        client:load
-        name={config.name}
-        {sections}
-        regions={strata.flat().length}
-        links={[
-          { icon: 'github', label: 'GitHub', href: `https://github.com/${config.github}` },
-          {
-            icon: 'linkedin',
-            label: 'LinkedIn',
-            href: `https://www.linkedin.com/in/${config.linkedin}`,
-          },
-          { icon: 'email', label: 'Email', href: `mailto:${config.email}` },
-        ]}
-      />
+      <DigGame client:load {...game} />
     </main>
   </body>
 </html>
