@@ -1,0 +1,413 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import type { Action, Game, Save } from '../../game/game.ts';
+  import LogBook, { type LogSection } from './LogBook.svelte';
+
+  const {
+    name,
+    sections,
+    regions,
+  }: { name: string; sections: LogSection[]; regions: number } = $props();
+
+  let canvas: HTMLCanvasElement;
+  let game: Game | undefined;
+  let ready = $state(false);
+  let open = $state(false);
+  let entry = $state('');
+  let muted = $state(false);
+  let touch = $state(false);
+  let px = $state(2);
+  let save = $state<Save>();
+  let sketch = $state<typeof import('../../game/sketch.ts').drawSketch>();
+
+  const STORE = 'dig-save';
+  const keys: Record<string, Action> = {
+    ArrowLeft: 'left',
+    KeyA: 'left',
+    ArrowRight: 'right',
+    KeyD: 'right',
+    ArrowUp: 'up',
+    KeyW: 'up',
+    ArrowDown: 'down',
+    KeyS: 'down',
+    Space: 'jump',
+    KeyZ: 'jump',
+    KeyX: 'dig',
+    KeyJ: 'dig',
+    KeyC: 'use',
+    KeyK: 'use',
+    KeyE: 'use',
+  };
+  const ids = $derived(
+    sections.flatMap((s) => [s.id, ...s.entries.map((e) => e.id)])
+  );
+
+  function read(): Partial<Save> | undefined {
+    try {
+      const value: unknown = JSON.parse(localStorage.getItem(STORE) ?? 'null');
+      if (!value || typeof value !== 'object') return;
+      const { commits, items, seen, run, trophies, merged } = value as Save;
+      if (![items, seen, run, trophies].every(Array.isArray)) return;
+      return {
+        commits: Number(commits) || 0,
+        items,
+        seen,
+        run,
+        trophies,
+        merged: merged === true,
+      };
+    } catch {
+      return;
+    }
+  }
+
+  function show(id = '') {
+    entry = id;
+    open = true;
+    if (game) {
+      game.paused = true;
+      game.releaseAll();
+    }
+    history.replaceState(null, '', `#${id || 'log'}`);
+  }
+
+  function close() {
+    open = false;
+    if (game) game.paused = false;
+    history.replaceState(null, '', location.pathname + location.search);
+  }
+
+  function follow() {
+    const id = decodeURIComponent(location.hash.slice(1));
+    if (id === 'log') show();
+    else if (ids.includes(id)) show(id);
+  }
+
+  function key(event: KeyboardEvent, down: boolean) {
+    if (!game || open || event.ctrlKey || event.metaKey || event.altKey) return;
+    const { target } = event;
+    // Links and buttons keep their own keys.
+    if (
+      target instanceof HTMLElement &&
+      target.closest('a, button') &&
+      ['Space', 'Enter'].includes(event.code)
+    )
+      return;
+    if (down && !event.repeat && event.code === 'KeyL') return show();
+    if (down && !event.repeat && event.code === 'KeyM') return mute();
+    const action = keys[event.code];
+    if (!action) return;
+    event.preventDefault();
+    if (!down) game.release(action);
+    else if (!event.repeat) game.press(action);
+  }
+
+  function mute() {
+    muted = !muted;
+    if (game) game.sound.muted = muted;
+  }
+
+  onMount(() => {
+    let gone = false;
+    const abort = new AbortController();
+    const { signal } = abort;
+    touch = matchMedia('(pointer: coarse)').matches;
+
+    const boot = async () => {
+      const [{ Game }, sketches] = await Promise.all([
+        import('../../game/game.ts'),
+        import('../../game/sketch.ts'),
+        document.fonts.load('10px "Dig Text"'),
+        document.fonts.load('20px "Dig Head"'),
+      ]);
+      if (gone) return;
+      const stored = read();
+      game = new Game(
+        canvas,
+        name,
+        {
+          save(next) {
+            save = {
+              ...next,
+              seen: [...next.seen],
+              run: [...next.run],
+              trophies: [...next.trophies],
+            };
+            try {
+              localStorage.setItem(STORE, JSON.stringify(next));
+            } catch {
+              // Blocked storage: progress lasts as long as the page.
+            }
+          },
+          log: show,
+        },
+        stored
+      );
+      game.touch = touch;
+      save = game.save;
+      sketch = sketches.drawSketch;
+      const resize = () => {
+        if (!game) return;
+        const size = game.resize();
+        // The book uses the same pixels, a little smaller on big screens.
+        const ratio = window.devicePixelRatio || 1;
+        px = Math.max(1, Math.round(Math.min(size, 2) * ratio)) / ratio;
+      };
+      resize();
+      window.addEventListener('resize', resize, { signal });
+      ready = true;
+      document.documentElement.classList.add('digging');
+      game.start();
+      if (import.meta.env.DEV) Object.assign(window, { dig: game });
+      follow();
+    };
+    void boot();
+
+    window.addEventListener('keydown', (event) => key(event, true), { signal });
+    window.addEventListener('keyup', (event) => key(event, false), { signal });
+    window.addEventListener('blur', () => game?.releaseAll(), { signal });
+    window.addEventListener('hashchange', follow, { signal });
+    canvas.addEventListener(
+      'wheel',
+      (event) => {
+        event.preventDefault();
+        const unit = event.deltaMode === 1 ? 16 : 1;
+        game?.scroll(0, event.deltaY * unit * 0.45, true);
+      },
+      { signal, passive: false }
+    );
+    let drag: { x: number; y: number } | undefined;
+    canvas.addEventListener(
+      'pointerdown',
+      (event) => {
+        drag = { x: event.clientX, y: event.clientY };
+        canvas.setPointerCapture(event.pointerId);
+      },
+      { signal }
+    );
+    canvas.addEventListener(
+      'pointermove',
+      (event) => {
+        if (!drag || !game) return;
+        const scale = canvas.width / canvas.clientWidth;
+        const dx = event.clientX - drag.x;
+        const dy = event.clientY - drag.y;
+        if (!dx && !dy) return;
+        game.scroll(-dx * scale * 1.3, -dy * scale * 1.3, false);
+        drag = { x: event.clientX, y: event.clientY };
+      },
+      { signal }
+    );
+    for (const type of ['pointerup', 'pointercancel'] as const)
+      canvas.addEventListener(type, () => (drag = undefined), { signal });
+
+    return () => {
+      gone = true;
+      abort.abort();
+      game?.stop();
+      document.documentElement.classList.remove('digging');
+    };
+  });
+
+  /** A touch button: held for as long as the finger is on it. */
+  function pad(node: HTMLElement, action: Action) {
+    const down = (event: PointerEvent) => {
+      event.preventDefault();
+      node.setPointerCapture(event.pointerId);
+      game?.press(action);
+    };
+    const up = () => game?.release(action);
+    node.addEventListener('pointerdown', down);
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
+      node.addEventListener(type, up);
+    node.addEventListener('contextmenu', (event) => event.preventDefault());
+  }
+</script>
+
+<div class={['dig', { ready }]} style:--px={`${px}px`}>
+  <!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role -->
+  <canvas
+    bind:this={canvas}
+    role="img"
+    aria-label={`A cave with ${regions} regions, one for every job and project. The log book has all of it as text.`}
+  ></canvas>
+  <h1>{name}</h1>
+  <nav aria-label="Primary navigation">
+    <a
+      href="#log"
+      onclick={(event) => {
+        if (!ready) return;
+        event.preventDefault();
+        show();
+      }}>Log book</a
+    >
+    <a href="/blog">Blog</a>
+    <a href="/projects">Projects</a>
+    <a href="/resume.pdf">Résumé</a>
+  </nav>
+  {#if ready && touch && !open}
+    <div class="pad moves">
+      <button type="button" class="up" use:pad={'up'} aria-label="Up">↑</button>
+      <button type="button" class="left" use:pad={'left'} aria-label="Left"
+        >←</button
+      >
+      <button type="button" class="down" use:pad={'down'} aria-label="Down"
+        >↓</button
+      >
+      <button type="button" class="right" use:pad={'right'} aria-label="Right"
+        >→</button
+      >
+    </div>
+    <div class="pad acts">
+      <button type="button" class="use" use:pad={'use'}>use</button>
+      <button type="button" class="hit" use:pad={'dig'}>dig</button>
+      <button type="button" class="hop" use:pad={'jump'}>jump</button>
+    </div>
+  {/if}
+</div>
+
+<LogBook
+  {sections}
+  {ready}
+  {open}
+  {entry}
+  {px}
+  {sketch}
+  seen={save?.seen ?? []}
+  run={save?.run ?? []}
+  trophies={save?.trophies ?? []}
+  onclose={close}
+  onpick={show}
+  onwarp={(id) => {
+    game?.warp(id);
+    close();
+  }}
+/>
+
+<style>
+  .dig {
+    position: relative;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+    font:
+      calc(var(--px) * 10) / calc(var(--px) * 13) 'Dig Text',
+      monospace;
+    font-synthesis: none;
+    background: linear-gradient(
+      #2b2c62 20%,
+      #5a4a8c 20% 42%,
+      #8a5a98 42% 58%,
+      #c46c8e 58% 70%,
+      #ee8c74 70% 80%,
+      #3b2230 80%
+    );
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    image-rendering: pixelated;
+  }
+  h1 {
+    position: absolute;
+    top: 24%;
+    left: 0;
+    width: 100%;
+    margin: 0;
+    font:
+      calc(56px * 2 / 3 * 1.5) / 1 'Dig Head',
+      monospace;
+    color: #fff4dc;
+    text-align: center;
+    pointer-events: none;
+  }
+  /* The game writes the name in the sky itself. */
+  .ready h1 {
+    opacity: 0;
+  }
+  nav {
+    position: absolute;
+    top: calc(var(--px) * 7);
+    right: calc(var(--px) * 9);
+    display: flex;
+    gap: calc(var(--px) * 9);
+  }
+  nav a {
+    color: #fff4dc;
+    text-decoration: none;
+    text-shadow:
+      var(--px) 0 0 #17111f,
+      calc(var(--px) * -1) 0 0 #17111f,
+      0 var(--px) 0 #17111f,
+      0 calc(var(--px) * -1) 0 #17111f,
+      var(--px) var(--px) 0 #17111f,
+      calc(var(--px) * -1) var(--px) 0 #17111f,
+      var(--px) calc(var(--px) * -1) 0 #17111f,
+      calc(var(--px) * -1) calc(var(--px) * -1) 0 #17111f;
+  }
+  nav a:hover {
+    color: #ffc93d;
+  }
+  nav a:focus-visible {
+    outline: var(--px) solid #ffc93d;
+    outline-offset: var(--px);
+  }
+  .pad {
+    position: absolute;
+    bottom: calc(var(--px) * 8 + env(safe-area-inset-bottom));
+    display: grid;
+    gap: calc(var(--px) * 3);
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .moves {
+    left: calc(var(--px) * 8);
+    grid-template-areas: '. up .' 'left down right';
+    grid-template-columns: repeat(3, calc(var(--px) * 30));
+  }
+  .acts {
+    right: calc(var(--px) * 8);
+    grid-template-areas: 'use hit' 'hop hop';
+    grid-template-columns: repeat(2, calc(var(--px) * 36));
+  }
+  .up {
+    grid-area: up;
+  }
+  .down {
+    grid-area: down;
+  }
+  .left {
+    grid-area: left;
+  }
+  .right {
+    grid-area: right;
+  }
+  .use {
+    grid-area: use;
+  }
+  .hit {
+    grid-area: hit;
+  }
+  .hop {
+    grid-area: hop;
+  }
+  .pad button {
+    height: calc(var(--px) * 30);
+    padding: 0;
+    font: inherit;
+    color: #3a2016;
+    touch-action: none;
+    background: #dba566;
+    border: var(--px) solid #17111f;
+    box-shadow:
+      inset 0 var(--px) 0 #f0c890,
+      inset 0 calc(var(--px) * -2) 0 #8a5a34;
+    opacity: 0.88;
+  }
+  .pad button:active {
+    background: #b98a52;
+    box-shadow: inset 0 calc(var(--px) * 2) 0 #8a5a34;
+  }
+</style>

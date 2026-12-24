@@ -11,6 +11,7 @@ Components live in `src/components/svelte/`; `svelte.config.js` uses `vitePrepro
 | Component                                       | Directive                            | Why                                                                                 |
 | ----------------------------------------------- | ------------------------------------ | ----------------------------------------------------------------------------------- |
 | `PaletteButton` (in `Nav.astro`)                | `client:load` + `transition:persist` | Survives `ClientRouter`; reapplies the palette on `astro:page-load`                 |
+| `DigGame` with `LogBook` (home page)            | `client:load`                        | The page is the game; the log book's text is SSR'd (see [game.md](./game.md))       |
 | `BlogToc`                                       | `client:idle`                        | List is SSR'd; only scroll tracking needs JS                                        |
 | `BauhausPattern` (ambient grid, `BauhausField`) | `client:idle`                        | Decorative; SSR'd empty grid, tiles appear on pointer move                          |
 | `BauhausPattern` in `ProjectDemoLoading`        | none (SSR only)                      | Pure CSS animation, no JS needed                                                    |
