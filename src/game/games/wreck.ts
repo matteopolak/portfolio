@@ -6,31 +6,83 @@
 import { art, ease, K } from '../engine/parts.ts';
 import { context, hash, makeCanvas, noise, type Pen } from '../engine/pix.ts';
 
-type Layer = 'before' | 'after' | 'game';
-const layers = new Map<Layer, CanvasRenderingContext2D>();
-/** Paints what `draw` does on a sheet of its own, in the same place. */
-export function aside(pen: Pen, name: Layer, draw: () => void) {
-  const main = pen.g;
-  const { width, height } = main.canvas;
-  let g = layers.get(name);
-  if (g?.canvas.width !== width || g.canvas.height !== height) {
-    g = context(makeCanvas(width, height));
-    layers.set(name, g);
+/** What a sheet shows of the space that its pieces are put into. */
+export interface Box {
+  l: number;
+  t: number;
+  w: number;
+  h: number;
+}
+export interface Sheet extends Box {
+  g: CanvasRenderingContext2D;
+  /** Its pixels for one of the art. */
+  by: number;
+  /** The tick it was painted at. */
+  at: number;
+}
+const sheets = new Map<string, Sheet>();
+/** More than that nobody sees in something that falls to pieces. */
+const FINEST = 3;
+/**
+ * It is in pieces that move themselves, so what is on them can be painted
+ * less often: that is most of the work. Each layer has its turn at another
+ * tick.
+ */
+const EVERY = 3;
+const turns: Record<string, number> = { before: 1, after: 2 };
+
+function sheetFor(pen: Pen, name: string, box: Box) {
+  const by = Math.min(FINEST, pen.fine);
+  const [width, height] = [Math.ceil(box.w * by), Math.ceil(box.h * by)];
+  let sheet = sheets.get(name);
+  if (
+    !sheet ||
+    sheet.g.canvas.width !== width ||
+    sheet.g.canvas.height !== height
+  ) {
+    sheet = { ...box, by, at: -9, g: context(makeCanvas(width, height)) };
+    sheets.set(name, sheet);
   }
+  return Object.assign(sheet, box, { by });
+}
+
+/**
+ * Paints what `draw` does on a sheet of its own, which shows `box`. `tick`
+ * counts up, by one from call to call as long as it is the same thing.
+ */
+export function aside(
+  pen: Pen,
+  name: string,
+  box: Box,
+  tick: number,
+  draw: () => void
+): Sheet {
+  const sheet = sheetFor(pen, name, box);
+  const age = tick - sheet.at;
+  if (age >= 0 && age < EVERY) return sheet;
+  // For the first time, so it has to wait for its turn from now on.
+  const fresh = age < 0 || age > EVERY;
+  sheet.at = fresh
+    ? tick - ((((tick - (turns[name] ?? 0)) % EVERY) + EVERY) % EVERY)
+    : tick;
+  const { g, by } = sheet;
+  const { g: main, fine } = pen;
   g.setTransform(1, 0, 0, 1, 0, 0);
-  g.clearRect(0, 0, width, height);
-  g.setTransform(main.getTransform());
+  g.clearRect(0, 0, g.canvas.width, g.canvas.height);
+  g.setTransform(by, 0, 0, by, -box.l * by, -box.t * by);
   pen.g = g;
+  pen.fine = by;
   draw();
   pen.g = main;
-  return g.canvas;
+  pen.fine = fine;
+  return sheet;
 }
 /** Lets go of the sheets once nothing breaks any more. */
-export const tidy = () => layers.clear();
+export const tidy = () => sheets.clear();
 
 /** Puts pieces of a sheet elsewhere; all in the space that `p` is in. */
-function cutter({ g }: Pen, sheet: HTMLCanvasElement) {
-  const m = g.getTransform();
+function cutter({ g }: Pen, sheet: Sheet) {
+  const { by, l, t } = sheet;
   /** The piece at (x, y) with its middle moved to (cx, cy), turned. */
   return (
     x: number,
@@ -41,29 +93,30 @@ function cutter({ g }: Pen, sheet: HTMLCanvasElement) {
     cy = y + h / 2,
     turn = 0
   ) => {
-    const sx = Math.round(m.a * x + m.e);
-    const sy = Math.round(m.d * y + m.f);
-    const sw = Math.round(m.a * (x + w) + m.e) - sx;
-    const sh = Math.round(m.d * (y + h) + m.f) - sy;
+    const sx = Math.round(by * (x - l));
+    const sy = Math.round(by * (y - t));
+    const sw = Math.round(by * (x + w - l)) - sx;
+    const sh = Math.round(by * (y + h - t)) - sy;
     if (sw <= 0 || sh <= 0) return;
+    const { canvas } = sheet.g;
     if (!turn) {
       g.drawImage(
-        sheet,
+        canvas,
         sx,
         sy,
         sw,
         sh,
-        (sx - m.e) / m.a + cx - x - w / 2,
-        (sy - m.f) / m.d + cy - y - h / 2,
-        sw / m.a,
-        sh / m.d
+        sx / by + l + cx - x - w / 2,
+        sy / by + t + cy - y - h / 2,
+        sw / by,
+        sh / by
       );
       return;
     }
     g.save();
     g.translate(cx, cy);
     g.rotate(turn);
-    g.drawImage(sheet, sx, sy, sw, sh, -w / 2, -h / 2, sw / m.a, sh / m.d);
+    g.drawImage(canvas, sx, sy, sw, sh, -w / 2, -h / 2, sw / by, sh / by);
     g.restore();
   };
 }
@@ -283,7 +336,7 @@ const bouldersOf = (tones: readonly string[]) => {
 export function drawWreck(
   p: Pen,
   title: string,
-  sheet: HTMLCanvasElement,
+  sheet: Sheet,
   t: number,
   {
     l,
@@ -606,24 +659,29 @@ export function drawWreck(
 }
 
 /** Darkens what is on the sheet, and nothing around it. */
-function shade(p: Pen, sheet: HTMLCanvasElement, by: number) {
-  const main = p.g;
-  const m = main.getTransform();
-  const dark = sheet.getContext('2d');
-  if (!dark) return;
-  dark.save();
-  dark.setTransform(1, 0, 0, 1, 0, 0);
-  dark.globalCompositeOperation = 'source-atop';
-  dark.globalAlpha = 1;
-  dark.fillStyle = '#0a070e';
-  dark.fillRect(0, 0, sheet.width, sheet.height);
-  dark.restore();
-  main.save();
-  main.setTransform(1, 0, 0, 1, 0, 0);
-  main.globalAlpha = by;
-  main.drawImage(sheet, 0, 0);
-  main.restore();
-  main.setTransform(m);
+function shade(p: Pen, sheet: Sheet, by: number) {
+  const dark = sheetFor(p, 'dark', sheet);
+  const { g } = dark;
+  const { width, height } = g.canvas;
+  if (dark.at !== sheet.at) {
+    dark.at = sheet.at;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalCompositeOperation = 'copy';
+    g.drawImage(sheet.g.canvas, 0, 0);
+    g.globalCompositeOperation = 'source-atop';
+    g.fillStyle = '#0a070e';
+    g.fillRect(0, 0, width, height);
+  }
+  p.g.save();
+  p.g.globalAlpha = by;
+  p.g.drawImage(
+    g.canvas,
+    sheet.l,
+    sheet.t,
+    width / sheet.by,
+    height / sheet.by
+  );
+  p.g.restore();
 }
 
 /** Letters that come down one after the other, each with a bounce. */

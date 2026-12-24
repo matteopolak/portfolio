@@ -9,7 +9,7 @@ import { BEAT, hot, type Platform } from '../world/platforms.ts';
 import { ease } from '../engine/parts.ts';
 import { inks } from '../art/sprites.ts';
 import type { Matter } from '../engine/audio.ts';
-import { Doll, drawJet, ROOM, type Pose } from '../art/hero.ts';
+import { Doll, bootFire, drawJet, ROOM, type Pose } from '../art/hero.ts';
 import type { Fixture } from '../world/types.ts';
 import {
   GROUND,
@@ -24,6 +24,9 @@ import { System, type Frame } from './system.ts';
 
 /** Ticks for which a picture of him in a dash stays. */
 const GHOST = 18;
+/** The boots burn for this long, and a press shorter than that is a jump. */
+const FUEL = 80;
+const TAP = 9;
 
 /** He, and all there is to know about what he is doing. */
 export const makeBody = () => ({
@@ -45,9 +48,13 @@ export const makeBody = () => ({
   step: 0,
   dead: 0,
   shield: 0,
-  /** Jumps left in the air, fuel for the jets, ticks of a dash. */
+  /** Jumps left in the air, fuel for the boots, ticks of a dash. */
   jumps: 1,
   fuel: 0,
+  /** Ticks the jump key has been down in the air, with the boots on. */
+  fire: 0,
+  /** A jump that keeps its height although the key is up. */
+  whole: false,
   dash: 0,
   dashed: false,
   /** Jumps that were left when he did. */
@@ -359,43 +366,19 @@ export class Hero extends System {
       );
       Object.assign(me, { wall: 0, wish: 0, jumps: 1, dashed: false });
       this.sound.jump();
-    } else if (
-      pressed.has('jump') &&
-      me.jumps > 0 &&
-      !stunned &&
-      me.dive !== 'slam'
-    ) {
-      me.spin = 0.01;
-      me.dive = '';
-      me.jumps--;
-      me.wish = 0;
-      me.vy = -4.9 * (pull < 1 ? 0.8 : 1);
-      me.dash = 0;
-      this.sound.jump();
-      this.litter.burst(me.x, me.y, 7, ['#8fffe0', '#fff4dc'], 1.4);
+    } else if (pressed.has('jump') && !stunned && me.dive !== 'slam') {
+      // With the boots on it takes a moment to tell a tap from a flight.
+      if (this.has('jets') && me.fuel > 0 && !me.climbing) {
+        me.fire = 1;
+        me.wish = 0;
+      } else if (me.jumps > 0) this.leap(pull);
     }
     if (me.air === 0 || me.climbing || swimming)
-      Object.assign(me, { jumps: 1, fuel: 70, dashed: false });
-    const hover =
-      this.has('jets') &&
-      held.has('jump') &&
-      me.vy > 0.2 &&
-      me.fuel > 0 &&
-      !me.climbing &&
-      !swimming;
-    if (hover) {
-      me.fuel--;
-      me.vy = Math.min(me.vy, 0.35);
-      if (me.fuel % 2)
-        this.litter.burst(
-          me.x - me.facing * 4,
-          me.y,
-          1,
-          ['#ffc93d', '#f07f2e'],
-          0.7
-        );
-    }
-    if (!me.climbing && !me.dash && !hover && !me.hang) {
+      Object.assign(me, { jumps: 1, fuel: FUEL, dashed: false, fire: 0 });
+    if (stunned || me.wall) me.fire = 0;
+    if (me.vy >= 0) me.whole = false;
+    const flies = me.fire > 0 && this.fly(held.has('jump'), pull);
+    if (!me.climbing && !me.dash && !flies && !me.hang) {
       me.vy = Math.min(
         swimming ? 1.4 : me.dive === 'slam' ? 9 : me.wall ? 1.1 : 6,
         me.vy + gravity
@@ -403,6 +386,7 @@ export class Hero extends System {
       if (
         me.vy < -1.6 &&
         !held.has('jump') &&
+        !me.whole &&
         me.hurt < 60 &&
         !me.dive &&
         !me.kick
@@ -746,6 +730,42 @@ export class Hero extends System {
     }
   }
 
+  /** The second jump, in the air. */
+  private leap(pull: number) {
+    const { me } = this;
+    Object.assign(me, { spin: 0.01, dive: '', wish: 0, dash: 0 });
+    me.jumps--;
+    me.vy = -4.9 * (pull < 1 ? 0.8 : 1);
+    this.sound.jump();
+    this.litter.burst(me.x, me.y, 7, ['#8fffe0', '#fff4dc'], 1.4);
+  }
+
+  /** On the boots, for as long as the key is held. False once they are out. */
+  private fly(held: boolean, pull: number) {
+    const { me } = this;
+    if (!held) {
+      if (me.fire < TAP && me.jumps > 0) {
+        this.leap(pull);
+        me.whole = true;
+      }
+      me.fire = 0;
+      return false;
+    }
+    if (++me.fire === TAP) Object.assign(me, { jumps: 0, spin: 0, dive: '' });
+    if (--me.fuel <= 0) {
+      me.fire = 0;
+      this.sound.cough();
+      this.litter.burst(me.x, me.y, 6, ['#8a8494', '#5a5468'], 0.9);
+      return false;
+    }
+    // Catches his fall first, then up.
+    me.vy += (-2.9 - me.vy) * (me.vy > 0 ? 0.16 : 0.09);
+    this.sound.engine(0.2);
+    if (me.fuel % 4 === 0)
+      this.litter.burst(me.x, me.y + 5, 1, ['#c8c0d0', '#ffc848'], 0.8);
+    return true;
+  }
+
   /** In a dash, or still flying on from it. */
   private get dashing() {
     const { me } = this;
@@ -767,6 +787,7 @@ export class Hero extends System {
     if (me.climbing) return 'climb';
     if (me.dive === 'dive') return 'dive';
     if (this.dashing) return 'dash';
+    if (me.fire > 2) return 'stand';
     if (me.spin > 0) return 'roll';
     if (me.dive) return 'slam';
     if (me.wall) return 'wall';
@@ -868,6 +889,24 @@ export class Hero extends System {
         this.ticks,
         me.dash > 0 ? 1 : Math.max(0, 1 - me.vy / 1.2)
       );
+    if (me.fire > 0)
+      pen.at(px, py, () => {
+        if (flip) g.scale(-1, 1);
+        bootFire(pen, 0, Math.min(1, me.fire / 6), this.ticks / 60);
+      });
+    // What is left for them, behind his back.
+    if (this.has('jets') && me.air > 0 && me.fuel < FUEL && !me.climbing) {
+      const high = Math.ceil((me.fuel / FUEL) * 12);
+      const bx = px - me.facing * 11 - 1.5;
+      pen.rect(bx - 1, py - 16, 5, 14, inks.k);
+      pen.rect(
+        bx,
+        py - 3 - high,
+        3,
+        high,
+        high > 4 || this.ticks % 10 < 5 ? '#ffc848' : '#ff6a5a'
+      );
+    }
     if (me.swing > 2) {
       g.save();
       g.translate(px, py - 10);

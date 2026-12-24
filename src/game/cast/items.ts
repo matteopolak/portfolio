@@ -18,7 +18,11 @@ export const items: Record<Fixture, Item> = {
   heart: { name: 'Heart', does: 'One more, for good', art: 'heart' },
   drill: { name: 'Drill', does: 'Digs two deep at once', art: 'drill' },
   dash: { name: 'Dash', does: 'Run again in the air', art: 'dash' },
-  jets: { name: 'Jets', does: 'Hold jump to hover', art: 'jets' },
+  jets: {
+    name: 'Rocket boots',
+    does: 'Hold jump in the air to fly',
+    art: 'jets',
+  },
   boomerang: {
     name: 'git revert',
     does: 'Comes back, hits twice',

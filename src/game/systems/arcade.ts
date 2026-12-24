@@ -21,6 +21,7 @@ import {
   lossOf,
   stands,
   tidy,
+  type Sheet,
 } from '../games/wreck.ts';
 import {
   BLOWS,
@@ -29,6 +30,7 @@ import {
   drawWave,
   DRY,
   pressed,
+  STAGE,
   waters,
   type Bed,
   type Water,
@@ -330,12 +332,11 @@ export class Arcade extends System {
   /** How high he is in a jump for joy. */
   private hop = 0;
   /** What stood here, on its way to become a game or back. */
-  private before?: HTMLCanvasElement;
+  private leaving: (() => void)[] = [];
   /** Draws something that makes way for a game, piece by piece. */
   yielding(gone: number, draw: () => void) {
-    if (gone === 1) return;
-    if (gone) this.before = aside(this.pen, 'before', draw);
-    else draw();
+    if (!gone) draw();
+    else if (gone < 1) this.leaving.push(draw);
   }
 
   /** How far to the right of a game its things can be seen. */
@@ -366,14 +367,26 @@ export class Arcade extends System {
         : // Belts end in housings 22 wide, and nothing is seen beyond them.
           inside(pen, -23, -80, PW + 23 + this.edgeOf(play), PH + 80, whole);
     if (match.over !== 'lost' || !broken || this.calm) return paint();
+    const box = chamber
+      ? { l: view.l, r: view.r, top: view.t, bottom: view.b }
+      : { l: -24, r: PW + 24, top: -80 };
     drawWreck(
       pen,
       title,
-      aside(pen, 'game', paint),
+      aside(
+        pen,
+        'game',
+        {
+          l: box.l,
+          t: box.top,
+          w: box.r - box.l,
+          h: (chamber ? view.b : PH) - box.top,
+        },
+        this.ticks,
+        paint
+      ),
       broken,
-      chamber
-        ? { l: view.l, r: view.r, top: view.t, bottom: view.b }
-        : { l: -24, r: PW + 24, top: -80 },
+      box,
       this.cave.region(play.id).rock
     );
   }
@@ -512,19 +525,20 @@ export class Arcade extends System {
       return;
     }
     const view = { l: 0, t: 0, r: PW, b: PH };
-    const desk = () => {
+    const desk = (x0 = at.x, y0 = at.y) => {
       const { desk: it, actor } = this;
       if (it && actor)
-        drawDesk(pen, at.x - PW / 2 + actor.x, at.y, !!actor.flip, it);
+        drawDesk(pen, x0 - PW / 2 + actor.x, y0, !!actor.flip, it);
     };
     const game = (match?: Match) =>
       pen.at(at.x - PW / 2, at.y - PH, () => this.drawMatch(play, view, match));
-    const shift = (
-      before: HTMLCanvasElement,
-      after: HTMLCanvasElement,
-      u: number,
-      out = false
-    ) =>
+    /** On a sheet around its middle, where the camera does not matter. */
+    const sheet = (name: 'before' | 'after', match?: Match) =>
+      aside(pen, name, STAGE, this.ticks, () => {
+        pen.at(-PW / 2, -PH, () => this.drawMatch(play, view, match));
+        if (!play.old) desk(0, 0);
+      });
+    const shift = (before: Sheet, after: Sheet, u: number, out = false) =>
       pen.at(at.x, at.y, () =>
         drawShift(pen, before, after, u, {
           title: play.rules.title,
@@ -535,24 +549,24 @@ export class Arcade extends System {
       );
     if (play.old) {
       const { old } = play;
-      const before = aside(pen, 'before', () => game(old));
-      const after = aside(pen, 'after', () => game());
-      shift(before, after, play.t / AGAIN);
+      shift(sheet('before', old), sheet('after'), play.t / AGAIN);
       desk();
     } else if (play.turn === 1) {
       game();
       desk();
     } else if (play.turn > 0) {
-      const after = aside(pen, 'after', () => {
-        game();
-        desk();
-      });
-      const cave = this.before ?? after;
+      const after = sheet('after');
+      const { leaving } = this;
+      const cave = aside(pen, 'before', STAGE, this.ticks, () =>
+        pen.at(-at.x, -at.y, () => {
+          for (const draw of leaving) draw();
+        })
+      );
       if (play.phase === 'close' && !play.early)
         shift(after, cave, 1 - play.turn, true);
       else shift(cave, after, play.turn);
-      this.before = undefined;
     }
+    this.leaving = [];
     this.drawJack(play, at);
     for (const [dx, r] of [
       [0, 200],

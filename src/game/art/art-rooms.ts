@@ -331,45 +331,65 @@ export function stencil(
 
 /* --- bronify ---------------------------------------------------------------- */
 
-/** Walnut, with a cloth front, brass corners and rubber feet. */
-export const speaker = art(40, 78, 20, 76, (p) => {
-  for (const x of [5, 27]) turned(p, x + 4, 73, [[3, 4, 3]], IRON);
-  mould(p, [1, 0, 38, 74], rounded(1, 0, 38, 74, 6), wood(WALNUT, 4, true));
-  // The cloth is a fine mesh that the edge of the wood throws a shade on.
-  mould(p, [5, 5, 30, 64], rounded(5, 5, 30, 64, 4), (x, y, tone) =>
+/** What a big speaker for a hall is made of: black, with a sheen on its edges. */
+const EBONY: Ramp = ['#0b0a10', '#14131b', '#1e1d28', '#343341', '#656478'];
+/** A tower with two ways, a slot that breathes, and handles to carry it. */
+export const speaker = art(44, 80, 22, 78, (p) => {
+  const body = rounded(2, 2, 40, 72, 7);
+  for (const x of [6, 30]) turned(p, x + 4, 74, [[4, 5, 4]], IRON);
+  mould(p, [2, 2, 40, 72], body, EBONY);
+  // A flat front, set back a little from the edge.
+  mould(p, [6, 6, 32, 64], rounded(6, 6, 32, 64, 5), (x, y, tone) =>
     tone === 4 || tone === 3
-      ? '#1c0f1e'
-      : (x + y) % 2
-        ? '#3f2338'
-        : x < 12
-          ? '#37203a'
-          : '#2c172b'
+      ? '#08070c'
+      : x + y * 0.6 < 34
+        ? '#292836'
+        : (x * 3 + y * 5) % 11 === 0
+          ? '#22212d'
+          : '#1b1a24'
   );
+  // The frames that the two sit in.
+  for (const [y, r] of [
+    [19, 10],
+    [44, 15],
+  ]) {
+    p.disc(22.5, y + 1.5, r + 1, '#050408');
+    hoopOf(p, 22, y, r, 4, r > 12 ? STEEL : IRON);
+    const n = r > 12 ? 8 : 4;
+    for (let i = 0; i < n; i++) {
+      const a = ((i + 0.5) / n) * Math.PI * 2;
+      const [x, h] = [
+        22 + Math.cos(a) * (r - 1.6),
+        y + Math.sin(a) * (r - 1.6),
+      ];
+      p.rect(Math.round(x) - 1, Math.round(h) - 1, 2, 2, '#0b0a10');
+      p.rect(Math.round(x) - 1, Math.round(h) - 1, 1, 1, '#dfe6f2');
+    }
+  }
+  // The slot at the bottom, and a light that says it is on.
+  mould(p, [11, 62, 18, 6], rounded(11, 62, 18, 6, 3), IRON);
+  p.round(12, 63, 16, 4, 2, '#050408');
+  p.rect(32, 64, 3, 3, '#08070c');
+  p.rect(32, 64, 2, 2, '#ff5a4a');
+  p.rect(32, 64, 1, 1, '#ffd0b8');
+  // Steel on its corners.
   for (const [x, y] of [
-    [1, 0],
-    [31, 0],
-    [1, 66],
-    [31, 66],
+    [2, 2],
+    [34, 2],
+    [2, 66],
+    [34, 66],
   ])
     mould(
       p,
       [x, y, 8, 8],
       (a, b) =>
-        rounded(1, 0, 38, 74, 6)(a, b) &&
-        Math.min(Math.abs(a - (x < 9 ? 1 : 39)), Math.abs(b - (y ? 74 : 0))) <
-          4,
-      GOLD
+        body(a, b) &&
+        Math.min(
+          Math.abs(a - (x < 9 ? 2 : 42)),
+          Math.abs(b - (y > 9 ? 74 : 2))
+        ) < 3.4,
+      IRON
     );
-  // Brass name plate.
-  mould(p, [13, 61, 14, 6], rounded(13, 61, 14, 6, 2), GOLD);
-  for (const x of [16, 19, 22]) p.rect(x, 63, 2, 1, GOLD[0]);
-  for (const [y, r] of [
-    [18, 9],
-    [43, 14],
-  ]) {
-    p.disc(20.5, y + 1, r + 1, '#170b18');
-    hoopOf(p, 20, y, r, 3, r > 10 ? GOLD : STEEL);
-  }
 });
 /** The cone alone, to be pushed by the beat. */
 const coneOf = (r: number) =>
@@ -377,14 +397,15 @@ const coneOf = (r: number) =>
     const c = r + 1;
     plate(p, c, c, r, (far, light) => {
       if (far > 0.97) return K;
-      // A rubber roll, a paper cone that falls away, and a brass cap.
-      if (far > 0.76)
-        return IRON[step(1.4 + light * (far > 0.87 ? 1.4 : -1.2))];
-      if (far > 0.36)
-        return ['#2c1a2c', '#452a44', '#5f3d5c', '#7c5476', '#9a7090'][
-          step(2 - light * 1.5 + (far - 0.56) * 2)
+      // A rubber roll, a cone that falls away inside, and a cap that bulges.
+      if (far > 0.76) return IRON[step(1 + light * (far > 0.87 ? 1.9 : -1.5))];
+      if (far > 0.34)
+        return ['#121019', '#1e1c29', '#2d2b3b', '#434155', '#66647c'][
+          step(1.9 - light * 1.9 + (far - 0.56) * 2.4)
         ];
-      return GOLD[step(1.9 + light * (0.4 + far * 5) + (far < 0.16 ? 1 : 0))];
+      return STEEL[
+        step(1.3 + light * (0.6 + far * 5) + (far < 0.14 ? 1.4 : 0))
+      ];
     });
   });
 export const cones = { small: coneOf(6), large: coneOf(11) };

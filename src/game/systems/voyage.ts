@@ -100,8 +100,7 @@ export class Voyage extends System {
       land: 14,
     });
     this.camera.focus = { ...this.hero.spawn };
-    this.friends.bot = { ...this.friends.bot, x: x + 120, y: y - 60 };
-    this.friends.gather();
+    this.friends.land();
     this.game.place = undefined;
     this.litter.burst(x, GROUND, 14, ['#fff4dc', '#c8b89a'], 1.6);
     this.hud.banner = {
@@ -123,17 +122,22 @@ export class Voyage extends System {
       drawWreck(
         pen,
         'the drill',
-        aside(pen, 'game', () =>
-          pen.at(PW / 2, PH, () =>
-            drawMachine(pen, m.region.id, {
-              t,
-              run: m.since,
-              count: m.count,
-              beat: t / BEAT,
-              dx: 0,
-              dy: 0,
-            })
-          )
+        aside(
+          pen,
+          `game ${m.region.id}`,
+          { l: -24, t: -80, w: PW + 48, h: PH + 80 },
+          this.ticks,
+          () =>
+            pen.at(PW / 2, PH, () =>
+              drawMachine(pen, m.region.id, {
+                t,
+                run: m.since,
+                count: m.count,
+                beat: t / BEAT,
+                dx: 0,
+                dy: 0,
+              })
+            )
         ),
         since + 12,
         { l: -24, r: PW + 24, top: -80 },

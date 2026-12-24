@@ -396,6 +396,20 @@ export function drawJet(
   g.restore();
 }
 
+/** Two flames under his feet, which are at `y`; `power` goes up to 1. */
+export function bootFire(p: Pen, y: number, power: number, t: number) {
+  for (const side of [-2.5, 1.5]) {
+    const long =
+      power * (6 + Math.sin(t * 55 + side) * 2 + Math.sin(t * 31) * 1.5);
+    for (let i = 0; i < long; i++) {
+      const wide = 4 * (1 - i / long);
+      const c =
+        i < long * 0.35 ? '#fffbe0' : i < long * 0.7 ? '#ffc848' : '#f07f2e';
+      p.rect(side + 0.5 - wide / 2, y + i, Math.max(1, wide), 1.2, c);
+    }
+  }
+}
+
 type Point = [number, number];
 const from = ([x, y]: Point, angle: number, length: number): Point => [
   x + Math.sin(angle) * length,

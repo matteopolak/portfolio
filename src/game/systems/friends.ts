@@ -1,7 +1,16 @@
 /* The animals that go along. */
 import { drawHelper } from '../art/helper.ts';
 import { APART } from '../cast/actors.ts';
-import { drawPet, stepPet, stroke, type Pet, Trail } from '../cast/pets.ts';
+import {
+  drawPet,
+  float,
+  floatPet,
+  helmet,
+  stepPet,
+  stroke,
+  type Pet,
+  Trail,
+} from '../cast/pets.ts';
 import { T } from '../engine/pix.ts';
 import { ease } from '../engine/parts.ts';
 import { friends, GROUND } from '../world/measures.ts';
@@ -19,7 +28,42 @@ export class Friends extends System {
   /** Where he went: his friends go the same way. */
   private readonly track = new Trail();
   /** The helper; `turn` goes from -1, looking left, to 1, by `spin` a tick. */
-  bot = { x: 0, y: 0, vx: 0, vy: 0, turn: 1, spin: 0 };
+  bot = { x: 0, y: 0, vx: 0, vy: 0, turn: 1, spin: 0, suit: 0 };
+
+  /** Up in space, and until he is back on the ground. */
+  get floating() {
+    return ['drift', 'fall'].includes(this.voyage.ride.phase);
+  }
+  /** They come after him on rockets of their own. */
+  private fly() {
+    const { hero, phase, t } = this.voyage.ride;
+    let n = 0;
+    const { bot } = this;
+    const starts = phase === 'drift' && t <= 1;
+    // From below, where they came from.
+    const start = (it: { x: number; y: number; vx: number; vy: number }) =>
+      Object.assign(it, {
+        x: hero.x + (n % 2 ? 1 : -1) * (30 + n * 14),
+        y: hero.y + this.h * 0.7 + n * 24,
+        vx: 0,
+        vy: -4,
+      });
+    for (const pet of this.pets) {
+      if (!pet.tame) continue;
+      if (starts) start(pet);
+      floatPet(pet, hero, n++);
+    }
+    if (starts) start(bot);
+    float(bot, hero, 4, this.ticks);
+    bot.suit = Math.min(1, bot.suit + 0.04);
+  }
+  /** Down again: each lands where it is, and takes its helmet off. */
+  land() {
+    this.track.clear();
+    for (const pet of this.pets)
+      if (pet.tame)
+        Object.assign(pet, { vx: 0, vy: 1, y: Math.min(pet.y, GROUND) });
+  }
 
   /** His friends are around him at once, next to each other on his floor. */
   gather() {
@@ -53,7 +97,14 @@ export class Friends extends System {
 
   stepPets() {
     const { me } = this;
+    if (this.floating) return this.fly();
+    this.bot.suit = Math.max(0, this.bot.suit - 0.02);
     if (this.trips.jump || this.arcade.play?.inside) return;
+    // Nobody can keep up with the big drill: they wait.
+    if (this.voyage.riding) {
+      for (const pet of this.pets) if (pet.air) pet.air = pet.climb = false;
+      return;
+    }
     if (!this.arcade.play && !me.dead) {
       const how = me.climbing
         ? 'climb'
@@ -138,10 +189,17 @@ export class Friends extends System {
     if (
       this.hero.has('bot') &&
       !this.trips.waiting &&
-      !this.voyage.riding &&
+      (!this.voyage.riding || this.floating) &&
       seen(this.bot.x, this.bot.y)
-    )
+    ) {
+      const { suit } = this.bot;
       drawHelper(pen, this.bot, this.bot.x - x, this.bot.y - y, t);
+      if (!suit) return;
+      pen.g.save();
+      pen.g.globalAlpha = Math.min(1, suit * 3);
+      helmet(pen, this.bot.x - x, this.bot.y - y - 1 - (1 - suit) * 26, 10);
+      pen.g.restore();
+    }
   }
 
   tick() {

@@ -5,6 +5,7 @@
  */
 import { art, ease, K } from '../engine/parts.ts';
 import { hash, noise, type Pen } from '../engine/pix.ts';
+import type { Sheet } from './wreck.ts';
 
 interface Put {
   /** Moved by that much. */
@@ -28,6 +29,8 @@ type Way = (scene: Scene) => void;
 
 /** All of it: (0, 0) is the middle of the floor. */
 const [L, T, W, H] = [-176, -240, 352, 240];
+/** The part of a sheet that all of it is on, around the middle of the floor. */
+export const STAGE = { l: L, t: T, w: W, h: H };
 /** Where most of a game is. */
 const HEART = -72;
 
@@ -49,26 +52,25 @@ const back = (u: number) => {
   return 1 + 2.4 * v ** 3 + 1.4 * v ** 2;
 };
 
-function cutter({ g }: Pen, sheet: HTMLCanvasElement): Cut {
-  const m = g.getTransform();
+function cutter({ g }: Pen, { g: { canvas }, by, l, t }: Sheet): Cut {
   return (x, y, w, h, put) => {
-    const sx = Math.round(m.a * x + m.e);
-    const sy = Math.round(m.d * y + m.f);
-    const sw = Math.round(m.a * (x + w) + m.e) - sx;
-    const sh = Math.round(m.d * (y + h) + m.f) - sy;
+    const sx = Math.round(by * (x - l));
+    const sy = Math.round(by * (y - t));
+    const sw = Math.round(by * (x + w - l)) - sx;
+    const sh = Math.round(by * (y + h - t)) - sy;
     if (sw <= 0 || sh <= 0) return;
     const { x: dx = 0, y: dy = 0, turn = 0, wide = 1, high = 1 } = put ?? {};
     if (Math.abs(wide) < 0.01 || Math.abs(high) < 0.01) return;
-    const [dw, dh] = [sw / m.a, sh / m.d];
+    const [dw, dh] = [sw / by, sh / by];
     if (!turn && wide === 1 && high === 1) {
       g.drawImage(
-        sheet,
+        canvas,
         sx,
         sy,
         sw,
         sh,
-        (sx - m.e) / m.a + dx,
-        (sy - m.f) / m.d + dy,
+        sx / by + l + dx,
+        sy / by + t + dy,
         dw,
         dh
       );
@@ -78,7 +80,7 @@ function cutter({ g }: Pen, sheet: HTMLCanvasElement): Cut {
     g.translate(x + w / 2 + dx, y + h / 2 + dy);
     if (turn) g.rotate(turn);
     g.scale(wide, high);
-    g.drawImage(sheet, sx, sy, sw, sh, -dw / 2, -dh / 2, dw, dh);
+    g.drawImage(canvas, sx, sy, sw, sh, -dw / 2, -dh / 2, dw, dh);
     g.restore();
   };
 }
@@ -137,10 +139,21 @@ const crushed = (y: number) => {
   while (u < 0.53 && blow(u) < y) u += 0.005;
   return u;
 };
+const jaw = art(332, 22, 166, 20, (p) => {
+  p.rect(0, 0, 332, 22, K);
+  p.rect(1, 1, 330, 13, '#5c6680');
+  p.rect(1, 1, 330, 3, '#a8b2c8');
+  p.rect(1, 11, 330, 3, '#3a4258');
+  for (let x = 9; x < 323; x += 22) {
+    p.rect(x, 5, 3, 3, K);
+    p.rect(x, 5, 2, 2, '#d8e0ee');
+  }
+  for (let x = 0; x < 330; x += 8)
+    p.rect(x + 1, 14, Math.min(8, 330 - x), 6, x % 16 ? '#ffcf50' : '#2a2434');
+});
 /** A steel press breaks it to pieces, blow by blow, and uncovers the new one. */
 const press: Way = ({ p, old, young, u }) => {
   const y = Math.min(-3, blow(u));
-  const width = 330;
   if (u > 0.6) young(L, y - 8, W, 8 - y);
   else {
     // What is still under it shakes at every blow.
@@ -201,7 +214,6 @@ const press: Way = ({ p, old, young, u }) => {
         );
     }
   }
-  const x = -width / 2;
   p.rect(-15, T, 30, y - T - 20, K);
   p.rect(-13, T, 26, y - T - 20, '#6f7890');
   p.rect(-9, T, 5, y - T - 20, '#d8e0ee');
@@ -209,16 +221,7 @@ const press: Way = ({ p, old, young, u }) => {
   p.rect(-26, y - 34, 52, 16, K);
   p.rect(-24, y - 32, 48, 12, '#4a5470');
   p.rect(-24, y - 32, 48, 3, '#8e9ab4');
-  p.rect(x - 1, y - 20, width + 2, 22, K);
-  p.rect(x, y - 19, width, 13, '#5c6680');
-  p.rect(x, y - 19, width, 3, '#a8b2c8');
-  p.rect(x, y - 9, width, 3, '#3a4258');
-  for (let k = x + 8; k < -x - 8; k += 22) {
-    p.rect(k, y - 15, 3, 3, K);
-    p.rect(k, y - 15, 2, 2, '#d8e0ee');
-  }
-  for (let k = 0; k < width; k++)
-    p.rect(x + k, y - 6, 1, 6, (k >> 3) % 2 ? '#ffcf50' : '#2a2434');
+  jaw(p, 0, y);
 };
 
 /** Magnets lift it away, one crate wide each, and bring the new one. */
@@ -261,7 +264,7 @@ const wave = (u: number) => {
   return { front, crest, rest };
 };
 /** When there is nothing left of it. */
-export const DRY = 2.2;
+export const DRY = 3.2;
 /** One big wave rolls through and takes it along; `drawWave` has the water. */
 const flood: Way = (scene) => split(scene, wave(scene.u).front - 92);
 
@@ -289,15 +292,22 @@ export function drawWave(
       (15 * Math.min(1, d / 20) + ripple * 0.5) * rest
     );
   };
+  const sunk = ease((u - 1.3) / (DRY - 1.4));
   for (let x = Math.floor(front / 2) * 2; x > -480; x -= 2) {
-    const h = level(x);
-    const at = h > 1 && bed(x);
+    const at = bed(x);
     if (!at) continue;
+    const h = level(x);
+    const pit = Math.max(0, at.floor);
+    // Lower ground runs full first, and is the last to run dry.
+    const surface = -h + pit * sunk;
+    if (h <= 1 && (!pit || sunk >= 1)) continue;
+    const pour = Math.min(1, ((front - x) / 60) ** 2);
+    const floor = pit ? Math.max(1, pit * pour) : at.floor;
     // Under a low ceiling it fills all there is.
-    const top = Math.max(-h, at.roof);
-    const high = at.floor - top;
+    const top = Math.max(surface, at.roof);
+    const high = floor - top;
     if (high <= 0) continue;
-    const full = top > -h;
+    const full = top > surface;
     if (!full) p.rect(x, top - 1, 2, 1, K);
     p.rect(x, top, 2, high, deep);
     // Light comes through where it is thin.
@@ -306,7 +316,13 @@ export function drawWave(
       x,
       top,
       2,
-      Math.min(high, Math.min(h * 0.6, thin) + Math.sin(x * 0.1 + u * 20) * 4),
+      Math.max(
+        0,
+        Math.min(
+          high,
+          Math.min(high * 0.6, thin) + Math.sin(x * 0.1 + u * 20) * 4
+        )
+      ),
       mid
     );
     if (!full) p.rect(x, top, 2, Math.min(3, high), light);
@@ -1244,8 +1260,8 @@ export const waters: Readonly<
  */
 export function drawShift(
   p: Pen,
-  before: HTMLCanvasElement,
-  after: HTMLCanvasElement,
+  before: Sheet,
+  after: Sheet,
   u: number,
   {
     title,

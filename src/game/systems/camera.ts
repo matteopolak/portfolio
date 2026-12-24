@@ -69,6 +69,7 @@ export class Camera extends System {
       vy: 0,
       turn: -side,
       spin: 0,
+      suit: 0,
     };
   }
 
