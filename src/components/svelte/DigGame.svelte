@@ -563,8 +563,9 @@
         onclick={start}
         out:scale={{ duration: 180, start: 0.4 }}
       >
-        <Pixels icon="play" size="var(--big)" />Play
+        <Pixels icon="play" size="calc(var(--big) * 2)" />Play
       </button>
+      {#if !touch}<p class="hint">or press space</p>{/if}
     {/if}
   </div>
   {#if ready && !waiting && !play && !open && !map}
@@ -748,24 +749,72 @@
     outline-offset: var(--px);
   }
   .play {
+    position: relative;
+    margin-top: calc(var(--big) * 5);
     display: flex;
-    gap: calc(var(--big) * 6);
+    gap: calc(var(--big) * 8);
     align-items: center;
-    padding: calc(var(--big) * 3) calc(var(--big) * 9) calc(var(--big) * 4);
+    padding: calc(var(--big) * 5) calc(var(--big) * 14) calc(var(--big) * 7);
+    overflow: hidden;
     font:
-      calc(var(--big) * 18.667) / calc(var(--big) * 13) 'Dig Head',
+      calc(var(--big) * 37.333) / calc(var(--big) * 24) 'Dig Head',
       monospace;
     color: #fff4dc;
+    text-shadow: 0 calc(var(--big) * 2) 0 #1c5230;
     cursor: pointer;
     background: #3f9a52;
-    border: 0;
+    border: calc(var(--big) * 2) solid #17111f;
     box-shadow:
-      inset 0 var(--big) 0 #8fe08a,
-      inset 0 calc(var(--big) * -2) 0 #256a3c,
-      0 calc(var(--big) * -1) 0 #17111f,
-      0 var(--big) 0 #17111f,
+      inset 0 calc(var(--big) * 2) 0 #a8f09a,
+      inset 0 calc(var(--big) * -3) 0 #256a3c;
+    animation: bob 1.6s ease-in-out infinite;
+  }
+  /* A gleam that runs over it every few seconds. */
+  .play::after {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: calc(var(--big) * 10);
+    content: '';
+    background: rgb(255 255 255 / 0.4);
+    transform: translateX(-300%) skewX(-20deg);
+    animation: gleam 3.2s linear infinite;
+  }
+  .play:hover {
+    background: #4fb062;
+  }
+  .hint {
+    margin: calc(var(--big) * -2) 0 0;
+    font:
+      calc(var(--big) * 10) / calc(var(--big) * 12) 'Dig Text',
+      monospace;
+    color: #fff4dc;
+    text-shadow:
       var(--big) 0 0 #17111f,
-      calc(var(--big) * -1) 0 0 #17111f;
+      calc(var(--big) * -1) 0 0 #17111f,
+      0 var(--big) 0 #17111f,
+      0 calc(var(--big) * -1) 0 #17111f;
+  }
+  @keyframes bob {
+    50% {
+      transform: translateY(calc(var(--big) * -3));
+    }
+  }
+  @keyframes gleam {
+    0%,
+    60% {
+      transform: translateX(-300%) skewX(-20deg);
+    }
+    100% {
+      transform: translateX(1200%) skewX(-20deg);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .play,
+    .play::after {
+      animation: none;
+    }
   }
   .hud {
     position: absolute;
