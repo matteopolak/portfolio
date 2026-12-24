@@ -90,7 +90,6 @@ regionById.set('bay', {
   gimmick: 'ledge',
   signs: [],
   scene: hangar,
-  machine: () => {},
   output: { glyphs: [], color: CREAM },
 });
 

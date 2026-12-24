@@ -5,9 +5,13 @@ import type { AstroIntegration } from 'astro';
 
 /** Modules that an island loads itself as soon as it runs, by its name. */
 const NEXT: Record<string, RegExp> = {
-  DigGame: /import\([`"]\.\/((?:game|sketch)\.[\w-]+\.js)[`"]\)/gu,
+  // Only what the surface needs: the game itself comes after that.
+  DigGame:
+    /import\([`"]\.\/((?:screen|title|digging|pix|state)\.[\w-]+\.js)[`"]\)/gu,
   CaveStrip: /import\([`"]\.\/(strip\.[\w-]+\.js)[`"]\)/gu,
 };
+/** Workers are found the same way, but only run in their own place. */
+const WORKER = /\/_astro\/([\w.-]*worker-[\w-]+\.js)/gu;
 const STATIC = /(?:from|import)\s*["']\.\/([\w.-]+\.js)["']/gu;
 
 /**
@@ -27,11 +31,14 @@ export const preloadIslands = (): AstroIntegration => ({
           known.set(file, (code = readFile(`${root}_astro/${file}`, 'utf8')));
         return code;
       };
+      const workers = new Set<string>();
       const walk = async (file: string, seen: Set<string>) => {
         if (seen.has(file)) return;
         seen.add(file);
         const code = await read(file);
         const next = NEXT[file.split('.')[0]];
+        if (file.startsWith('studio.'))
+          for (const [, name] of code.matchAll(WORKER)) workers.add(name);
         for (const pattern of next ? [STATIC, next] : [STATIC])
           for (const [, name] of code.matchAll(pattern)) await walk(name, seen);
       };
@@ -43,6 +50,7 @@ export const preloadIslands = (): AstroIntegration => ({
       for (const page of new Set(pages)) {
         const html = await readFile(page, 'utf8');
         const seen = new Set<string>();
+        workers.clear();
         for (const [tag] of html.matchAll(/<astro-island[^>]*>/gu)) {
           if (!tag.includes('client="load"')) continue;
           for (const [, url] of tag.matchAll(
@@ -52,9 +60,12 @@ export const preloadIslands = (): AstroIntegration => ({
         }
         if (!seen.size) continue;
         count += seen.size;
-        const links = [...seen]
-          .map((file) => `<link rel="modulepreload" href="/_astro/${file}">`)
-          .join('');
+        const link = (file: string, as = '') =>
+          `<link rel="modulepreload"${as} href="/_astro/${file}">`;
+        const links = [
+          ...[...seen].map((file) => link(file)),
+          ...[...workers].map((file) => link(file, ' as="worker"')),
+        ].join('');
         await writeFile(page, html.replace('</head>', `${links}</head>`));
       }
       logger.info(`${count} modules preloaded`);

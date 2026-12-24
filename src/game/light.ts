@@ -13,6 +13,15 @@ export interface Light {
   power: number;
 }
 
+/** What the hero sees by. */
+export const lampAt = (me: { x: number; y: number }, lamp: boolean): Light => ({
+  x: me.x,
+  y: me.y - 10,
+  r: lamp ? 215 : 105,
+  color: [255, 226, 176],
+  power: lamp ? 0.95 : 0.7,
+});
+
 const TONES = 12;
 const TONE = Uint8ClampedArray.from(
   { length: TONES },

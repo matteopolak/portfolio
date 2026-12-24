@@ -117,8 +117,6 @@ export interface Region {
   signs: readonly Sign[];
   /** Scenery on the back wall, 640 by 256 pixels; `mx` is the machine's middle. */
   scene?: (pen: Pen, random: () => number, mx: number) => void;
-  /** Drawn every frame with its bottom middle at the origin. */
-  machine: (pen: Pen, state: MachineState) => void;
   /** What a run of the machine throws out: a word drawn in a colour. */
   output: { glyphs: readonly string[]; color: string };
 }

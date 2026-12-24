@@ -48,7 +48,15 @@ import { extras, loadExtras } from './extras.ts';
 import { bangs, drawParty } from './party.ts';
 import { BANNER, drawBanner, type Banner } from './banner.ts';
 import { drawBossBar, redEdge, skull } from './hud.ts';
-import { isTool, items, pause, tools, wares, type Tool } from './items.ts';
+import {
+  goodsLeft,
+  isTool,
+  items,
+  pause,
+  tools,
+  wares,
+  type Tool,
+} from './items.ts';
 import { backDoor, Ride } from './escape.ts';
 import { drawGate, gates, wayBack } from './lairs.ts';
 import { Market } from './market.ts';
@@ -92,7 +100,7 @@ import {
   type Place,
   type World,
 } from './generate.ts';
-import { Darkness, type Light } from './light.ts';
+import { Darkness, lampAt, type Light } from './light.ts';
 import {
   context,
   hash,
@@ -113,6 +121,7 @@ import {
 } from './platforms.ts';
 import { drawButton } from './buttons.ts';
 import { ease, inside, makeOne } from './parts.ts';
+import { drawMachine } from './machinery.ts';
 import { regionById } from './regions.ts';
 import { logos } from './logos.ts';
 import { paintSign } from './signs.ts';
@@ -123,7 +132,6 @@ import {
   fossils,
   MH,
   MW,
-  newSave,
   pack,
   trophyNames,
   unpack,
@@ -138,6 +146,9 @@ import {
   type Wall,
 } from './state.ts';
 import { Terrain } from './terrain.ts';
+import { Between } from './between.ts';
+import type { Scene, Screen } from './screen.ts';
+import type { Title } from './title.ts';
 import { Doll, drawJet, ROOM, type Pose } from './hero.ts';
 import {
   drawExhibit,
@@ -218,7 +229,7 @@ const NEARBY = Array.from({ length: 89 * 81 }, (_, i) => {
   return [dx, dy, Math.abs(dx) * 1.2 + Math.abs(dy)] as const;
 }).sort((a, b) => a[2] - b[2]);
 
-export class Game {
+export class Game implements Scene {
   readonly save: Save;
   readonly sound = new Sound();
   touch = false;
@@ -236,17 +247,17 @@ export class Game {
   /** Stops the clock, for when the log book is open. */
   paused = false;
 
-  private readonly canvas: HTMLCanvasElement;
+  readonly screen: Screen;
   private readonly events: Events;
   private readonly name: string;
   private readonly calm: boolean;
   private readonly g: CanvasRenderingContext2D;
   private readonly pen: Pen;
   private readonly art: Sprites;
-  private readonly surface = new Surface();
+  private readonly surface: Surface;
   private readonly darkness = new Darkness();
-  private world!: World;
-  private terrain!: Terrain;
+  private readonly world: World;
+  private readonly terrain: Terrain;
   private foes: Foe[] = [];
   private props: Prop[] = [];
   private walls: Wall[] = [];
@@ -277,9 +288,12 @@ export class Game {
   private held = new Set<Action>();
   private pressed = new Set<Action>();
   private ticks = 0;
-  private clock = 0;
-  private last = 0;
-  private frame = 0;
+  /** The same in seconds, and in between two ticks while drawing. */
+  private get t() {
+    return (this.ticks + this.ahead) / 60;
+  }
+  private ahead = 0;
+  private readonly between = new Between();
 
   private me = {
     x: 0,
@@ -365,7 +379,7 @@ export class Game {
   /** Where the camera has been scrolled to, if it left the hero. */
   private tour?: { x: number; y: number };
   private led = false;
-  private ambient: [number, number, number] = [1, 1, 1];
+  private readonly ambient: [number, number, number] = [0.8, 0.75, 0.8];
   private shake = 0;
   private readonly flag = { up: 0, v: 0 };
   /** Where he was in a dash, fading. */
@@ -385,30 +399,33 @@ export class Game {
   private jump?: Jump;
 
   constructor(
-    canvas: HTMLCanvasElement,
+    screen: Screen,
     name: string,
     events: Events,
-    save?: Partial<Save>,
-    seed?: number
+    save: Save,
+    /** What is on the screen already, for this very cave. */
+    title?: Title
   ) {
-    this.canvas = canvas;
+    this.screen = screen;
     this.events = events;
     this.name = name;
-    this.save = { ...newSave(), ...save };
+    this.save = save;
     this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    this.g = context(canvas, false, false);
-    this.pen = new Pen(this.g);
+    this.g = screen.g;
+    this.pen = screen.pen;
     this.art = loadSprites();
-    if (seed !== undefined) this.save.seed = seed;
-    this.known = unpack(this.save.known);
-    this.build(this.save.seed);
+    this.known = unpack(save.known);
+    this.ticks = title?.ticks ?? 0;
+    this.surface = title?.surface ?? new Surface();
+    this.world = title?.world ?? generate(save.seed);
+    this.terrain = title?.terrain ?? new Terrain(this.world);
+    if (title) this.terrain.complete();
+    this.build();
     this.resize();
     this.snap();
   }
 
-  private build(seed: number) {
-    this.world = generate(seed);
-    this.terrain = new Terrain(this.world);
+  private build() {
     const { world } = this;
     this.brink =
       Math.min(
@@ -462,7 +479,8 @@ export class Game {
         // On the side of the room's other half, past anything on show.
         pad: x + place.wide * 144,
       });
-      this.hang(region.signs[0], region, x, (place.floor - 12) * T + 22);
+      if (region.signs[0])
+        this.hang(region.signs[0], region, x, (place.floor - 12) * T + 22);
       const spots = pedestals.get(region.id) ?? [];
       const things = [
         ...(region.item
@@ -752,176 +770,60 @@ export class Game {
 
   /** Waits until the first picture is painted. */
   async prepare() {
-    this.snap();
     const { x, y } = this.cam;
     this.terrain.look(x + this.w / 2, y + this.h / 2);
     while (!this.terrain.ready(x, y, this.w, this.h))
       await new Promise((done) => setTimeout(done, 5));
   }
 
-  start() {
-    this.last = performance.now();
-    // One picture right away: a link to the log book pauses the game at once.
-    this.step();
-    this.draw();
-    const loop = (now: number) => {
-      this.frame = requestAnimationFrame(loop);
-      const gap = (now - this.last) / 1000;
-      const dt = Math.min(0.1, gap);
-      this.last = now;
-      if (this.paused) return;
-      this.watch(gap);
-      this.clock += dt;
-      let steps = 0;
-      while (this.clock >= 1 / 60 && steps++ < 6) {
-        this.step();
-        this.clock -= 1 / 60;
-      }
-      if (steps >= 6) this.clock = 0;
-      // Fast screens ask more often than anything changes.
-      if (!steps) return;
-      this.refocus();
-      this.draw();
-      // On a trip, what is at the other end; what flies past is only rough.
-      const { jump } = this;
-      const at = jump
-        ? { x: jump.to.x, y: jump.to.y - this.h * 0.2 }
-        : {
-            x: this.cam.x + this.w / 2,
-            // What comes next on the ride is further up.
-            y: this.cam.y + this.h * (this.ride.aboard ? -0.4 : 0.5),
-          };
-      if (jump && !jump.path) {
-        const from = this.cam;
-        const to = { x: jump.to.x - this.w / 2, y: jump.to.y - this.h * 0.7 };
-        const far = Math.hypot(to.x - from.x, to.y - from.y);
-        // Only what is seen of the way.
-        const u = Math.min(0.5, NEAR / (far || 1));
-        const x = (to.x - from.x) * u;
-        const y = (to.y - from.y) * u;
-        const ends = [
-          [from, { x: from.x + x, y: from.y + y }],
-          [to, { x: to.x - x, y: to.y - y }],
-        ] as const;
-        this.terrain.sketch(ends, this.w, this.h);
-      }
-      this.terrain.look(at.x, at.y);
-      this.prepareArt();
-    };
-    this.frame = requestAnimationFrame(loop);
-    // The first pictures come first.
-    setTimeout(() => void loadExtras(), 400);
-  }
-
-  stop() {
-    cancelAnimationFrame(this.frame);
+  /** Ends it for good. */
+  close() {
     this.sound.close();
   }
 
-  /** How near everything is: 1 is normal. `now` is on its way to `want`. */
-  /** The picture without the zoom, in pixels of its own. */
-  private readonly view = { w: 1, h: 1 };
-  private readonly near = { want: 1, now: 1, size: 0, rest: 1 };
-
-  /** How much of the screen's pixels are really drawn, from 0 to 1. */
-  private sharp = 1;
-  /**
-   * How fast this device is: pictures drawn since the last look, the time that
-   * took, and how many pixels a pixel of the art may be wide at the most.
-   */
-  private readonly pace = { n: 0, time: 0, slow: 0, finest: 99 };
-
-  /** Draws fewer pixels where they take too long. Never goes back up. */
-  private watch(dt: number) {
-    const { pace } = this;
-    // A single long one is something else: another tab, or a new room,
-    // so it does not count for more than this.
-    pace.time += Math.min(0.2, dt);
-    pace.n++;
-    if (pace.n < 40 && (pace.time < 1.2 || pace.n < 6)) return;
-    // Under 28 pictures in a second, twice in a row. Phones that save power
-    // only ask for 30, and are not slow.
-    pace.slow = pace.time / pace.n > 1 / 28 ? pace.slow + 1 : 0;
-    pace.n = pace.time = 0;
-    if (pace.slow < 2 || pace.finest === 1) return;
-    pace.slow = 0;
-    pace.finest = this.pen.fine > 2 ? 2 : 1;
-    this.resize();
+  /** Minigames need the room they were made for. */
+  get fixed() {
+    return !!this.play || !!this.soon;
   }
 
-  /** Of the canvas on the page. Asking the page every time makes it lay out. */
-  readonly box = { w: 1, h: 1 };
-
-  /** How many screen pixels wide the art is without any zoom. */
-  private get size() {
-    const { w, h } = this.box;
-    const ratio = window.devicePixelRatio || 1;
-    return Math.max(
-      1,
-      Math.round(Math.sqrt((w * h * ratio * ratio) / (470 * 270)))
-    );
-  }
-
-  get zoom() {
-    return this.near.want;
-  }
-  /** A pinch. Once it is `over` the pixels of the art get whole again. */
-  set zoom(by: number) {
-    this.near.want = Math.max(0.6, Math.min(1.7, by));
-  }
-  settle() {
-    this.near.want =
-      Math.max(1, Math.round(this.near.want * this.size)) / this.size;
-  }
-
-  /** The picture gets a new size at every whole step, and is stretched between. */
-  private refocus() {
-    const { near, size } = this;
-    // Games need the room they were made for.
-    const want = this.play || this.soon ? 1 : near.want;
-    const gap = want - near.now;
-    if (!gap) return;
-    near.now = Math.abs(gap) < 0.004 ? want : near.now + gap * 0.3;
-    const scale = Math.max(1, Math.floor(near.now * size + 0.001));
-    if (scale !== near.size) {
-      const { w, h } = this;
-      this.resize();
-      this.cam.x += (w - this.w) / 2;
-      this.cam.y += (h - this.h) * (this.h > this.w ? 0.6 : 0.72);
+  /** Paints and loads what is needed next. */
+  rest() {
+    // On a trip, what is at the other end; what flies past is only rough.
+    const { jump } = this;
+    const at = jump
+      ? { x: jump.to.x, y: jump.to.y - this.h * 0.2 }
+      : {
+          x: this.cam.x + this.w / 2,
+          // What comes next on the ride is further up.
+          y: this.cam.y + this.h * (this.ride.aboard ? -0.4 : 0.5),
+        };
+    if (jump && !jump.path) {
+      const from = this.cam;
+      const to = { x: jump.to.x - this.w / 2, y: jump.to.y - this.h * 0.7 };
+      const far = Math.hypot(to.x - from.x, to.y - from.y);
+      // Only what is seen of the way.
+      const u = Math.min(0.5, NEAR / (far || 1));
+      const x = (to.x - from.x) * u;
+      const y = (to.y - from.y) * u;
+      const ends = [
+        [from, { x: from.x + x, y: from.y + y }],
+        [to, { x: to.x - x, y: to.y - y }],
+      ] as const;
+      this.terrain.sketch(ends, this.w, this.h);
     }
-    const rest = (near.now * size) / scale;
-    near.rest = rest;
-    this.canvas.style.transform = rest > 1.001 ? `scale(${rest})` : '';
-    this.events.zoomed?.((scale * rest) / (window.devicePixelRatio || 1));
+    this.terrain.look(at.x, at.y);
+    this.prepareArt();
   }
 
   resize() {
-    const ratio = window.devicePixelRatio || 1;
-    const { box, canvas } = this;
-    [box.w, box.h] = [canvas.clientWidth, canvas.clientHeight];
-    const w = Math.max(1, Math.round(box.w * ratio));
-    const h = Math.max(1, Math.round(box.h * ratio));
-    const scale = Math.max(1, Math.floor(this.near.now * this.size + 0.001));
-    // Zoomed, the text over it would not be readable with only one.
-    const least = scale === this.size ? 1 : 2;
-    const fine = Math.min(scale, Math.max(least, this.pace.finest));
-    this.near.size = scale;
-    this.sharp = fine / scale;
-    this.w = Math.ceil(w / scale);
-    this.h = Math.ceil(h / scale);
-    // As many screen pixels as there are; the art is `scale` of them wide.
-    // Slow devices draw fewer, and the page stretches them.
-    this.canvas.width = this.w * fine;
-    this.canvas.height = this.h * fine;
-    this.g.setTransform(fine, 0, 0, fine, 0, 0);
-    this.g.imageSmoothingEnabled = false;
-    this.pen.fine = fine;
-    // Hearts, signs and the shop stay as they are: `view` is their picture.
-    this.view.w = Math.ceil(w / this.size);
-    this.view.h = Math.ceil(h / this.size);
-    this.surface.resize(this.w, this.view);
+    const { w, h } = this;
+    this.w = this.screen.w;
+    this.h = this.screen.h;
+    // What is in the middle stays there.
+    this.cam.x += (w - this.w) / 2;
+    this.cam.y += (h - this.h) * (this.h > this.w ? 0.6 : 0.72);
+    this.surface.resize(this.w, this.screen.view);
     this.darkness.resize(this.w, this.h);
-    return this.size / ratio;
   }
 
   /** Of the picture, in the game's own pixels. */
@@ -1322,15 +1224,7 @@ export class Game {
   private readonly warming = this.warm();
   private *warm() {
     const pen = new Pen(context(makeCanvas(1, 1)));
-    for (const { region } of this.machines)
-      yield region.machine(pen, {
-        t: 0,
-        run: 1e6,
-        count: 1,
-        beat: 0,
-        dx: 0,
-        dy: 0,
-      });
+    for (const { region } of this.machines) yield drawMachine(pen, region.id);
     for (const kind of Object.keys(exhibits) as HallKind[])
       for (const e of exhibits[kind])
         yield drawExhibit(pen, kind, e, 0, 0, 0, false, 0);
@@ -1600,7 +1494,17 @@ export class Game {
     return this.tile(this.me.x, y) === Tile.ladder;
   }
 
-  private step() {
+  step() {
+    this.between.note(
+      [this.me, this.cam, this.bot],
+      this.foes,
+      this.pets,
+      this.bits,
+      this.shots,
+      this.platforms,
+      this.fight && [this.fight],
+      this.riding ? [this.ride] : undefined
+    );
     this.ticks++;
     const t = this.ticks / 60;
     const { me } = this;
@@ -1702,7 +1606,7 @@ export class Game {
     const eye = this.tour ?? { x: me.x, y: me.y - 8 };
     const dark: Rgb =
       eye.y < GROUND
-        ? [0.8, 0.75, 0.8]
+        ? this.surface.dusk
         : this.regionAt(eye.x / T, eye.y / T).dark;
     for (let i = 0; i < 3; i++)
       this.ambient[i] += (dark[i] - this.ambient[i]) * 0.04;
@@ -2764,10 +2668,10 @@ export class Game {
     const { market } = this;
     if (!market?.ready) return;
     const at = market.under(
-      x * this.view.w,
-      y * this.view.h,
-      this.view.w,
-      this.view.h
+      x * this.screen.view.w,
+      y * this.screen.view.h,
+      this.screen.view.w,
+      this.screen.view.h
     );
     if (at === undefined) return;
     if (at === 'leave') this.trade('read');
@@ -3535,6 +3439,7 @@ export class Game {
       }
     }
     if (
+      !this.fight &&
       this.machines.some(
         (m) => Math.abs(me.x - m.pad) < 10 && Math.abs(me.y - m.y) < 6
       )
@@ -4217,13 +4122,20 @@ export class Game {
 
   // --- Drawing -----------------------------------------------------------
 
-  private draw() {
+  draw(ahead: number) {
+    // From here on the tick under way counts as not over yet.
+    this.ahead = ahead - 1;
+    this.between.draw(ahead, () => this.picture());
+    this.ahead = 0;
+    this.events.drawn?.();
+  }
+
+  private picture() {
     const { g, pen, w, h, me, art, world } = this;
-    const t = this.ticks / 60;
+    const { t } = this;
     if (this.play?.inside) {
       this.drawChamber(this.play);
       this.drawAbove(0, 0);
-      this.events.drawn?.();
       return;
     }
     const wobble = this.shake > 0 ? this.shake : 0;
@@ -4274,7 +4186,7 @@ export class Game {
       const jolt = m.since < 0.4 && !this.calm ? Math.sin(m.since * 60) : 0;
       this.yielding(this.gone(m.x, m.y, 0), () =>
         pen.at(m.x - x + jolt, m.y - y, () =>
-          m.region.machine(pen, {
+          drawMachine(pen, m.region.id, {
             t,
             run: m.since,
             count: m.count,
@@ -4295,7 +4207,7 @@ export class Game {
     if (y < GROUND)
       pen.at(this.ex - x, GROUND - y, () =>
         this.surface.camp(pen, art, t, {
-          goods: wares.map(({ item }) => !this.has(item)),
+          goods: goodsLeft(this.save),
           mail: this.flag.up,
           touch: this.touch,
           pad: this.pad,
@@ -4476,14 +4388,7 @@ export class Game {
       });
     }
 
-    const lamp = this.has('lamp');
-    lights.push({
-      x: me.x,
-      y: me.y - 10,
-      r: lamp ? 215 : 105,
-      color: [255, 226, 176],
-      power: lamp ? 0.95 : 0.7,
-    });
+    lights.push(lampAt(me, this.has('lamp')));
     if (this.tour)
       lights.push({
         x: x + w / 2,
@@ -4500,7 +4405,6 @@ export class Game {
       this.drawMark(x, y);
     }
     this.drawAbove(x, y);
-    this.events.drawn?.();
   }
 
   /** A machine that the big drill went through. */
@@ -4519,7 +4423,7 @@ export class Game {
         'the drill',
         aside(pen, 'game', () =>
           pen.at(PW / 2, PH, () =>
-            m.region.machine(pen, {
+            drawMachine(pen, m.region.id, {
               t,
               run: m.since,
               count: m.count,
@@ -4541,7 +4445,8 @@ export class Game {
 
   /** Streaks along the way of a trip, which also hide the part left out. */
   private smear(jump: Jump) {
-    const { g, canvas, trail } = this;
+    const { g, trail } = this;
+    const { canvas } = this.screen;
     const { fine } = this.pen;
     const { vx, vy, path } = jump;
     const speed = Math.hypot(vx, vy);
@@ -4890,7 +4795,7 @@ export class Game {
       // Beats like a heart, about once a second.
       g.globalAlpha = this.calm
         ? 0.8
-        : 0.7 + 0.3 * Math.sin((this.ticks / 60) * Math.PI * 2);
+        : 0.7 + 0.3 * Math.sin(this.t * Math.PI * 2);
       g.drawImage(this.edge, 0, 0);
     }
     g.restore();
@@ -4898,24 +4803,12 @@ export class Game {
 
   /** Banner, hearts and speech: not touched by the dark. */
   private drawAbove(x: number, y: number) {
-    const { g, pen, canvas, near, view, size: whole } = this;
-    const size = whole * this.sharp;
-    const world = { w: this.w, h: this.h, fine: pen.fine };
-    // Goes by the page, however near the world is.
-    const by = size / near.rest;
-    const aside = (1 - 1 / near.rest) / 2;
-    g.save();
-    g.setTransform(by, 0, 0, by, canvas.width * aside, canvas.height * aside);
-    pen.fine = size;
-    Object.assign(this, view);
-    this.drawOver(
-      (this.me.x - x) * (world.fine / by) - (canvas.width * aside) / by,
-      (this.me.y - y) * (world.fine / by) - (canvas.height * aside) / by
-    );
-    g.restore();
-    pen.fine = world.fine;
-    this.w = world.w;
-    this.h = world.h;
+    const { w, h, me, screen } = this;
+    screen.over((at) => {
+      Object.assign(this, screen.view);
+      this.drawOver(...at(me.x - x, me.y - y));
+      Object.assign(this, { w, h });
+    });
     if (this.door && this.door.t > INTO)
       this.pinhole(
         Math.abs(this.door.t - INTO - SHUT) / SHUT,

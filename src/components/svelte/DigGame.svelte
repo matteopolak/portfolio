@@ -3,6 +3,8 @@
   import { onMount } from 'svelte';
   import { fade, scale } from 'svelte/transition';
   import type { Game } from '../../game/game.ts';
+  import type { HallKind } from '../../game/generate.ts';
+  import type { Title } from '../../game/title.ts';
   import type { Action, Save } from '../../game/state.ts';
   import { watchPad } from '../../game/gamepad.ts';
   import { direction } from '../../game/menu.ts';
@@ -29,7 +31,17 @@
 
   let canvas: HTMLCanvasElement;
   let game: Game | undefined;
+  /** The surface alone, until the game is there. */
+  let front: Title | undefined;
+  /** The surface can be seen. */
   let ready = $state(false);
+  /** What is to happen once the game has loaded, if it was asked for sooner. */
+  let wish = $state<() => void>();
+  /** How much of it is here, and how much the drill shows of that. */
+  let here = 0;
+  let dug = 0;
+  let percent = $state(0);
+  let digger = $state<HTMLCanvasElement>();
   let open = $state(false);
   let entry = $state('');
   let map = $state<ReturnType<Game['map']>>();
@@ -116,7 +128,11 @@
 
   /** The links and the button hang in the sky, under the name. */
   function drawn() {
-    if (!game) return;
+    if (!game) {
+      if (front) hang(front.end);
+      if (wish) dig?.();
+      return;
+    }
     waiting = game.waiting;
     shopping = game.shopping;
     riding = game.riding;
@@ -128,8 +144,21 @@
     }
     const { x, y } = game.title;
     sky = !game.shopping && y > -0.1 && y < 1.1 && x > -0.3 && x < 1.3;
-    if (sky)
-      title.style.transform = `translate(calc(${x * game.box.w}px - 50%), ${y * game.box.h}px)`;
+    if (sky) hang({ x, y });
+  }
+
+  function hang({ x, y }: { x: number; y: number }) {
+    const { w, h } = front!.screen.box;
+    title.style.transform = `translate(calc(${x * w}px - 50%), ${y * h}px)`;
+  }
+
+  /** Draws the drill a little further. */
+  let dig: (() => void) | undefined;
+
+  /** Now, or as soon as the game has loaded. */
+  function soon(act: () => void) {
+    if (game) act();
+    else wish = act;
   }
 
   /** Keys go to the game again, also after a button that is gone now. */
@@ -147,9 +176,11 @@
   }
 
   function start() {
-    game?.begin();
+    soon(() => game?.begin());
     refocus();
   }
+
+  const visit = (kind: HallKind) => soon(() => game?.visit(kind));
 
   /** He takes the book out first, if he can. */
   function take(id = '') {
@@ -167,6 +198,7 @@
     }
     entry = id;
     open = true;
+    if (front) front.paused = true;
     if (game) {
       game.paused = true;
       game.releaseAll();
@@ -176,6 +208,7 @@
 
   function close() {
     open = false;
+    if (front) front.paused = false;
     if (game) {
       game.paused = false;
       game.shut();
@@ -207,8 +240,7 @@
     // Escape makes some pages take the keys away from a frame inside them.
     if (event.code === 'Escape') refocus();
     if (game && event.isTrusted) game.pad = false;
-    if (!game || open || map || event.ctrlKey || event.metaKey || event.altKey)
-      return;
+    if (open || map || event.ctrlKey || event.metaKey || event.altKey) return;
     const { target } = event;
     // Links and buttons keep their own keys.
     if (
@@ -217,6 +249,11 @@
       ['Space', 'Enter'].includes(event.code)
     )
       return;
+    if (!game) {
+      if (!ready || !down || !['Space', 'Enter'].includes(event.code)) return;
+      event.preventDefault();
+      return start();
+    }
     if (game.play) return playing(event, down);
     if (game.shopping) return choosing(event, down);
     if (down && !event.repeat && event.code === 'KeyL') return take();
@@ -291,8 +328,8 @@
     if (game) game.sound.muted = muted;
   }
 
-  /** Set once the game's code is here: a new cave, from what was saved. */
-  let begin: ((stored?: Partial<Save>) => Promise<void>) | undefined;
+  /** Set once the game's code is here: a new cave, and nothing in the bag. */
+  let restart: (() => void) | undefined;
 
   onMount(() => {
     let gone = false;
@@ -303,16 +340,69 @@
     // The painter gets going while the game is still on its way.
     openStudio();
     const boot = async () => {
-      const [{ Game }] = await Promise.all([
-        import('../../game/game.ts'),
-        document.fonts.load('10px "Dig Text"'),
-        document.fonts.load('20px "Dig Head"'),
-      ]);
+      const [{ Screen }, { Title }, { drawDigging, DIG_W, DIG_H }, { Pen }] =
+        await Promise.all([
+          import('../../game/screen.ts'),
+          import('../../game/title.ts'),
+          import('../../game/digging.ts'),
+          import('../../game/pix.ts'),
+          document.fonts.load('10px "Dig Text"'),
+          document.fonts.load('20px "Dig Head"'),
+        ]);
       if (gone) return;
-      begin = async (stored) => {
-        game?.stop();
+      const screen = new Screen(canvas);
+      signal.addEventListener('abort', () => screen.stop());
+      screen.zoomed = (size) => (big = size);
+      const resize = () => {
+        screen.resize();
+        const size = screen.px;
+        big = size * screen.zoom;
+        // The book uses the same pixels, a little smaller on big screens.
+        const ratio = window.devicePixelRatio || 1;
+        px = Math.max(1, Math.round(Math.min(size, 2) * ratio)) / ratio;
+      };
+      // An empty or older save gets what it lacks.
+      const { newSave } = await import('../../game/state.ts');
+      const first = { ...newSave(), ...read() };
+      const surface = new Title(screen, name, first, drawn);
+      surface.touch = touch;
+      front = surface;
+      let pen: InstanceType<typeof Pen> | undefined;
+      dig = () => {
+        if (!digger) return;
+        if (pen?.g.canvas !== digger) {
+          const ratio = Math.max(1, Math.round(big * window.devicePixelRatio));
+          digger.width = DIG_W * ratio;
+          digger.height = DIG_H * ratio;
+          const g = digger.getContext('2d')!;
+          g.scale(ratio, ratio);
+          g.imageSmoothingEnabled = false;
+          pen = new Pen(g);
+          pen.fine = ratio;
+        }
+        // Crawls on between two parts, but never says more than nearly that.
+        dug += (Math.min(1, here + 0.1) - dug) * 0.02;
+        percent = Math.floor(dug * 100);
+        drawDigging(pen, dug, surface.ticks / 60, surface.still);
+      };
+      await surface.prepare();
+      if (gone) return;
+      // Not sooner, or it would take a slow connection away from the surface.
+      const rest = import('../../game/load.ts').then(({ loadGame }) =>
+        loadGame((share) => (here = share))
+      );
+      resize();
+      screen.show(surface);
+      window.addEventListener('resize', resize, { signal });
+      ready = true;
+      document.documentElement.classList.add('digging');
+      follow();
+
+      const Game = await rest;
+      if (gone) return;
+      const begin = async (stored: Save, title?: Title) => {
         const next = new Game(
-          canvas,
+          screen,
           name,
           {
             save(next) {
@@ -335,36 +425,25 @@
               if (!on) refocus();
             },
             drawn,
-            zoomed(size) {
-              big = size;
-            },
           },
-          stored
+          stored,
+          title
         );
-        game = next;
         next.touch = touch;
         next.sound.muted = muted;
-        save = next.save;
         await next.prepare();
-        if (gone || game !== next) return;
-        next.start();
+        if (gone) return;
+        game?.close();
+        game = next;
+        save = next.save;
+        next.paused = open;
+        screen.show(next);
         if (import.meta.env.DEV) Object.assign(window, { dig: next });
       };
-      const resize = () => {
-        if (!game) return;
-        const size = game.resize();
-        big = size * game.zoom;
-        // The book uses the same pixels, a little smaller on big screens.
-        const ratio = window.devicePixelRatio || 1;
-        px = Math.max(1, Math.round(Math.min(size, 2) * ratio)) / ratio;
-      };
-      await begin(read());
-      if (gone) return;
-      resize();
-      window.addEventListener('resize', resize, { signal });
-      ready = true;
-      document.documentElement.classList.add('digging');
-      follow();
+      await begin(first, surface);
+      restart = () => void begin(newSave());
+      wish?.();
+      wish = undefined;
       sketch = (await import('../../game/sketch.ts')).drawSketch;
     };
     void boot();
@@ -426,7 +505,7 @@
             digs = false;
             game.steer(0, 0);
             game.digAt(...place(event), false);
-            pinch = { far: apart(), zoom: game.zoom };
+            pinch = { far: apart(), zoom: game.screen.zoom };
             return;
           }
           const corner = home?.getBoundingClientRect();
@@ -470,7 +549,8 @@
         const finger = fingers.get(event.pointerId);
         if (finger) [finger.x, finger.y] = [event.clientX, event.clientY];
         if (pinch) {
-          if (fingers.size > 1) game.zoom = (pinch.zoom * apart()) / pinch.far;
+          if (fingers.size > 1)
+            game.screen.zoom = (pinch.zoom * apart()) / pinch.far;
           return;
         }
         if (walk?.id === event.pointerId) return walkTo(event);
@@ -512,7 +592,7 @@
         (event) => {
           fingers.delete(event.pointerId);
           if (pinch) {
-            game?.settle();
+            game?.screen.settle();
             // The other finger has to go up as well.
             if (!fingers.size) pinch = undefined;
             return lift();
@@ -564,7 +644,7 @@
     return () => {
       gone = true;
       abort.abort();
-      game?.stop();
+      game?.close();
       document.documentElement.classList.remove('digging');
     };
   });
@@ -775,7 +855,7 @@
           if (!ready || event.metaKey || event.ctrlKey || event.shiftKey)
             return;
           event.preventDefault();
-          game?.visit('projects');
+          visit('projects');
         }}>projects</a
       >
       <a href="/resume.pdf">résumé</a>
@@ -796,7 +876,15 @@
         </li>
       {/each}
     </ul>
-    {#if ready && waiting}
+    {#if wish}
+      <canvas
+        class="digger"
+        bind:this={digger}
+        aria-label={`Loading the cave: ${percent}%`}
+        in:scale={{ duration: 220, start: 0.4, delay: 120 }}
+        out:scale={{ duration: 180, start: 0.4 }}
+      ></canvas>
+    {:else if ready && waiting}
       <button
         type="button"
         class="play"
@@ -930,7 +1018,7 @@
         // Nothing was kept.
       }
       fold();
-      void begin?.();
+      restart?.();
     }}
   />
 {/if}
@@ -969,14 +1057,28 @@
       calc(var(--px) * 10) / calc(var(--px) * 13) 'Dig Text',
       monospace;
     font-synthesis: none;
+    /* The sky of the game, for until it is there: `--art` is one pixel of it. */
+    --art: var(--size, 3px);
+    --floor: 76%;
+    --sky: calc(var(--floor) - var(--art) * 210);
     background: linear-gradient(
-      #2b2c62 20%,
-      #5a4a8c 20% 42%,
-      #8a5a98 42% 58%,
-      #c46c8e 58% 70%,
-      #ee8c74 70% 80%,
-      #3b2230 80%
+      #2b2c62 calc(var(--sky) + var(--art) * 70),
+      #3b3a78 0 calc(var(--sky) + var(--art) * 104),
+      #5a4a8c 0 calc(var(--sky) + var(--art) * 132),
+      #8a5a98 0 calc(var(--sky) + var(--art) * 158),
+      #c46c8e 0 calc(var(--sky) + var(--art) * 184),
+      #ee8c74 0 var(--floor),
+      #6fae4a 0 calc(var(--floor) + var(--art) * 3),
+      #4a2e2a 0
     );
+  }
+  .dig:not(.ready) {
+    --big: var(--art) !important;
+  }
+  @media (orientation: portrait) {
+    .dig {
+      --floor: 62%;
+    }
   }
   .dig > canvas {
     display: block;
@@ -987,14 +1089,24 @@
   }
   h1 {
     position: absolute;
-    top: 24%;
+    top: calc(
+      var(--floor) - var(--art) * (var(--top, 186) + var(--scale, 3) * 3)
+    );
     left: 0;
     width: 100%;
     margin: 0;
     font:
-      calc(56px * 2 / 3 * 1.5) / 1 'Dig Head',
+      calc(var(--art) * 18.6667 * var(--scale, 3)) / 1 'Dig Head',
       monospace;
     color: #fff4dc;
+    text-shadow:
+      var(--art) 0 0 #17111f,
+      calc(var(--art) * -1) 0 0 #17111f,
+      0 calc(var(--art) * -1) 0 #17111f,
+      0 var(--art) 0 #3b2350,
+      0 calc(var(--art) * 2) 0 #3b2350,
+      0 calc(var(--art) * 3) 0 #3b2350,
+      0 calc(var(--art) * 4) 0 #17111f;
     text-align: center;
     pointer-events: none;
   }
@@ -1007,7 +1119,9 @@
   }
   .title {
     position: absolute;
-    top: calc(24% + 90px);
+    top: calc(
+      var(--floor) - var(--art) * (var(--top, 186) - var(--scale, 3) * 10 - 32)
+    );
     left: 50%;
     width: max-content;
     transform: translateX(-50%);
@@ -1261,6 +1375,11 @@
     background: rgb(255 255 255 / 0.4);
     transform: translateX(-300%) skewX(-20deg);
     animation: gleam 3.2s linear infinite;
+  }
+  .digger {
+    width: calc(var(--big) * 132);
+    height: calc(var(--big) * 42);
+    image-rendering: pixelated;
   }
   .play:hover {
     background: #4fb062;

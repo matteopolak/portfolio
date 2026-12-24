@@ -1,5 +1,6 @@
 /* Pictures of the regions for the log book: ink until visited, then colour. */
 import { BAYER, context, makeCanvas, Pen, random, rgb } from './pix.ts';
+import { drawMachine } from './machinery.ts';
 import { regionById } from './regions.ts';
 import { texture } from './textures.ts';
 import { walls } from './walls.ts';
@@ -47,7 +48,7 @@ export function drawSketch(
   walls[id](new Pen(context(scene)), random(seed), 304);
   g.drawImage(scene, 0, 0, 640, 224, 0, 0, 640, 224);
   pen.at(x0 + SKETCH_W / 2, 224, () =>
-    region.machine(pen, {
+    drawMachine(pen, id, {
       t,
       run: seen ? 3 : 1e6,
       count: 1,

@@ -51,3 +51,7 @@ export const wares: readonly { item: Fixture; price: number }[] = [
   { item: 'paint', price: 60 },
   { item: 'bombs', price: 75 },
 ];
+
+/** For each of the wares, whether it is still on the shelf. */
+export const goodsLeft = (save: { items: readonly string[] }) =>
+  wares.map(({ item }) => !save.items.includes(item));

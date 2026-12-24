@@ -1,4 +1,5 @@
 /* Everything that is thrown or fired, by the hero and at him. */
+import { both, limb, mould, outline, oval, ramps, slab } from './mould.ts';
 import { art, fire, K } from './parts.ts';
 import type { Pen } from './pix.ts';
 
@@ -143,13 +144,23 @@ const letter = art(14, 11, 7, 5.5, (p) => {
   p.line(11, 2, 7, 6, '#c8604a');
   p.rect(6, 5, 2, 2, '#e23d3d');
 });
-const fork = art(23, 9, 12, 4.5, (p) => {
-  p.rect(0, 3, 16, 3, K);
-  p.rect(1, 4, 15, 1, '#ffb070');
-  p.rect(14, 0, 9, 9, K);
-  for (const y of [1, 4, 7])
-    p.rect(15, y, 7, 1, y === 4 ? '#ffffff' : '#ffd080');
-  p.rect(15, 1, 1, 7, '#ff8a4a');
+/** Thrown by the daemon: small ones of its own trident. */
+const fork = art(34, 17, 19, 8.5, (p) => {
+  mould(p, slab(1, 7, 20, 3.4, 1), ramps.wood, 2);
+  mould(p, slab(17, 2, 4, 13, 1), ramps.brass, 2);
+  for (const y of [3, 8.5, 14])
+    mould(
+      p,
+      outline([
+        [19, y - 1.5],
+        [26, y - 2],
+        [33, y],
+        [26, y + 2],
+        [19, y + 1.5],
+      ]),
+      ramps.steel,
+      2
+    );
 });
 const egg = art(11, 13, 5.5, 7, (p) => {
   p.ellipse(5.5, 6.5, 5.5, 6.5, K);
@@ -162,32 +173,35 @@ const egg = art(11, 13, 5.5, 7, (p) => {
   ])
     p.rect(x, y, 2, 1, '#6a8a34');
 });
-const skull = art(14, 14, 7, 7, (p) => {
-  p.round(0, 0, 14, 11, 5, K);
-  p.round(3, 8, 8, 6, 1, K);
-  p.round(1, 1, 12, 9, 4, '#f4ecd8');
-  p.rect(4, 9, 6, 4, '#d8ccb0');
-  for (const x of [3, 8]) p.rect(x, 4, 3, 4, '#c8201c');
-  for (const x of [5, 7, 9]) p.rect(x, 10, 1, 3, K);
+const skull = art(24, 24, 12, 13, (p) => {
+  const { cream, slate } = ramps;
+  for (const way of [-1, 1])
+    mould(p, limb([12 + way * 6, 8], [12 + way * 10, 2], 2.6, 0.8), slate, 2);
+  mould(p, slab(7, 14, 10, 8, 2), cream, 3, K, -0.8);
+  mould(p, oval(12, 11, 8.5, 7.5), cream, 6);
+  for (const x of [6, 13]) {
+    p.round(x, 9, 5, 5, 2, K);
+    p.rect(x + 1, 10, 3, 3, '#ff5a2c');
+    p.rect(x + 2, 11, 1, 1, '#fff4b0');
+  }
+  p.rect(11, 14, 2, 2, K);
+  for (const x of [9, 11.5, 14]) p.rect(x, 17, 1, 5, K);
 });
-const chevron = (mid: string, light: string) =>
-  art(15, 17, 7.5, 8.5, (p) => {
-    for (const [out, c] of [
-      [3, K],
-      [0, mid],
-    ] as const)
-      for (let k = -7; k <= 7; k++)
-        for (const x of [2, 7])
-          p.rect(
-            x + Math.round((7 - Math.abs(k)) * 0.6) - (out ? 1 : 0),
-            8 + k - (out ? 1 : 0),
-            out ? 5 : 3,
-            out ? 3 : 1,
-            c
-          );
-    for (const x of [6, 11]) p.rect(x, 7, 1, 3, light);
-  });
-const chevrons = [chevron('#3cae5c', '#c8ffb8'), chevron('#d8443c', '#ffd0c0')];
+/** Thrown by the merge conflict: `>>`. */
+const chevrons = [ramps.green, ramps.red].map((ramp) =>
+  art(26, 24, 14, 12, (p) => {
+    for (const x of [2, 11])
+      mould(
+        p,
+        both(
+          limb([x + 1.5, 3], [x + 10, 12], 2.8),
+          limb([x + 1.5, 21], [x + 10, 12], 2.8)
+        ),
+        ramp,
+        3
+      );
+  })
+);
 
 export function drawShot(p: Pen, s: Shot, x: number, y: number) {
   const { t } = s;

@@ -4,7 +4,22 @@
  */
 import { lairs, type Lair, type Place } from './generate.ts';
 import { art, fire, K, CREAM } from './parts.ts';
-import { hash, T, type Pen } from './pix.ts';
+import {
+  both,
+  dots,
+  limb,
+  mould,
+  outline,
+  oval,
+  ramps,
+  rivet,
+  slab,
+  TURN,
+  type Point,
+  type Ramp,
+  type Shape,
+} from './mould.ts';
+import { BAYER, hash, T, type Pen } from './pix.ts';
 import { regionById } from './regions.ts';
 import { pipe, valve, gauge, pillar } from './scenery.ts';
 import type { Region } from './types.ts';
@@ -29,108 +44,316 @@ const base = {
   square: true,
   gimmick: 'ledge' as const,
   signs: [],
-  machine: () => {},
   output: { glyphs: [], color: CREAM },
 };
 
-/** Racks with little lights, and holes something has eaten into them. */
+/** The gate or the boss stands here in every scene; ledges hang over these. */
+const MID = 304;
+const LEDGES = [MID - 168, MID + 168];
+const stone: Record<Lair, Ramp> = {
+  bug: ['#7a5a72', '#594256', '#413042', '#2f2233', '#211826', '#150f19'],
+  leak: ['#5a909c', '#3c6c7c', '#28505f', '#1b3a49', '#122a38', '#0a1a24'],
+  daemon: ['#7c5262', '#593a4a', '#402838', '#2d1a29', '#1f111d', '#130a12'],
+};
+
+/** A beam under a ledge, on two carved brackets. */
+function ledges(p: Pen, ramp: Ramp) {
+  for (const x of LEDGES) {
+    for (const side of [-1, 1])
+      mould(
+        p,
+        outline([
+          [x + side * 50, 184],
+          [x + side * 34, 184],
+          [x + side * 38, 196],
+          [x + side * 46, 206],
+          [x + side * 50, 208],
+        ]),
+        ramp,
+        5,
+        ramp[5],
+        0.4
+      );
+    mould(p, slab(x - 56, 180, 112, 8, 2), ramp, 4, ramp[5], 0.8);
+    for (let k = -3; k <= 3; k++) rivet(p, x + k * 15 - 1, 182, ramp);
+  }
+}
+
+/** Racks with little lights, and one that something has eaten its way out of. */
 function racks(p: Pen, r: () => number) {
-  for (let i = 0; i < 9; i++) {
-    const x = 10 + i * 72;
-    p.box(x, 58, 48, 166, '#241c30', '#120c1a', '#3a3048', '#181020');
-    for (let y = 66; y < 214; y += 15) {
-      p.box(x + 4, y, 40, 12, '#32283f', '#120c1a', '#473a58');
-      for (let k = 0; k < 6; k++)
-        p.rect(
-          x + 8 + k * 4,
-          y + 5,
-          2,
-          2,
-          r() < 0.3 ? '#e0584a' : r() < 0.5 ? '#5ec26a' : '#4a3e5c'
-        );
-      p.rect(x + 34, y + 4, 7, 4, '#1c1426');
-    }
-    for (let k = 0; k < 2; k++) {
-      const [hx, hy, hr] = [x + 6 + r() * 34, 80 + r() * 120, 5 + r() * 8];
-      p.disc(hx, hy, hr + 1, '#120c1a');
-      p.disc(hx, hy, hr, '#0c0812');
-      for (let a = 0; a < 7; a++)
-        p.disc(hx + Math.cos(a) * hr, hy + Math.sin(a) * hr, 2, '#0c0812');
-    }
-  }
-  // Cobwebs between them, and cables that hang down.
-  for (let i = 0; i < 8; i++) {
-    const x = 58 + i * 72;
-    for (let k = 0; k < 4; k++)
-      p.cable(x, 60 + k * 9, x + 24, 60 + k * 9, 3 + k, '#4a4058');
-    p.line(x, 60, x + 12, 104, '#4a4058');
-    p.line(x + 24, 60, x + 12, 104, '#4a4058');
-  }
-  for (let i = 0; i < 12; i++)
-    p.cable(r() * 640, 32, r() * 640, 32, 12 + r() * 22, '#1a1222', 2);
-}
-
-/** Pipes that have had enough. */
-function pipes(p: Pen, r: () => number) {
-  const tones = ['#0e2a38', '#1c4a5c', '#6ab0bc'] as const;
+  const ramp = stone.bug;
+  const { slate, steel } = ramps;
+  const wide = 66;
   for (let i = 0; i < 7; i++) {
-    const x = 40 + i * 92;
-    p.box(x, 78, 58, 120, '#123040', '#081820', '#2a5a6c', '#0c2430');
-    // Memory, all of it in use.
-    for (let y = 0; y < 9; y++)
-      for (let k = 0; k < 6; k++)
-        p.box(
-          x + 5 + k * 8,
-          84 + y * 12,
-          7,
-          9,
-          r() < 0.86 ? '#2a8ca8' : '#163c4c',
-          '#081820',
-          '#5ac0d8'
+    const x = MID - 288 + i * 84;
+    mould(p, slab(x, 52, wide, 172, 4), ramp, 5, ramp[5]);
+    p.round(x + 5, 60, wide - 10, 156, 2, ramp[5]);
+    for (let y = 63; y < 212; y += 18) {
+      mould(p, slab(x + 7, y, wide - 14, 15, 2), ramp, 3, null, 0.2);
+      // Slots for the air, two handles, and lights: mostly red.
+      for (let k = 0; k < 7; k++) p.rect(x + 12 + k * 4, y + 5, 2, 6, ramp[5]);
+      for (let k = 0; k < 3; k++)
+        p.rect(
+          x + 43 + k * 5,
+          y + 6,
+          2,
+          2,
+          r() < 0.35 ? '#d8544a' : r() < 0.4 ? '#58a868' : ramp[4]
         );
-  }
-  for (const [y, w] of [
-    [44, 12],
-    [66, 7],
-    [204, 9],
-  ])
-    pipe(p, 0, y, 640, w, tones);
-  for (let i = 0; i < 9; i++) {
-    const x = 20 + i * 72 + r() * 20;
-    pipe(p, x, 40, 174, 6, tones, true);
-    if (i % 3 === 0) valve(p, x, 120 + r() * 40, '#b8443c', '#ff9a80');
-    if (i % 3 === 1) gauge(p, x, 110 + r() * 40, 0.95);
-    for (let k = 0; k < 14; k++)
-      p.rect(x + 4 + hash(i, k) * 3, 70 + k * 9, 2, 3 + r() * 5, '#4ac8e8');
-  }
-}
-
-/** Under the terminal: pillars, chains, and candles that never go out. */
-function shrine(p: Pen, r: () => number) {
-  for (let i = 0; i < 5; i++) {
-    const x = 64 + i * 128;
-    p.ellipse(x + 64, 150, 40, 84, '#1c0c1a');
-    p.ellipse(x + 64, 150, 36, 80, '#2c1022');
-    p.ellipse(x + 64, 160, 26, 62, '#4a1626');
-    p.ellipse(x + 64, 170, 15, 42, '#7a2a2a');
-    pillar(p, x, 34, 224, 26, ['#1c121e', '#32202f', '#5a3c4c'], i);
-  }
-  for (let i = 0; i < 14; i++) {
-    const x = 20 + i * 46 + r() * 14;
-    const long = 30 + r() * 60;
-    for (let y = 0; y < long; y += 6) {
-      p.round(x - 2, 30 + y, 5, 7, 2, '#120a14');
-      p.rect(x - 1, 32 + y, 3, 3, '#5a4454');
+      p.rect(x + 9, y + 4, 1, 7, ramp[0]);
+      p.rect(x + wide - 10, y + 4, 1, 7, ramp[0]);
+    }
+    if (i % 3 !== 1) continue;
+    // Sheet metal that is bent outwards around a hole.
+    const [cx, cy] = [x + wide / 2, i === 4 ? 108 : 132];
+    const rough = (grow: number) =>
+      outline(
+        Array.from({ length: 13 }, (_, k): Point => {
+          const a = (k / 13) * TURN;
+          const far = (k % 2 ? 17 : 24) + hash(i, k) * 5 + grow;
+          return [cx + Math.cos(a) * far, cy + Math.sin(a) * far * 1.15];
+        })
+      );
+    mould(p, rough(3), slate, 3, ramp[5], -1);
+    mould(p, rough(-3), [K, K, K, '#0e0814', '#160c1c', '#1e1228'], 9, K);
+    for (let k = 0; k < 5; k++) {
+      const [ax, bx] = [cx - 12 + k * 6, cx - 16 + k * 8];
+      p.cable(ax, cy - 14, bx, cy + 26 + (k % 3) * 9, 6, K, 3);
+      p.cable(
+        ax,
+        cy - 14,
+        bx,
+        cy + 26 + (k % 3) * 9,
+        6,
+        ['#8a3a44', '#3c6a72', '#8a6a3c'][k % 3]
+      );
     }
   }
-  for (let i = 0; i < 26; i++) {
-    const x = r() * 640;
-    const h = 5 + r() * 13;
-    p.box(x, 224 - h, 5, h + 1, '#d8c8a8', '#120a14', '#fff4dc');
-    p.rect(x + 2, 221 - h, 1, 3, '#ffc93d');
-    p.rect(x + 1, 219 - h, 3, 2, '#f07f2e');
-    p.rect(x + 2, 217 - h, 1, 2, '#ffe08a');
+  // A tray full of cables runs over all of them.
+  for (let k = 0; k < 5; k++)
+    for (let x = -10; x < 650; x += 80)
+      p.cable(
+        x,
+        34 + k * 2,
+        x + 80,
+        34 + k * 2,
+        5 + ((k * 3) % 5),
+        ramp[k % 3],
+        2
+      );
+  for (let x = 24; x < 640; x += 80)
+    mould(p, slab(x, 28, 7, 18, 2), steel, 3, ramp[5], -2.4);
+  // Webs in the corners between them.
+  for (const i of [0, 2, 5]) {
+    const x = MID - 222 + i * 84;
+    for (const [tx, ty] of [
+      [18, 0],
+      [15, 13],
+      [8, 24],
+      [0, 34],
+    ])
+      p.line(x, 54, x + tx, 54 + ty, ramp[1]);
+    for (let k = 1; k < 4; k++) {
+      p.line(x + k * 5, 54, x + k * 4, 54 + k * 3.6, ramp[1]);
+      p.line(x + k * 4, 54 + k * 3.6, x, 54 + k * 9, ramp[1]);
+    }
   }
+  ledges(p, ramp);
+}
+
+/** Tanks with memory in them, all of it in use, and pipes that have had enough. */
+function pipes(p: Pen, r: () => number) {
+  const ramp = stone.leak;
+  const tones = [ramp[5], ramp[3], ramp[0]] as const;
+  const { brass } = ramps;
+  pipe(p, 0, 48, 640, 13, tones);
+  pipe(p, 0, 206, 640, 9, tones);
+  for (const x of [52, 220, 388, 556]) {
+    pipe(p, x - 7, 40, 180, 14, tones, true);
+    for (const y of [74, 150])
+      mould(p, slab(x - 11, y, 22, 8, 2), ramp, 4, ramp[5], 0.6);
+    valve(p, x, 116, '#8a3c40', '#d88070');
+    // Where it leaks: a crack, and a thread of water.
+    p.line(x + 3, 160, x + 7, 166, K);
+    for (let k = 0; k < 8; k++)
+      p.rect(x + 6 + hash(x, k) * 2, 168 + k * 6, 2, 3 + r() * 3, '#3c9cb8');
+  }
+  for (const [i, x] of [MID - 168, MID, MID + 168, 0, 640].entries()) {
+    const half = i === 1 ? 52 : 42;
+    const low = i === 1 ? 206 : 172;
+    const top = i === 1 ? 66 : 74;
+    // Glass between two caps; the cells lie in what has leaked.
+    mould(p, slab(x - half, top, half * 2, low - top, 12), ramp, 14, ramp[5]);
+    p.round(x - half + 5, top + 14, half * 2 - 10, low - top - 28, 6, ramp[5]);
+    const level = top + 26;
+    p.round(x - half + 6, level, half * 2 - 12, low - level - 15, 5, '#17455a');
+    p.rect(x - half + 6, level, half * 2 - 12, 1, '#4aa4bc');
+    for (let y = level + 7; y < low - 26; y += 13)
+      for (let k = x - half + 10; k < x + half - 18; k += 14)
+        mould(
+          p,
+          slab(k, y, 11, 10, 2),
+          r() < 0.8
+            ? ['#8adcec', '#4aa8c0', '#2f86a0', '#22687f', '#184e62', '#103848']
+            : ramp,
+          3,
+          '#0e2e3e'
+        );
+    for (const k of [0, 1])
+      p.rect(
+        x - half + 10 + k * 4,
+        level + 5,
+        2 - k,
+        low - level - 32,
+        '#7ac4d4'
+      );
+    for (const y of [top - 3, low - 13]) {
+      mould(
+        p,
+        slab(x - half - 5, y, half * 2 + 10, 15, 4),
+        ramp,
+        6,
+        ramp[5],
+        0.7
+      );
+      for (let k = -3; k <= 3; k++)
+        rivet(p, x + k * (half / 3.4) - 1, y + 6, ramp);
+    }
+    gauge(p, x, top + 4, 0.95);
+    mould(p, slab(x - 13, top - 14, 26, 12, 3), brass, 5, ramp[5], -2);
+  }
+  ledges(p, ramp);
+}
+
+/** A pointed arch, as they have them in churches. */
+const arch = (x: number, top: number, low: number, half: number): Shape => ({
+  x: x - half,
+  y: top,
+  w: half * 2,
+  h: low - top,
+  has: (px, py) => {
+    if (py < top || py > low || Math.abs(px - x) > half) return false;
+    // Two circles, each around the foot of the other side.
+    const spring = top + half * 1.73;
+    return (
+      py > spring || Math.hypot(Math.abs(px - x) + half, py - spring) < half * 2
+    );
+  },
+});
+
+/** Coloured glass in lead, with a fire somewhere behind it. */
+function glass(p: Pen, x: number, top: number, low: number, half: number) {
+  const ramp = stone.daemon;
+  mould(p, arch(x, top - 12, low + 6, half + 10), ramp, 6, ramp[5], 0.3);
+  mould(p, arch(x, top - 3, low, half + 3), ramp, 3, ramp[5], -1);
+  const hole = arch(x, top, low, half);
+  const rose = top + half * 1.25;
+  const panes = ['#4a1430', '#64203a', '#3c1644', '#742c34', '#5a1c44'];
+  dots(p, x - half, top, half * 2, low - top, (a, b) => {
+    const [px, py] = [x - half + a + 0.5, top + b + 0.5];
+    if (!hole.has(px, py)) return null;
+    const [dx, dy] = [px - x, py - rose];
+    const far = Math.hypot(dx, dy);
+    const round = half * 0.62;
+    // The rose on top, diamonds below; lead between all of it.
+    const turn = ((Math.atan2(dy, dx) / TURN) * 8 + 8.5) % 1;
+    const petal = Math.floor((Math.atan2(dy, dx) / TURN) * 8 + 8.5) % 8;
+    const slant = (v: number) => (((v % 22) + 22) % 22) / 22;
+    const [u, v] = [slant(dx + dy * 0.62), slant(dx - dy * 0.62)];
+    const lead =
+      far < round + 1.5
+        ? Math.abs(far - round) < 1.5 ||
+          Math.abs(far - round * 0.36) < 0.8 ||
+          (far > round * 0.36 && Math.min(turn, 1 - turn) * far < 0.75)
+        : Math.min(u, 1 - u) < 0.045 || Math.min(v, 1 - v) < 0.045;
+    if (lead) return ramp[5];
+    if (far < round * 0.36) return '#d8743c';
+    if (far < round) return petal % 2 ? '#8c3034' : '#a84c34';
+    const cell =
+      Math.floor((dx + dy * 0.62) / 22) * 3 + Math.floor((dx - dy * 0.62) / 22);
+    // Warmer towards the bottom, where the fire is.
+    const heat = (py - rose) / (low - rose) - Math.abs(dx) / half / 2;
+    const grain = BAYER[(b % 4) * 4 + (a % 4)];
+    if (heat > 0.62 + grain * 0.3) return '#a84830';
+    if (heat > 0.3 + grain * 0.3) return '#7e3030';
+    return panes[Math.abs(cell) % panes.length];
+  });
+  mould(
+    p,
+    slab(x - half - 14, low + 1, half * 2 + 28, 8, 2),
+    ramp,
+    4,
+    ramp[5],
+    0.7
+  );
+}
+
+/** Candles that never go out, run into one lump of wax. */
+function candles(p: Pen, x: number, y: number, tall: readonly number[]) {
+  const wax: Ramp = [
+    '#e8dcc0',
+    '#c4b090',
+    '#a08a70',
+    '#7a6456',
+    '#584442',
+    '#3a2a30',
+  ];
+  mould(p, oval(x, y, tall.length * 4 + 3, 4), wax, 4, stone.daemon[5]);
+  tall.forEach((h, i) => {
+    const at = x + (i - (tall.length - 1) / 2) * 7;
+    mould(p, slab(at - 2.5, y - h, 5, h, 1), wax, 3, stone.daemon[5]);
+    p.disc(at, y - h - 4, 2.4, '#c8542c');
+    p.rect(at - 1, y - h - 7, 2, 5, '#ffb040');
+    p.rect(at - 1, y - h - 4, 2, 2, '#fff0b0');
+  });
+}
+
+/** Under the terminal: coloured windows, pillars, and candles. */
+function shrine(p: Pen) {
+  const ramp = stone.daemon;
+  glass(p, MID, 52, 182, 44);
+  for (const x of LEDGES) glass(p, x, 62, 160, 32);
+  // Half of one by either wall: the wall repeats after 640.
+  for (const x of [0, 640]) glass(p, x, 62, 160, 32);
+  for (const [i, x] of [52, 220, 388, 556].entries()) {
+    pillar(p, x, 34, 224, 28, [ramp[4], ramp[3], ramp[1]], i);
+    // A little horned skull watches from each of them.
+    for (const side of [-1, 1])
+      mould(
+        p,
+        limb([x + side * 6, 88], [x + side * 13, 78], 3, 0.8),
+        ramp,
+        2,
+        ramp[5]
+      );
+    mould(
+      p,
+      both(oval(x, 91, 9, 8), slab(x - 5, 94, 10, 9, 2)),
+      ramp,
+      5,
+      ramp[5],
+      1
+    );
+    for (const side of [-1, 1]) p.disc(x + side * 4, 92, 2, ramp[5]);
+    for (let k = -1; k <= 1; k++) p.rect(x + k * 3, 99, 1, 4, ramp[5]);
+  }
+  // Chains, from one pillar to the next.
+  for (const x of [52, 220, 388, 556, -116])
+    for (let k = 1; k < 24; k++) {
+      const u = k / 24;
+      const at = [x + u * 168, 40 + Math.sin(u * Math.PI) * 13];
+      if (k % 2) {
+        p.round(at[0] - 3, at[1] - 2, 7, 5, 2, ramp[5]);
+        p.rect(at[0] - 1, at[1], 3, 1, ramp[2]);
+      } else p.rect(at[0] - 3, at[1], 7, 2, ramp[2]);
+    }
+  ledges(p, ramp);
+  candles(p, 26, 223, [9, 15, 6]);
+  candles(p, 193, 223, [7, 12]);
+  candles(p, 247, 223, [14, 8, 11]);
+  candles(p, 361, 223, [10, 16, 7]);
+  candles(p, 415, 223, [12, 6]);
+  candles(p, 584, 223, [8, 14, 10]);
 }
 
 const homes: Record<Lair, Region> = {
