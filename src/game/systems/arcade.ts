@@ -17,6 +17,7 @@ import {
   aside,
   drawFate,
   drawWreck,
+  stiff,
   fallOf,
   lossOf,
   stands,
@@ -383,7 +384,8 @@ export class Arcade extends System {
           h: (chamber ? view.b : PH) - box.top,
         },
         this.ticks,
-        paint
+        paint,
+        { still: stiff(title, broken) }
       ),
       broken,
       box,
