@@ -181,7 +181,7 @@ export class Game implements Scene {
       this.combat.shots,
       this.cave.platforms,
       this.combat.fight && [this.combat.fight],
-      this.voyage.riding ? [this.voyage.ride] : undefined
+      ...(this.voyage.riding ? this.voyage.ride.movers : [])
     );
     this.ticks++;
     this.cave.tick();

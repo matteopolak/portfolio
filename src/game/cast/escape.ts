@@ -309,6 +309,12 @@ export class Ride {
   v = 0;
   private heat = 0;
   private turn = 0;
+  /** All that is fast enough to be shown in between two ticks. */
+  get movers(): Iterable<{ x: number; y: number }>[] {
+    const { hero, wreck, stones, sparks, off } = this;
+    return [[this, hero], off ? [off] : [], wreck, stones, sparks];
+  }
+
   /** Of the hero, his feet. */
   hero = { x: 0, y: 0, vx: 0, vy: 0, spin: 0, facing: 1 };
   /** How hard the rockets in his boots push, from 0 to 1. */
