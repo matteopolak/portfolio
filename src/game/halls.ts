@@ -264,6 +264,41 @@ function backdrop(region: Region) {
   return canvas;
 }
 
+const plates = new Map<string, HTMLCanvasElement>();
+/** The name in big letters on a cloth in the colours of its room. */
+function nameplate(e: Exhibit, kind: HallKind) {
+  const key = `${kind} ${e.id}`;
+  let plate = plates.get(key);
+  if (plate) return plate;
+  const [back, ink] = e.region?.cloth ?? ['#8a2440', '#fff0a8'];
+  const measure = new Pen(context(makeCanvas(1, 1)));
+  const big = measure.width(e.title, 2) <= e.w + 4;
+  const w = Math.max(56, measure.width(e.title, big ? 2 : 1) + 26);
+  plate = makeCanvas(w + 8, 26);
+  const p = new Pen(context(plate));
+  const [r, g, b] = rgb(back);
+  const tone = (by: number) =>
+    `rgb(${[r, g, b].map((v) => Math.min(255, Math.round(v * by))).join()})`;
+  // Folds, and an edge that swings a little lower towards the sides.
+  for (let i = 0; i < w; i++) {
+    const far = Math.abs((i + 0.5) / w - 0.5) * 2;
+    const drop = 20 + Math.round(far * far * 3);
+    const fold = Math.sin(i / 5.5) * (0.35 + far * 0.65);
+    p.rect(4 + i, 1, 1, drop + 1, K);
+    p.rect(4 + i, 2, 1, drop - 1, tone(1 + fold * 0.13));
+    if (i > 1 && i < w - 2) p.rect(4 + i, drop - 2, 1, 1, ink);
+    if (i === 0 || i === w - 1) p.rect(4 + i, 1, 1, drop + 1, K);
+  }
+  // The rod it hangs from.
+  p.box(1, 0, w + 6, 4, '#b98a52', K, '#f0c890');
+  p.box(0, 0, 4, 5, '#ffc93d', K);
+  p.box(w + 4, 0, 4, 5, '#ffc93d', K);
+  if (big) p.head(e.title, 4 + w / 2, 6, ink, { align: 'center' });
+  else p.text(e.title, 4 + w / 2, 6, ink, { align: 'center' });
+  plates.set(key, plate);
+  return plate;
+}
+
 export function drawExhibit(
   p: Pen,
   kind: HallKind,
@@ -276,7 +311,7 @@ export function drawExhibit(
 ) {
   const [dark, mid, light] = hallColors[kind];
   const w = e.w;
-  const foot = 15;
+  const foot = 27;
   const h = e.region ? HIGH * e.scale : 126;
   const left = x - w / 2;
   const top = y - foot - h;
@@ -341,10 +376,11 @@ export function drawExhibit(
         )
       );
   }
-  // Foot with the name, and a lamp over the frame.
+  // Foot, a lamp over the frame, and the name on a cloth over its front.
   p.box(left - 8, y - foot, w + 16, foot, '#4a4452', K, '#a8a2b4', '#2b2436');
   p.box(left - 10, y - foot - 2, w + 20, 4, near ? light : mid, K, light);
-  p.text(e.title, x, y - 12, near ? light : CREAM, { align: 'center' });
+  const plate = nameplate(e, kind);
+  p.g.drawImage(plate, p.snap(x - plate.width / 2), p.snap(y - foot + 1));
   p.rect(x - 1, top - 13, 2, 8, K);
   p.box(x - 12, top - 9, 24, 5, mid, K, light);
 }
@@ -791,7 +827,9 @@ export function drawShrine(
   x: number,
   y: number,
   t: number,
-  near: boolean,
+  /** 0 to 1: how much it has woken up for the hero, and how far it turned. */
+  near: number,
+  turn: number,
   out = false
 ) {
   const [, mid] = hallColors[kind];
@@ -801,10 +839,10 @@ export function drawShrine(
   p.g.globalAlpha = pulse * 0.6;
   gem(p, x, y - 14);
   p.g.restore();
-  const cy = y - 35 - Math.sin(t * 2) * 2 - (near ? 2 : 0);
+  const cy = y - 35 - Math.sin(t * 2) * 2 - near * 2;
   p.g.save();
-  p.g.globalAlpha = 0.18 + pulse * 0.1 + (near ? 0.15 : 0);
+  p.g.globalAlpha = 0.18 + pulse * 0.1 + near * 0.15;
   p.disc(x, cy, 14, mid);
   p.g.restore();
-  (out ? arrow : icons[kind])(p, x, cy, t * (near ? 2.6 : 1.5));
+  (out ? arrow : icons[kind])(p, x, cy, turn);
 }

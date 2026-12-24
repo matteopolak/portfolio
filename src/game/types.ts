@@ -49,7 +49,16 @@ export type FoeSprite =
   | 'bull'
   | 'crab';
 
-export type Fixture = 'lamp' | 'bot' | 'limiter' | 'paint' | 'shield' | 'heart';
+export type Fixture =
+  | 'lamp'
+  | 'bot'
+  | 'limiter'
+  | 'paint'
+  | 'shield'
+  | 'heart'
+  | 'drill'
+  | 'dash'
+  | 'jets';
 
 export interface MachineState {
   /** Seconds since the world started. */

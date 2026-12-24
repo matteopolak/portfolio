@@ -267,9 +267,16 @@ export class Doll {
   private now?: Joints;
   private pose: Pose = 'stand';
 
-  /** Moves the joints a little closer to the pose. Once a tick. */
+  /** How high up the ladder, in pixels. */
+  private rung = 0;
+
+  /**
+   * Moves the joints a little closer to the pose. Once a tick. On a ladder
+   * `step` is the height, so that hands and feet stay where they hold on.
+   */
   step(pose: Pose, step: number, t: number, reach = 0) {
     this.pose = pose;
+    if (pose === 'climb') this.rung = -step;
     const want = target(pose, step, t, reach);
     if (!this.now) this.now = want;
     const rate = pose === 'dig' || pose === 'hurt' ? 0.7 : 0.38;
@@ -311,6 +318,11 @@ export class Doll {
       hang(p, parts.fore(), from(top, angle, 3.2), angle + elbow, 1, 0);
       hang(p, parts.arm(), top, angle, 1, 0.5);
     };
+    if (this.pose === 'climb') {
+      this.climb(p);
+      g.restore();
+      return;
+    }
     const wide = back ? 2 : 1.2;
     arm(j.ba, j.be, back ? -4 : -1.5);
     leg(j.bt, j.bk, -wide);
@@ -330,5 +342,76 @@ export class Doll {
     if (spaced) hang(p, dome(), top, j.lean * 0.5, 5.6, 11);
     arm(j.fa, j.fe, back ? 4 : 1);
     g.restore();
+  }
+
+  /**
+   * Seen from behind, hand over hand. Each hand holds a rung for half of the
+   * way while the body passes it, then reaches for the next one; the foot of
+   * the other side goes with it. Going down runs the same thing backwards.
+   */
+  private climb(p: Pen) {
+    const lap = (((this.rung / 16) % 1) + 1) % 1;
+    /** 0 is as high as it reaches, 1 as low as it lets go. */
+    const hold = (off: number) => {
+      const f = (lap + off) % 1;
+      if (f < 0.5) return f * 2;
+      const u = (f - 0.5) * 2;
+      return 1 - u * u * (3 - 2 * u);
+    };
+    const [one, two] = [hold(0), hold(0.5)];
+    const sway = (one - two) * 0.7;
+    // Two bones from `top` to `end`, the joint bent outwards.
+    const limb = (
+      top: Point,
+      end: Point,
+      a: number,
+      b: number,
+      side: number,
+      upper: HTMLCanvasElement,
+      lower: HTMLCanvasElement,
+      ox: number
+    ) => {
+      const dx = end[0] - top[0];
+      const dy = end[1] - top[1];
+      const far = Math.max(0.5, Math.min(a + b - 0.01, Math.hypot(dx, dy)));
+      const aim = Math.atan2(dx, dy);
+      const bend = Math.acos(
+        Math.max(-1, Math.min(1, (a * a + far * far - b * b) / (2 * a * far)))
+      );
+      const first = aim + bend * side;
+      const mid = from(top, first, a);
+      const last = Math.atan2(end[0] - mid[0], end[1] - mid[1]);
+      hang(p, lower, mid, last, ox, 0);
+      hang(p, upper, top, first, ox, 0.5);
+    };
+    // Knees come towards the ladder, so from here a leg only gets shorter.
+    const leg = (side: number, lift: number) => {
+      const { g } = p;
+      g.save();
+      g.translate(side * 2 + sway * 0.4, -7.4);
+      g.scale(1, 1 - lift * 0.55);
+      hang(p, parts.shin(), [0, 3], 0, side < 0 ? 2.5 : 1.5, 0);
+      hang(p, parts.leg(), [0, 0], 0, 1.5, 0.5);
+      g.restore();
+    };
+    const arms = [parts.arm(), parts.fore()] as const;
+    const high = -13.4;
+    for (const [side, foot, hand] of [
+      [-1, two, one],
+      [1, one, two],
+    ]) {
+      leg(side, 1 - foot);
+      limb(
+        [side * 3.6 + sway, high + 1.6],
+        [side * 6.4, high - 7 + hand * 8],
+        4.4,
+        4.4,
+        side,
+        ...arms,
+        1
+      );
+    }
+    hang(p, parts.trunkBehind(), [sway, high], 0, 3.5, 0);
+    hang(p, parts.behind(), [sway * 1.4, high + 0.6], sway * 0.05, 4.6, 10);
   }
 }

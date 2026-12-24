@@ -39,6 +39,8 @@
     KeyC: 'use',
     KeyK: 'use',
     KeyE: 'use',
+    ShiftLeft: 'run',
+    ShiftRight: 'run',
   };
   const ids = $derived(
     sections.flatMap((s) => [s.id, ...s.entries.map((e) => e.id)])
