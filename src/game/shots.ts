@@ -1,0 +1,192 @@
+/* Everything that is thrown or fired, by the hero and at him. */
+import { art, fire, K } from './parts.ts';
+import type { Pen } from './pix.ts';
+
+export type ShotLook =
+  | 'ball'
+  | 'ember'
+  | 'letter'
+  | 'chevron'
+  | 'fork'
+  | 'drop'
+  | 'egg'
+  | 'skull'
+  /** The hero's own. */
+  | 'beam'
+  | 'boomerang'
+  | 'bomb';
+
+export interface Shot {
+  look: ShotLook;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  pull: number;
+  life: number;
+  /** Fired by the hero, or knocked back by him. */
+  mine: boolean;
+  /** How near is a hit. */
+  r: number;
+  power: number;
+  t: number;
+  /** Follows the hero, this much a tick. */
+  seek: number;
+  /** What it has hit already, on its way out and back. */
+  hits: Set<object>;
+  /** Called where it comes down. */
+  then?: (x: number, y: number) => void;
+  tone?: number;
+}
+
+export const makeShot = (
+  shot: Partial<Shot> & Pick<Shot, 'look' | 'x' | 'y' | 'vx' | 'vy'>
+): Shot => ({
+  pull: 0,
+  life: 260,
+  mine: false,
+  r: 5,
+  power: 1,
+  t: 0,
+  seek: 0,
+  hits: new Set(),
+  ...shot,
+});
+
+/** One tick of flight; what it runs into is up to the game. */
+export function stepShot(s: Shot, to: { x: number; y: number }) {
+  s.t++;
+  s.life--;
+  s.vy += s.pull;
+  if (s.look === 'boomerang') {
+    // Slows down, turns, and comes back into his hand.
+    if (s.t > 16) {
+      const far = Math.hypot(to.x - s.x, to.y - s.y) || 1;
+      const pull = Math.min(0.75, 0.2 + (s.t - 16) * 0.012);
+      s.vx = (s.vx + ((to.x - s.x) / far) * pull) * 0.94;
+      s.vy = (s.vy + ((to.y - s.y) / far) * pull) * 0.94;
+      if (s.t === 17) s.hits.clear();
+    }
+  } else if (s.seek && !s.mine) {
+    const speed = Math.hypot(s.vx, s.vy);
+    const far = Math.hypot(to.x - s.x, to.y - s.y) || 1;
+    s.vx += ((to.x - s.x) / far) * s.seek;
+    s.vy += ((to.y - s.y) / far) * s.seek;
+    const now = Math.hypot(s.vx, s.vy) || 1;
+    s.vx *= speed / now;
+    s.vy *= speed / now;
+  }
+  s.x += s.vx;
+  s.y += s.vy;
+}
+
+const boomerang = art(15, 15, 7.5, 7.5, (p) => {
+  p.line(2, 12, 7, 2, K, 5);
+  p.line(7, 2, 13, 11, K, 5);
+  p.line(2, 12, 7, 3, '#c8703a', 3);
+  p.line(7, 3, 13, 11, '#e8a04a', 3);
+  p.line(3, 11, 7, 3, '#ffd890');
+  p.rect(1, 11, 3, 2, '#7ad3e8');
+  p.rect(11, 10, 3, 2, '#7ad3e8');
+});
+const bomb = art(13, 15, 6.5, 9, (p) => {
+  p.disc(6.5, 9, 6, K);
+  p.disc(6.5, 9, 5, '#3a3248');
+  p.disc(5.5, 8, 3, '#5a5070');
+  p.rect(4, 5, 2, 2, '#d8d0ec');
+  p.rect(5, 2, 4, 3, '#8d93a6');
+});
+const letter = art(14, 11, 7, 5.5, (p) => {
+  p.round(0, 0, 14, 11, 2, K);
+  p.rect(1, 1, 12, 9, '#fff4dc');
+  p.line(2, 2, 6, 6, '#c8604a');
+  p.line(11, 2, 7, 6, '#c8604a');
+  p.rect(6, 5, 2, 2, '#e23d3d');
+});
+const fork = art(23, 9, 12, 4.5, (p) => {
+  p.rect(0, 3, 16, 3, K);
+  p.rect(1, 4, 15, 1, '#ffb070');
+  p.rect(14, 0, 9, 9, K);
+  for (const y of [1, 4, 7])
+    p.rect(15, y, 7, 1, y === 4 ? '#ffffff' : '#ffd080');
+  p.rect(15, 1, 1, 7, '#ff8a4a');
+});
+const egg = art(11, 13, 5.5, 7, (p) => {
+  p.ellipse(5.5, 6.5, 5.5, 6.5, K);
+  p.ellipse(5.5, 6.5, 4.5, 5.5, '#b8d86a');
+  p.ellipse(4.5, 5, 2.5, 3, '#e8f8a8');
+  for (const [x, y] of [
+    [6, 8],
+    [3, 9],
+    [7, 4],
+  ])
+    p.rect(x, y, 2, 1, '#6a8a34');
+});
+const skull = art(14, 14, 7, 7, (p) => {
+  p.round(0, 0, 14, 11, 5, K);
+  p.round(3, 8, 8, 6, 1, K);
+  p.round(1, 1, 12, 9, 4, '#f4ecd8');
+  p.rect(4, 9, 6, 4, '#d8ccb0');
+  for (const x of [3, 8]) p.rect(x, 4, 3, 4, '#c8201c');
+  for (const x of [5, 7, 9]) p.rect(x, 10, 1, 3, K);
+});
+const chevron = (mid: string, light: string) =>
+  art(15, 17, 7.5, 8.5, (p) => {
+    for (const [out, c] of [
+      [3, K],
+      [0, mid],
+    ] as const)
+      for (let k = -7; k <= 7; k++)
+        for (const x of [2, 7])
+          p.rect(
+            x + Math.round((7 - Math.abs(k)) * 0.6) - (out ? 1 : 0),
+            8 + k - (out ? 1 : 0),
+            out ? 5 : 3,
+            out ? 3 : 1,
+            c
+          );
+    for (const x of [6, 11]) p.rect(x, 7, 1, 3, light);
+  });
+const chevrons = [chevron('#3cae5c', '#c8ffb8'), chevron('#d8443c', '#ffd0c0')];
+
+export function drawShot(p: Pen, s: Shot, x: number, y: number) {
+  const { t } = s;
+  const way = Math.atan2(s.vy, s.vx);
+  if (s.look === 'boomerang') boomerang(p, x, y, t * 0.42);
+  else if (s.look === 'bomb') {
+    const beat = s.life < 40 && t % 8 < 4;
+    bomb(p, x, y, t * 0.05 * Math.sign(s.vx), beat ? 1.15 : 1);
+    if (t % 3) p.rect(x + 1 + (t % 2), y - 11 - (t % 3), 2, 2, '#ffd35c');
+    p.rect(x + 1, y - 9, 1, 2, '#fff4dc');
+  } else if (s.look === 'letter') letter(p, x, y, t * 0.16);
+  else if (s.look === 'fork') fork(p, x, y, way);
+  else if (s.look === 'chevron')
+    chevrons[s.tone ?? 0](p, x, y, way, 1 + Math.sin(t / 4) * 0.08);
+  else if (s.look === 'egg') egg(p, x, y, t * 0.12);
+  else if (s.look === 'skull') {
+    fire(p, x, y + 5, 8, 22, t / 60, 3);
+    skull(p, x, y, Math.sin(t / 7) * 0.2);
+  } else if (s.look === 'drop') {
+    const long = Math.min(4, Math.abs(s.vy));
+    p.ellipse(x, y, 4, 4 + long * 0.5, K);
+    p.ellipse(x, y, 3, 3 + long * 0.5, '#4ac8e8');
+    p.rect(x - 1, y - 2, 1, 2, '#e0fbff');
+  } else if (s.look === 'ember') {
+    fire(p, x, y + 4, 4, 13, t / 60, x);
+    p.disc(x, y, 3, '#ffc93d');
+    p.disc(x, y, 2, '#fff4b0');
+  } else if (s.look === 'beam') {
+    const { g } = p;
+    g.save();
+    g.translate(p.snap(x), p.snap(y));
+    g.rotate(way);
+    p.round(-8, -3, 15, 6, 3, K);
+    p.round(-7, -2, 13, 4, 2, '#2ec4b0');
+    p.rect(-3, -1, 8, 2, '#e8fff8');
+    g.restore();
+  } else {
+    p.disc(x, y, 5, K);
+    p.disc(x, y, 4, '#e2503a');
+    p.disc(x, y, 2 + (t % 8 < 4 ? 1 : 0), '#ffd890');
+  }
+}

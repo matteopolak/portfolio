@@ -81,6 +81,15 @@ export class Sound {
   stomp = () => this.tone('square', 320, 90, 0.12, 0.35);
   hurt = () => this.tone('sawtooth', 300, 80, 0.28, 0.4);
   boom = () => this.tone('noise', 700, 50, 0.5, 1);
+  roar = () => {
+    this.tone('sawtooth', 130, 42, 0.8, 0.5);
+    this.tone('noise', 900, 90, 0.7, 0.5);
+  };
+  /** Something is about to come. */
+  warn = () => {
+    this.tone('square', 660, 660, 0.07, 0.16);
+    this.tone('square', 880, 880, 0.09, 0.16, 0.1);
+  };
   bounce = () => this.tone('sine', 180, 620, 0.2, 0.5);
   note = (n: number) =>
     this.tone(

@@ -2,6 +2,8 @@
 import { fire, mailbox, shop, tent } from './camp.ts';
 import { drawButton, drawMouse, drawPad } from './buttons.ts';
 import { SKY } from './generate.ts';
+import { items, wares } from './items.ts';
+import { art } from './parts.ts';
 import { BAYER, context, hash, makeCanvas, noise, Pen, rgb, T } from './pix.ts';
 import { drawSky } from './sky.ts';
 import type { Sprites } from './sprites.ts';
@@ -22,18 +24,86 @@ export const camp = {
   trophies: -262,
   tent: -194,
   fire: -150,
-  keys: -92,
+  keys: -84,
   start: 46,
   shop: 122,
   mail: 268,
+  pets: { dog: -34, cat: 290 },
   shrines: { jobs: 322, projects: 366, wins: 410 },
 };
-export const wares = [
-  { item: 'heart', price: 15, x: 168 },
-  { item: 'lamp', price: 30, x: 184 },
-  { item: 'drill', price: 45, x: 200 },
-  { item: 'paint', price: 60, x: 216 },
+/** On the counter; the rest is on the plank that comes to him. */
+const counter = [
+  { item: 'heart', x: 46 },
+  { item: 'lamp', x: 62 },
+  { item: 'drill', x: 78 },
+  { item: 'paint', x: 94 },
 ] as const;
+
+/** The board with the keys on it: a plank for every row, on two posts. */
+const ROW = 13;
+const board = art(132, 98, 66, 97, (p) => {
+  const [dark, mid, light] = ['#a9713f', '#dba566', '#f0c890'];
+  for (const x of [22, 104]) {
+    p.box(x, 5, 6, 93, '#6b4128', '#17111f', '#8a5a34');
+    p.rect(x + 1, 3, 4, 3, '#17111f');
+    p.rect(x + 2, 4, 2, 2, '#8a5a34');
+  }
+  const ends = [
+    [3, 128],
+    [1, 130],
+    [4, 129],
+    [2, 131],
+    [3, 128],
+  ];
+  ends.forEach(([left, right], i) => {
+    const y = 8 + i * ROW;
+    p.box(left, y, right - left, ROW + 1, mid, '#17111f', light, dark);
+    for (let n = 0; n < 5; n++) {
+      const x = left + 6 + hash(i, n) * (right - left - 26);
+      p.rect(x, y + 3 + hash(n, i) * 7, 6 + hash(i + 9, n) * 10, 1, '#cf9858');
+    }
+    for (const x of [left + 2, right - 4]) {
+      p.rect(x, y + 6, 2, 2, '#5c3823');
+      p.rect(x, y + 6, 1, 1, '#d7dbe6');
+    }
+  });
+});
+
+/** Shelves under a little roof; pale rings show where the cups will be. */
+const cabinet = art(96, 76, 48, 75, (p) => {
+  const [dark, mid, light] = ['#5c3823', '#8a5a34', '#b4835a'];
+  p.box(13, 22, 70, 53, '#3d2419', '#17111f');
+  for (let x = 15; x < 81; x += 8) {
+    p.rect(x, 23, 7, 51, '#4a2d1f');
+    p.rect(x, 23, 1, 51, '#573626');
+  }
+  for (const x of [10, 80]) {
+    p.box(x, 20, 6, 55, mid, '#17111f', light, dark);
+    p.box(x - 2, 71, 10, 5, dark, '#17111f', mid);
+  }
+  for (const y of [49, 67]) {
+    p.box(12, y, 72, 5, '#dba566', '#17111f', '#f0c890', '#a9713f');
+    for (let i = 0; i < 4; i++) p.rect(21 + i * 16, y - 2, 6, 2, '#6b4530');
+  }
+  // Shingles, narrower towards the top.
+  for (let row = 0; row < 4; row++) {
+    const wide = 92 - row * 18;
+    const y = 18 - row * 5;
+    p.rect(48 - wide / 2 - 1, y - 1, wide + 2, 7, '#17111f');
+    for (let x = 0; x < wide; x += 8) {
+      const w = Math.min(7, wide - x);
+      const tone = ['#b4583c', '#a34c34', '#c4694a'][(x / 8 + row) % 3];
+      p.rect(48 - wide / 2 + x, y, w, 5, tone);
+      p.rect(48 - wide / 2 + x, y, w, 1, '#d9845e');
+      p.rect(48 - wide / 2 + x, y + 4, w, 1, '#7c3f2c');
+    }
+  }
+  // A gold cup over the door.
+  p.rect(44, 21, 8, 5, '#ffc93d');
+  p.rect(42, 21, 12, 2, '#ffe9a0');
+  p.rect(47, 26, 2, 2, '#c98b1f');
+  p.rect(45, 28, 6, 1, '#c98b1f');
+});
 
 export class Surface {
   private sky = makeCanvas(1, 1);
@@ -132,101 +202,95 @@ export class Surface {
   /** The camp itself, in world space with the entrance at 0 and the ground at 0. */
   camp(
     p: Pen,
-    art: Sprites,
+    sprites: Sprites,
     t: number,
     state: {
       trophies: readonly boolean[];
       stock: ReadonlySet<string>;
-      near: number;
       /** Whether he stands at the mailbox. */
       mail: boolean;
+      /** The shopkeeper came to him, and is not in the shop. */
+      out: boolean;
       touch: boolean;
       /** A controller is in use. */
       pad: boolean;
     }
   ) {
-    // Trophies.
     const s = camp.trophies;
-    p.rect(s - 34, -46, 3, 46, '#5c3823');
-    p.rect(s + 31, -46, 3, 46, '#5c3823');
-    p.poly(
-      [
-        [s - 42, -46],
-        [s, -62],
-        [s + 42, -46],
-      ],
-      '#7c3f2c'
-    );
-    p.poly(
-      [
-        [s - 36, -47],
-        [s, -59],
-        [s + 36, -47],
-      ],
-      '#b4583c'
-    );
-    for (const y of [-26, -8]) {
-      p.rect(s - 34, y, 68, 3, '#dba566');
-      p.rect(s - 34, y + 3, 68, 1, '#5c3823');
-    }
+    cabinet(p, s, 0);
     state.trophies.forEach((won, i) => {
       const x = s - 24 + (i % 4) * 16;
       const y = i < 4 ? -27 : -9;
-      if (won) p.sprite(art.trophy, x, y);
-      else p.rect(x - 3, y - 1, 6, 2, '#8a5a34');
+      if (won) p.sprite(sprites.trophy, x, y);
     });
     p.at(camp.tent, 0, () => tent(p, t));
     p.at(camp.fire, 0, () => fire(p, t));
     // How to play, painted on a board.
     const k = camp.keys;
-    p.rect(k - 32, -20, 3, 20, '#6b4128');
-    p.rect(k + 29, -20, 3, 20, '#6b4128');
-    p.box(k - 44, -76, 88, 58, '#dba566', '#17111f', '#f0c890', '#a9713f');
+    board(p, k, 0);
     const key = (x: number, y: number, label: string) => {
       const w = p.width(label) + 6;
       p.box(x, y, w, 11, '#fff4dc', '#17111f', '#ffffff', '#c8b89a');
       p.text(label, x + 3, y + 1, '#17111f');
       return x + w + 3;
     };
+    const rows = [0, 1, 2, 3, 4].map((i) => i * ROW - 88);
     if (state.touch) {
-      p.text('Hold to dig,', k, -58, '#4a2a1c', { align: 'center' });
-      p.text('swipe to look', k, -46, '#4a2a1c', { align: 'center' });
-      p.text('around', k, -34, '#4a2a1c', { align: 'center' });
+      const lines = [
+        'Hold to dig,',
+        'or to aim a throw.',
+        'Swipe to look',
+        'around. Down while',
+        'running: roll',
+      ];
+      lines.forEach((line, i) =>
+        p.text(line, k, rows[i], '#4a2a1c', { align: 'center' })
+      );
     } else {
       const says = (x: number, y: number, pad: string, text: string) => {
         const next = x + drawButton(p, x, y, pad) + 3;
         p.text(text, next, y, '#4a2a1c');
       };
+      // Two columns, five rows.
+      const [a, b] = [k - 56, k + 9];
+      const types = (x: number, y: number, label: string, text: string) =>
+        p.text(text, key(x, y, label), y, '#4a2a1c');
       if (state.pad) {
-        says(k - 40, -72, 'A', 'jump');
-        says(k + 2, -72, 'X', 'dig');
-        says(k - 40, -59, 'B', 'use');
-        says(k + 2, -59, 'RB', 'run');
-        says(k - 40, -46, 'start', 'map');
-        says(k - 40, -33, 'back', 'log');
-        drawPad(p, k + 20, -40);
+        says(a, rows[0], 'A', 'jump');
+        says(b, rows[0], 'X', 'dig');
+        says(a, rows[1], 'RB', 'run');
+        says(b, rows[1], 'B', 'use');
+        says(a, rows[2], 'down', 'roll');
+        says(b, rows[2], 'RT', 'throw');
+        says(a, rows[3], 'start', 'map');
+        says(b, rows[3], 'LT', 'swap');
+        says(a, rows[4], 'back', 'log');
+        drawPad(p, k + 30, rows[4]);
       } else {
-        p.text('jump', key(k - 40, -59, 'space'), -59, '#4a2a1c');
-        p.text('run', key(k - 40, -72, 'shift'), -72, '#4a2a1c');
-        drawMouse(p, k - 40, -47);
-        p.text('dig', k - 26, -46, '#4a2a1c');
-        drawPad(p, k + 22, -71);
-        p.text('use', key(k + 2, -46, 'E'), -46, '#4a2a1c');
-        p.text('map', key(k - 40, -33, 'M'), -33, '#4a2a1c');
-        p.text('log', key(k + 2, -33, 'L'), -33, '#4a2a1c');
+        types(a, rows[0], 'shift', 'run');
+        drawMouse(p, b, rows[0]);
+        p.text('dig', b + 14, rows[0], '#4a2a1c');
+        types(a, rows[1], 'space', 'jump');
+        types(b, rows[1], 'E', 'use');
+        types(a, rows[2], 'S', 'roll');
+        types(b, rows[2], 'F', 'throw');
+        types(a, rows[3], 'M', 'map');
+        types(b, rows[3], 'Q', 'swap');
+        types(a, rows[4], 'L', 'log');
+        drawPad(p, k + 30, rows[4]);
       }
     }
     p.at(camp.shop, 0, () =>
       shop(
         p,
         t,
-        wares.map(({ item, price, x }, i) => ({
-          price,
-          x: x - camp.shop,
-          sprite: art[item === 'lamp' ? 'lantern' : item],
+        counter.map(({ item, x }) => ({
+          price: wares.find((ware) => ware.item === item)?.price ?? 0,
+          x,
+          sprite: sprites[items[item].art],
           sold: !state.stock.has(item),
-          near: state.near === i,
-        }))
+        })),
+        state.out
       )
     );
     p.at(camp.mail, 0, () => mailbox(p, t, state.mail));

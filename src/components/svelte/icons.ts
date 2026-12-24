@@ -93,6 +93,18 @@ export const icons = {
     'gggggggggggg',
     'GGGGGGGGGGGG',
   ],
+  shop: [
+    '.kkkkkkkkk.',
+    'kgwgwgwgwgk',
+    'kgwgwgwgwgk',
+    'kgwgwgwgwgk',
+    '.kkkkkkkkk.',
+    '.knnnnnnnk.',
+    '.knyynrrnk.',
+    '.knyynrrnk.',
+    '.knnnnnnnk.',
+    '.kkkkkkkkk.',
+  ],
   map: [
     '............',
     'www.....www.',

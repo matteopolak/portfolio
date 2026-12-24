@@ -1,5 +1,5 @@
 /* Every character and object, as rows of palette letters. */
-import { makeSprite, type Palette, type Sprite } from './pix.ts';
+import { makeSprite, rgb, type Palette, type Sprite } from './pix.ts';
 
 export const inks: Palette = {
   k: '#17111f',
@@ -355,6 +355,37 @@ const art = {
     '....nN.....',
     '....nN.....',
   ],
+  boomerang: [
+    '...ooo....',
+    '..ooooo...',
+    '..oy.oo...',
+    '.oo...oo..',
+    '.oy...oo..',
+    'oo.....oo.',
+    'cc.....cc.',
+    'cc......cc',
+  ],
+  blaster: [
+    '..GGGGGGG.cc',
+    '.GggggggGGcw',
+    '.gkkgtttgggc',
+    '..xxgggxx.cc',
+    '.nnx..x.....',
+    '.nn.........',
+    'nnN.........',
+  ],
+  bomb: [
+    '.....n.yo',
+    '....nn.y.',
+    '...xx....',
+    '.xxxxxx..',
+    'xxgxxxxx.',
+    'xggxxxxX.',
+    'xxxxxxxX.',
+    'xxxxxxXX.',
+    '.xxxxXX..',
+    '..XXXX...',
+  ],
   shield: [
     'bbbbbbbb',
     'bwwbbbbB',
@@ -413,16 +444,28 @@ const art = {
 export type SpriteName = keyof typeof art;
 export type Sprites = Record<SpriteName, Sprite> & {
   white: Record<string, Sprite>;
+  /** Of the ones that mean it, further down. */
+  mean: Record<string, Sprite>;
 };
 
+const mix = (a: string, b: string, by: number) =>
+  `rgb(${rgb(a).map((v, i) => Math.round(v + (rgb(b)[i] - v) * by))})`;
+
 export function loadSprites(): Sprites {
-  const out = { white: {} } as Sprites;
+  const out = { white: {}, mean: {} } as Sprites;
+  const angry = Object.fromEntries(
+    Object.entries(inks).map(([k, color]) => [
+      k,
+      'kwyYex'.includes(k) ? color : mix(color, '#8a1030', 0.5),
+    ])
+  );
   const flash = Object.fromEntries(
     Object.keys(inks).map((k) => [k, '#ffffff'])
   );
   for (const name of Object.keys(art) as SpriteName[]) {
     out[name] = makeSprite(art[name], inks);
     out.white[name] = makeSprite(art[name], flash, '#ffffff');
+    out.mean[name] = makeSprite(art[name], angry, '#3c0818');
   }
   out.owl = makeSprite(art.owl, { ...inks, n: '#b8713e', N: '#7c4527' });
   return out;

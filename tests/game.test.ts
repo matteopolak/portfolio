@@ -2,11 +2,13 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { parse } from 'smol-toml';
+import { Conflict, makeBoss } from '../src/game/bosses.ts';
 import {
   at,
   generate,
   caves,
   isSolid,
+  lairs,
   missing,
   placeAt,
   strata,
@@ -42,7 +44,7 @@ test('every machine can be reached without digging', () => {
 test('rooms differ, and there is cave between them', () => {
   for (const seed of seeds.slice(0, 30)) {
     const world = generate(seed);
-    const rooms = world.places.filter(({ hall }) => !hall);
+    const rooms = world.places.filter(({ hall, lair }) => !hall && !lair);
     assert.deepEqual(rooms.map(({ id }) => id).sort(), strata.flat().sort());
     assert.ok(new Set(rooms.map(({ w, h }) => `${w}x${h}`)).size > 12);
     for (const a of rooms)
@@ -122,4 +124,57 @@ test('every machine has a game, and every game can be won and lost', () => {
       idle.step({ held: new Set(), hit: new Set(), click: false });
     assert.notEqual(idle.over, 'won', id);
   }
+});
+
+test('every boss goes through its stages, and can be beaten', () => {
+  const ring = { left: 100, right: 740, top: 0, floor: 200 };
+  for (const make of [
+    ...lairs.map((lair) => () => makeBoss(lair, ring)),
+    () => new Conflict(ring),
+  ])
+    for (let n = 0; n < 6; n++) {
+      const boss = make();
+      const me = { x: 300, y: 200, vx: 0 };
+      const quiet = () => {};
+      let shots = 0;
+      const arena = {
+        me,
+        crowd: 0,
+        shoot: () => void shots++,
+        spawn: quiet,
+        burst: quiet,
+        shake: quiet,
+        heart: quiet,
+        sound: {
+          boom: quiet,
+          swing: quiet,
+          clink: quiet,
+          bounce: quiet,
+          stomp: quiet,
+          roar: quiet,
+          warn: quiet,
+        },
+      };
+      boss.wake();
+      const stages = new Set<number>();
+      let end: string | undefined;
+      let t = 0;
+      let warned = 0;
+      for (; t < 60 * 60 * 6 && !end; t++) {
+        end = boss.step(arena);
+        stages.add(boss.stage);
+        warned += boss.marks.length;
+        me.x += Math.sin(t / 90 + n) * 2;
+        // A hit now and then, as from somebody who mostly keeps away.
+        if (t % 70 === 0) boss.hit(boss.x, boss.y - 20, 8, 1, arena);
+        if (boss.state === 'fight')
+          assert.ok(
+            boss.x > ring.left && boss.x < ring.right,
+            `${boss.name} at ${boss.x}`
+          );
+      }
+      assert.equal(end, 'beaten', boss.name);
+      assert.equal(stages.size, boss.stages, boss.name);
+      assert.ok(warned > 100 && t > 1500, boss.name);
+    }
 });

@@ -18,8 +18,8 @@ const buttons: Record<number, Action> = {
   3: 'read',
   4: 'run',
   5: 'run',
-  6: 'run',
-  7: 'run',
+  6: 'switch',
+  7: 'throw',
   12: 'up',
   13: 'down',
   14: 'left',
@@ -39,6 +39,7 @@ export function watchPad({ game, menu, map, log }: Host) {
   let was = new Set<Action>();
   let menus = false;
   let system = '';
+  let called = false;
   /** When an arrow held in a menu goes on by itself. */
   let again = 0;
 
@@ -101,6 +102,7 @@ export function watchPad({ game, menu, map, log }: Host) {
     } else if (it) {
       menus = false;
       if (it.play && fresh.includes('use')) it.quit();
+      else if (it.shopping && fresh.includes('use')) it.shop();
       else {
         for (const action of fresh) it.press(action);
         for (const action of was) if (!now.has(action)) it.release(action);
@@ -109,6 +111,10 @@ export function watchPad({ game, menu, map, log }: Host) {
       it.aim = far > DEAD ? { x: ax, y: ay } : undefined;
       if (extra && extra !== system && !it.play)
         (extra === 'map' ? map : log)();
+      // Pressing the right stick calls the shop.
+      const call = !!pad.buttons[11]?.pressed;
+      if (call && !called && !it.play) it.shop();
+      called = call;
     }
     was = now;
     system = extra;

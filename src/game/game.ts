@@ -17,19 +17,30 @@ import { drawChart } from './chart.ts';
 import { texture } from './textures.ts';
 import { plays } from './plays-b.ts';
 import { Sound } from './audio.ts';
+import { Conflict, makeBoss, type Arena, type Boss } from './bosses.ts';
+import { BANNER, drawBanner, type Banner } from './banner.ts';
+import { drawBossBar, drawSpeech, redEdge, skull } from './hud.ts';
+import { isTool, items, pause, tools, wares, type Tool } from './items.ts';
+import { drawGate, gates, wayBack } from './lairs.ts';
+import { Market, speech } from './market.ts';
 import {
-  Conflict,
-  drawFoe,
-  makeFoe,
-  stepFoe,
-  type Foe,
-  type Ground,
-} from './foes.ts';
+  drawPet,
+  makePet,
+  petHomes,
+  petKinds,
+  stepPet,
+  stroke,
+  type Pet,
+  type PetKind,
+} from './pets.ts';
+import { drawShot, makeShot, stepShot, type Shot } from './shots.ts';
+import { drawFoe, makeFoe, stepFoe, type Foe, type Ground } from './foes.ts';
 import {
   at,
   caveAt,
   generate,
   isSolid,
+  lairs,
   MAP_H,
   MAP_W,
   placeAt,
@@ -39,6 +50,7 @@ import {
   strata,
   Tile,
   type HallKind,
+  type Lair,
   type Place,
   type World,
 } from './generate.ts';
@@ -64,12 +76,11 @@ import {
 } from './platforms.ts';
 import { drawButton } from './buttons.ts';
 import { ease, inside } from './parts.ts';
-import { lettering, MARGIN, RISE } from './lettering.ts';
 import { regionById, regions } from './regions.ts';
-import { drawLogo, logos } from './logos.ts';
+import { logos } from './logos.ts';
 import { paintSign } from './signs.ts';
-import { inks, loadSprites, type SpriteName, type Sprites } from './sprites.ts';
-import { camp, Surface, wares } from './surface.ts';
+import { inks, loadSprites, type Sprites } from './sprites.ts';
+import { camp, Surface } from './surface.ts';
 import { drawDesk } from './props.ts';
 import { Terrain } from './terrain.ts';
 import { Doll, type Pose } from './hero.ts';
@@ -94,14 +105,17 @@ export type Action =
   | 'run'
   | 'dig'
   | 'use'
-  | 'read';
+  | 'read'
+  /** Uses the tool in his hand, or takes the next one. */
+  | 'throw'
+  | 'switch';
 
 const playKey = (action: Action): Key | undefined =>
-  action === 'run' || action === 'read'
+  ['run', 'read', 'throw', 'switch'].includes(action)
     ? undefined
     : action === 'jump' || action === 'dig' || action === 'use'
       ? 'go'
-      : action;
+      : (action as Key);
 
 export interface Save {
   commits: number;
@@ -113,6 +127,11 @@ export interface Save {
   /** Regions whose game has been won. */
   won: string[];
   merged: boolean;
+  /** Which of the big ones have been beaten. */
+  beaten: string[];
+  /** Animals that follow him, and the tool in his hand. */
+  pets: string[];
+  tool?: string;
   /** Which cave it is, and what has been seen of it, for the map. */
   seed: number;
   known: string;
@@ -137,6 +156,8 @@ const newSave = (): Save => ({
   trophies: [],
   won: [],
   merged: false,
+  beaten: [],
+  pets: [],
   seed: Math.floor(Math.random() * 1e6),
   known: '',
 });
@@ -161,28 +182,6 @@ const trophyNames: Record<string, string> = {
   'datadefender-all-in': 'DataDefender, All IN',
   'hackthefeed-hack-the-hill': 'HackTheFeed, Hack the Hill',
 };
-const itemNames: Record<Fixture, string> = {
-  lamp: 'Lantern: light and map reach further',
-  bot: 'Helper: fetches commits, zaps creatures',
-  limiter: 'Rate limiter: creatures crawl near you',
-  paint: 'Paint: C makes a foothold',
-  shield: 'Guard: takes a hit for you',
-  heart: 'One more heart',
-  drill: 'Drill: rock breaks at once, two deep',
-  dash: 'Dash: run again in the air',
-  jets: 'Jets: hold jump to hover',
-};
-const itemArt: Record<Fixture, SpriteName> = {
-  lamp: 'lantern',
-  bot: 'bot',
-  limiter: 'limiter',
-  paint: 'paint',
-  shield: 'shield',
-  heart: 'heart',
-  drill: 'drill',
-  dash: 'dash',
-  jets: 'jets',
-};
 /** Smaller public repositories, left in the walls. */
 const fossils = [
   'tcd',
@@ -204,13 +203,30 @@ function unpack(text: string) {
   const bits = new Uint8Array(Math.ceil((MW * MH) / 8));
   try {
     const raw = atob(text);
-    if (raw.length === bits.length)
+    // Shorter in a save from before there were lairs.
+    if (raw.length <= bits.length)
       for (let i = 0; i < raw.length; i++) bits[i] = raw.charCodeAt(i);
   } catch {
     // Starts with nothing uncovered.
   }
   return bits;
 }
+
+/** What comes off a shot where it hits. */
+const SPARKS: Partial<Record<Shot['look'], string[]>> = {
+  drop: ['#4ac8e8', '#a8f0ff'],
+  egg: ['#b8d86a', '#e8f8a8'],
+  beam: ['#8fffe0', '#ffffff'],
+  chevron: ['#5ec26a', '#e23d3d'],
+  letter: ['#fff4dc'],
+};
+/** What each animal is good for, as a thank you. */
+const friends: Record<PetKind, string> = {
+  dog: 'A friend! It digs up commits for you',
+  cat: 'A friend! It pounces on creatures',
+  rabbit: 'A friend! It hops along',
+  duck: 'A friend! It listens to your bugs',
+};
 
 interface Bit {
   x: number;
@@ -226,6 +242,8 @@ interface Bit {
   /** Falls through the ground. */
   ghost: boolean;
   hurts?: boolean;
+  /** A heart. */
+  heals?: boolean;
 }
 
 interface Prop {
@@ -252,7 +270,7 @@ export interface Room {
 }
 
 interface Shrine {
-  kind: HallKind;
+  kind: HallKind | Lair;
   x: number;
   y: number;
   /** The one inside the hall. */
@@ -282,8 +300,6 @@ interface Jump {
 
 /** Ticks to come apart, and as many to be put together again. */
 const APART = 48;
-/** How long a banner is there, in ticks. */
-const BANNER = 260;
 /** Until the log book is open in his hands. */
 const BOOK = 42;
 
@@ -331,30 +347,12 @@ const still = {
 };
 const HALF = 4;
 const TALL = 14;
+/** The row of rooms from which on creatures are dangerous. */
+const DANGER = 4;
+const isLair = (kind: string): kind is Lair =>
+  lairs.some((lair) => lair === kind);
 const GROUND = SKY * T;
 const CAN_JUMP = 6;
-
-/** A dithered red frame, thickest in the corners. */
-function redEdge(w: number, h: number) {
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const g = canvas.getContext('2d')!;
-  const image = g.createImageData(w, h);
-  const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-  const deep = Math.min(34, w * 0.14);
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      const dx = Math.max(0, 1 - Math.min(x, w - 1 - x) / deep);
-      const dy = Math.max(0, 1 - Math.min(y, h - 1 - y) / deep);
-      const level =
-        Math.hypot(dx, dy) * 4 + bayer[(y % 4) * 4 + (x % 4)] / 16 - 0.5;
-      const step = Math.max(0, Math.min(4, Math.floor(level)));
-      image.data.set([200, 20, 36, step * 48], (y * w + x) * 4);
-    }
-  g.putImageData(image, 0, 0);
-  return canvas;
-}
 
 export class Game {
   readonly save: Save;
@@ -396,7 +394,13 @@ export class Game {
   private bits: Bit[] = [];
   private pools: { x: number; y: number; region: Region }[] = [];
   private cracks = new Map<number, number>();
-  private boss!: Conflict;
+  /** The big one he is up against. */
+  private fight?: Boss;
+  private shots: Shot[] = [];
+  private pets: Pet[] = [];
+  /** Where the dangerous part starts, in pixels. */
+  private brink = 0;
+  private market?: Market;
   private core!: Place;
   private known = new Uint8Array(0);
   /** The last room there was a banner for, and when it was left. */
@@ -453,23 +457,23 @@ export class Game {
     /** Ticks in which his knees give after a landing. */
     land: 0,
     duck: false,
+    /** Ticks until he can roll again, and his tool is ready again. */
+    tired: 0,
+    wait: 0,
+    /** Ticks for which the tool is in his hand, and where it points. */
+    show: 0,
+    point: 0,
+    /** Ticks without a scratch. */
+    well: 0,
   };
   private spawn = { x: 0, y: 0 };
   private blocks = 0;
   private place?: Place;
-  private banner?: {
-    /** Whose letters the title has. */
-    id?: string;
-    title: string;
-    line: string;
-    cloth: readonly [string, string];
-    t: number;
-  };
+  private banner?: Banner;
   private note?: { text: string; t: number };
   private hint = '';
   /** The machine here can be played again. */
   private game = false;
-  private near = -1;
   private cam = { x: 0, y: 0 };
   /** What the camera follows: trails a few pixels behind the hero. */
   private focus = { x: 0, y: 0 };
@@ -513,6 +517,12 @@ export class Game {
     this.world = generate(seed);
     this.terrain = new Terrain(this.world);
     const { world } = this;
+    this.brink =
+      Math.min(
+        ...world.places
+          .filter(({ id }) => strata.slice(DANGER).flat().includes(id))
+          .map(({ y }) => y)
+      ) * T;
     const pedestals = new Map<string, { x: number; y: number }[]>();
     for (const thing of world.things) {
       const region = this.region(thing.region);
@@ -527,7 +537,8 @@ export class Game {
           ? thing.kind
           : (['walk', 'hop', 'fly'] as const).find((k) => region[k]);
         const look = kind && region[kind];
-        if (kind && look) this.foes.push(makeFoe(kind, look, x, y));
+        if (kind && look)
+          this.foes.push(makeFoe(kind, look, x, y, y > this.brink));
       } else if (thing.kind === 'pedestal') {
         const list = pedestals.get(region.id) ?? [];
         list.push({ x, y });
@@ -543,7 +554,7 @@ export class Game {
         this.props.push({ kind: thing.kind, x, y, region, done: false });
     }
     world.places.forEach((place, n) => {
-      if (place.hall) return;
+      if (place.hall || place.lair) return;
       const region = this.region(place.id);
       const x = place.machine * T;
       const y = place.floor * T;
@@ -611,25 +622,55 @@ export class Game {
       for (const each of kinds) this.enshrine(each, machine);
     }
     this.core = world.places.find(({ id }) => id === 'core') as Place;
-    this.boss = new Conflict(
-      (this.core.x + 1) * T,
-      (this.core.x + this.core.w - 1) * T,
-      this.core.floor * T
-    );
-    if (this.save.merged) this.boss.state = 'done';
+    for (const lair of lairs) {
+      const home = world.places.find((p) => p.lair === lair) as Place;
+      this.shrines.push({
+        kind: lair,
+        ...wayBack(home),
+        out: true,
+        near: 0,
+        turn: 0,
+      });
+      const machine = this.machines.find(
+        ({ region }) => region.id === gates[lair].room
+      );
+      if (machine) this.enshrine(lair, machine);
+    }
+    for (const kind of petKinds) {
+      const home = this.machines.find((m) => m.region.id === petHomes[kind]);
+      const tame = this.save.pets.includes(kind);
+      const side = home && Math.sign(home.pad - home.x);
+      this.pets.push(
+        makePet(
+          kind,
+          home
+            ? home.pad - (side as number) * 26
+            : this.ex + camp.pets[kind as 'dog'],
+          home ? home.y : GROUND,
+          tame
+        )
+      );
+    }
     this.spawn = { x: this.ex + camp.start, y: GROUND };
     Object.assign(this.me, this.spawn, { hp: this.hearts });
   }
 
   /** Finds a shrine a free bit of floor near the teleporter. */
-  private enshrine(kind: HallKind, machine: Machine) {
+  private enshrine(kind: HallKind | Lair, machine: Machine) {
     const side = Math.sign(machine.pad - machine.x);
     const { y } = machine;
-    for (const off of [
-      170, -134, -150, -170, 196, -196, 222, 248, -222, 274, 300,
-    ]) {
+    const wide = isLair(kind) ? 14 : 8;
+    const spots = [
+      170, -134, -150, -170, 196, -196, 222, 248, -222, 274, 300, 326, -250,
+    ].map((off) => ({ off, room: 1 }));
+    // A gate must be somewhere: look everywhere, and then closer to things.
+    if (isLair(kind))
+      for (const room of [1, 0.6, 0])
+        for (let off = 120; off < 460; off += 6)
+          spots.push({ off, room }, { off: -off, room });
+    for (const { off, room } of spots) {
       const x = machine.x + side * off;
-      const free = [-8, 8].every(
+      const free = [-wide, wide].every(
         (dx) =>
           isSolid(this.tile(x + dx, y + 4)) &&
           [6, 22, 38].every((up) => this.tile(x + dx, y - up) === Tile.air)
@@ -638,8 +679,8 @@ export class Game {
         Math.abs(other.x - x) < gap && Math.abs(other.y - y) < 24;
       if (
         !free ||
-        this.props.some((prop) => near(prop, 20)) ||
-        this.shrines.some((shrine) => near(shrine, 24))
+        this.props.some((prop) => near(prop, 20 * room)) ||
+        this.shrines.some((shrine) => near(shrine, (wide + 16) * (room || 0.6)))
       )
         continue;
       this.shrines.push({ kind, x, y, out: false, near: 0, turn: 0 });
@@ -665,7 +706,8 @@ export class Game {
   private readonly under = (SKY + ROWS * REGION_H + 1) * T;
 
   private get hearts() {
-    return this.save.items.includes('heart') ? 5 : 4;
+    const { items: owned, beaten } = this.save;
+    return (owned.includes('heart') ? 5 : 4) + beaten.length;
   }
 
   private has(item: Fixture) {
@@ -847,6 +889,7 @@ export class Game {
     this.sound.wake();
     this.down.add(action);
     if (this.waiting) return this.begin();
+    if (this.market) return this.trade(action);
     if (this.play) {
       const key = playKey(action);
       if (!key) return;
@@ -880,6 +923,10 @@ export class Game {
     this.sound.wake();
     this.cursor = { x, y };
     if (this.waiting) return;
+    if (this.market) {
+      if (down) this.browse(x, y);
+      return;
+    }
     this.digging = down;
     if (!down) return;
     this.poked = true;
@@ -888,6 +935,7 @@ export class Game {
 
   /** A short tap with a finger: starts what it points at, or digs once. */
   tapAt(x: number, y: number) {
+    if (this.market) return this.browse(x, y);
     this.digAt(x, y, true);
     const at = {
       x: this.cam.x + x * this.w,
@@ -929,7 +977,8 @@ export class Game {
   /** Takes out the log book, which then opens on the page, at an entry. */
   read(id = '') {
     if (this.waiting) return this.events.log(id);
-    if (this.book || this.jump || this.play || this.me.dead) return;
+    if (this.book || this.jump || this.play || this.me.dead || this.market)
+      return;
     const { me } = this;
     if (this.calm || me.climbing || me.air > 3) return this.events.log(id);
     this.releaseAll();
@@ -965,7 +1014,6 @@ export class Game {
     };
   }
 
-  /** Comes up from behind his back, closed, and then opens. */
   /** He holds it up to his own face, so from here it is mostly cover. */
   private drawBook(book: NonNullable<Game['book']>, px: number, py: number) {
     const { pen, me } = this;
@@ -1055,12 +1103,14 @@ export class Game {
   }
 
   /** Off to one of the halls of fame. */
-  visit(kind: HallKind) {
+  visit(kind: HallKind | Lair) {
     if (this.jump) return;
     const { me } = this;
-    if (!this.place?.hall)
+    this.market = undefined;
+    if (!this.place?.hall && !this.place?.lair)
       this.origin = { x: me.x, y: me.y, facing: me.facing };
-    const { x, y } = wayOut(kind);
+    const lair = this.world.places.find((p) => p.lair === kind);
+    const { x, y } = lair ? wayBack(lair) : wayOut(kind as HallKind);
     this.spawn = { x: x + 24, y };
     this.arrive(1);
   }
@@ -1152,6 +1202,7 @@ export class Game {
   private arrive(facing: number) {
     if (this.jump) return;
     this.tour = undefined;
+    this.market = undefined;
     this.sound.find();
     this.jump = {
       // Nobody is there yet to be taken apart.
@@ -1199,8 +1250,11 @@ export class Game {
         ...still,
       });
       this.place = undefined;
-      this.boss.sleep();
+      this.fight = undefined;
+      this.shots = [];
       this.snap();
+      for (const pet of this.pets)
+        if (pet.tame) Object.assign(pet, { x: me.x, y: me.y, light: 0 });
       if (!this.calm) {
         const to = { ...cam };
         const far = Math.hypot(to.x - from.x, to.y - from.y);
@@ -1497,6 +1551,8 @@ export class Game {
   private hurt(from: number) {
     const { me } = this;
     if (me.hurt > 0 || me.dead || this.jump || this.play || this.book) return;
+    if (this.market) return;
+    me.well = 0;
     me.hurt = 80;
     me.vx = me.x < from ? -2.6 : 2.6;
     me.vy = -2.8;
@@ -1512,11 +1568,18 @@ export class Game {
     this.sound.hurt();
     this.tint = { left: 32, color: '#e0202c' };
     if (!this.calm) this.shake = 6;
+    // Up here nothing can take the last one.
+    if (!this.danger && me.hp <= 1) return;
     if (--me.hp > 0) return;
     me.dead = 1;
     const lost = Math.min(12, Math.floor(this.save.commits / 5));
     this.earn(-lost);
     this.burst(me.x, me.y - 8, lost + 6, ['#5ec26a', '#2e7d4f'], 3);
+  }
+
+  /** Where creatures bite. */
+  private get danger() {
+    return this.me.y > this.brink && !this.place?.hall;
   }
 
   private blocked(x: number, y: number) {
@@ -1544,6 +1607,7 @@ export class Game {
     if (this.play) this.stepPlay(this.play);
     else if (this.jump) this.stepJump(this.jump);
     else if (this.book) this.stepBook(this.book);
+    else if (this.market) this.stepMarket(this.market);
     else if (!this.waiting) this.stepHero(t);
     const { acting, book } = this;
     this.doll.step(
@@ -1560,10 +1624,14 @@ export class Game {
             ? 1.05 + this.desk.y * 0.12 - this.desk.go * 0.3
             : undefined
     );
-    this.stepFoes();
+    if (!this.market) {
+      this.stepFoes();
+      this.stepShots();
+      this.stepFight();
+    }
     this.stepBits();
     this.stepShrines();
-    this.stepBoss();
+    this.stepPets();
     for (const machine of this.machines) {
       machine.since += 1 / 60;
       if (machine.cooldown > 0) machine.cooldown--;
@@ -1607,7 +1675,8 @@ export class Game {
     const slow = this.play ? 0.1 : 1;
     // Tight sideways, or it would still drift one way after turning around.
     this.cam.x +=
-      (target.x - this.cam.x) * (this.tour ? 0.18 : 0.25 * Math.max(slow, 0.4));
+      (target.x - this.cam.x) *
+      (this.tour ? 0.18 : this.fight ? 0.07 : 0.25 * Math.max(slow, 0.4));
     this.cam.y += (target.y - this.cam.y) * (this.tour ? 0.18 : 0.12);
   }
 
@@ -1619,13 +1688,27 @@ export class Game {
     // Riding up and down in place should not rock the whole picture.
     const slack = me.on?.kind === 'columns' ? 28 : 8;
     focus.y = Math.max(me.y - slack, Math.min(me.y + slack, focus.y));
-    const { play } = this;
-    const x = (play ? play.at.x : tour ? tour.x : focus.x) - w / 2;
+    const { play, fight } = this;
+    let mid = play ? play.at.x : tour ? tour.x : focus.x;
+    if (fight && !play && !tour) {
+      // Both of them in the picture, and only the big one while it shows off.
+      const alone = fight.state !== 'fight';
+      const far = fight.x - me.x;
+      const most = w * 0.3;
+      mid =
+        me.x + (alone ? far * 0.8 : Math.max(-most, Math.min(most, far * 0.5)));
+    }
+    const x = mid - w / 2;
     // On phones the buttons take the bottom, so look a little lower there. The
     // view shifts bit by bit on the way down from the surface.
     const deep = Math.max(0, Math.min(1, (focus.y - GROUND) / 160));
     const share = h > w ? 0.62 : 0.76;
-    const high = this.place?.hall ? (h > w ? 0.6 : 0.8) : 0.56;
+    const high =
+      this.place?.hall || this.fight || this.place?.lair
+        ? h > w
+          ? 0.6
+          : 0.8
+        : 0.56;
     const y = play
       ? play.at.y - h * this.low
       : tour
@@ -1633,17 +1716,19 @@ export class Game {
         : focus.y - h * (share + (high - share) * deep);
     const left = Math.max(0, Math.min(MAP_W * T - w, x));
     // A hall is all there is while in it.
-    const hall =
-      this.place?.hall ??
-      (me.y > this.under
-        ? placeAt(this.world, me.x / T, me.y / T - 0.5)?.hall
-        : undefined);
-    const place = hall && this.world.places.find((p) => p.hall === hall);
+    const place =
+      me.y > this.under
+        ? placeAt(this.world, me.x / T, me.y / T - 0.5)
+        : undefined;
     if (place) {
       const top = place.y * T;
       const spare = place.h * T - h;
+      const room = place.w * T - w;
       return {
-        x: left,
+        x:
+          room < 0
+            ? place.x * T + room / 2
+            : Math.max(place.x * T, Math.min(place.x * T + room, x)),
         y:
           top + (spare < 0 ? spare / 2 : Math.max(0, Math.min(spare, y - top))),
       };
@@ -1657,20 +1742,36 @@ export class Game {
   private enter(place?: Place) {
     if (this.place) this.left = { place: this.place, at: this.ticks };
     this.place = place;
-    if (!place) return this.boss.sleep();
-    if (place.id === 'core') this.boss.wake();
-    else this.boss.sleep();
+    this.fight = undefined;
+    if (!place) return;
+    const ring = {
+      left: (place.x + (place.lair ? 3 : 1)) * T,
+      right: (place.x + place.w - (place.lair ? 3 : 1)) * T,
+      top: (place.floor - 12) * T,
+      floor: place.floor * T,
+    };
+    if (place.lair) this.fight = makeBoss(place.lair, ring);
+    else if (place.id === 'core' && !this.save.merged)
+      this.fight = new Conflict(ring);
+    if (this.fight) {
+      // It brings its name along itself.
+      this.fight.wake();
+      this.banner = undefined;
+      this.sound.roar();
+      if (place.lair) return;
+    }
     // Only stepped out for a moment.
     if (this.left?.place === place && this.ticks - this.left.at < 900) return;
     const region = this.region(place.id);
-    this.banner = {
-      id: place.hall ? undefined : region.id,
-      title: region.name,
-      line: region.line,
-      cloth: region.cloth,
-      t: 0,
-    };
-    this.sound.banner();
+    if (!this.fight)
+      this.banner = {
+        id: place.hall ? undefined : region.id,
+        title: region.name,
+        line: region.line,
+        cloth: region.cloth,
+        t: 0,
+      };
+    if (!this.fight) this.sound.banner();
     if (place.hall) return;
     if (!this.save.seen.includes(region.id)) {
       this.save.seen.push(region.id);
@@ -1711,8 +1812,9 @@ export class Game {
           on: undefined,
           ...still,
         });
-        this.boss.sleep();
-        if (this.place?.id === 'core') this.boss.wake();
+        this.shots = [];
+        this.fight?.sleep();
+        this.fight?.wake();
         this.snap();
       }
       return;
@@ -1721,6 +1823,16 @@ export class Game {
     if (me.shield > 0) me.shield--;
     if (me.drop > 0) me.drop--;
     if (me.off > 0) me.off--;
+    if (me.tired > 0) me.tired--;
+    if (me.wait > 0) me.wait--;
+    if (me.show > 0) me.show--;
+    // Hearts grow back where it is safe.
+    if (++me.well > 420 && me.hp < this.hearts && !this.danger) {
+      me.well = 180;
+      me.hp++;
+      this.sound.commit();
+      this.burst(me.x, me.y - 16, 6, ['#ff6a88', '#fff4dc'], 1.2);
+    }
     me.wish = pressed.has('jump') ? CAN_JUMP : me.wish - 1;
     const region = this.place ? this.region(this.place.id) : undefined;
     const pull = region?.gravity ?? 1;
@@ -1999,6 +2111,7 @@ export class Game {
         region &&
         me.hurt === 0 &&
         this.place &&
+        !this.place.lair &&
         Math.abs(me.y % T) < 2 &&
         this.tile(me.x, me.y - 2) === Tile.air
       )
@@ -2061,6 +2174,14 @@ export class Game {
       }
     }
     this.poked = false;
+    if (pressed.has('switch')) this.next();
+    if (
+      (held.has('throw') || pressed.has('throw')) &&
+      me.wait === 0 &&
+      !stunned &&
+      !me.dive
+    )
+      this.toss();
     // A quick tap can be over before this tick.
     if (
       (held.has('dig') || this.pressed.has('dig')) &&
@@ -2100,7 +2221,8 @@ export class Game {
           this.burst(me.x - me.facing * 5, me.y, 1, ['#d7dbe6'], 0.6);
       }
       if (stunned) me.roll = 0;
-    } else if (down && me.air === 0 && !below && way) this.tuck();
+      if (me.roll === 0) me.tired = 14;
+    } else if (down && me.air === 0 && !below && way && !me.tired) this.tuck();
     else if (down && me.air > 4 && !below && !me.dive && !me.free) {
       me.roll = me.dash = 0;
       if (way) {
@@ -2186,6 +2308,12 @@ export class Game {
         this.beat(f, Math.sign(f.x - me.x) || 1);
         hit = true;
       }
+    if (this.wound(hx, hy, 8, 1)) hit = true;
+    for (const shot of this.shots)
+      if (!shot.mine && Math.hypot(shot.x - hx, shot.y - hy) < 13 + shot.r) {
+        this.parry(shot);
+        hit = true;
+      }
     if (hit) return;
     const { mark } = this;
     if (mark && mark !== 'air') {
@@ -2210,6 +2338,335 @@ export class Game {
         this.dig(x, row - 1);
     }
   }
+
+  /** Hits the big one, if it is there. True if something was hit at all. */
+  private wound(x: number, y: number, r: number, power: number) {
+    const { fight } = this;
+    if (!fight) return false;
+    const hit = fight.hit(x, y, r, power, this.arena);
+    if (hit === true) this.sound.stomp();
+    else if (hit) this.sound.clink();
+    if (hit)
+      this.burst(
+        x,
+        y,
+        hit === true ? 7 : 3,
+        hit === true ? ['#fff4dc', '#ffc93d'] : ['#d7dbe6'],
+        2
+      );
+    return !!hit;
+  }
+
+  /** Knocks a shot back where it came from. */
+  private parry(shot: Shot) {
+    const { me, fight } = this;
+    const speed = Math.hypot(shot.vx, shot.vy) * 1.7 + 1.5;
+    const to = fight
+      ? { x: fight.x, y: fight.y - 24 }
+      : { x: shot.x + me.dir[0] * 50, y: shot.y + me.dir[1] * 50 };
+    const far = Math.hypot(to.x - shot.x, to.y - shot.y) || 1;
+    Object.assign(shot, {
+      mine: true,
+      vx: ((to.x - shot.x) / far) * speed,
+      vy: ((to.y - shot.y) / far) * speed,
+      pull: 0,
+      seek: 0,
+      life: 90,
+      then: undefined,
+    });
+    this.sound.clink();
+    this.burst(shot.x, shot.y, 8, ['#ffffff', '#8fffe0'], 2);
+  }
+
+  /** What a boss gets to work with. */
+  private readonly arena: Arena = ((game: Game): Arena => ({
+    get me() {
+      return game.me;
+    },
+    get crowd() {
+      return game.foes.filter((f) => Math.abs(f.y - game.me.y) < 300).length;
+    },
+    shoot: (shot) => void game.shots.push(shot),
+    spawn: (kind, look, x, y) => {
+      const foe = makeFoe(kind, look, x, y, true);
+      foe.hp = 1;
+      game.foes.push(foe);
+    },
+    burst: (x, y, n, colors, speed) => game.burst(x, y, n, colors, speed),
+    shake: (ticks) => {
+      if (!game.calm) game.shake = Math.max(game.shake, ticks);
+    },
+    heart: (x, y) =>
+      void game.bits.push({
+        x,
+        y,
+        vx: (Math.random() - 0.5) * 2,
+        vy: -3,
+        life: 1500,
+        color: '#e23d3d',
+        size: 5,
+        value: 0,
+        ghost: false,
+        heals: true,
+      }),
+    sound: game.sound,
+  }))(this);
+
+  private stepFight() {
+    const { fight, me } = this;
+    if (!fight || this.jump) return;
+    const { x } = fight;
+    if (fight.step(this.arena) === 'beaten') return this.triumph(fight, x);
+    if (me.dead) return;
+    // From above, or right through it.
+    if (fight.state === 'fight' && (me.vy > 0.6 || me.dive === 'dive')) {
+      const { dive } = me;
+      const hit = fight.hit(me.x, me.y - 4, 5, dive ? 2 : 1, this.arena);
+      if (hit) {
+        this.sound.stomp();
+        this.burst(me.x, me.y, 8, ['#fff4dc', '#ffc93d'], 2);
+        Object.assign(me, { ...still, vy: -4.9, jumps: 1, spin: 0.01 });
+        if (dive === 'dive') me.vx = -me.facing * 1.8;
+        me.hurt = Math.max(me.hurt, 14);
+        me.air = CAN_JUMP;
+        return;
+      }
+    }
+    if (me.roll > 4) return;
+    const from = fight.touches(me.x, me.y);
+    if (from !== undefined) this.hurt(from);
+  }
+
+  private triumph(fight: Boss, x: number) {
+    const { me, save } = this;
+    this.shots = [];
+    for (const f of this.foes) if (Math.abs(f.y - me.y) < 300) f.dead = true;
+    this.sound.find();
+    if (fight instanceof Conflict) {
+      save.merged = true;
+      const machine = this.machines.find(
+        (m) => m.region.id === 'core'
+      ) as Machine;
+      machine.count = 1;
+      machine.since = 0;
+      save.run.push('core');
+      this.drop(x, fight.y - 20, 30, machine.region.output);
+      this.banner = {
+        title: 'Merged',
+        line: 'The door to main is open',
+        cloth: ['#2e7d4f', '#fff4dc'],
+        t: 0,
+      };
+    } else {
+      const lair = this.place?.lair as string;
+      const first = !save.beaten.includes(lair);
+      if (first) save.beaten.push(lair);
+      this.drop(x, fight.y - 24, first ? 40 : 15);
+      this.banner = {
+        title: 'Fixed',
+        line: first
+          ? `One more heart, for beating ${fight.name}`
+          : `${fight.name} is gone again`,
+        cloth: ['#2e7d4f', '#fff4dc'],
+        t: 0,
+      };
+    }
+    me.hp = this.hearts;
+    this.fight = undefined;
+    this.events.save(save);
+  }
+
+  /** Everything in the air. */
+  private stepShots() {
+    const { me } = this;
+    const at = { x: me.x, y: me.y - 8 };
+    for (const s of this.shots) {
+      stepShot(s, at);
+      const wall = isSolid(this.tile(s.x, s.y));
+      const floor =
+        !wall && s.pull > 0 && s.vy > 0 && this.ground.floor(s.x, s.y + 4);
+      if (s.look === 'bomb') {
+        if (wall || floor) {
+          s.x -= s.vx;
+          s.y -= s.vy;
+          if (isSolid(this.tile(s.x + s.vx, s.y))) s.vx *= -0.5;
+          else s.vy *= -0.45;
+          s.vx *= 0.8;
+        }
+        if (s.life <= 0) {
+          this.explode(s.x, s.y + 6);
+          this.wound(s.x, s.y, 34, 4);
+          for (const f of this.foes)
+            if (Math.hypot(f.x - s.x, f.y - s.y) < 46)
+              for (let i = 0; i < 3 && !f.dead; i++)
+                this.beat(f, Math.sign(f.x - s.x) || 1);
+        }
+        continue;
+      }
+      if (s.look === 'boomerang') {
+        if (s.t > 20 && Math.hypot(s.x - at.x, s.y - at.y) < 12) s.life = 0;
+        // Off the wall, and straight back.
+        if (wall && s.t < 17) {
+          Object.assign(s, { t: 17, vx: -s.vx * 0.6, vy: -s.vy * 0.6 });
+          s.hits.clear();
+          this.sound.clink();
+        }
+      } else if (wall || floor) {
+        s.life = 0;
+        s.then?.(s.x, s.y);
+        this.burst(s.x, s.y, 4, SPARKS[s.look] ?? ['#ffd890', '#e2503a'], 1.4);
+      }
+      if (s.mine) {
+        for (const f of this.foes) {
+          if (f.dead || s.hits.has(f)) continue;
+          if (
+            Math.abs(f.x - s.x) > f.w / 2 + s.r + 2 ||
+            Math.abs(f.y - f.h / 2 - s.y) > f.h / 2 + s.r + 2
+          )
+            continue;
+          s.hits.add(f);
+          this.beat(f, Math.sign(s.vx) || 1);
+          if (s.look !== 'boomerang') s.life = 0;
+        }
+        const { fight } = this;
+        if (fight && !s.hits.has(fight) && this.wound(s.x, s.y, s.r, s.power)) {
+          s.hits.add(fight);
+          if (s.look !== 'boomerang') s.life = 0;
+        }
+      } else if (
+        !me.dead &&
+        me.roll <= 4 &&
+        Math.abs(s.x - me.x) < s.r + HALF - 1 &&
+        s.y > me.y - TALL - s.r + 2 &&
+        s.y < me.y + s.r - 2
+      ) {
+        s.life = 0;
+        this.hurt(s.x);
+      }
+    }
+    this.shots = this.shots.filter((s) => s.life > 0);
+  }
+
+  private stepPets() {
+    const { me } = this;
+    if (this.jump || this.play?.inside) return;
+    let n = 0;
+    for (const pet of this.pets) {
+      if (!pet.tame && Math.abs(pet.x - me.x) + Math.abs(pet.y - me.y) > 600)
+        continue;
+      // The cat goes for whatever is small and near.
+      const prey =
+        pet.kind === 'cat' && pet.tame && pet.work === 0
+          ? this.foes.find(
+              (f) =>
+                !f.dead &&
+                f.kind !== 'fly' &&
+                Math.abs(f.x - me.x) < 110 &&
+                Math.abs(f.y - pet.y) < 20
+            )
+          : undefined;
+      if (prey && Math.abs(prey.x - pet.x) < 12) {
+        this.beat(prey, pet.facing);
+        Object.assign(pet, { work: 150, vy: -3, joy: 40 });
+      }
+      stepPet(pet, {
+        me,
+        n: pet.tame ? n++ : 0,
+        gravity: this.regionAt(pet.x / T, pet.y / T - 0.5).gravity ?? 1,
+        solid: this.ground.solid,
+        floor: this.ground.floor,
+        prey,
+      });
+      // The dog digs something up now and then.
+      if (pet.kind !== 'dog' || !pet.tame || pet.work || pet.idle < 60)
+        continue;
+      Object.assign(pet, { work: 1500, joy: 60, idle: 0 });
+      this.burst(pet.x, pet.y, 10, ['#8a5a34', '#5c3823'], 2);
+      this.drop(pet.x, pet.y - 6, 2);
+      this.sound.dig();
+    }
+  }
+
+  // --- The shop ------------------------------------------------------------
+
+  /** Calls the shop, or sends it away. */
+  shop() {
+    const { me, market } = this;
+    if (this.waiting) return;
+    if (market) return this.trade('down');
+    if (this.jump || this.play || this.book || me.dead) return;
+    if (this.fight) return this.say('Not in a fight');
+    this.releaseAll();
+    this.tour = undefined;
+    Object.assign(me, still, { vx: 0 });
+    // Starts at the first thing he can pay for and does not have.
+    const pick = wares.findIndex(({ item }) => !this.has(item));
+    this.market = new Market(Math.max(0, pick));
+    this.sound.bounce();
+  }
+
+  get shopping() {
+    return !!this.market;
+  }
+
+  private stepMarket(market: Market) {
+    const { me } = this;
+    if (!me.climbing) {
+      // Comes down first, if he was in the air.
+      me.vy = Math.min(4, me.vy + 0.27);
+      const y = me.y + me.vy;
+      if (this.ground.floor(me.x, y) || me.on || this.blocked(me.x, y)) {
+        me.vy = me.air = 0;
+        me.y = me.on ? me.on.y : Math.floor((y + 0.01) / T) * T;
+      } else me.y = y;
+    }
+    if (market.step()) this.market = undefined;
+  }
+
+  /** A key while the shop is there. */
+  private trade(action: Action) {
+    const { market, save } = this;
+    if (!market || market.leaving) return;
+    if (action === 'left' || action === 'right') {
+      market.move(action === 'left' ? -1 : 1);
+      this.sound.clink();
+      return;
+    }
+    if (action === 'down' || action === 'up' || action === 'read') {
+      market.leaving = true;
+      this.sound.swing();
+      return;
+    }
+    if (!market.ready) return;
+    const { item, price } = wares[market.pick];
+    if (this.has(item)) {
+      if (isTool(item)) save.tool = item;
+      this.sound.commit();
+      market.answer(true);
+    } else if (save.commits < price) {
+      this.sound.clink();
+      market.answer(false);
+    } else {
+      save.commits -= price;
+      this.take(item);
+      market.answer(true);
+    }
+  }
+
+  /** A click or a tap while the shop is there. */
+  private browse(x: number, y: number) {
+    const { market, me } = this;
+    if (!market?.ready) return;
+    const at = market.under(x * this.w, y * this.h, this.w, me.y - this.cam.y);
+    if (at < 0) this.trade('down');
+    else if (at === market.pick) this.trade('jump');
+    else {
+      market.pick = at;
+      this.sound.clink();
+    }
+  }
+
+  // --- Minigames -----------------------------------------------------------
 
   /** The minigame that is on, if there is one. */
   play?: Play;
@@ -2740,25 +3197,27 @@ export class Game {
     const { me, pressed } = this;
     this.hint = '';
     this.game = false;
-    this.near = -1;
     const use = pressed.has('use');
     const read = pressed.has('read');
+    const near = (tame: boolean) =>
+      this.pets.find(
+        (pet) =>
+          pet.tame === tame &&
+          !pet.light &&
+          Math.abs(pet.x - me.x) < 14 &&
+          Math.abs(pet.y - me.y) < 10
+      );
+    const wild = near(false);
+    if (wild) {
+      this.hint = `Pet the ${wild.kind}`;
+      if (use) this.pet(wild);
+      return;
+    }
     if (Math.abs(me.y - GROUND) < 4) {
       const at = me.x - this.ex;
-      const shelf = wares.findIndex(
-        (ware) => Math.abs(at - ware.x) < 9 && !this.has(ware.item)
-      );
-      if (shelf >= 0) {
-        const { item, price } = wares[shelf];
-        this.near = shelf;
-        this.hint = itemNames[item];
-        if (use && this.save.commits < price) {
-          this.say(`${price - this.save.commits} commits short`);
-          this.sound.clink();
-        } else if (use) {
-          this.save.commits -= price;
-          this.take(item);
-        }
+      if (at > camp.shop && at < camp.shop + 116) {
+        this.hint = 'Shop';
+        if (use) this.shop();
         return;
       }
       if (Math.abs(at - camp.mail) < 16 || Math.abs(at - camp.trophies) < 34) {
@@ -2781,7 +3240,12 @@ export class Game {
       ({ x, y }) => Math.abs(me.x - x) < 10 && Math.abs(me.y - y) < 6
     );
     if (shrine) {
-      this.hint = shrine.out ? 'Go back' : hallNames[shrine.kind];
+      const { kind } = shrine;
+      this.hint = shrine.out
+        ? 'Go back'
+        : isLair(kind)
+          ? gates[kind].hint
+          : hallNames[kind];
       if (use && shrine.out) this.leave();
       else if (use) this.visit(shrine.kind);
       if (use || this.blocks === 0) return;
@@ -2811,23 +3275,68 @@ export class Game {
       }
       if ((this.hint || this.game) && this.blocks === 0) return;
     }
-    if (!use) return;
-    if (this.blocks > 0) this.lay();
-    else if (this.has('paint')) this.toss();
+    const friend = near(true);
+    if (friend && this.blocks === 0 && friend.idle > 30) {
+      this.hint = `Pet the ${friend.kind}`;
+      if (use) this.pet(friend);
+      return;
+    }
+    if (use && this.blocks > 0) this.lay();
   }
 
-  /** Paint is what the use button would do right now. */
-  get aims() {
+  private pet(pet: Pet) {
+    const { me, save } = this;
+    if (pet.x !== me.x) me.facing = Math.sign(pet.x - me.x);
+    this.sound.bounce();
+    if (!stroke(pet)) return;
+    save.pets.push(pet.kind);
+    this.say(friends[pet.kind]);
+    this.sound.find();
+    this.events.save(save);
+  }
+
+  /** The tool in his hand: the last one he took, or any he has. */
+  get tool(): Tool | undefined {
+    const { tool, items: owned } = this.save;
     return (
-      this.has('paint') &&
-      this.blocks === 0 &&
-      !this.me.dead &&
-      !this.hint &&
-      !this.game
+      tools.find((t) => t === tool && owned.includes(t)) ??
+      tools.find((t) => owned.includes(t))
     );
   }
 
-  /** Where paint goes, from the hero: the stick, the cursor, or straight on. */
+  /** Takes out the next tool. */
+  private next() {
+    const mine = tools.filter((tool) => this.has(tool));
+    if (!mine.length) return this.say('No tools yet: the shop has some');
+    const now = mine[(mine.indexOf(this.tool as Tool) + 1) % mine.length];
+    this.save.tool = now;
+    this.me.show = 40;
+    this.say(items[now].name);
+    this.sound.clink();
+  }
+
+  /** Whether there is something to aim with. */
+  get aims() {
+    return !!this.tool && !this.me.dead && !this.play && !this.market;
+  }
+
+  /** Which way he aims, as a step of length one. */
+  private heading({ x, y }: { x: number; y: number }) {
+    const { me, aim, cursor, held } = this;
+    let to = { x: me.facing, y: 0 };
+    if (aim) to = { ...aim };
+    else if (cursor && !this.pad)
+      to = {
+        x: this.cam.x + cursor.x * this.w - x,
+        y: this.cam.y + cursor.y * this.h - y,
+      };
+    else if (held.has('up'))
+      to = { x: held.has('left') || held.has('right') ? me.facing : 0, y: -1 };
+    const far = Math.hypot(to.x, to.y) || 1;
+    return { x: to.x / far, y: to.y / far };
+  }
+
+  /** Where an arc goes, from the hero: the stick, the cursor, or straight on. */
   private throwTo() {
     const { me, aim, cursor } = this;
     let to = { x: me.facing * 90, y: this.held.has('up') ? -70 : 0 };
@@ -2845,27 +3354,78 @@ export class Game {
     return { x: me.x, y: me.y - 9, vx: vx * slow, vy: vy * slow };
   }
 
+  /** Uses the tool: throws, fires or drops it. */
   toss() {
+    const { me, tool } = this;
+    if (!tool) return this.next();
+    if (me.wait > 0) return;
+    if (tool === 'boomerang' && this.shots.some((s) => s.look === tool)) return;
+    me.wait = pause[tool];
+    me.show = 16;
     const from = this.throwTo();
-    const { me } = this;
-    if (from.vx) me.facing = Math.sign(from.vx);
-    this.bits.push({
-      ...from,
-      life: 120,
-      color: '#e0508a',
-      size: 5,
-      value: 0,
-      ghost: false,
-      text: 'paint',
-    });
-    this.sound.bounce();
+    const { x, y } = from;
+    const to = this.heading(from);
+    if (to.x) me.facing = Math.sign(to.x);
+    me.point = Math.atan2(to.y, to.x);
+    this.sound.swing();
+    if (tool === 'paint') {
+      this.bits.push({
+        ...from,
+        life: 120,
+        color: '#e0508a',
+        size: 5,
+        value: 0,
+        ghost: false,
+        text: 'paint',
+      });
+      this.sound.bounce();
+    } else if (tool === 'boomerang')
+      this.shots.push(
+        makeShot({
+          look: 'boomerang',
+          x,
+          y,
+          vx: to.x * 6.4,
+          vy: to.y * 6.4,
+          mine: true,
+          r: 7,
+          life: 300,
+        })
+      );
+    else if (tool === 'blaster')
+      this.shots.push(
+        makeShot({
+          look: 'beam',
+          x: x + to.x * 10,
+          y: y + to.y * 8,
+          vx: to.x * 7.5,
+          vy: to.y * 7.5,
+          mine: true,
+          r: 4,
+          power: 0.5,
+          life: 46,
+        })
+      );
+    else
+      this.shots.push(
+        makeShot({
+          look: 'bomb',
+          ...from,
+          pull: 0.17,
+          mine: true,
+          life: 75,
+        })
+      );
   }
 
   /** The dotted arc while the stick is held. */
   private drawAim(x: number, y: number) {
     const dot = this.throwTo();
-    for (let i = 1; i < 60; i++) {
-      dot.vy = Math.min(5, dot.vy + 0.15);
+    const flat = this.tool === 'boomerang' || this.tool === 'blaster';
+    const way = this.heading(dot);
+    if (flat) Object.assign(dot, { vx: way.x * 5, vy: way.y * 5 });
+    for (let i = 1; i < (flat ? 26 : 60); i++) {
+      if (!flat) dot.vy = Math.min(5, dot.vy + 0.15);
       dot.x += dot.vx;
       dot.y += dot.vy;
       if (isSolid(this.tile(dot.x, dot.y))) break;
@@ -2908,7 +3468,9 @@ export class Game {
   private take(item: Fixture) {
     this.save.items.push(item);
     if (item === 'heart') this.me.hp = this.hearts;
-    this.say(itemNames[item]);
+    if (isTool(item)) this.save.tool = item;
+    const { name, does } = items[item];
+    if (!this.market) this.say(`${name}: ${does.toLowerCase()}`);
     this.sound.find();
     this.burst(this.me.x, this.me.y - 16, 16, ['#ffc93d', '#fff4dc'], 2.4);
     this.events.save(this.save);
@@ -2930,11 +3492,13 @@ export class Game {
       else {
         const { gravity: pull = 1 } = this.regionAt(f.x / T, f.y / T - 0.5);
         const gravity = 0.25 * pull;
-        if (stepFoe(f, this.ground, me.x, me.y, gravity)) {
+        const act = stepFoe(f, this.ground, me.x, me.y, gravity);
+        if (act === 'burnt') {
           f.dead = true;
           this.explode(f.x, f.y);
           continue;
         }
+        if (act) this.spit(f);
       }
       if (
         me.dead ||
@@ -2954,9 +3518,35 @@ export class Game {
         me.vy = this.held.has('jump') ? -5 : -3.4;
         me.air = CAN_JUMP;
         this.beat(f, 0);
-      } else if (f.look !== 'fuse') this.hurt(f.x);
+      } else if (f.look === 'fuse') continue;
+      else if (f.tough) this.hurt(f.x);
+      else if (f.rest === 0) {
+        // The ones up here only bump into him.
+        f.rest = 40;
+        f.facing = Math.sign(f.x - me.x) || 1;
+        me.vx = -f.facing * 2.4;
+        me.vy = Math.min(me.vy, -1.6);
+        this.sound.bounce();
+      }
     }
     this.foes = this.foes.filter((f) => !f.dead);
+  }
+
+  /** What a creature from the deep throws. */
+  private spit(f: Foe) {
+    const y = f.y - f.h / 2;
+    const far = Math.hypot(this.me.x - f.x, this.me.y - 8 - y) || 1;
+    this.shots.push(
+      makeShot({
+        look: f.look === 'spam' ? 'letter' : 'ball',
+        x: f.x,
+        y,
+        vx: ((this.me.x - f.x) / far) * 2.3,
+        vy: ((this.me.y - 8 - y) / far) * 2.3,
+        life: 170,
+      })
+    );
+    this.sound.swing();
   }
 
   /** Shrines wake up, and spin faster, while the hero is in front of them. */
@@ -3022,6 +3612,18 @@ export class Game {
           this.sound.commit();
           continue;
         }
+      }
+      if (
+        b.heals &&
+        b.life < 1470 &&
+        Math.hypot(me.x - b.x, me.y - 8 - b.y) < 14 &&
+        !me.dead
+      ) {
+        b.life = 0;
+        me.hp = Math.min(this.hearts, me.hp + 1);
+        this.sound.find();
+        this.burst(b.x, b.y, 8, ['#ff6a88', '#fff4dc']);
+        continue;
       }
       b.vy = Math.min(5, b.vy + (b.hurts ? 0.07 : 0.15));
       if (b.ghost) {
@@ -3116,50 +3718,6 @@ export class Game {
     this.burst(x, y, 14, ['#e0508a', '#ff9ac0', '#f0b040'], 2);
   }
 
-  private stepBoss() {
-    const { boss, me } = this;
-    if (boss.state === 'done' || this.place?.id !== 'core') return;
-    const result = boss.step(me.x, me.y);
-    if (result) {
-      this.sound.boom();
-      if (!this.calm) this.shake = 16;
-      const x = (boss.halves[0].x + boss.halves[1].x) / 2;
-      this.burst(
-        x,
-        boss.halves[0].y - 16,
-        34,
-        ['#5ec26a', '#e23d3d', '#fff4dc'],
-        4
-      );
-      if (result === 'merged') {
-        this.save.merged = true;
-        const machine = this.machines.find(
-          (m) => m.region.id === 'core'
-        ) as Machine;
-        machine.count = 1;
-        machine.since = 0;
-        this.save.run.push('core');
-        this.drop(x, boss.halves[0].y - 20, 30, machine.region.output);
-        this.banner = {
-          title: 'Merged',
-          line: 'The door to main is open',
-          cloth: ['#2e7d4f', '#fff4dc'],
-          t: 0,
-        };
-        this.sound.find();
-        this.events.save(this.save);
-      } else this.say(`${3 - boss.hits} more`);
-    }
-    if (me.dead || boss.state === 'stunned') return;
-    for (const half of boss.halves)
-      if (
-        Math.abs(half.x - me.x) < 17 &&
-        me.y > half.y - 32 &&
-        me.y - TALL < half.y
-      )
-        this.hurt(half.x);
-  }
-
   // --- Drawing -----------------------------------------------------------
 
   private draw() {
@@ -3233,8 +3791,8 @@ export class Game {
           stock: new Set(
             wares.map((ware) => ware.item).filter((item) => !this.has(item))
           ),
-          near: this.near,
           mail: Math.abs(me.x - this.ex - camp.mail) < 16,
+          out: !!this.market,
           touch: this.touch,
           pad: this.pad,
         })
@@ -3265,12 +3823,17 @@ export class Game {
     for (const { kind, x: sx, y: sy, out, near, turn } of this.shrines) {
       if (this.sunk(sx, sy, -10)) continue;
       if (!seen(sx, sy)) continue;
-      drawShrine(pen, kind, sx - x, sy - y, t, near, turn, out);
+      if (isLair(kind))
+        drawGate(pen, kind, sx - x, sy - y, t, near, {
+          out,
+          beaten: !out && this.save.beaten.includes(kind),
+        });
+      else drawShrine(pen, kind, sx - x, sy - y, t, near, turn, out);
       lights.push({
         x: sx,
         y: sy - 32,
         r: 58,
-        color: rgb(hallColors[kind][1]),
+        color: rgb(isLair(kind) ? gates[kind].hue : hallColors[kind][1]),
         power: 0.6,
       });
     }
@@ -3323,17 +3886,17 @@ export class Game {
         this.drawProp(prop, x, y, t, lights);
     for (const f of this.foes)
       if (seen(f.x, f.y) && !this.inPlay(f.x, f.y)) drawFoe(pen, art, f, x, y);
-    if (seen(this.boss.halves[0].x, this.boss.halves[0].y, 300)) {
-      this.boss.draw(pen, x, y, me.x);
-      if (this.boss.state !== 'done')
-        for (const half of this.boss.halves)
-          lights.push({
-            x: half.x,
-            y: half.y - 16,
-            r: 70,
-            color: half.side < 0 ? [120, 255, 140] : [255, 120, 100],
-            power: 0.6,
-          });
+    for (const pet of this.pets)
+      if (
+        seen(pet.x, pet.y) &&
+        !this.inPlay(pet.x, pet.y) &&
+        !(this.jump && pet.tame)
+      )
+        drawPet(pen, pet, pet.x - x, pet.y - y);
+    if (this.fight) {
+      this.fight.draw(pen, x, y, t);
+      for (const light of this.fight.lights())
+        lights.push({ ...light, color: rgb(light.color), power: 0.7 });
     }
     if (this.jump) this.drawJump(this.jump, x, y);
     else this.drawHero(x, y);
@@ -3344,6 +3907,16 @@ export class Game {
     if (this.has('bot') && !this.waiting && seen(this.bot.x, this.bot.y))
       this.drawBot(x, y, t);
     for (const b of this.bits) this.drawBit(b, x, y);
+    for (const s of this.shots) {
+      drawShot(pen, s, s.x - x, s.y - y);
+      lights.push({
+        x: s.x,
+        y: s.y,
+        r: 34,
+        color: s.mine ? [160, 255, 230] : [255, 190, 130],
+        power: 0.7,
+      });
+    }
 
     const lamp = this.has('lamp');
     lights.push({
@@ -3362,6 +3935,7 @@ export class Game {
         power: 0.5,
       });
     if (y + h > GROUND) this.darkness.draw(g, x, y, this.ambient, lights);
+    this.fight?.drawMarks(pen, x, y, t);
     if (this.aim && this.aims) this.drawAim(x, y);
     this.drawMark(x, y);
     this.drawAbove(x, y);
@@ -3444,7 +4018,7 @@ export class Game {
       pen.sprite(
         prop.kind === 'trophy'
           ? art.trophy
-          : art[itemArt[prop.what as Fixture]],
+          : art[items[prop.what as Fixture].art],
         px,
         py - 12 + bob
       );
@@ -3472,6 +4046,8 @@ export class Game {
     const py = b.y - y;
     if (b.value && b.life < 200 && b.life % 8 < 4) return;
     if (b.hurts) pen.sprite(this.art.rockfall, px, py + 4);
+    else if (b.heals)
+      pen.sprite(this.art.heart, px, py + 3 + Math.sin(this.ticks / 8));
     else if (b.text === 'paint') pen.disc(px, py, 3, b.color);
     else if (b.text)
       pen.text(b.text, px, py - 7, b.color, {
@@ -3583,6 +4159,16 @@ export class Game {
       g.drawImage(art.pick, 2, -10);
       g.restore();
     }
+    const { tool } = this;
+    if (me.show > 0 && tool && me.swing <= 2)
+      pen.at(px + me.facing * 6, py - 8, () => {
+        // Kicks back a little when it goes off.
+        const kick = Math.max(0, me.show - 10);
+        if (flip) g.scale(1, -1);
+        g.rotate(flip ? -me.point : me.point);
+        const it = art[items[tool].art];
+        g.drawImage(it, 1 - kick, -it.height / 2);
+      });
     this.doll.draw(pen, px, py, {
       flip,
       back: me.climbing,
@@ -3600,7 +4186,7 @@ export class Game {
     const { g, w, h, me, tint } = this;
     g.save();
     if (tint.left > 0) {
-      g.globalAlpha = (tint.left / 32) * (this.calm ? 0.25 : 0.45);
+      g.globalAlpha = (tint.left / 32) * (this.calm ? 0.2 : 0.32);
       g.fillStyle = tint.color;
       g.fillRect(0, 0, w, h);
     }
@@ -3655,9 +4241,10 @@ export class Game {
         outline: '#17111f',
       });
     }
-    if (!play && !this.jump) {
+    if (!play && !this.jump && !this.fight) {
       const { name, deep } = this.where;
       const down = deep ? `${deep} m down` : 'surface';
+      const { danger } = this;
       pen.poly(
         [
           [m + 1, m + 30],
@@ -3668,7 +4255,10 @@ export class Game {
       );
       for (let i = 0; i < 3; i++)
         pen.rect(m + 2 + i, m + 30 + i, 7 - i * 2, 1, '#7ad3e8');
-      pen.text(down, m + 12, m + 26, '#fff4dc', { outline: '#17111f' });
+      pen.text(down, m + 12, m + 26, danger ? '#ff8a6a' : '#fff4dc', {
+        outline: '#17111f',
+      });
+      if (danger) skull(pen, m + 6, m + 48, Math.sin(this.ticks / 40) * 0.1);
       // The banner says it too.
       if (name && !this.banner && !this.place?.hall)
         pen.text(name, m + 18 + pen.width(down), m + 26, '#ffc93d', {
@@ -3676,6 +4266,17 @@ export class Game {
         });
     }
 
+    const { tool } = this;
+    if (tool && !play && !this.jump) {
+      // What is in his hand, and how soon it is ready again.
+      const tx = m + (this.danger && !this.fight ? 27 : 7);
+      pen.sprite(art[items[tool].art], tx, m + 53);
+      const left = me.wait / pause[tool];
+      if (left > 0) {
+        pen.rect(tx - 6, m + 56, 13, 3, inks.k);
+        pen.rect(tx - 5, m + 57, 11 * (1 - left), 1, '#8fffe0');
+      }
+    }
     const px = me.x - x;
     // In the halls the hint goes on the floor, clear of the displays.
     const shrine = this.shrines.some(
@@ -3685,7 +4286,7 @@ export class Game {
       me.y - y + (shrine ? -18 : this.place?.hall && this.exhibit() ? 46 : 0);
     const talk = this.note?.text ?? this.hint;
     const plays = this.game && !this.note;
-    if (!me.dead && !this.play && (talk || plays)) {
+    if (!me.dead && !this.play && !this.market && (talk || plays)) {
       const { touch } = this;
       const plain = this.note || this.hint.startsWith('Fossil');
       const parts: [key: string, label: string][] = [];
@@ -3725,132 +4326,32 @@ export class Game {
       });
     }
 
-    if (this.banner) this.drawBanner(this.banner);
+    if (this.fight && !this.jump)
+      drawBossBar(pen, this.fight, w, this.h > w ? 74 : 26);
+    if (this.market) this.drawMarket(this.market, y);
+    if (this.banner) drawBanner(pen, this.banner, w, this.h, this.calm);
     if (this.play) {
       this.iris(this.play);
       this.drawWords(this.play);
     }
   }
 
-  /** A cloth that unrolls from the top of the picture, and rolls up again. */
-  private drawBanner({
-    id,
-    title,
-    line,
-    cloth,
-    t,
-  }: NonNullable<Game['banner']>) {
-    const { pen, w } = this;
-    // A knob drops in, the rod slides out of it to both sides, and the cloth
-    // flops down from that. Then all of it backwards, a little faster.
-    const going = (BANNER - t) * 1.4 < t;
-    const q = going ? (BANNER - t) * 1.4 : t;
-    const drop = Math.min(1, q / 12);
-    const slid = ease((q - 11) / 14);
-    const fall = Math.max(0, (q - 23) / 30);
-    const open = this.calm
-      ? Math.min(1, q / 12)
-      : going
-        ? ease(fall * 1.3)
-        : fall && 1 - Math.exp(-5.5 * fall) * Math.cos(fall * 11);
-    const scale = pen.width(title, 2) + 44 < w ? 2 : 1;
-    // Long lines wrap once on narrow screens.
-    const words = line.split(' ');
-    const lines = [''];
-    for (const word of words) {
-      const next = `${lines[lines.length - 1]} ${word}`.trim();
-      if (pen.width(next) > w - 60) lines.push(word);
-      else lines[lines.length - 1] = next;
-    }
-    const bw =
-      Math.max(
-        pen.width(title, scale) + ((id && logos[id]?.().width) || -12) + 12,
-        ...lines.map((l) => pen.width(l))
-      ) + 34;
-    const full = 14 + scale * 11 + lines.length * 12 + 6;
-    const bh = full * open;
-    const left = Math.round((w - bw) / 2);
-    const rest = this.h > this.w ? 58 : 16;
-    // Bounces once where it stops.
-    const top = this.calm
-      ? rest
-      : Math.round(
-          going
-            ? rest - (1 - drop) ** 2 * (rest + 14)
-            : drop < 0.7
-              ? rest - (1 - (drop / 0.7) ** 2) * (rest + 14)
-              : rest - Math.sin(((drop - 0.7) / 0.3) * Math.PI) * 5
-        );
-    const rod = this.calm ? 1 : slid;
-    const [back, ink] = cloth;
-    const wave = (i: number) =>
-      this.calm ? 0 : Math.sin(t / 13 + i / 17) * 1.4 * open;
-    const { g } = this;
-    if (bh > 3)
-      for (let i = 0; i < bw; i++) {
-        // Two tails at the bottom.
-        const d = Math.abs(i - bw / 2) / (bw / 2);
-        const tail = 9 * open * (d > 0.5 ? (d - 0.5) * 2 : 0);
-        const length = bh + tail + wave(i);
-        pen.rect(left + i, top, 1, length + 1, inks.k);
-        if (i === 0 || i === bw - 1) continue;
-        pen.rect(left + i, top, 1, length, back);
-        g.globalAlpha = 0.16;
-        if (Math.sin(t / 13 + i / 17) > 0.35 && !this.calm)
-          pen.rect(left + i, top, 1, length, '#000000');
-        g.globalAlpha = 1;
-        if (i > 3 && i < bw - 4)
-          pen.rect(left + i, top + length - 4, 1, 1, ink);
-      }
-    if (bh > 3) {
-      pen.rect(left + 4, top, 1, bh, ink);
-      pen.rect(left + bw - 5, top, 1, bh, ink);
-    }
-    const half = Math.round(((bw + 12) / 2) * rod);
-    const mid = Math.round(w / 2);
-    if (half > 2)
-      pen.box(
-        mid - half,
-        top - 4,
-        half * 2,
-        5,
-        '#8a5a34',
-        inks.k,
-        '#dba566',
-        '#5c3823'
-      );
-    for (const e of [mid - half - 2, mid + half - 2])
-      pen.box(e, top - 5, 4, 7, '#ffc93d', inks.k);
-    if (bh < 4) return;
-    g.save();
-    g.beginPath();
-    g.rect(left, top + 1, bw, bh - 2);
-    g.clip();
-    const slide = (bh - full) * 0.7;
-    if (id) {
-      const name = lettering(id, title, ink, scale);
-      const logo = logos[id]?.();
-      const side = logo ? logo.width / 2 + 4 : 0;
-      if (logo)
-        // On a light patch, so that every company's colours can be seen.
-        drawLogo(
-          pen,
-          logo,
-          w / 2 - name.width / 2 + MARGIN * scale - side - 2,
-          top + 9 + slide + scale * 5
-        );
-      g.drawImage(
-        name,
-        pen.snap(w / 2 - name.width / 2 + side),
-        pen.snap(top + 8 + slide + (10 - RISE) * scale)
-      );
-    } else
-      pen.head(title, w / 2, top + 8 + slide, ink, { align: 'center', scale });
-    lines.forEach((l, i) =>
-      pen.text(l, w / 2, top + 13 + scale * 11 + i * 12 + slide, ink, {
-        align: 'center',
-      })
+  private drawMarket(market: Market, y: number) {
+    const { pen, w, me, save } = this;
+    const py = me.y - y;
+    const { commits } = save;
+    market.draw(
+      pen,
+      this.art,
+      w,
+      py,
+      (item) => this.has(item),
+      this.tool,
+      commits
     );
-    g.restore();
+    if (!market.ready) return;
+    const has = this.has(wares[market.pick].item);
+    const { name, does } = speech(market.pick, commits, has);
+    drawSpeech(pen, name, does, w / 2 - 74, py + 10, w);
   }
 }

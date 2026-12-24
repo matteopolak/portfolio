@@ -59,9 +59,11 @@
     KeyZ: 'jump',
     KeyX: 'dig',
     KeyJ: 'dig',
-    KeyC: 'use',
-    KeyK: 'use',
     KeyE: 'use',
+    KeyK: 'use',
+    KeyF: 'throw',
+    KeyC: 'throw',
+    KeyQ: 'switch',
     KeyR: 'read',
     ShiftLeft: 'run',
     ShiftRight: 'run',
@@ -74,8 +76,9 @@
     try {
       const value: unknown = JSON.parse(localStorage.getItem(STORE) ?? 'null');
       if (!value || typeof value !== 'object') return;
-      const { commits, items, seen, run, trophies, merged, seed, known, won } =
+      const { commits, items, seen, run, trophies, merged, seed, known } =
         value as Save;
+      const { won, beaten, pets, tool } = value as Save;
       if (![items, seen, run, trophies].every(Array.isArray)) return;
       return {
         commits: Number(commits) || 0,
@@ -85,6 +88,9 @@
         trophies,
         merged: merged === true,
         won: Array.isArray(won) ? won : [],
+        beaten: Array.isArray(beaten) ? beaten : [],
+        pets: Array.isArray(pets) ? pets : [],
+        tool: typeof tool === 'string' ? tool : undefined,
         // An older save has no cave of its own yet.
         ...(Number.isInteger(seed) && typeof known === 'string'
           ? { seed, known }
@@ -103,7 +109,7 @@
     if (!game) return;
     waiting = game.waiting;
     const { x, y } = game.title;
-    sky = y > -0.1 && y < 1.1 && x > -0.3 && x < 1.3;
+    sky = !game.shopping && y > -0.1 && y < 1.1 && x > -0.3 && x < 1.3;
     if (sky)
       title.style.transform = `translate(calc(${x * canvas.clientWidth}px - 50%), ${y * canvas.clientHeight}px)`;
   }
@@ -194,8 +200,10 @@
     )
       return;
     if (game.play) return playing(event, down);
+    if (game.shopping) return choosing(event, down);
     if (down && !event.repeat && event.code === 'KeyL') return take();
     if (down && !event.repeat && event.code === 'KeyM') return unfold();
+    if (down && !event.repeat && event.code === 'KeyB') return game.shop();
     if (down && !event.repeat && event.code === 'KeyN') return mute();
     if (down && !event.repeat && event.code === 'KeyH') return game.home();
     if (down && game.waiting && event.code === 'Enter') return start();
@@ -204,6 +212,28 @@
     event.preventDefault();
     if (!down) game.release(action);
     else if (!event.repeat) game.press(action);
+  }
+
+  /** At the shop: sideways to choose, the use keys to buy, down to leave. */
+  function choosing(event: KeyboardEvent, down: boolean) {
+    const way = direction(event);
+    const action: Action | undefined = way
+      ? way[0] < 0
+        ? 'left'
+        : way[0] > 0
+          ? 'right'
+          : 'down'
+      : ['Escape', 'KeyQ', 'KeyB'].includes(event.code)
+        ? 'down'
+        : ['Enter', 'Space', 'KeyE', 'KeyF', 'KeyC', 'KeyX'].includes(
+              event.code
+            )
+          ? 'use'
+          : undefined;
+    if (!action) return;
+    event.preventDefault();
+    if (down) game?.press(action);
+    else game?.release(action);
   }
 
   /** In a minigame the menu keys steer, and everything else is the button. */
@@ -352,6 +382,11 @@
           digs = true;
           return game.digAt(...place(event), true);
         }
+        if (event.pointerType === 'mouse' && event.button === 2) {
+          const [x, y] = place(event);
+          game.cursor = { x, y };
+          return game.press('throw');
+        }
         if (event.button > 1) return;
         drag = { x: event.clientX, y: event.clientY };
         const at = place(event);
@@ -400,6 +435,7 @@
           clearTimeout(hold);
           hold = undefined;
           digs = false;
+          game.release('throw');
           game.digAt(...place(event), false);
           // A finger that is gone points at nothing.
           if (event.pointerType !== 'mouse') lift();
@@ -442,6 +478,15 @@
     },
     { icon: 'map' as const, label: 'Map', key: 'M', act: unfold },
     {
+      icon: 'shop' as const,
+      label: 'Shop',
+      key: 'B',
+      act() {
+        game?.shop();
+        refocus();
+      },
+    },
+    {
       icon: muted ? ('mute' as const) : ('sound' as const),
       label: muted ? 'Sound on' : 'Sound off',
       key: 'N',
@@ -454,13 +499,13 @@
 
   let stick = $state<{ x: number; y: number; dx: number; dy: number }>();
 
-  /** The use button: with paint in hand, holding it brings up a stick to aim. */
+  /** The throw button: holding it brings up a stick to aim. */
   function aimer(node: HTMLElement) {
     const reach = () => 30 * px;
     const down = (event: PointerEvent) => {
       event.preventDefault();
       node.setPointerCapture(event.pointerId);
-      if (!game?.aims) return game?.press('use');
+      if (!game?.aims) return game?.shop();
       game.sound.wake();
       stick = { x: event.clientX, y: event.clientY, dx: 0, dy: 0 };
     };
@@ -476,7 +521,6 @@
         far > 8 ? { x: stick.dx / reach(), y: stick.dy / reach() } : undefined;
     };
     const up = (event: PointerEvent) => {
-      game?.release('use');
       if (!stick) return;
       stick = undefined;
       if (event.type === 'pointerup' && game?.aims) game.toss();
@@ -597,7 +641,8 @@
       >
     </div>
     <div class="pad acts">
-      <button type="button" class="use" use:aimer>use</button>
+      <button type="button" class="aim" use:aimer>throw</button>
+      <button type="button" class="use" use:pad={'use'}>use</button>
       <button type="button" class="hit" use:pad={'dig'}>dig</button>
       <button type="button" class="hop" use:pad={'jump'}>jump</button>
     </div>
@@ -718,6 +763,10 @@
   }
   .title.gone {
     visibility: hidden;
+    opacity: 0;
+    transition:
+      opacity 0.2s,
+      visibility 0s 0.2s;
   }
   .title ul {
     display: flex;
@@ -905,7 +954,7 @@
   }
   .acts {
     right: calc(var(--px) * 8);
-    grid-template-areas: 'use hit' 'hop hop';
+    grid-template-areas: 'aim aim' 'use hit' 'hop hop';
     grid-template-columns: repeat(2, calc(var(--px) * 36));
   }
   .up {
@@ -919,6 +968,9 @@
   }
   .right {
     grid-area: right;
+  }
+  .aim {
+    grid-area: aim;
   }
   .use {
     grid-area: use;
