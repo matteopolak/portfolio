@@ -1093,11 +1093,9 @@ const ways: Readonly<Record<string, readonly [Way, Way]>> = {
   'Buy low, sell high': [candles, beat],
   'Load balancer': [drawers, hoist],
   'Fix it together': [typing, press],
-  'Peer to peer': [spread, clock],
   'Snap the dish': [shutter, cloth],
   'Getting warmer': [fold, blocks],
   'Hands off my data': [cipher, scan],
-  'Stay tuned': [tube, candles],
 };
 
 /**
@@ -1300,6 +1298,61 @@ const plates: Cover = (p, w, h, k, out, at) => {
     }
 };
 
+/** Dug up from all sides, down to a small hole in the middle. */
+const burrow: Cover = (p, w, h, k, out, at) => {
+  const far = Math.hypot(w, h);
+  const open = (1 - ease(k)) ** 1.4 * far * 0.72 - 4;
+  const [earth, dark, light] = ['#5a3a26', '#3c2618', '#8a6040'];
+  const step = 4;
+  for (let y = 0; y < h; y += step)
+    for (const s of [-1, 1]) {
+      const d = y - at.y;
+      const rough =
+        (noise(y / 13, s * 3) - 0.5) * 22 + (noise(y / 5, s * 7) - 0.5) * 8;
+      const r = open + rough;
+      const half = Math.abs(d) < r ? Math.sqrt(r * r - d * d) : 0;
+      const edge = at.x + s * half;
+      const long = s < 0 ? edge : w - edge;
+      if (long <= 0) continue;
+      const put = (from: number, size: number, c: string) => {
+        const x = s < 0 ? edge - from - size : edge + from;
+        p.rect(x, y, size, step, c);
+      };
+      put(0, long, earth);
+      put(0, 2, K);
+      put(2, 4, light);
+      // Layers and pebbles, which stay where they are.
+      for (let n = 0; n < 7; n++) {
+        const x = hash(n, y, s) * w;
+        if (s < 0 ? x < edge - 14 : x > edge + 8)
+          p.rect(x, y, 4 + hash(y, n) * 6, step, n % 3 ? dark : light);
+      }
+    }
+};
+/** A screen that loses its signal: the picture is pressed into a line. */
+const noSignal: Cover = (p, w, h, k) => {
+  const half = (h / 2) * (1 - ease(k));
+  const beat = Math.floor(k * 26);
+  for (let y = 0; y < h; y += 3) {
+    if (Math.abs(y - h / 2) < half) continue;
+    p.rect(0, y, w, 3, y % 6 ? '#0e1020' : '#151830');
+    for (let n = 0; n < 5; n++)
+      if (hash(y, n, beat) > 0.55)
+        p.rect(
+          hash(n, y, beat + 9) * w,
+          y,
+          4 + hash(y, beat, n) * 26,
+          2,
+          n % 2 ? '#8a90b8' : '#3c4268'
+        );
+  }
+  for (const s of [-1, 1]) {
+    const y = h / 2 + s * half;
+    p.rect(0, y - 2, w, 4, '#c8f0ff');
+    p.rect(0, y - 1, w, 2, '#ffffff');
+  }
+};
+
 const covers: Readonly<Record<string, Cover>> = {
   'World height': cubes(24, [
     ['#3c2a1c', '#7a5434', '#a87a4c'],
@@ -1315,6 +1368,8 @@ const covers: Readonly<Record<string, Cover>> = {
   'Lunch rush': gingham,
   Touchdown: eclipse,
   'Falling floor': plates,
+  'Peer to peer': burrow,
+  'Stay tuned': noSignal,
   'Down to one': walls(['#7a5f3a', '#94754a', '#c8a868']),
 };
 
