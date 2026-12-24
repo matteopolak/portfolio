@@ -1,6 +1,6 @@
 /* Every name in letters of its own: painted, shaken, and with some letters
  * swapped for a thing it is about. Made up here; the logos are in logos.ts. */
-import { K } from './parts.ts';
+import { figure, K } from './parts.ts';
 import { context, hash, makeCanvas, Pen } from './pix.ts';
 
 /** Drawn around 0; at size 1 it is about 10 pixels wide, a letter is 7. */
@@ -75,6 +75,89 @@ const moonqwake: Style = {
   drop: (i) => (i < 4 ? 0 : i % 2 ? 1 : -1),
   swap: { 1: moon, 2: earth },
 };
+
+/** Round and lit from the top left, with its seams on the ball itself. */
+function basketball(s: number) {
+  const d = s === 1 ? 9 : 19;
+  const canvas = makeCanvas(d + 2, d + 2);
+  const p = new Pen(context(canvas));
+  const r = d / 2;
+  for (let y = 0; y < d + 2; y++)
+    for (let x = 0; x < d + 2; x++)
+      if (Math.hypot(x - 0.5 - r, y - 0.5 - r) < r + 0.9) p.rect(x, y, 1, 1, K);
+  const [cos, sin] = [Math.cos(0.5), Math.sin(0.5)];
+  const width = s === 1 ? 0.11 : 0.065;
+  for (let y = 0; y < d; y++)
+    for (let x = 0; x < d; x++) {
+      const [u, v] = [(x + 0.5 - r) / r, (y + 0.5 - r) / r];
+      const far = u * u + v * v;
+      if (far > 1) continue;
+      const z = Math.sqrt(1 - far);
+      // Turned a little, so that it looks round.
+      const a = u * cos - v * sin;
+      const b = u * sin + v * cos;
+      const side = a * 0.94 - z * 0.34;
+      const up = b * 0.94 + z * 0.2;
+      const seam =
+        Math.abs(side) < width ||
+        Math.abs(up) < width ||
+        (s > 1 && Math.abs(Math.abs(side) - 0.66) < width * 0.9);
+      const light = -u * 0.5 - v * 0.6 + z * 0.62;
+      const tone = light > 0.92 ? 3 : light > 0.55 ? 2 : light > 0.05 ? 1 : 0;
+      p.rect(
+        x + 1,
+        y + 1,
+        1,
+        1,
+        (seam
+          ? ['#4a1c14', '#5c2416', '#70301a', '#8a3c1e']
+          : ['#b04a1c', '#e0702a', '#f79440', '#ffc888'])[tone]
+      );
+    }
+  return canvas;
+}
+const gold = {
+  y: '#ffc53a',
+  Y: '#fff0a0',
+  o: '#c8801c',
+  O: '#8a5214',
+  r: '#e8384a',
+  R: '#ff9aa0',
+  b: '#3a86e0',
+  B: '#a4d0ff',
+  w: '#ffffff',
+};
+const smallCrown = figure(
+  [
+    'w....w....w',
+    'y...yYy...y',
+    'yy..yYy..yo',
+    'yYyyYYyyyyo',
+    'yYbYYryybyo',
+    'ooooooooooO',
+  ],
+  gold
+);
+const bigCrown = figure(
+  [
+    '..........w..........',
+    '.........wrr.........',
+    'w.........r.........w',
+    'bb.......yYy.......bb',
+    'yy.......yYy.......yo',
+    'yYy.....yYYyy.....yyo',
+    'yYyy....yYYyy....yyyo',
+    'yYYyy..yYYYyyy..yyyyo',
+    'yYYYyyyYYYYyyyyyyyyyo',
+    'yYYBbYYYYRryyyyBbyyyo',
+    'yYYbbYYYYrryyyybbyyyo',
+    'yYYYYYYYYYyyyyyyyyyyo',
+    'ooooooooooooooooooooO',
+    'yYYYYYYYYYyyyyyyyyyyo',
+    'OOOOOOOOOOOOOOOOOOOOO',
+  ],
+  gold
+);
 
 const styles: Record<string, Style> = {
   'mai-swe': {
@@ -158,19 +241,17 @@ const styles: Record<string, Style> = {
   bronify: {
     swap: {
       2(p, s) {
-        disc(p, 5.2, s, K);
-        disc(p, 4.4, s, '#ffb45c');
-        p.rect(-4 * s, 0, 9 * s, s, K);
-        p.rect(0, -4 * s, s, 9 * s, K);
-        for (const x of [-3, 3]) p.rect(x * s, -2 * s, s, 5 * s, K);
+        const it = basketball(s);
+        p.g.drawImage(it, s / 2 - it.width / 2, s / 2 - it.height / 2);
       },
     },
     over(p, s, at) {
-      const b = (x: number, y: number, w: number, h: number, c: string) =>
-        p.rect(at(3) + x * s, y * s, w * s, h * s, c);
-      b(-4, -11, 9, 3, '#ffe45c');
-      for (const x of [-4, 0, 4]) b(x, -13, 1, 2, '#ffe45c');
-      b(0, -10, 1, 1, '#e23d3d');
+      const it = (s === 1 ? smallCrown : bigCrown)();
+      p.g.drawImage(
+        it,
+        Math.round(at(3) + s / 2 - it.width / 2),
+        -7 * s - it.height
+      );
     },
   },
   owl: { swap: { 0: eye('#ffe45c', '#d9541a') } },

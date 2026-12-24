@@ -1,7 +1,7 @@
 /* Minigames for the jobs and half of the projects. */
 import { art, CREAM, ease, figure, inside, K } from './parts.ts';
 import { hash, type Pen } from './pix.ts';
-import { board, gantry, housings, posts } from './props.ts';
+import { board, gantry, grabber, housings, posts } from './props.ts';
 import { PH, PW, type Key, type Rules, type View } from './play.ts';
 import { songs } from './songs.ts';
 
@@ -169,75 +169,198 @@ type Good = keyof typeof goods;
 export const claw: Rules = {
   title: 'Pick and pack',
   stand: 206,
-  how: ['Grab what the order asks for.', 'space drops the claw'],
-  goal: 8,
+  how: ['← → to move, space to grab.', 'Drop it in the pack box'],
+  goal: 6,
   lives: 3,
   start: (s) => {
     const kinds = Object.keys(goods) as Good[];
+    const HIGH = 14;
+    const LOW = 71;
+    /** From the grabber down to the bottom of a crate in it. */
+    const HANG = 37;
+    const PACK = 214;
     let want = s.pick(kinds);
-    let belt: { x: number; kind: Good }[] = [];
+    let belt: { x: number; kind: Good; bounce: number }[] = [];
     for (let i = 0; i < 6; i++)
-      belt.push({ x: 60 + i * 44, kind: s.pick(kinds) });
-    let drop = 0;
-    let got: Good | undefined;
+      belt.push({ x: 60 + i * 44, kind: s.pick(kinds), bounce: 0 });
+    /** The trolley, and the grabber on its cable. */
+    const arm = { x: 90, vx: 0, y: HIGH, turn: 0, spin: 0, open: 1 };
+    let state: 'move' | 'down' | 'shut' | 'up' = 'move';
+    let wait = 0;
+    let got: { kind: Good; dx: number } | undefined;
+    /** Let go of: on its way into the box, or back to the belt. */
+    let loose:
+      | {
+          x: number;
+          y: number;
+          vx: number;
+          vy: number;
+          kind: Good;
+          off: number;
+        }
+      | undefined;
     // The order that was there before turns over to the new one.
     let old = want;
     let turn = 0;
-    let sent = 0;
-    let away: Good | undefined;
-    const speed = () => 0.75 + s.score * 0.07;
-    const FALL = 16;
+    let thump = 0;
+    let aim: number | undefined;
+    let seen: number | undefined;
+    const speed = () => 0.6 + s.score * 0.06;
+    const FALL = 24;
+    const packed = (kind: Good) => {
+      thump = 12;
+      s.sound.bounce();
+      if (kind !== want) return s.bad(PACK, 44, 'wrong one');
+      s.good(PACK, 44);
+      old = want;
+      turn = 16;
+      want = s.pick(kinds.filter((each) => each !== want));
+    };
+    const land = (it: NonNullable<typeof loose>) => {
+      it.vy += 0.32;
+      it.y += it.vy;
+      it.x += it.vx;
+      it.off += it.off ? 0.12 : 0;
+      if (it.off) {
+        if (it.y > PH + 40) loose = undefined;
+        return;
+      }
+      if (Math.abs(it.x - PACK) < 15) {
+        // Into the box, whose front hides it.
+        it.x += (PACK - it.x) * 0.3;
+        it.vx = 0;
+        if (it.y < 84) return;
+        loose = undefined;
+        return packed(it.kind);
+      }
+      if (it.y < 108) return;
+      s.sound.clink();
+      if (belt.every(({ x }) => Math.abs(x - it.x) > 26)) {
+        belt.push({ x: it.x, kind: it.kind, bounce: 8 });
+        loose = undefined;
+        return;
+      }
+      // No room there: it topples off the belt.
+      it.off = 0.01;
+      it.vy = -2;
+      it.vx = 0.8;
+    };
     return {
-      step({ hit, click }) {
+      step({ held, hit, click, mouse }) {
         if (turn) turn--;
-        if (away && ++sent > 26) away = undefined;
-        for (const item of belt) item.x -= speed();
+        if (thump) thump--;
+        for (const item of belt) {
+          item.x -= speed();
+          if (item.bounce) item.bounce--;
+        }
         belt = belt.filter(({ x }) => x > -30);
-        const last = Math.max(...belt.map(({ x }) => x));
+        const last = Math.max(0, ...belt.map(({ x }) => x));
         if (last < PW + 10) {
           // What is wanted comes by often enough.
           const due = !belt.some(({ x, kind }) => x > 130 && kind === want);
           belt.push({
-            x: last + 44,
+            x: Math.max(last + 44, PW + 20),
             kind: due && s.random() < 0.6 ? want : s.pick(kinds),
+            bounce: 0,
           });
         }
-        if (drop) {
-          drop++;
-          if (drop === FALL) {
-            const under = belt.findIndex(({ x }) => Math.abs(x - 120) < 14);
-            if (under >= 0) got = belt.splice(under, 1)[0].kind;
-            else s.pop(120, 70, 'missed', CREAM);
+        if (loose) land(loose);
+
+        // The trolley goes by keys, or to where the pointer moves.
+        const way = Number(held.has('right')) - Number(held.has('left'));
+        if (way) aim = undefined;
+        else if (mouse && mouse.x !== seen) aim = mouse.x;
+        seen = mouse?.x;
+        const was = arm.vx;
+        let push = way * 0.24;
+        if (!way && aim !== undefined)
+          push = clamp((aim - arm.x) * 0.02 - arm.vx * 0.2, -0.24, 0.24);
+        if (state !== 'move') push = 0;
+        arm.vx = clamp(arm.vx + push, -2.7, 2.7);
+        if (!push || state !== 'move') arm.vx *= state === 'move' ? 0.84 : 0.6;
+        const x = clamp(arm.x + arm.vx, 22, PACK);
+        if (x !== arm.x + arm.vx) arm.vx = 0;
+        arm.x = x;
+        // It hangs, so it swings: against every push, and longer when low.
+        arm.spin += (arm.vx - was) * 0.034 - arm.turn * 0.022;
+        arm.spin *= state === 'move' ? 0.95 : 0.86;
+        arm.turn = clamp(arm.turn + arm.spin, -0.32, 0.32);
+
+        const go = hit.has('go') || hit.has('down') || click;
+        let open = got ? 0 : state === 'move' ? 0.5 : 0.8;
+        if (state === 'move' && go) {
+          if (got) {
+            // Lets go of it, right where it hangs.
+            loose = {
+              x: arm.x - Math.sin(arm.turn) * 26 + got.dx,
+              y: arm.y + HANG,
+              vx: arm.vx * 0.5,
+              vy: 0,
+              kind: got.kind,
+              off: 0,
+            };
+            got = undefined;
+            wait = 14;
             s.sound.clink();
+          } else if (!wait) {
+            state = 'down';
+            wait = 0;
+            s.sound.swing();
           }
-          if (drop === FALL * 2 && got) {
-            if (got === want) {
-              s.good(120, 44);
-              old = want;
-              turn = 16;
-              want = s.pick(kinds.filter((kind) => kind !== want));
-            } else s.bad(120, 44, 'wrong one');
-            away = got;
-            got = undefined;
-            sent = 0;
+        } else if (state === 'down') {
+          wait++;
+          arm.y = HIGH + ease(wait / FALL) * (LOW - HIGH);
+          if (wait >= FALL) {
+            state = 'shut';
+            wait = 0;
+            const under = belt.findIndex((it) => Math.abs(it.x - arm.x) < 14);
+            if (under >= 0) {
+              const [it] = belt.splice(under, 1);
+              got = { kind: it.kind, dx: it.x - arm.x };
+              s.sound.clink();
+            }
           }
-          if (drop > FALL * 2 + 10) {
-            drop = 0;
-            got = undefined;
+        } else if (state === 'shut') {
+          open = got ? 0 : -1;
+          if (++wait > 9) {
+            state = 'up';
+            wait = 0;
+            if (!got) s.pop(arm.x, 66, 'missed', CREAM);
           }
-        } else if (hit.has('go') || hit.has('down') || click) {
-          drop = 1;
-          s.sound.swing();
+        } else if (state === 'up') {
+          wait++;
+          open = got ? 0 : -1;
+          arm.y = LOW - ease(wait / 22) * (LOW - HIGH);
+          if (wait >= 22) {
+            state = 'move';
+            wait = 0;
+          }
         }
+        if (state === 'move' && wait) {
+          wait--;
+          open = 1;
+        }
+        arm.open += (open - arm.open) * 0.3;
+        if (got) got.dx *= 0.8;
       },
-      bot: () =>
-        !drop &&
-        belt.some(
-          ({ x, kind }) =>
-            kind === want && Math.abs(x - speed() * (FALL - 1) - 120) < 3
-        )
-          ? ['go']
-          : [],
+      bot() {
+        if (state !== 'move' || wait || loose) return [];
+        const to = (x: number): Key[] =>
+          arm.x < x - 2 ? ['right'] : arm.x > x + 2 ? ['left'] : [];
+        const still = Math.abs(arm.vx) < 0.4;
+        if (got) {
+          if (got.kind === want) return arm.x < PACK - 5 ? ['right'] : ['go'];
+          return arm.x > 150 ? ['left'] : still ? ['go'] : [];
+        }
+        // Where the next good one will be once the grabber is down.
+        const spot = belt
+          .filter(({ kind }) => kind === want)
+          .map(({ x }) => x - speed() * FALL)
+          .filter((x) => x > 30 && x < 200)
+          .toSorted((a, b) => Math.abs(a - arm.x) - Math.abs(b - arm.x))[0];
+        if (spot === undefined) return to(140);
+        return Math.abs(spot - arm.x) < 7 && still ? ['go'] : to(spot - 4);
+      },
       draw(p) {
         posts(p, [20, 116, PW - 28], 118);
         p.box(0, 108, PW, 12, '#3a3248', K, '#8d93a6');
@@ -254,38 +377,101 @@ export const claw: Rules = {
           p.box(x - 9, y - 21, 18, 17, '#f0dcb8', '#7c4e28');
           p.sprite(goods[kind](), x, y - 8);
         };
-        for (const { x, kind } of belt) crate(x, 108, kind);
-        const deep = drop
-          ? Math.sin(Math.min(1, drop / (FALL * 2)) * Math.PI)
-          : 0;
-        const y = 20 + deep * 58;
+        for (const { x, kind, bounce } of belt)
+          crate(x, 108 - Math.sin((bounce / 8) * Math.PI) * 4, kind);
         posts(p, [-2, PW - 6], 12);
         housings(p, 78);
-        p.box(-6, 8, PW + 12, 7, '#ffc93d', K, '#fff0a8', '#c8962c');
-        for (const x of [16, 48]) p.rect(x, 14, 1, 11, '#d7dbe6');
-        p.box(106, 5, 28, 13, '#3a4a5a', K, '#8aa4ba');
-        p.rect(119, 18, 2, y - 14, '#8d93a6');
-        if (got) crate(120, y + 32, got);
-        if (away) {
-          // Off to the packing hatch, hanging from the beam.
-          const x = 120 + ease(sent / 26) * 100;
-          p.rect(x - 6, 14, 1, 16, '#d7dbe6');
-          p.rect(x + 5, 14, 1, 16, '#d7dbe6');
-          p.box(x - 8, 12, 16, 5, '#3a4a5a', K, '#8aa4ba');
-          crate(x, 52, away);
+
+        // The pack box, open at the top, held by the housing on the right.
+        const ready = got && Math.abs(arm.x - PACK) < 15;
+        const shut = Math.sin((thump / 12) * Math.PI) * 2;
+        const top = 58 + shut;
+        p.box(PACK - 19, top, 38, 6, '#2c2030', K);
+        if (loose && !loose.off && Math.abs(loose.x - PACK) < 15) {
+          const it = loose;
+          inside(p, PACK - 40, -20, 80, top + 24, () =>
+            crate(it.x, it.y, it.kind)
+          );
         }
-        p.box(202, 14, 34, 44, '#4a5064', K, '#8d93a6', '#2c3040');
-        p.box(206, 18, 26, 14, '#2c3040', K);
-        p.text('pack', 219, 18, '#ffc93d', { align: 'center' });
-        for (let i = 0; i < 5; i++)
-          p.rect(206 + i * 6, 50, 3, 5, i % 2 ? '#2c3040' : '#ffc93d');
-        const open = got ? 12 : 16;
-        p.box(110, y, 20, 6, '#ffc93d', K, '#fff0a8');
-        for (const way of [-1, 1]) {
-          p.line(120 + way * 8, y + 5, 120 + way * open, y + 12, K, 4);
-          p.line(120 + way * 8, y + 5, 120 + way * open, y + 12, '#d7dbe6', 2);
-          p.rect(120 + way * open - 1, y + 12, 3, 8, '#d7dbe6');
+        p.box(PACK - 19, top + 4, 38, 20, '#c98f52', K, '#f0c890', '#8a5a34');
+        p.rect(PACK - 2, top + 5, 4, 18, '#e8d2a0');
+        p.poly(
+          [
+            [PACK - 19, top + 4],
+            [PACK - 25, top + 1],
+            [PACK - 25, top + 5],
+            [PACK - 19, top + 9],
+          ],
+          '#a86f3a'
+        );
+        p.poly(
+          [
+            [PACK + 19, top + 4],
+            [PACK + 25, top + 1],
+            [PACK + 25, top + 5],
+            [PACK + 19, top + 9],
+          ],
+          '#a86f3a'
+        );
+        p.box(PACK - 14, top + 8, 28, 12, '#fff4dc', K);
+        p.text('pack', PACK, top + 8, K, { align: 'center' });
+        // An arrow shows where to take it.
+        if (got && !ready) {
+          const y = 40 + Math.round(Math.sin(s.t / 8) * 2);
+          p.rect(PACK - 1, y, 3, 6, '#ffc93d');
+          for (let i = 0; i < 4; i++)
+            p.rect(PACK - 3 + i, y + 6 + i, 7 - i * 2, 1, '#ffc93d');
         }
+
+        // Rail, trolley and cable.
+        p.box(-6, 4, PW + 12, 7, '#ffc93d', K, '#fff0a8', '#c8962c');
+        for (let i = 0; i < 20; i++) p.rect(i * 13, 6, 5, 3, '#3a3248');
+        const { x, y } = arm;
+        const hang = y - 8;
+        const [gx, gy] = [
+          x - Math.sin(arm.turn) * hang,
+          8 + Math.cos(arm.turn) * hang,
+        ];
+        for (const side of [-1, 1])
+          p.line(
+            x + side,
+            10,
+            gx + side,
+            gy + 1,
+            side < 0 ? '#d7dbe6' : '#6a6478'
+          );
+        p.box(x - 14, 0, 28, 11, '#3a4a5a', K, '#8aa4ba', '#26323e');
+        for (const side of [-1, 1]) {
+          p.disc(x + side * 8, 2, 3, K);
+          p.disc(x + side * 8, 2, 2, '#d7dbe6');
+          const roll = x / 3;
+          p.rect(
+            x + side * 8 + Math.cos(roll) * 1.4 - 0.5,
+            1.5 + Math.sin(roll) * 1.4,
+            1,
+            1,
+            K
+          );
+        }
+        p.rect(x - 2, 5, 4, 3, ready ? '#5ec26a' : got ? '#ffc93d' : '#ff6a5a');
+        const it = got;
+        grabber(
+          p,
+          gx,
+          gy,
+          arm.open,
+          arm.turn,
+          it && (() => crate(it.dx, HANG, it.kind))
+        );
+        if (loose && (loose.off || Math.abs(loose.x - PACK) >= 15)) {
+          const it2 = loose;
+          p.at(it2.x, it2.y - 12, () => {
+            p.g.rotate(it2.off);
+            crate(0, 12, it2.kind);
+          });
+        }
+
+        for (const dx of [16, 48]) p.rect(dx, 10, 1, 15, '#d7dbe6');
         const wide = Math.abs(Math.cos((turn / 16) * Math.PI));
         paper(p, 33 - 25 * wide, 24, 2 + 48 * wide, 34);
         if (wide > 0.8) p.text('order', 33, 25, '#8a7a6a', { align: 'center' });

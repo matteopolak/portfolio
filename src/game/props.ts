@@ -74,3 +74,58 @@ export function drawDesk(
   p.box(at + 1, top, 6, 5, '#ffc93d', K, '#fff0a8');
   table(p, at, y);
 }
+
+const head = art(28, 15, 14, 0, (p) => {
+  // A pulley on top, a body with stripes, and a joint for each jaw.
+  p.disc(14, 4, 4, K);
+  p.disc(14, 4, 3, '#8d93a6');
+  p.disc(14, 4, 1, K);
+  p.box(3, 5, 22, 8, '#ffc93d', K, '#fff0a8', '#c8862c');
+  for (let i = 0; i < 4; i++) p.rect(6 + i * 5, 7, 2, 4, '#3a3248');
+  for (const x of [5, 23]) {
+    p.disc(x, 11, 3, K);
+    p.disc(x, 11, 2, '#d7dbe6');
+    p.rect(x, 10, 1, 1, K);
+  }
+});
+/** The right one: out, down, and in again at the tip. */
+const jaw = art(14, 30, 2, 2, (p) => {
+  const bones = [
+    [2, 2, 9, 9],
+    [9, 9, 9, 21],
+    [9, 21, 5, 26],
+  ] as const;
+  for (const [a, b, c, d] of bones) p.line(a, b, c, d, K, 6);
+  for (const [a, b, c, d] of bones) p.line(a, b, c, d, '#8d93a6', 4);
+  for (const [a, b, c, d] of bones) p.line(a - 1, b, c - 1, d, '#d7dbe6', 1);
+  p.disc(9, 10, 2, '#5a6078');
+  p.rect(8, 9, 1, 1, '#ffffff');
+  // A rubber pad on the inside.
+  p.box(5, 14, 4, 7, '#e2574a', K, '#ff9a8a');
+});
+/**
+ * A grabber with its joints 11 below (x, y). `open` is 1 for wide open, 0
+ * around a crate and -1 for nothing between the jaws; `load` hangs in it.
+ */
+export function grabber(
+  p: Pen,
+  x: number,
+  y: number,
+  open: number,
+  turn = 0,
+  load?: () => void
+) {
+  const { g } = p;
+  g.save();
+  g.translate(p.snap(x), p.snap(y));
+  g.rotate(turn);
+  load?.();
+  for (const side of [1, -1]) {
+    g.save();
+    g.scale(side, 1);
+    jaw(p, 9, 11, -open * (open > 0 ? 0.5 : 0.42));
+    g.restore();
+  }
+  head(p, 0, 0);
+  g.restore();
+}
