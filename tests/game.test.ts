@@ -85,6 +85,7 @@ test('every machine can be reached without digging', () => {
     const world = generate(seed);
     const seen = reachable(world);
     for (const place of world.places) {
+      if (place.filler) continue;
       const found = [-3, -2, -1, 0, 1, 2, 3].some((dx) =>
         seen.has(at(place.machine + dx, place.y + 13))
       );
@@ -97,7 +98,9 @@ test('things are inside their region and in the open', () => {
   for (const seed of seeds.slice(0, 30)) {
     const world = generate(seed);
     for (const thing of world.things) {
-      const place = world.places.find(({ id }) => id === thing.region);
+      const place = world.places.find(
+        ({ id, filler }) => id === thing.region && !filler
+      );
       assert.ok(place);
       assert.ok(
         thing.x >= place.x &&
@@ -112,6 +115,9 @@ test('things are inside their region and in the open', () => {
     }
   }
 });
+
+/** In the log book, but left out of the cave. */
+const logOnly = new Set(['thearchon']);
 
 test('every job and project has a region', () => {
   const ids = strata.flat();
@@ -129,6 +135,7 @@ test('every job and project has a region', () => {
   };
   for (const file of readdirSync('src/content/projects')) {
     const slug = file.replace(/\.md$/, '');
+    if (logOnly.has(slug)) continue;
     assert.ok(regionById.has(renamed[slug] ?? slug), slug);
   }
 });

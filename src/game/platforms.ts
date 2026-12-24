@@ -117,10 +117,9 @@ export function stepPlatform(
   const px = p.x;
   const py = p.y;
   if (p.kind === 'carrier')
-    p.x = p.home + Math.round(Math.sin(me.t * 0.8 + p.group) * p.range);
+    p.x = p.home + Math.sin(me.t * 0.8 + p.group) * p.range;
   else if (p.kind === 'columns')
-    p.y =
-      p.homeY + Math.round(Math.sin(me.t * 0.9 + p.index * 0.9 + p.group) * 13);
+    p.y = p.homeY + Math.sin(me.t * 0.9 + p.index * 0.9 + p.group) * 13;
   else if (p.kind === 'beat') {
     const u = me.t / BEAT;
     p.on = (Math.floor(u) + p.index) % 2 === 0;
@@ -173,6 +172,13 @@ export function stepPlatform(
   p.ridden = false;
 }
 
+/**
+ * Slow movers are drawn between pixels, or they would visibly tick along one
+ * big pixel at a time.
+ */
+export const glides = (p: Platform) =>
+  p.kind === 'carrier' || p.kind === 'columns';
+
 export function drawPlatform(
   pen: Pen,
   p: Platform,
@@ -193,6 +199,7 @@ export function drawPlatform(
   const { w } = p;
   pen.g.save();
   pen.g.globalAlpha = p.shown;
+  if (glides(p)) pen.g.translate(p.x - Math.round(p.x), p.y - Math.round(p.y));
   const slab = (h: number) => {
     pen.rect(x - 1, y - 1, w + 2, h + 2, '#17111f');
     pen.rect(x, y, w, h, mid);

@@ -16,7 +16,10 @@ export const MAP_W = REGION_W * COLS;
 /** Rows of open sky above the ground. */
 export const SKY = 24;
 
-/** Rows from new to old. The first of a row stays in the middle. */
+/**
+ * Rows from new to old. The first of a row stays in the middle. A row of two
+ * has solid ground where the third would be.
+ */
 export const strata: readonly (readonly string[])[] = [
   ['mai-swe', 'minecraft', 'jai'],
   ['shopify-swe', 'uoplan', 'bronify'],
@@ -26,7 +29,7 @@ export const strata: readonly (readonly string[])[] = [
   ['ciena-swe', 'crave', 'quasi'],
   ['moonqwake', 'noteboard', 'statpixel'],
   ['baerscript', 'name-index', 'jukebox'],
-  ['core', 'thearchon', 'stock-predict'],
+  ['core', 'stock-predict'],
 ];
 
 export const ROWS = strata.length;
@@ -82,6 +85,8 @@ export interface Place {
   y: number;
   /** Tile column of the machine's middle. */
   machine: number;
+  /** Solid ground that only looks like the region. */
+  filler?: boolean;
 }
 
 export interface World {
@@ -180,9 +185,16 @@ export function generate(seed: number): World {
 
   strata.forEach(([middle, a, b], row) => {
     const [left, right] = rnd() < 0.5 ? [a, b] : [b, a];
-    [left, middle, right].forEach((id, col) => {
+    const ids = [left, middle, right];
+    ids.forEach((id, col) => {
       const x = col * REGION_W;
       const y = SKY + row * REGION_H;
+      if (!id) {
+        for (let ty = y; ty < y + REGION_H; ty++)
+          tiles.fill(Tile.bedrock, at(x, ty), at(x + REGION_W, ty));
+        places.push({ id: middle, x, y, machine: x, filler: true });
+        return;
+      }
       const right = landmarkRight[col];
       const plain = rooms[draw()];
       stamp(landmarks.hall, x + (right ? ROOM_W : 0), y, id);
@@ -203,7 +215,7 @@ export function generate(seed: number): World {
       places.push({ id, x, y, machine: x + (right ? ROOM_W : 0) + ROOM_W / 2 });
       // The wall between the two halves.
       carve(x + ROOM_W - 1, x + ROOM_W, y + (id === 'core' ? 2 : 5), y + 13);
-      if (col > 0) carve(x - 1, x, y + 10, y + 13);
+      if (col > 0 && ids[col - 1]) carve(x - 1, x, y + 10, y + 13);
     });
   });
 
@@ -212,6 +224,7 @@ export function generate(seed: number): World {
   for (let row = 0; row < ROWS; row++)
     for (let col = 0; col < COLS; col++) {
       if (row === 0 && col !== 1) continue;
+      if (places[row * COLS + col].filler) continue;
       // The middle one always goes on; the others mostly do.
       if (col !== 1 && rnd() < 0.3) continue;
       const half = landmarkRight[col] ? 0 : ROOM_W;
@@ -256,5 +269,6 @@ export function generate(seed: number): World {
 export function placeAt(world: World, tx: number, ty: number) {
   if (ty < SKY || ty >= SKY + ROWS * REGION_H) return undefined;
   const col = Math.min(COLS - 1, Math.max(0, Math.floor(tx / REGION_W)));
-  return world.places[Math.floor((ty - SKY) / REGION_H) * COLS + col];
+  const place = world.places[Math.floor((ty - SKY) / REGION_H) * COLS + col];
+  return place.filler ? undefined : place;
 }

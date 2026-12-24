@@ -1,4 +1,5 @@
 /* Every character and object, as rows of palette letters. */
+import { loadHero, type Pose } from './hero.ts';
 import { makeSprite, type Palette, type Sprite } from './pix.ts';
 
 export const inks: Palette = {
@@ -30,107 +31,7 @@ export const inks: Palette = {
   X: '#241d33',
 };
 
-const HEAD = [
-  '....hhhhh.....',
-  '...hHHHhhh....',
-  '..hHHhhhhhh...',
-  '..hhhssshhh...',
-  '..hssssssh....',
-  '..hsesseSs....',
-  '...ssssssS....',
-];
-
 const art = {
-  stand: [
-    ...HEAD,
-    '...SsssSS.....',
-    'r.rrrrrrr.....',
-    'rrrRrrRRr.....',
-    '.r.bbbbbB.....',
-    '..sbbbbbBs....',
-    '..sbbbbbBs....',
-    '...yynnyy.....',
-    '...BBBBBB.....',
-    '...BB..BB.....',
-    '...nn..nn.....',
-    '...nnn.nnn....',
-  ],
-  run1: [
-    ...HEAD,
-    'r..SsssSS.....',
-    'rrrrrrrrr.....',
-    '.rrRrrRRr.....',
-    '...bbbbbBss...',
-    '..sbbbbbB.....',
-    '..sbbbbbB.....',
-    '...yynnyyB....',
-    '..BBBBBBBBn...',
-    '.nBB....BBn...',
-    '.nn......n....',
-  ],
-  run2: [
-    ...HEAD,
-    '...SsssSS.....',
-    'rrrrrrrrr.....',
-    'rr.RrrRRr.....',
-    '...bbbbbB.....',
-    '...sbbbbBs....',
-    '...sbbbbBs....',
-    '...yynnyy.....',
-    '....BBBB......',
-    '....BBBB......',
-    '....nnnn......',
-    '....nnnnn.....',
-  ],
-  jump: [
-    ...HEAD,
-    'r..SsssSS.s...',
-    'rr.rrrrrrs....',
-    '.rrRrrRRr.....',
-    '.s.bbbbbB.....',
-    '..sbbbbbB.....',
-    '...bbbbbB.....',
-    '...yynnyy.....',
-    '..BBBBBBB.....',
-    '..BB...BBn....',
-    '..nn....nn....',
-    '..n...........',
-  ],
-  climb: [
-    '....hhhhh.....',
-    '...hhHHhhh....',
-    '..hhHHhhhhh...',
-    '..hhhhhhhhh...',
-    '..hhhhhhhh....',
-    '..shhhhhhs.s..',
-    '...shhhhs..s..',
-    '...SSSSSS.s...',
-    '..rrrrrrrs....',
-    '.sRrrrrrR.....',
-    '.s.bbbbbB.....',
-    '...bbbbbB.....',
-    '...bbbbbB.....',
-    '...yyyyyy.....',
-    '...BBBBBB.....',
-    '...BB..BB.....',
-    '...nn..nn.....',
-    '.......nn.....',
-  ],
-  hurt: [
-    ...HEAD.slice(0, 5),
-    '..hswsswSs....',
-    '...sskksS.....',
-    's..SsssSS..s..',
-    '.s.rrrrrr.s...',
-    '..sRrrRRrs....',
-    'rr.bbbbbB.....',
-    '.r.bbbbbB.....',
-    '...bbbbbB.....',
-    '...yynnyy.....',
-    '..BBBBBBB.....',
-    '.nBB...BBn....',
-    '.n.......n....',
-  ],
   pick: [
     '.GGGG...',
     'g...GG..',
@@ -424,24 +325,6 @@ const art = {
     '.gggggxx',
     '..ggxxx.',
   ],
-  astro: [
-    '..GGGGGG....',
-    '.GGGGGGGG...',
-    'GGkkkkkkGg..',
-    'GGkccwkkGg..',
-    'GGkcckkkGg..',
-    'GGkkkkkkGg..',
-    '.GGGGGGGg...',
-    'rrrrrrrrr...',
-    'r.GGGGGGgg..',
-    '.GGgGGGgGGg.',
-    '.Gg.GGGg.Gg.',
-    '....yyyy....',
-    '...GGGGGg...',
-    '..GGg..GGg..',
-    '..gg....gg..',
-    '.xxx....xxx.',
-  ],
   owl: [
     'n..........n',
     'nn........nn',
@@ -482,10 +365,16 @@ const art = {
 export type SpriteName = keyof typeof art;
 export type Sprites = Record<SpriteName, Sprite> & {
   white: Record<string, Sprite>;
+  hero: Record<Pose, Sprite>;
+  astronaut: Record<Pose, Sprite>;
 };
 
 export function loadSprites(): Sprites {
-  const out = { white: {} } as Sprites;
+  const out = {
+    white: {},
+    hero: loadHero(false),
+    astronaut: loadHero(true),
+  } as Sprites;
   const flash = Object.fromEntries(
     Object.keys(inks).map((k) => [k, '#ffffff'])
   );

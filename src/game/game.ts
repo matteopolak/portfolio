@@ -32,6 +32,7 @@ import { context, hash, Pen, rgb, T, type Rgb, type Sprite } from './pix.ts';
 import {
   BEAT,
   drawPlatform,
+  glides,
   hot,
   makePlatforms,
   stepPlatform,
@@ -42,7 +43,8 @@ import { paintSign } from './signs.ts';
 import { inks, loadSprites, type SpriteName, type Sprites } from './sprites.ts';
 import { camp, Surface, wares } from './surface.ts';
 import { Terrain } from './terrain.ts';
-import type { Fixture, Region } from './types.ts';
+import type { Pose } from './hero.ts';
+import type { Fixture, Region, Sign } from './types.ts';
 
 export type Action = 'left' | 'right' | 'up' | 'down' | 'jump' | 'dig' | 'use';
 
@@ -149,7 +151,20 @@ interface Wall {
   sprite: Sprite;
   x: number;
   y: number;
+  medium: Sign['medium'];
+  /** What it hangs from the roof by. */
+  ropes: { x: number; y: number; h: number }[];
 }
+
+/** Where the board starts in the picture of a sign, below its hooks. */
+const boardTop = {
+  wood: 9,
+  screen: 8,
+  neon: 6,
+  paper: 2,
+  stone: 4,
+  stencil: 8,
+};
 
 interface Machine {
   place: Place;
@@ -165,6 +180,28 @@ const HALF = 4;
 const TALL = 14;
 const GROUND = SKY * T;
 const CAN_JUMP = 6;
+
+/** A dithered red frame, thickest in the corners. */
+function redEdge(w: number, h: number) {
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const g = canvas.getContext('2d')!;
+  const image = g.createImageData(w, h);
+  const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  const deep = Math.min(34, w * 0.14);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const dx = Math.max(0, 1 - Math.min(x, w - 1 - x) / deep);
+      const dy = Math.max(0, 1 - Math.min(y, h - 1 - y) / deep);
+      const level =
+        Math.hypot(dx, dy) * 4 + bayer[(y % 4) * 4 + (x % 4)] / 16 - 0.5;
+      const step = Math.max(0, Math.min(4, Math.floor(level)));
+      image.data.set([200, 20, 36, step * 48], (y * w + x) * 4);
+    }
+  g.putImageData(image, 0, 0);
+  return canvas;
+}
 
 export class Game {
   readonly save: Save;
@@ -242,6 +279,9 @@ export class Game {
   private tour?: { x: number; y: number };
   private ambient: [number, number, number] = [1, 1, 1];
   private shake = 0;
+  /** Fading tint over the picture after a hit. */
+  private tint = { left: 0, color: '' };
+  private edge?: HTMLCanvasElement;
   private bot = { x: 0, y: 0 };
 
   constructor(
@@ -289,7 +329,7 @@ export class Game {
         pedestals.set(region.id, list);
       } else if (thing.kind === 'sign') {
         const sign = region.signs[1];
-        if (sign) this.hang(sign, region, x, y - 22);
+        if (sign) this.hang(sign, region, x, y - 22, true);
       } else if (
         thing.kind === 'commit' ||
         thing.kind === 'chest' ||
@@ -298,6 +338,7 @@ export class Game {
         this.props.push({ kind: thing.kind, x, y, region, done: false });
     }
     world.places.forEach((place, n) => {
+      if (place.filler) return;
       const region = this.region(place.id);
       const x = place.machine * T;
       const y = (place.y + 14) * T;
@@ -343,7 +384,9 @@ export class Game {
           const region = place && this.region(place.id);
           if (region?.liquid) this.pools.push({ x, y, region });
         }
-    this.core = world.places.find((place) => place.id === 'core') as Place;
+    this.core = world.places.find(
+      (place) => place.id === 'core' && !place.filler
+    ) as Place;
     this.boss = new Conflict(
       (this.core.x + 1) * T,
       (this.core.x + REGION_W - 1) * T,
@@ -375,19 +418,87 @@ export class Game {
     sign: Region['signs'][number],
     region: Region,
     x: number,
-    y: number
+    y: number,
+    /** Stays out of the way of the machine, unless it is the machine's own. */
+    aside = false
   ) {
     const sprite = paintSign(sign, region.glow);
-    let left = Math.round(x - sprite.width / 2);
-    const top = Math.round(y - sprite.height / 2);
-    // Keep clear of ladders.
-    for (let px = left; px < left + sprite.width; px += T / 2)
-      if (this.tile(px, y) === Tile.ladder) {
-        const ladder = Math.floor(px / T) * T;
-        left = ladder + T / 2 < x ? ladder + T + 6 : ladder - 6 - sprite.width;
-        break;
+    const { width, height } = sprite;
+    const board = boardTop[sign.medium];
+    const wantX = Math.round(x - width / 2);
+    const wantY = Math.round(y - height / 2);
+    // The edge of the rock is ragged, so stay well off the roof, and clear of
+    // walls, ladders and platforms: take the nearest spot where it all fits.
+    let left = wantX;
+    let top = wantY;
+    let best = Infinity;
+    for (const [roof, side] of [
+      [12, 6],
+      [6, 1],
+    ]) {
+      for (let dy = -48; dy <= 128; dy += 2)
+        for (let dx = -160; dx <= 160; dx += 4) {
+          const far = Math.abs(dx) * 1.2 + Math.abs(dy);
+          if (far >= best) continue;
+          const l = wantX + dx;
+          const t = wantY + dy;
+          const box = [
+            l - side,
+            t + board - roof,
+            l + width + side,
+            t + height + 2,
+          ] as const;
+          if (!this.clear(...box) || (aside && this.taken(...box))) continue;
+          best = far;
+          left = l;
+          top = t;
+        }
+      if (best < Infinity) break;
+    }
+    // A cramped room goes without rather than with half a sign.
+    if (best === Infinity) return;
+    const ropes: Wall['ropes'] = [];
+    if (sign.medium === 'wood' || sign.medium === 'screen')
+      for (const rx of sign.medium === 'wood'
+        ? [12, width - 13]
+        : [width / 2 - 14, width / 2 + 11]) {
+        let up = top + 2;
+        while (up > top - 72 && this.tile(left + rx, up) === Tile.air) up -= 4;
+        if (this.tile(left + rx, up) !== Tile.air)
+          ropes.push({ x: Math.round(left + rx), y: up, h: top + 2 - up });
       }
-    this.walls.push({ sprite, x: left, y: top });
+    this.walls.push({ sprite, x: left, y: top, ropes, medium: sign.medium });
+  }
+
+  /** In front of a machine or its sign, or out of the region it belongs to. */
+  private taken(x0: number, y0: number, x1: number, y1: number) {
+    const place = placeAt(
+      this.world,
+      Math.floor((x0 + x1) / 2 / T),
+      Math.floor((y0 + y1) / 2 / T)
+    );
+    return (
+      !place ||
+      x0 < place.x * T ||
+      x1 > (place.x + REGION_W) * T ||
+      y1 > (place.y + 13) * T ||
+      (x1 > place.machine * T - 118 && x0 < place.machine * T + 118)
+    );
+  }
+
+  /** Nothing but air, and no platform, in this box. */
+  private clear(x0: number, y0: number, x1: number, y1: number) {
+    for (let y = y0; y < y1 + T; y += T)
+      for (let x = x0; x < x1 + T; x += T)
+        if (this.tile(Math.min(x, x1), Math.min(y, y1)) !== Tile.air)
+          return false;
+    return !this.world.runs.some(
+      (run) =>
+        run.x * T < x1 &&
+        (run.x + run.length) * T > x0 &&
+        run.y * T < y1 &&
+        run.y * T + 10 > y0
+    );
   }
 
   // --- The page's side ---------------------------------------------------
@@ -463,7 +574,9 @@ export class Game {
       // Passes every job's machine on the way down.
       const row = (tour.y - GROUND) / (REGION_H * T) - 0.5;
       const stop = (n: number) =>
-        n < 0 ? this.ex + 40 : this.machines[Math.min(ROWS - 1, n) * 3 + 1].x;
+        n < 0
+          ? this.ex + 40
+          : this.world.places[Math.min(ROWS - 1, n) * 3 + 1].machine * T;
       const from = Math.floor(row);
       const u = Math.max(0, Math.min(1, (row - from - 0.25) * 2));
       tour.x = stop(from) + (stop(from + 1) - stop(from)) * u * u * (3 - 2 * u);
@@ -623,10 +736,12 @@ export class Game {
     if (this.has('shield') && me.shield <= 0) {
       me.shield = 600;
       this.sound.clink();
+      this.tint = { left: 24, color: '#5a9af0' };
       this.burst(me.x, me.y - 8, 10, ['#3568c8', '#ffc93d', '#fff4dc']);
       return;
     }
     this.sound.hurt();
+    this.tint = { left: 32, color: '#e0202c' };
     if (!this.calm) this.shake = 6;
     if (--me.hp > 0) return;
     me.dead = 1;
@@ -667,6 +782,7 @@ export class Game {
     }
     this.pressed.clear();
     if (this.shake > 0) this.shake--;
+    if (this.tint.left > 0) this.tint.left--;
     if (this.banner && ++this.banner.t > 250) this.banner = undefined;
     if (this.note && ++this.note.t > 170) this.note = undefined;
 
@@ -702,7 +818,9 @@ export class Game {
     // Only follows once the hero has walked or jumped a little way, and never
     // looks ahead: the picture must not move before the hero does.
     focus.x = Math.max(me.x - 10, Math.min(me.x + 10, focus.x));
-    focus.y = Math.max(me.y - 8, Math.min(me.y + 8, focus.y));
+    // Riding up and down in place should not rock the whole picture.
+    const slack = me.on?.kind === 'columns' ? 28 : 8;
+    focus.y = Math.max(me.y - slack, Math.min(me.y + slack, focus.y));
     const x = (tour ? tour.x : focus.x) - w / 2;
     // On phones the buttons take the bottom, so look a little lower there. The
     // view shifts bit by bit on the way down from the surface.
@@ -1385,8 +1503,18 @@ export class Game {
     const lights: Light[] = [];
 
     for (const wall of this.walls)
-      if (seen(wall.x + wall.sprite.width / 2, wall.y, 120))
+      if (seen(wall.x + wall.sprite.width / 2, wall.y, 120)) {
+        const wood = wall.medium === 'wood';
+        for (const rope of wall.ropes)
+          pen.rect(
+            rope.x - x,
+            rope.y - y,
+            wood ? 1 : 3,
+            rope.h,
+            wood ? '#6b4128' : '#2b2436'
+          );
         g.drawImage(wall.sprite, wall.x - x, wall.y - y);
+      }
     for (const m of this.machines) {
       if (!seen(m.x, m.y - 60, 130)) continue;
       const jolt =
@@ -1591,23 +1719,38 @@ export class Game {
     const { me, pen, art } = this;
     if (me.dead > 1) return;
     if (me.hurt > 0 && me.hurt < 62 && me.hurt % 8 < 4) return;
-    let look: SpriteName = 'stand';
+    let look: Pose = 'stand';
     if (me.hurt >= 62) look = 'hurt';
     else if (me.climbing) look = 'climb';
-    else if (me.air > 3) look = 'jump';
+    else if (me.air > 3) look = me.vy < 0.4 ? 'jump' : 'fall';
     else if (Math.abs(me.vx) > 0.35)
-      look = (['run1', 'stand', 'run2', 'stand'] as const)[
+      look = (['run1', 'run2', 'run3', 'run4'] as const)[
         Math.floor(me.step) % 4
       ];
+    else if (this.ticks % 210 < 8) look = 'blink';
+    else if (this.ticks % 80 < 40) look = 'breathe';
+    if (me.swing > 2 && !me.climbing && look !== 'hurt') look = 'dig';
     const px = Math.round(me.x) - x;
     const py = Math.round(me.y) - y;
     const flip =
       look === 'climb' ? Math.floor(me.step) % 2 === 1 : me.facing < 0;
-    if (this.place?.id === 'moonqwake') pen.sprite(art.astro, px, py, { flip });
-    else pen.sprite(art[look], px, py, { flip });
+    const wear = this.place?.id === 'moonqwake' ? art.astronaut : art.hero;
+    const { g } = this;
+    const { on } = me;
+    if (on && glides(on)) {
+      // Exactly as far between two pixels as what is being ridden.
+      const ax = Math.round(on.x);
+      const ay = Math.round(on.y);
+      g.save();
+      g.imageSmoothingEnabled = true;
+      g.translate(on.x - ax, on.y - ay);
+      pen.sprite(wear[look], ax + Math.round(me.x - on.x) - x, ay - y, {
+        flip,
+      });
+      g.restore();
+    } else pen.sprite(wear[look], px, py, { flip });
     if (me.swing > 2) {
       const u = 1 - (me.swing - 2) / 13;
-      const { g } = this;
       const base = me.dir[1] > 0 ? 2.2 : me.dir[1] < 0 ? -0.9 : 0.55;
       const angle = base - 2.2 + Math.min(1, u * 1.8) * 2.2;
       g.save();
@@ -1615,16 +1758,38 @@ export class Game {
       if (me.facing < 0) g.scale(-1, 1);
       // Whole steps keep the pick from looking smeared.
       g.rotate(Math.round(angle / 0.39) * 0.39);
-      g.drawImage(art.pick, 3, -8);
+      g.drawImage(art.pick, 4, -9);
       g.restore();
     }
     if (this.has('shield') && me.shield <= 0)
       pen.sprite(art.shield, px + me.facing * 5, py - 2, { flip });
   }
 
+  /** Red over everything after a hit, and around the edges on the last heart. */
+  private drawPain() {
+    const { g, w, h, me, tint } = this;
+    g.save();
+    if (tint.left > 0) {
+      g.globalAlpha = (tint.left / 32) * (this.calm ? 0.25 : 0.45);
+      g.fillStyle = tint.color;
+      g.fillRect(0, 0, w, h);
+    }
+    if (me.hp <= 1) {
+      if (this.edge?.width !== w || this.edge.height !== h)
+        this.edge = redEdge(w, h);
+      // Beats like a heart, about once a second.
+      g.globalAlpha = this.calm
+        ? 0.8
+        : 0.7 + 0.3 * Math.sin((this.ticks / 60) * Math.PI * 2);
+      g.drawImage(this.edge, 0, 0);
+    }
+    g.restore();
+  }
+
   /** Banner, hearts and speech: not touched by the dark. */
   private drawAbove(x: number, y: number) {
     const { pen, art, w, me } = this;
+    this.drawPain();
     // Hearts and commits, straight on the picture.
     const m = this.touch ? 10 : 8;
     for (let i = 0; i < this.hearts; i++)
