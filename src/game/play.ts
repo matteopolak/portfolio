@@ -42,6 +42,8 @@ export interface Stage {
   /** One heart less; none left loses. */
   bad: (x: number, y: number, text?: string) => void;
   pop: (x: number, y: number, text: string, color: string) => void;
+  /** Something heavy came down. */
+  thud: (ticks: number) => void;
   end: (won: boolean) => void;
 }
 
@@ -119,6 +121,7 @@ export class Match {
   over?: 'won' | 'lost';
   pops: Pop[] = [];
   shake = 0;
+  private jolt = 0;
   private after = 0;
   private last: ReadonlySet<Key> = NONE;
 
@@ -156,6 +159,9 @@ export class Match {
       pop(x, y, text, color) {
         show({ x, y, text, color, t: 0 });
       },
+      thud: (ticks) => {
+        this.jolt = ticks;
+      },
       end(won) {
         finish(won);
       },
@@ -167,6 +173,7 @@ export class Match {
     for (const pop of this.pops) pop.t++;
     this.pops = this.pops.filter(({ t }) => t < 45);
     if (this.shake > 0) this.shake--;
+    if (this.jolt > 0) this.jolt--;
     // Afterwards all that still moves slows down, and stops.
     if (this.over) {
       const t = ++this.after;
@@ -187,7 +194,7 @@ export class Match {
   draw(p: Pen, view: View) {
     p.at(
       this.shake ? Math.sin(this.shake * 2.4) * this.shake * 0.2 : 0,
-      0,
+      this.jolt ? Math.sin(this.jolt * 2.1) * this.jolt * 0.3 : 0,
       () => this.round.draw(p, view)
     );
   }

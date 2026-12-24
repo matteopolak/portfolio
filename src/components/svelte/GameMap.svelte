@@ -50,10 +50,11 @@
   // --- Looking around ------------------------------------------------------
 
   let view = $state({ w: 1, h: 1 });
+  const narrow = $derived(view.w < px * 300);
   /** Free paper around the drawing: for the torn edge, title and places. */
   const side = $derived(px * 14);
-  const over = $derived(px * (view.w < px * 300 ? 60 : 36));
-  const under = $derived(px * (view.w < px * 300 ? 74 : 50));
+  const over = $derived(px * (narrow ? 60 : 36));
+  const under = $derived(px * (narrow ? 74 : 50));
   /** Middle of the view, as a share of the map, and how wide the map is. */
   let look = $state({ x: 0.5, y: 0.5, zoom: 1 });
   /** Width of the map in CSS pixels when all of it just fits. */
@@ -236,7 +237,7 @@
   }}
   onclick={(event) => event.target === dialog && leave(onclose)}
 >
-  <div class="sheet">
+  <div class={['sheet', { narrow }]}>
     <canvas class="paper" bind:this={sheet}></canvas>
     <div
       class="frame"
@@ -576,6 +577,15 @@
     top: calc(var(--px) * 104);
     display: grid;
     gap: calc(var(--px) * 4);
+  }
+  /* In a row beside the title, off the drawing. */
+  .narrow :is(.close, .zoom) {
+    top: calc(var(--px) * 12);
+    right: calc(var(--px) * 16);
+  }
+  .narrow .zoom {
+    right: calc(var(--px) * 36);
+    grid-auto-flow: column;
   }
   .world {
     position: absolute;

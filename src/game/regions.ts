@@ -19,6 +19,7 @@ import {
   lever,
   monitor,
   moved,
+  span,
 } from './parts.ts';
 import type { Region } from './types.ts';
 
@@ -380,20 +381,32 @@ export const regions: readonly Region[] = [
       for (let k = 0; k < 3; k++)
         p.line(24 + k * 5, -64, 34 + k * 5, -74, '#4a2552', 2);
       const lines = ['all hail', 'the king', 'of the', 'whole court'];
-      const line = lines[Math.floor(s.beat / 2) % lines.length];
-      const w = p.width(line);
-      p.text(line, 0, -109, '#8a6a92', { align: 'center' });
-      p.g.save();
-      p.g.beginPath();
-      p.g.rect(
-        -Math.round(w / 2) - 1,
-        -111,
-        Math.round(((s.beat % 2) / 1.6) * w) + 1,
-        14
-      );
-      p.g.clip();
-      p.text(line, 0, -109, '#ffc93d', { align: 'center' });
-      p.g.restore();
+      const at = Math.floor(s.beat / 2) % lines.length;
+      const u = (s.beat % 2) / 2;
+      // The next line pushes the sung one up behind the edge of the board.
+      const up = Math.round(span(u, 0.88, 1) * 15);
+      inside(p, -47, -111, 94, 15, () => {
+        for (const [i, color] of [
+          [0, '#8a6a92'],
+          [0, '#ffc93d'],
+          [1, '#8a6a92'],
+        ] as const) {
+          const line = lines[(at + i) % lines.length];
+          const y = -109 - up + i * 15;
+          const w = p.width(line);
+          if (color === '#ffc93d')
+            inside(
+              p,
+              -Math.round(w / 2) - 1,
+              -111,
+              Math.min(w + 2, Math.round((u / 0.8) * w) + 1),
+              15,
+              () => p.text(line, 0, y, color, { align: 'center' })
+            );
+          else if (i === 0 || up)
+            p.text(line, 0, y, color, { align: 'center' });
+        }
+      });
       p.rect(-17, -95, 34, 2, CREAM);
       p.rect(-17, -95, 2, 25, CREAM);
       p.rect(15, -95, 2, 25, CREAM);
@@ -563,7 +576,7 @@ export const regions: readonly Region[] = [
     edge: ['#ffc93d', '#3a3a3a'],
     square: true,
     back: ['#20262b', '#293036', '#313a40', '#3b454b', '#48545a'],
-    backTexture: 'tiles',
+    backTexture: 'concrete',
     dark: [0.58, 0.58, 0.6],
     glow: '#fff0c0',
     cloth: ['#ffc93d', K],
@@ -795,14 +808,14 @@ export const regions: readonly Region[] = [
     signs: [
       {
         medium: 'screen',
-        lines: ['Reads terabytes of logs a day', 'and finds what went wrong'],
+        lines: ['Reads terabytes of build logs', 'a day, and finds the errors'],
       },
       { medium: 'screen', lines: ['Broken things get', 'fixed 30% sooner'] },
     ],
     scene: scenes.ciena,
     // Endless logs printed out; errors get picked and filed.
     machine: last.ciena,
-    output: { glyphs: ['ERR', 'net', 'code'], color: '#ff8a80' },
+    output: { glyphs: ['test', 'deps', 'code'], color: '#ff8a80' },
   },
   {
     id: 'crave',

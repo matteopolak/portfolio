@@ -41,6 +41,55 @@ const bar = (p: Pen, u: number, y = 4, x = 40, w = PW - 80) => {
   );
 };
 
+/** The tick on which the stamp hits the paper, and how far off the middle. */
+const HIT = 11;
+const MARK = 34;
+/** Of the two stamps: the ink, and the paint in its shades. */
+const INK = [
+  ['#c83a34', '#ff9a90', '#7a1c20'],
+  ['#2f9a4a', '#9af0a0', '#1c5a30'],
+] as const;
+/** A rubber stamp: a turned wooden handle, a painted block, wet rubber. */
+const stamps = INK.map(([ink, light, dark]) =>
+  art(46, 46, 23, 45, (p) => {
+    // The knob, and a neck that widens into the block.
+    p.disc(23, 9, 9, K);
+    p.disc(23, 9, 8, '#8a5432');
+    p.disc(22, 8, 6, '#b07040');
+    p.ellipse(20, 5, 3, 2, '#e8b080');
+    const neck = [4, 3, 3, 3, 4, 5, 7, 10];
+    neck.forEach((half, i) => {
+      p.rect(23 - half - 1, 16 + i, half * 2 + 2, 1, K);
+      p.rect(23 - half, 16 + i, half * 2, 1, '#8a5432');
+      p.rect(23 - half + 1, 16 + i, Math.max(1, half - 1), 1, '#b07040');
+    });
+    p.box(17, 17, 12, 4, '#d9a040', K, '#ffe08a', '#a87020');
+    p.round(3, 23, 40, 18, 3, K);
+    p.round(4, 24, 38, 16, 2, dark);
+    p.round(4, 24, 38, 14, 2, ink);
+    p.rect(6, 24, 34, 1, light);
+    // The rubber, with ink on it.
+    p.rect(5, 40, 36, 5, K);
+    p.rect(6, 41, 34, 3, '#4a2430');
+    p.rect(6, 43, 34, 1, light);
+  })
+);
+/** What it leaves: a frame and a word, not quite straight or even. */
+const mark = (p: Pen, x: number, y: number, way: number) => {
+  const [ink] = INK[way < 0 ? 0 : 1];
+  p.g.save();
+  p.g.translate(p.snap(x), p.snap(y));
+  p.g.rotate(way * -0.07);
+  p.rect(-18, -8, 36, 2, ink);
+  p.rect(-18, 6, 36, 2, ink);
+  p.rect(-18, -8, 2, 16, ink);
+  p.rect(16, -8, 2, 16, ink);
+  p.text(way < 0 ? 'fail' : 'pass', 0, -7, ink, { align: 'center' });
+  for (let i = 0; i < 16; i++)
+    p.rect(-17 + hash(i, 2) * 34, -8 + hash(i, 3) * 15, 1, 1, CREAM);
+  p.g.restore();
+};
+
 /* Microsoft AI: is the model's answer right? */
 export const judge: Rules = {
   title: 'Be the judge',
@@ -80,12 +129,14 @@ export const judge: Rules = {
         slide = Math.min(1, slide + 0.07);
         if (gone) {
           gone++;
-          if (gone === 7 && said) {
+          if (gone === HIT && said) {
             s.sound.dig();
+            s.sound.boom();
+            s.thud(12);
             if (said > 0 === sum.right) s.good(PW / 2, 32);
             else s.bad(PW / 2, 32, sum.right ? 'was right' : 'was wrong');
           }
-          if (gone > 30) next();
+          if (gone > 39) next();
           return;
         }
         if (++time > limit()) {
@@ -110,35 +161,40 @@ export const judge: Rules = {
             2,
             '#8d93a6'
           );
-        // Down by tick 7, up again from 11, and only then the paper leaves.
-        const out = ease((gone - 16) / 14);
+        // Only once the stamp is off it does the paper leave.
+        const out = ease((gone - 25) / 14);
         const x = -80 + ease(slide) * (PW / 2 + 80) + out * (said || 1) * 190;
-        paper(p, x - 60, 38, 120, 60);
-        // A corner folded over, and lines to write on.
-        for (let i = 0; i < 9; i++) {
-          p.rect(x + 50 + i, 38, 1, 9 - i, '#c8b89a');
-          p.rect(x + 50, 38 + i, 9 - i, 1, i ? '#e8d8b8' : K);
-        }
-        p.rect(x - 50, 74, 100, 1, '#c8d8e8');
-        p.text('answer', x - 54, 40, '#a89a90');
-        p.head(sum.text, x, 58, '#3a2a3a', { align: 'center' });
-        const cs = (way: number) => (way < 0 ? '#c83a34' : '#2f9a4a');
-        const MARK = 34;
-        if (gone >= 7 && said) {
-          const mx = x + said * MARK;
-          p.rect(mx - 18, 79, 36, 15, cs(said));
-          p.text(said < 0 ? 'fail' : 'pass', mx, 80, CREAM, {
-            align: 'center',
-          });
-        }
-        // Two stamps wait at the sides and come down exactly on their mark.
+        // The blow presses it down, and it springs back.
+        const hit = said ? Math.max(0, 1 - (gone - HIT) / 12) : 0;
+        const dip = gone >= HIT ? Math.cos((gone - HIT) * 0.9) * hit * 3 : 0;
+        p.at(x, dip, () => {
+          paper(p, -60, 38, 120, 60);
+          // A corner folded over, and lines to write on.
+          for (let i = 0; i < 9; i++) {
+            p.rect(50 + i, 38, 1, 9 - i, '#c8b89a');
+            p.rect(50, 38 + i, 9 - i, 1, i ? '#e8d8b8' : K);
+          }
+          p.rect(-50, 74, 100, 1, '#c8d8e8');
+          p.text('answer', -54, 40, '#a89a90');
+          p.head(sum.text, 0, 58, '#3a2a3a', { align: 'center' });
+          if (gone >= HIT && said) mark(p, said * MARK, 86, said);
+        });
+        // Two stamps hang at the sides. One goes over its mark, up, and down.
         for (const way of [-1, 1]) {
-          const down =
-            gone && said === way ? ease(gone / 7) - ease((gone - 11) / 8) : 0;
-          const sx = PW / 2 + way * (96 - down * (96 - MARK));
-          const sy = 26 + down * 47;
-          p.box(sx - 4, 2, 8, sy, '#8d93a6', K);
-          p.rect(sx - 2, 3, 1, sy - 4, '#d7dbe6');
+          const mine = gone && said === way;
+          const over = mine ? ease(gone / 6) - ease((gone - 24) / 10) : 0;
+          const lift = mine ? span(gone, 0, 6) - span(gone, 7, HIT) : 0;
+          const fall = mine
+            ? Math.max(0, Math.min(1, (gone - 7) / (HIT - 7))) ** 2 -
+              ease((gone - 18) / 8)
+            : 0;
+          const sway = mine ? 0 : Math.sin(s.t / 22 + way) * 1.2;
+          const sx = PW / 2 + way * (96 - over * (96 - MARK));
+          const foot = 56 + sway - lift * 9 + fall * 40;
+          const flat = mine && gone >= HIT ? hit * (gone < 18 ? 1 : 0) : 0;
+          // The rod it slides on, out of a trolley on the beam.
+          p.box(sx - 3, 2, 6, foot - 38, '#8d93a6', K);
+          p.rect(sx - 1, 3, 1, foot - 40, '#d7dbe6');
           panel(
             p,
             sx - 12,
@@ -148,23 +204,29 @@ export const judge: Rules = {
             ['#2c3040', '#4a5064', '#8d93a6'],
             false
           );
-          p.box(sx - 7, sy - 9, 14, 5, '#d9a040', K, '#ffe08a');
-          p.box(sx - 15, sy - 5, 30, 11, '#8a5432', K, '#c98a54', '#5a321c');
-          p.rect(sx - 12, sy - 3, 8, 1, '#e8b080');
-          p.box(
-            sx - 19,
-            sy + 5,
-            38,
-            16,
-            cs(way),
-            K,
-            way < 0 ? '#ff9a90' : '#9af0a0',
-            way < 0 ? '#7a1c20' : '#1c5a30'
-          );
-          p.text(way < 0 ? '← fail' : 'pass →', sx, sy + 7, CREAM, {
+          p.g.save();
+          p.g.translate(p.snap(sx), p.snap(foot));
+          p.g.scale(1 + flat * 0.12, 1 - flat * 0.16);
+          stamps[way < 0 ? 0 : 1](p, 0, 0);
+          p.text(way < 0 ? '← fail' : 'pass →', 0, -17, CREAM, {
             align: 'center',
           });
+          p.g.restore();
         }
+        // Ink and dust fly out from under it.
+        const after = gone - HIT;
+        if (said && after >= 0 && after < 18)
+          for (let i = 0; i < 14; i++) {
+            const side = i % 2 ? 1 : -1;
+            const far = after * (0.8 + hash(i, 4) * 1.6);
+            p.rect(
+              PW / 2 + said * MARK + side * (18 + far),
+              92 - after * (0.6 + hash(i, 6) * 1.8) + after * after * 0.13,
+              i % 3 ? 2 : 3,
+              2,
+              i % 3 ? INK[said < 0 ? 0 : 1][0] : '#d8ccb8'
+            );
+          }
         housings(p, 30);
         bar(p, 1 - time / limit(), 101);
       },
@@ -725,40 +787,40 @@ export const pipes: Rules = {
 
 /* Ciena: errors scroll by; zap them, and nothing else. */
 export const logs: Rules = {
-  title: 'Error hunt',
+  title: 'Who broke the build?',
   stand: -2,
-  how: ['Read closely: zap what went wrong.', '↑ ↓ to aim, space to zap'],
+  how: ['Zap what broke the build.', '↑ ↓ to aim, space to zap'],
   goal: 10,
   lives: 3,
   start: (s) => {
     // No labels and no colours: only the words tell.
     const fine = [
-      'finished with 0 errors',
-      'link is up again',
-      'backup saved',
-      'retry worked',
-      'nobody was timed out',
-      'failure drill passed',
-      'crash report: none',
-      'disk 41% full',
-      'old logs deleted as planned',
-      'user logged out',
-      'error page now loads faster',
-      'lost packet found',
+      '0 errors, 3 warnings',
+      '212 tests passed, 0 failed',
+      'compiled error.rs',
+      'test rejects_bad_input ok',
+      'retry 2 of 3: downloaded',
+      'cache miss, building again',
+      'linked crash_reporter',
+      'skipped test_broken_link',
+      'failed as expected: ok',
+      'unused import, ignored',
+      'removed old build folder',
+      'wrote exit_codes.o',
     ];
     const errors = [
-      'gave up after 5 tries',
-      'nobody answered',
-      'no space left',
-      'could not find the way',
-      'saved 0 of 12 files',
-      'still waiting since Tuesday',
-      'door 3 will not open',
-      'password expired overnight',
-      'got half of the message',
-      'fan 2 stopped turning',
-      'clock is 9 hours behind',
-      'same reply came in twice',
+      '211 of 212 tests passed',
+      'cannot find type Packet',
+      'expected 3, got 4',
+      'port.h: no such file',
+      'no rule to make target all',
+      'checksum does not match',
+      'missing ; on line 40',
+      'ran out of memory, killed',
+      'exit code 1',
+      'no version of zlib fits',
+      'stopped after 60 minutes',
+      'undefined reference to main',
     ];
     const fresh = (list: readonly string[]): string =>
       s.pick(list.filter((text) => !lines.some((line) => line.text === text)));
@@ -950,10 +1012,17 @@ export const stack: Rules = {
       ['#4a8ad8', '#6ab4f0', '#3a6ab0'],
       ['#c09a60', '#e0ba80', '#9a7844'],
     ];
-    const layers = [{ x: 80, w: 80 }];
+    /** `from` is where its left end was before it was cut. */
+    const layers = [{ x: 80, w: 80, from: 80 }];
     let falling = 0;
-    let scraps: { x: number; y: number; w: number; v: number; n: number }[] =
-      [];
+    let scraps: {
+      x: number;
+      y: number;
+      w: number;
+      v: number;
+      n: number;
+      from: number;
+    }[] = [];
     let [x, way] = [0, 1];
     let view = 0;
     const speed = () => 1.25 + s.score * 0.11;
@@ -972,7 +1041,7 @@ export const stack: Rules = {
           const right = Math.min(x + w, tx + w);
           const n = layers.length;
           if (right - left < 3) {
-            scraps.push({ x, y: 0, w, v: 0, n });
+            scraps.push({ x, y: 0, w, v: 0, n, from: x });
             s.sound.boom();
             return s.end(false);
           }
@@ -983,8 +1052,9 @@ export const stack: Rules = {
               w: w - (right - left),
               v: 0,
               n,
+              from: x,
             });
-          layers.push({ x: left, w: right - left });
+          layers.push({ x: left, w: right - left, from: x });
           s.sound.dig();
           s.good(left + (right - left) / 2, 60, x === tx ? 'perfect' : '+1');
           way = s.random() < 0.5 ? 1 : -1;
@@ -1001,14 +1071,20 @@ export const stack: Rules = {
       hero: () => ({ x: 36, y: 140 + view }),
       draw(p, v) {
         land(p, v, view, s.t);
-        const layer = (lx: number, y: number, w: number, n: number) => {
+        const layer = (
+          lx: number,
+          y: number,
+          w: number,
+          n: number,
+          from = lx
+        ) => {
           const kind = Math.floor(n / 2) % looks.length;
           const [mid, light, dark] = looks[kind];
           p.box(lx, y, w, 12, mid, K, light, dark);
-          // Blocks of 12, wherever the layer was cut.
-          for (let b = Math.floor(lx / 12); b * 12 < lx + w; b++)
+          // Blocks of 12 that move along, wherever the layer was cut.
+          for (let b = 0; from + b * 12 < lx + w; b++)
             for (let i = 0; i < 6; i++) {
-              const x = b * 12 + ((i * 5) % 12);
+              const x = from + b * 12 + ((i * 5) % 12);
               const c = hash(b, n, i) > 0.5 ? light : dark;
               if (i === 0) {
                 if (x > lx + 1 && x < lx + w - 1) p.rect(x, y + 1, 1, 10, dark);
@@ -1016,15 +1092,24 @@ export const stack: Rules = {
                 p.rect(x, y + 2 + ((hash(b, i, n) * 7) | 0), 2, 1 + (i & 1), c);
             }
           if (kind === 2)
-            for (let x = 1; x < w - 3; x += 3)
-              p.rect(lx + x, y + 1, 3, 2 + hash(x, n) * 2.5, light);
+            for (let x = 0; from + x < lx + w - 1; x += 3) {
+              const l = Math.max(from + x, lx + 1);
+              const r = Math.min(from + x + 3, lx + w - 1);
+              if (r > l) p.rect(l, y + 1, r - l, 2 + hash(x, n) * 2.5, light);
+            }
         };
         const base = 128 + view;
         ground(p, v, base + 12);
-        layers.forEach((l, n) => layer(l.x, base - n * 12, l.w, n));
+        layers.forEach((l, n) => layer(l.x, base - n * 12, l.w, n, l.from));
         const y = base - layers.length * 12;
         for (const scrap of scraps)
-          layer(scrap.x, base - scrap.n * 12 + scrap.y, scrap.w, scrap.n);
+          layer(
+            scrap.x,
+            base - scrap.n * 12 + scrap.y,
+            scrap.w,
+            scrap.n,
+            scrap.from
+          );
         if (s.score < s.goal && !scraps.some(({ n }) => n === layers.length)) {
           const w = top().w;
           const ly = y - 22 + (falling ? (falling / 7) ** 2 * 22 : 0);

@@ -3,7 +3,7 @@ import { fire, mailbox, shop, tent } from './camp.ts';
 import { drawButton, drawMouse, drawPad } from './buttons.ts';
 import { SKY } from './generate.ts';
 import { items, wares } from './items.ts';
-import { art } from './parts.ts';
+import { art, inside } from './parts.ts';
 import { BAYER, context, hash, makeCanvas, noise, Pen, rgb, T } from './pix.ts';
 import { drawSky } from './sky.ts';
 import type { Sprites } from './sprites.ts';
@@ -83,7 +83,7 @@ const cabinet = art(96, 76, 48, 75, (p) => {
   }
   for (const y of [49, 67]) {
     p.box(12, y, 72, 5, '#dba566', '#17111f', '#f0c890', '#a9713f');
-    for (let i = 0; i < 4; i++) p.rect(21 + i * 16, y - 2, 6, 2, '#6b4530');
+    for (let i = 0; i < 4; i++) p.rect(20 + i * 16, y - 2, 9, 2, '#6b4530');
   }
   // Shingles, narrower towards the top.
   for (let row = 0; row < 4; row++) {
@@ -98,12 +98,32 @@ const cabinet = art(96, 76, 48, 75, (p) => {
       p.rect(48 - wide / 2 + x, y + 4, w, 1, '#7c3f2c');
     }
   }
-  // A gold cup over the door.
-  p.rect(44, 21, 8, 5, '#ffc93d');
-  p.rect(42, 21, 12, 2, '#ffe9a0');
-  p.rect(47, 26, 2, 2, '#c98b1f');
-  p.rect(45, 28, 6, 1, '#c98b1f');
 });
+
+/** A cup on the shelf; now and then light runs over it. */
+function cup(
+  p: Pen,
+  sprites: Sprites,
+  x: number,
+  y: number,
+  t: number,
+  i: number
+) {
+  p.sprite(sprites.trophy, x, y);
+  const u = ((t + i * 0.22) % 4.5) / 0.6;
+  if (u >= 1) return;
+  const { width: w, height: h } = sprites.trophy;
+  const top = y - h + 1;
+  const at = u * (w + h) - h * 0.5;
+  // Slanted, row by row, and only where there is metal.
+  for (let row = 0; row < h; row++)
+    inside(p, x - w / 2 + at - row * 0.5, top + row, 2, 1, () =>
+      p.sprite(sprites.white.trophy, x, y, { alpha: 0.65 })
+    );
+  const glint = Math.round(Math.sin(u * Math.PI) * 2);
+  p.rect(x + 3 - glint, top + 2, glint * 2 + 1, 1, '#ffffff');
+  p.rect(x + 3, top + 2 - glint, 1, glint * 2 + 1, '#ffffff');
+}
 
 export class Surface {
   private sky = makeCanvas(1, 1);
@@ -207,8 +227,8 @@ export class Surface {
     state: {
       trophies: readonly boolean[];
       stock: ReadonlySet<string>;
-      /** Whether he stands at the mailbox. */
-      mail: boolean;
+      /** How far the flag of the mailbox is up. */
+      mail: number;
       /** The shopkeeper came to him, and is not in the shop. */
       out: boolean;
       touch: boolean;
@@ -219,9 +239,8 @@ export class Surface {
     const s = camp.trophies;
     cabinet(p, s, 0);
     state.trophies.forEach((won, i) => {
-      const x = s - 24 + (i % 4) * 16;
-      const y = i < 4 ? -27 : -9;
-      if (won) p.sprite(sprites.trophy, x, y);
+      if (won)
+        cup(p, sprites, s - 23.5 + (i % 4) * 16, i < 4 ? -28 : -10, t, i);
     });
     p.at(camp.tent, 0, () => tent(p, t));
     p.at(camp.fire, 0, () => fire(p, t));
@@ -252,7 +271,7 @@ export class Surface {
         p.text(text, next, y, '#4a2a1c');
       };
       // Two columns, five rows.
-      const [a, b] = [k - 56, k + 9];
+      const [a, b] = [k - 56, k + (state.pad ? 4 : 9)];
       const types = (x: number, y: number, label: string, text: string) =>
         p.text(text, key(x, y, label), y, '#4a2a1c');
       if (state.pad) {
@@ -293,8 +312,10 @@ export class Surface {
         state.out
       )
     );
-    p.at(camp.mail, 0, () => mailbox(p, t, state.mail));
+    p.at(camp.mail, 0, () => mailbox(p, state.mail));
+    // Makes room for the hint.
     p.text('contact', camp.mail, -58, '#fff4dc', {
+      alpha: Math.max(0, Math.min(1, 1 - state.mail * 1.5)),
       align: 'center',
       outline: '#3b2350',
     });

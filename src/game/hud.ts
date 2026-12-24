@@ -81,12 +81,18 @@ export function drawBossBar(p: Pen, boss: Boss, w: number, y: number) {
   skull(p, x - 7, top + 3, hit * 0.05, size);
   // What it is, for as long as it makes its entrance.
   const say = Math.min(1, t / 40, (210 - t) / 30);
-  if (say > 0)
+  if (say > 0) {
+    // On a dark band, so that a sign behind it does not show through.
+    const band = p.width(boss.line) + 14;
+    g.globalAlpha = say * 0.85;
+    p.round(w / 2 + 4 - band / 2, y + 12, band, 14, 3, K);
+    g.globalAlpha = 1;
     p.text(boss.line, w / 2 + 4, y + 13, '#ffd8a0', {
       align: 'center',
       outline: K,
       alpha: say,
     });
+  }
   g.restore();
 }
 

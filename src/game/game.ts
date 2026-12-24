@@ -16,6 +16,7 @@ import {
 import { drawChart } from './chart.ts';
 import { texture } from './textures.ts';
 import { plays } from './plays-b.ts';
+import { winPlays } from './plays-wins.ts';
 import { Sound } from './audio.ts';
 import {
   APART,
@@ -23,7 +24,10 @@ import {
   drawBook,
   drawBot,
   drawJump,
+  along,
   away,
+  NEAR,
+  tripOf,
   type Book,
   type Jump,
 } from './actors.ts';
@@ -85,7 +89,7 @@ import {
 } from './platforms.ts';
 import { drawButton } from './buttons.ts';
 import { ease, inside } from './parts.ts';
-import { regionById, regions } from './regions.ts';
+import { regionById } from './regions.ts';
 import { logos } from './logos.ts';
 import { paintSign } from './signs.ts';
 import { inks, loadSprites, type Sprites } from './sprites.ts';
@@ -305,6 +309,7 @@ export class Game {
   private led = false;
   private ambient: [number, number, number] = [1, 1, 1];
   private shake = 0;
+  private readonly flag = { up: 0, v: 0 };
   /** Fading tint over the picture after a hit. */
   private tint = { left: 0, color: '' };
   private edge?: HTMLCanvasElement;
@@ -670,14 +675,20 @@ export class Game {
       const at = jump
         ? { x: jump.to.x, y: jump.to.y - this.h * 0.2 }
         : { x: this.cam.x + this.w / 2, y: this.cam.y + this.h / 2 };
-      if (jump && !jump.path)
-        this.terrain.sketch(
-          this.cam,
-          { x: jump.to.x - this.w / 2, y: jump.to.y - this.h * 0.7 },
-          this.w,
-          this.h,
-          6
-        );
+      if (jump && !jump.path) {
+        const from = this.cam;
+        const to = { x: jump.to.x - this.w / 2, y: jump.to.y - this.h * 0.7 };
+        const far = Math.hypot(to.x - from.x, to.y - from.y);
+        // Only what is seen of the way.
+        const u = Math.min(0.5, NEAR / (far || 1));
+        const x = (to.x - from.x) * u;
+        const y = (to.y - from.y) * u;
+        const ends = [
+          [from, { x: from.x + x, y: from.y + y }],
+          [to, { x: to.x - x, y: to.y - y }],
+        ] as const;
+        for (const [a, b] of ends) this.terrain.sketch(a, b, this.w, this.h, 3);
+      }
       const idle = this.terrain.prepare(at.x, at.y, jump ? 9 : 5);
       if (idle && this.ticks % 8 === 0 && !this.play) this.warming.next();
     };
@@ -940,6 +951,8 @@ export class Game {
       dots: this.apart(),
       trip: 0,
       gone: 0,
+      vx: 0,
+      vy: 0,
     };
     this.sound.find();
   }
@@ -1012,6 +1025,8 @@ export class Game {
       dots: this.apart(),
       trip: 0,
       gone: 0,
+      vx: 0,
+      vy: 0,
     };
     this.waiting = false;
   }
@@ -1022,10 +1037,16 @@ export class Game {
     if (jump.path && jump.gone < jump.trip) {
       // The view follows the light that he is now, all the way there.
       jump.gone++;
-      const u = ease(jump.gone / jump.trip);
       const { from, to, x, y } = jump.path;
+      const far = Math.hypot(to.x - from.x, to.y - from.y);
+      const before = along(far, (jump.gone - 1) / jump.trip);
+      const u = along(far, jump.gone / jump.trip);
       cam.x = from.x + (to.x - from.x) * u;
       cam.y = from.y + (to.y - from.y) * u;
+      // Where the middle is left out, it looks no faster than just before.
+      const v = Math.min(u - before, (NEAR * 0.075) / (far || 1));
+      jump.vx = (to.x - from.x) * v;
+      jump.vy = (to.y - from.y) * v;
       jump.light = {
         x: x + (me.x - x) * u,
         y: y + (me.y - 11 - y) * u - Math.sin(u * Math.PI) * 26,
@@ -1059,7 +1080,7 @@ export class Game {
         const to = { ...cam };
         const far = Math.hypot(to.x - from.x, to.y - from.y);
         jump.path = { from, to, x, y: y - 11 };
-        jump.trip = Math.round(Math.min(170, 36 + far / 26));
+        jump.trip = tripOf(far);
         Object.assign(cam, from);
       }
     }
@@ -1390,6 +1411,16 @@ export class Game {
       if (!me.dead && !this.jump) this.openPlay(id, at);
     }
     this.pressed.clear();
+    // The flag of the mailbox flicks up for him, and swings a little.
+    const { flag, me: who } = this;
+    const by =
+      Math.abs(who.x - this.ex - camp.mail) < 16 &&
+      Math.abs(who.y - GROUND) < 40 &&
+      !this.waiting;
+    flag.v = (flag.v + (Number(by) - flag.up) * 0.09) * 0.84;
+    flag.up += flag.v;
+    // It cannot hang lower than down.
+    if (flag.up < 0) Object.assign(flag, { up: -flag.up * 0.4, v: 0 });
     if (this.shake > 0) this.shake--;
     if (this.tint.left > 0) this.tint.left--;
     if (this.banner && ++this.banner.t > BANNER) this.banner = undefined;
@@ -2473,15 +2504,20 @@ export class Game {
   }
 
   /** The game of a region or of a win, by the id in the log book. */
-  private gameOf(id: string) {
-    const region = regions.find((r) => r.id === id || r.trophy === id);
-    return region && plays[region.id] ? region : undefined;
+  private gameOf(entry: string) {
+    // This win is a project as well, with a room and a game.
+    const id = entry === 'moonqwake-space-apps' ? 'moonqwake' : entry;
+    const own = winPlays[id];
+    if (own) return { id, look: 'hall-wins', rules: own };
+    const rules = plays[id];
+    return rules && { id, look: id, rules };
   }
 
   private openPlay(id: string, at: { x: number; y: number }) {
-    const region = this.gameOf(id);
-    if (!region) return;
+    const game = this.gameOf(id);
+    if (!game) return;
     const { me } = this;
+    const { rules } = game;
     this.releaseAll();
     this.tour = undefined;
     this.note = undefined;
@@ -2493,12 +2529,11 @@ export class Game {
         (x) => !this.blocked(x, at.y)
       ) ?? me.x;
     this.events.play?.(true);
-    const rules = plays[region.id];
-    this.play = new Play(region.id, rules, at, door, this.sound, (won) => {
+    this.play = new Play(game.look, rules, at, door, this.sound, (won) => {
       if (!won) return this.sound.boom();
       this.sound.find();
-      const first = !this.save.won.includes(region.id);
-      if (first) this.save.won.push(region.id);
+      const first = !this.save.won.includes(game.id);
+      if (first) this.save.won.push(game.id);
       this.prize = { first: first || !!this.prize?.first };
       this.events.save(this.save);
     });
@@ -2621,7 +2656,7 @@ export class Game {
     );
     if (prize.first)
       this.say(
-        `${this.save.won.length} of ${Object.keys(plays).length} games won`
+        `${this.save.won.length} of ${Object.keys({ ...plays, ...winPlays }).length} games won`
       );
   }
 
@@ -3539,7 +3574,7 @@ export class Game {
           stock: new Set(
             wares.map((ware) => ware.item).filter((item) => !this.has(item))
           ),
-          mail: Math.abs(me.x - this.ex - camp.mail) < 16,
+          mail: this.flag.up,
           out: !!this.market,
           touch: this.touch,
           pad: this.pad,
@@ -3687,11 +3722,54 @@ export class Game {
         power: 0.5,
       });
     if (y + h > GROUND) this.darkness.draw(g, x, y, this.ambient, lights);
+    if (this.jump && this.away) this.smear(this.jump);
     this.fight?.drawMarks(pen, x, y, t);
     if (this.aim && this.aims) this.drawAim(x, y);
     this.drawMark(x, y);
     this.drawAbove(x, y);
     this.events.drawn?.();
+  }
+
+  /** The last picture of a trip, and what was seen before the middle. */
+  private readonly trail = [makeCanvas(1, 1), makeCanvas(1, 1)];
+
+  /** Streaks along the way of a trip, which also hide the part left out. */
+  private smear(jump: Jump) {
+    const { g, canvas, trail } = this;
+    const { fine } = this.pen;
+    const { vx, vy, path } = jump;
+    const speed = Math.hypot(vx, vy);
+    if (!path || speed < 5) return;
+    const [now, old] = trail;
+    for (const each of trail)
+      if (each.width !== canvas.width || each.height !== canvas.height)
+        Object.assign(each, { width: canvas.width, height: canvas.height });
+    const past = jump.gone - Math.ceil(jump.trip / 2);
+    // What was drawn last on the near side stays for a moment.
+    if (past < 0) {
+      context(old).clearRect(0, 0, old.width, old.height);
+      context(old).drawImage(canvas, 0, 0);
+    }
+    g.save();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    if (past >= 0 && past < 8) {
+      g.globalAlpha = 1 - (past + 1) / 9;
+      g.drawImage(old, -vx * fine * (past + 1), -vy * fine * (past + 1));
+    }
+    context(now).clearRect(0, 0, now.width, now.height);
+    context(now).drawImage(canvas, 0, 0);
+    // Each copy a little further back, by whole pixels.
+    const step = Math.min(7, speed / 6) / speed;
+    for (let i = 1; i < 6; i++)
+      for (const way of [-1, 1]) {
+        g.globalAlpha = 0.6 / (i + 1);
+        g.drawImage(
+          now,
+          Math.round(vx * step * i * way) * fine,
+          Math.round(vy * step * i * way) * fine
+        );
+      }
+    g.restore();
   }
 
   private drawPad(
@@ -4034,8 +4112,18 @@ export class Game {
     const shrine = this.shrines.some(
       (s) => Math.abs(me.x - s.x) < 10 && Math.abs(me.y - s.y) < 6
     );
-    const py =
-      me.y - y + (shrine ? -18 : this.place?.hall && this.exhibit() ? 46 : 0);
+    // At the camp it goes over the cups, and to where "contact" is.
+    const lift =
+      this.hint === 'Hackathon wins' && y < GROUND
+        ? -50
+        : this.hint === 'Write to me'
+          ? -24
+          : shrine
+            ? -18
+            : this.place?.hall && this.exhibit()
+              ? 46
+              : 0;
+    const py = me.y - y + lift;
     const talk = this.note?.text ?? this.hint;
     const plays = this.game && !this.note;
     if (!me.dead && !this.play && !this.market && (talk || plays)) {

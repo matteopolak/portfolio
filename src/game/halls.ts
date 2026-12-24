@@ -3,6 +3,7 @@
  * the projects and one for the hackathon wins, each with a display for every
  * entry. Shrines in the rooms and at the camp lead to them.
  */
+import { burger, burrow, drawCaret, drawPointer } from './props.ts';
 import { hackathonWins } from '../data/hackathon-wins.ts';
 import { HALL_ROWS, REGION_H, ROWS, SKY, MAP_W, strata } from './generate.ts';
 import {
@@ -506,23 +507,6 @@ const dish = art(30, 30, 11, 19, (p) => {
   p.box(19, 5, 6, 6, '#ff9a3c', K, '#ffd9a0');
 });
 /** A mouse pointer, whose tip is at 0, for everyone in the document. */
-const pointer = ['#f0508e', '#3f8ae0'].map((c) =>
-  art(11, 15, 1, 1, (p) => {
-    const rows = [1, 2, 3, 4, 5, 6, 7, 8, 9, 5, 5, 2, 2];
-    const from = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 4];
-    for (const [dx, dy] of [
-      [-1, 0],
-      [1, 0],
-      [0, -1],
-      [0, 1],
-    ])
-      rows.forEach((w, y) =>
-        p.rect(1 + from[y] + dx, 1 + y + dy, Math.min(w, 9), 1, K)
-      );
-    rows.forEach((w, y) => p.rect(1 + from[y], 1 + y, w, 1, c));
-    for (let y = 1; y < 8; y++) p.rect(1, 1 + y, 1, 1, '#ffffff');
-  })
-);
 const lens = art(36, 36, 13, 13, (p) => {
   p.line(21, 21, 32, 32, K, 6);
   p.line(21, 21, 32, 32, '#a9713f', 4);
@@ -580,60 +564,6 @@ const shield = art(40, 52, 20, 50, (p) => {
     p.line(18, 30 + d, 28, 17 + d, c, 3);
   }
 });
-const burrow = art(26, 18, 13, 15, (p) => {
-  for (const [grow, c] of [
-    [1, K],
-    [0, '#7a4c2e'],
-  ] as const)
-    for (let y = -grow; y < 14 + grow; y++) {
-      const half = Math.round(
-        12 * Math.sqrt(1 - ((13 - y) / (14 + grow)) ** 2)
-      );
-      p.rect(13 - half - grow, 2 + y, (half + grow) * 2, 1, c);
-    }
-  for (let y = 0; y < 12; y++) {
-    const half = Math.round(11 * Math.sqrt(1 - ((13 - y) / 14) ** 2));
-    p.rect(13 - half, 2 + y, half + 2, 1, y < 5 ? '#c4915a' : '#a06a40');
-  }
-  for (const [x, y] of [
-    [6, 9],
-    [18, 7],
-    [20, 12],
-    [9, 5],
-  ])
-    p.rect(x, y, 2, 1, '#5a3620');
-  // Grass on top.
-  p.rect(8, 2, 10, 2, '#6ab04a');
-  p.rect(6, 3, 14, 1, '#4f8c3a');
-  for (const x of [8, 12, 16]) p.rect(x, 0, 1, 3, '#8fe06a');
-  p.disc(13, 12, 4, K);
-  p.rect(9, 12, 8, 4, K);
-});
-const burger = art(30, 24, 15, 23, (p) => {
-  const layer = (y: number, h: number, half: number, c: string, d: string) => {
-    p.rect(15 - half - 1, y, half * 2 + 2, h, K);
-    p.rect(15 - half, y, half * 2, h, c);
-    p.rect(15 - half, y + h - 1, half * 2, 1, d);
-  };
-  p.ellipse(15, 10, 13, 10, K);
-  p.ellipse(15, 10, 12, 9, '#e08a3a');
-  p.ellipse(13, 8, 9, 6, '#f4ac5a');
-  for (const [x, y] of [
-    [9, 5],
-    [14, 3],
-    [19, 5],
-    [12, 7],
-    [17, 8],
-  ])
-    p.rect(x, y, 2, 1, '#fff0c8');
-  p.g.clearRect(0, 10, 30, 14);
-  layer(10, 2, 13, '#7ad05a', '#4f9a3d');
-  layer(12, 2, 12, '#ffd050', '#d99a2a');
-  layer(14, 4, 12, '#7a4428', '#54301c');
-  layer(18, 4, 12, '#f0a04c', '#b8702c');
-  for (let x = 4; x < 27; x += 5) p.rect(x, 12, 3, 1, '#7ad05a');
-  p.rect(4, 22, 22, 1, K);
-});
 const letter = art(16, 12, 8, 6, (p) => {
   p.box(0, 0, 16, 12, CREAM, K, '#ffffff', '#c8b89a');
   p.rect(3, 3, 9, 1, '#e07a30');
@@ -665,12 +595,14 @@ const emblems: Record<string, Emblem> = {
   },
   // uOttaType: two carets write in the same document.
   'uottatype-uottahack-7'(p, t) {
-    p.box(-32, -50, 64, 50, CREAM, K, '#ffffff', '#c8b89a');
+    p.box(-36, -52, 72, 52, CREAM, K, '#ffffff', '#c8b89a');
+    p.rect(-29, -48, 20, 2, '#c8b89a');
     // They take the lines in turn, and the page moves up under them.
-    const now = t / 2;
-    const width = (k: number) => 26 + Math.round(hash(k, 3) * 24);
-    const top = (k: number) => -20 + (k - now) * 8;
-    inside(p, -31, -49, 62, 48, () => {
+    const now = t / 2.4;
+    const width = (k: number) => 28 + Math.round(hash(k, 3) * 22);
+    const top = (k: number) => -24 + (k - now) * 9;
+    const carets: [number, number, number][] = [];
+    inside(p, -35, -44, 70, 43, () => {
       for (let k = Math.max(0, Math.floor(now) - 5); k <= now; k++) {
         const done = Math.min(1, (now - k) / 1.4) * width(k);
         // Words, with a gap after each.
@@ -678,20 +610,23 @@ const emblems: Record<string, Emblem> = {
         while (x < done) {
           const w = 4 + Math.floor(hash(k, x, 7) * 8);
           const c = k % 2 ? '#7aa4d0' : '#d888a8';
-          p.rect(-26 + x, top(k), Math.min(w, done - x), 3, c);
+          p.rect(-29 + x, top(k), Math.min(w, done - x), 4, c);
           x += w + 2;
         }
       }
+      for (const who of [0, 1]) {
+        const k = Math.floor((now - who) / 2) * 2 + who;
+        const u = now - k;
+        // To the start of the next line, once this one is full.
+        const go = ease((u - 1.4) / 0.6);
+        const x = -28 + Math.min(1, u / 1.4) * width(k) * (1 - go);
+        const y = top(k) + go * 18;
+        carets.push([who, x, y]);
+        // A caret where the letters come out; it blinks when it rests.
+        if (u < 1.4 || Math.floor(t * 5) % 2) drawCaret(p, who, x, y - 2);
+      }
     });
-    for (const who of [0, 1]) {
-      const k = Math.floor((now - who) / 2) * 2 + who;
-      const u = now - k;
-      // To the start of the next line, once this one is full.
-      const go = ease((u - 1.4) / 0.6);
-      const x = -25 + Math.min(1, u / 1.4) * width(k) * (1 - go);
-      const y = top(k) + go * 16;
-      pointer[who](p, x + 1, y + 1);
-    }
+    for (const [who, x, y] of carets) drawPointer(p, who, x + 2, y + 4);
   },
   // Mound: chunks of a file go from burrow to burrow.
   'mound-hack-the-hill-2'(p, t) {

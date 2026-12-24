@@ -751,10 +751,14 @@ export function owl(p: Pen, s: MachineState) {
     gear(p, ex, -74, 9, side * t * 1.6, hot ? '#ffc93d' : '#d98a1f');
     p.disc(ex, -74, 5, K);
     p.rect(ex - 3, -77, 2, 2, '#ffffff');
-    const shut = s.t % 3.4 < 0.14;
-    if (shut) {
-      p.disc(ex, -74, 12, '#b8713e');
-      p.rect(ex - 10, -74, 20, 1, K);
+    // The lid comes down and goes up again.
+    const lid = Math.round(
+      Math.sin(Math.min(1, (s.t % 3.4) / 0.26) * Math.PI) * 25
+    );
+    if (lid > 0) {
+      inside(p, ex - 13, -87, 26, lid, () => p.disc(ex, -74, 12, '#b8713e'));
+      const reach = Math.floor(Math.sqrt(Math.max(0, 144 - (lid - 13) ** 2)));
+      p.rect(ex - reach, -88 + lid, reach * 2, 1, K);
     }
   }
   const beak = (top: number, half: number, long: number, c: string) => {
@@ -1090,16 +1094,8 @@ export function wary(p: Pen, s: MachineState) {
   p.box(-116, deck, 154, 18, '#6b7076', K, '#b9bec2', '#3c4148');
   p.box(74, deck, 43, 18, '#6b7076', K, '#b9bec2', '#3c4148');
   p.box(38, deck + 8, 36, 10, '#6b7076', K, undefined, '#3c4148');
-  for (let k = -112; k < 112; k += 12)
-    p.poly(
-      [
-        [k, -3],
-        [k + 5, -3],
-        [k + 10, -8],
-        [k + 5, -8],
-      ],
-      '#ffc93d'
-    );
+  p.rect(-112, -6, 146, 2, '#c8a23c');
+  p.rect(78, -6, 35, 2, '#c8a23c');
   for (const side of [-1, 1]) {
     p.g.save();
     p.g.translate(56 + side * 18, deck + 2);
