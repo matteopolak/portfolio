@@ -665,6 +665,108 @@ const lens = art(34, 19, 17, 0, (p) => {
   p.ellipse(14, 14, 6, 2, '#5ab8e0');
   p.rect(10, 14, 3, 1, '#e0f8ff');
 });
+/** A dome of brick with a round chimney; the mouth is left dark. */
+const oven = art(68, 96, 34, 96, (p) => {
+  // The flue first, with a cap to keep the rain out.
+  p.round(24, 8, 20, 34, 3, K);
+  p.round(25, 9, 18, 32, 2, '#6e2c26');
+  p.round(25, 9, 14, 32, 2, '#94423a');
+  for (let k = 0; k < 5; k++)
+    p.rect(26 + (k % 2) * 6, 15 + k * 6, 8, 1, '#5a201c');
+  p.round(20, 3, 28, 7, 3, K);
+  p.round(21, 4, 26, 5, 2, '#b85c48');
+  p.rect(24, 4, 18, 1, '#e89a7c');
+  for (let y = 0; y < 66; y++) {
+    const half =
+      y < 34 ? Math.round(30 * Math.sqrt(1 - ((34 - y) / 35) ** 2)) : 30;
+    const row = Math.floor(y / 6);
+    for (let x = -half; x < half; x++) {
+      const edge = x === -half || x === half - 1 || y === 0;
+      const joint = y % 6 === 0 || (x + 60 + (row % 2) * 6) % 12 === 0;
+      const v = hash(Math.floor((x + 60 + (row % 2) * 6) / 12), row, 3);
+      const lit = x / 30 + y / 90 < -0.42;
+      p.rect(
+        34 + x,
+        30 + y,
+        1,
+        1,
+        edge
+          ? K
+          : joint
+            ? '#6e2c26'
+            : x > half - 8
+              ? '#8a3a30'
+              : lit
+                ? '#e08a68'
+                : v > 0.66
+                  ? '#bc5a46'
+                  : '#a84a3c'
+      );
+    }
+  }
+  // Stones around the mouth, and the mouth.
+  for (let y = -21; y < 22; y++)
+    for (let x = -23; x < 23; x++) {
+      const [a, b] = [x + 0.5, y + 0.5];
+      const d = b < 0 ? Math.hypot(a, b * 1.08) : Math.abs(a);
+      if (d > 23) continue;
+      const stone = Math.floor((b < 0 ? Math.atan2(b, a) * 3.6 : b / 7) + 40);
+      const c =
+        d > 22 || (d < 18 && d > 17)
+          ? K
+          : d < 17
+            ? '#3c1210'
+            : hash(stone, a < 0 && b >= 0 ? 1 : 2) > 0.5
+              ? '#c8a888'
+              : '#a88868';
+      p.rect(34 + x, 60 + y, 1, 1, c);
+    }
+  p.round(6, 76, 56, 5, 2, K);
+  p.round(7, 77, 54, 3, 1, '#c8a888');
+  p.rect(9, 77, 48, 1, '#ecd4b8');
+  p.round(1, 90, 66, 6, 2, K);
+  p.round(2, 91, 64, 4, 1, '#6e2c26');
+});
+/** Where dishes are picked up: a rounded counter with doors and a marble top. */
+const counter = art(56, 44, 28, 44, (p) => {
+  p.round(3, 6, 50, 38, 4, K);
+  p.round(4, 7, 48, 36, 3, '#5a5f6c');
+  p.round(4, 7, 45, 34, 3, '#8a8f9c');
+  for (const x of [8, 29]) {
+    p.round(x, 13, 19, 25, 4, '#5a5f6c');
+    p.round(x + 1, 14, 17, 23, 3, '#a4a9b6');
+    p.round(x + 3, 16, 13, 19, 2, '#7a7f8c');
+    p.rect(x + 4, 16, 9, 1, '#d0d4dc');
+  }
+  for (const x of [25, 30]) p.round(x, 22, 2, 8, 1, '#ffc93d');
+  p.round(0, 2, 56, 7, 3, K);
+  p.round(1, 3, 54, 5, 2, '#f0e6d8');
+  p.rect(3, 6, 50, 1, '#c0b4a4');
+  for (const [x, w] of [
+    [8, 6],
+    [24, 9],
+    [43, 5],
+  ])
+    p.rect(x, 4 + (x % 2), w, 1, '#d0c4b4');
+});
+const bell = art(18, 16, 9, 15, (p) => {
+  p.round(7, 0, 4, 4, 1, K);
+  p.rect(8, 1, 2, 2, '#ffe08a');
+  for (let k = 0; k < 11; k++) {
+    const half = Math.round(8 * Math.sqrt(1 - ((10.5 - k) / 11.5) ** 2));
+    p.rect(9 - half, 3 + k, half * 2, 1, K);
+    if (!k) continue;
+    p.rect(10 - half, 3 + k, half * 2 - 2, 1, '#ffc93d');
+    p.rect(
+      9 + Math.round(half * 0.4),
+      3 + k,
+      Math.max(1, Math.round(half * 0.5)),
+      1,
+      '#d98a1f'
+    );
+    if (k > 1 && k < 9) p.rect(11 - half, 3 + k, 2, 1, '#fff4b0');
+  }
+});
 export function grill(p: Pen, s: MachineState) {
   const loop = moved(s, 0.13, 3, 1);
   const n = Math.floor(loop) % 3;
@@ -673,15 +775,7 @@ export function grill(p: Pen, s: MachineState) {
   // From behind the bricks of the oven to behind the pass.
   const x = -150 + span(u, 0, 0.24) * 150 + span(u, 0.82, 1) * 102;
   // The oven on the left, brick with a mouth of fire.
-  p.box(-118, -66, 50, 66, '#a84a3c', K, '#d87a5c', '#6e2c26');
-  for (let y = 0; y < 7; y++)
-    for (let i = 0; i < 4; i++)
-      p.rect(-116 + i * 13 + (y % 2) * 5, -63 + y * 9, 8, 1, '#7c3228');
-  p.box(-104, -84, 18, 20, '#7c3228', K, '#a84a3c');
-  p.ellipse(-92, -34, 21, 20, K);
-  p.rect(-113, -34, 45, 14, K);
-  p.ellipse(-92, -33, 18, 17, '#5a1c18');
-  p.rect(-110, -33, 42, 12, '#5a1c18');
+  oven(p, -93, 0);
   // The belt, and the dish on it.
   p.box(-70, -22, 142, 9, '#3a3248', K, '#8d93a6');
   inside(p, -69, -20, 140, 6, () => {
@@ -694,7 +788,8 @@ export function grill(p: Pen, s: MachineState) {
         '#8d93a6'
       );
   });
-  for (const lx of [-58, -4, 52]) p.box(lx, -13, 8, 13, '#4a4452', K);
+  for (const lx of [-54, 0, 56])
+    column(p, lx, -14, 14, ['#332e3c', '#4a4452', '#8d87a0'], 7);
   // The fire is at the back; what is baked stands in front of its middle.
   const f = Math.floor(s.t * 9);
   flames[f % 4](p, -101, -21, 0, 1.2);
@@ -738,7 +833,7 @@ export function grill(p: Pen, s: MachineState) {
     p.g.restore();
   }
   monitor(p, 40, -120, 74, 58, '#122420');
-  p.rect(74, -62, 6, 46, '#5a5468');
+  column(p, 77, -63, 50, ['#3a3548', '#5a5468', '#a8a2bc'], 6);
   // The list scrolls off once the dish is served, and the next one is awaited.
   const clear = span(u, 0.9, 0.99) * 54;
   meal.found.forEach(([name, sure, col, row], i) => {
@@ -777,17 +872,12 @@ export function grill(p: Pen, s: MachineState) {
       p.text('?', 77, -98 + y, '#5a9a86', { align: 'center' });
     });
   // The pass at the other end, with a bell.
-  p.box(70, -40, 46, 40, '#8a8f9c', K, '#d0d4dc', '#5a5f6c');
-  p.rect(74, -32, 38, 26, '#6a6f7c');
-  for (let i = 0; i < 4; i++) p.rect(76, -29 + i * 6, 34, 2, '#4a4f5c');
+  counter(p, 93, 0);
   const ding = u > 0.95 ? (u - 0.95) * 20 : u < 0.04 ? 1 + u * 25 : 0;
   const shake = ding ? Math.sin(s.t * 50) * (1 - ding / 2) * 1.5 : 0;
-  p.ellipse(93 + shake, -45, 7, 6, K);
-  p.ellipse(93 + shake, -45, 6, 5, '#ffc93d');
-  p.rect(89 + shake, -48, 3, 2, '#fff4b0');
-  p.rect(92 + shake, -52, 2, 2, '#d98a1f');
-  p.rect(85, -43, 16, 3, K);
-  p.rect(86, -43, 14, 1, '#d98a1f');
+  bell(p, 93 + shake, -42);
+  p.round(83, -44, 20, 4, 1, K);
+  p.rect(84, -43, 18, 1, '#d98a1f');
   if (ding)
     for (const side of [-1, 1])
       for (let i = 0; i < 2; i++)
