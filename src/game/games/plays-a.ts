@@ -663,7 +663,7 @@ export const claw: Rules = {
           if (Math.abs(arm.y - y) > 3) keys.push(arm.y < y ? 'down' : 'up');
         };
         const flip = s.t % 2 ? (['go'] as const) : [];
-        const still = Math.abs(arm.vx) < 0.4;
+        const still = Math.abs(arm.vx) < 0.4 && Math.abs(arm.turn) < 0.07;
         if (got) {
           const right = got.kind === want;
           go(right ? PACK - 2 : 70, right ? 40 : 60, 4);
