@@ -23,6 +23,7 @@ import {
   drawWreck,
   lossOf,
   tidy,
+  WRECKED,
 } from './wreck.ts';
 import { drawChart } from './chart.ts';
 import { texture } from './textures.ts';
@@ -46,6 +47,7 @@ import { Conflict, makeBoss, type Arena, type Boss } from './bosses/index.ts';
 import { BANNER, drawBanner, type Banner } from './banner.ts';
 import { drawBossBar, redEdge, skull } from './hud.ts';
 import { isTool, items, pause, tools, wares, type Tool } from './items.ts';
+import { backDoor, Ride } from './escape.ts';
 import { drawGate, gates, wayBack } from './lairs.ts';
 import { Market } from './market.ts';
 import {
@@ -73,6 +75,7 @@ import {
   caveAt,
   generate,
   isSolid,
+  isRoom,
   lairs,
   MAP_H,
   MAP_W,
@@ -180,6 +183,9 @@ const boardTop = {
 };
 
 /** On his feet again. */
+/** Ticks to walk into a door, and for the view to close or open. */
+const INTO = 26;
+const SHUT = 18;
 /** How long he reaches back before a throw, in ticks. */
 const WIND = 7;
 const still = {
@@ -327,6 +333,18 @@ export class Game {
   private spawn = { x: 0, y: 0 };
   private blocks = 0;
   private place?: Place;
+  /** The big drill behind the last door. */
+  private ride!: Ride;
+  /** What it has run into, and since when. */
+  private readonly smashed = new Map<Machine, number>();
+  /** On the way through a door. */
+  private door?: {
+    t: number;
+    from: number;
+    /** The middle of the door. */
+    x: number;
+    to: { x: number; y: number };
+  };
   private banner?: Banner;
   private note?: { text: string; t: number };
   private hint = '';
@@ -420,7 +438,7 @@ export class Game {
         this.props.push({ kind: thing.kind, x, y, region, done: false });
     }
     world.places.forEach((place, n) => {
-      if (place.hall || place.lair) return;
+      if (!isRoom(place)) return;
       const region = this.region(place.id);
       const x = place.machine * T;
       const y = place.floor * T;
@@ -488,6 +506,9 @@ export class Game {
       for (const each of kinds) this.enshrine(each, machine);
     }
     this.core = world.places.find(({ id }) => id === 'core') as Place;
+    const bay = world.places.find((place) => place.bay) as Place;
+    this.ride = new Ride(bay.machine * T, bay.floor * T);
+    this.behind = { x: (bay.x + 8) * T, y: bay.floor * T };
     for (const lair of lairs) {
       const home = world.places.find((p) => p.lair === lair) as Place;
       this.shrines.push({
@@ -553,6 +574,9 @@ export class Game {
       return;
     }
   }
+
+  /** The door on the other side of the last one. */
+  private behind = { x: 0, y: 0 };
 
   private region(id: string) {
     return regionById.get(id) as Region;
@@ -713,7 +737,11 @@ export class Game {
       const { jump } = this;
       const at = jump
         ? { x: jump.to.x, y: jump.to.y - this.h * 0.2 }
-        : { x: this.cam.x + this.w / 2, y: this.cam.y + this.h / 2 };
+        : {
+            x: this.cam.x + this.w / 2,
+            // What comes next on the ride is further up.
+            y: this.cam.y + this.h * (this.ride.aboard ? -0.4 : 0.5),
+          };
       if (jump && !jump.path) {
         const from = this.cam;
         const to = { x: jump.to.x - this.w / 2, y: jump.to.y - this.h * 0.7 };
@@ -728,7 +756,11 @@ export class Game {
         ] as const;
         for (const [a, b] of ends) this.terrain.sketch(a, b, this.w, this.h, 3);
       }
-      const idle = this.terrain.prepare(at.x, at.y, jump ? 9 : 5);
+      const idle = this.terrain.prepare(
+        at.x,
+        at.y,
+        jump ? 9 : this.ride.aboard ? 7 : 5
+      );
       if (idle && this.ticks % 8 === 0 && !this.play) this.warming.next();
     };
     this.frame = requestAnimationFrame(loop);
@@ -928,6 +960,7 @@ export class Game {
   /** Takes out the log book, which then opens on the page, at an entry. */
   read(id = '') {
     if (this.waiting) return this.events.log(id);
+    if (this.riding) return this.events.log(id);
     if (this.book || this.jump || this.play || this.me.dead || this.market)
       return;
     const { me } = this;
@@ -980,7 +1013,7 @@ export class Game {
 
   /** Scrolls the camera away from the hero, in game pixels. */
   scroll(dx: number, dy: number, guided: boolean) {
-    if (this.jump) return;
+    if (this.jump || this.riding) return;
     // Only from the camp does it lead past the jobs; else it looks around.
     if (!this.tour) {
       this.tour = { x: this.cam.x + this.w / 2, y: this.cam.y + this.h / 2 };
@@ -1023,7 +1056,7 @@ export class Game {
 
   /** Off to one of the halls of fame. */
   visit(kind: HallKind | Lair) {
-    if (this.jump) return;
+    if (this.jump || this.riding) return;
     const { me } = this;
     this.market = undefined;
     if (!this.place?.hall && !this.place?.lair)
@@ -1085,6 +1118,7 @@ export class Game {
 
   /** Back to the camp. */
   home() {
+    if (this.riding) return;
     const { me, ex } = this;
     if (this.waiting) return this.begin();
     if (this.play || (me.y <= GROUND && Math.abs(me.x - ex - camp.start) < 60))
@@ -1121,7 +1155,7 @@ export class Game {
 
   /** Takes the hero apart here, to put him together again at `spawn`. */
   private arrive(facing: number) {
-    if (this.jump) return;
+    if (this.jump || this.riding) return;
     this.tour = undefined;
     this.market = undefined;
     this.sound.find();
@@ -1236,22 +1270,20 @@ export class Game {
     const wide = MAP_W * T;
     return {
       ratio: wide / high,
-      rooms: this.world.places
-        .filter(({ hall }) => !hall)
-        .map((place): Room => ({
-          id: place.id,
-          name: this.region(place.id).name,
-          x: (place.x * T) / wide,
-          y: (place.y * T - top) / high,
-          w: (place.w * T) / wide,
-          h: (place.h * T) / high,
-          seen: this.save.seen.includes(place.id),
-          run:
-            place.id === 'core'
-              ? this.save.merged
-              : this.save.run.includes(place.id),
-          here: this.place === place,
-        })),
+      rooms: this.world.places.filter(isRoom).map((place): Room => ({
+        id: place.id,
+        name: this.region(place.id).name,
+        x: (place.x * T) / wide,
+        y: (place.y * T - top) / high,
+        w: (place.w * T) / wide,
+        h: (place.h * T) / high,
+        seen: this.save.seen.includes(place.id),
+        run:
+          place.id === 'core'
+            ? this.save.merged
+            : this.save.run.includes(place.id),
+        here: this.place === place,
+      })),
       hall: this.place?.hall,
       home: this.ex / wide,
       ground: (GROUND - top) / high,
@@ -1429,7 +1461,7 @@ export class Game {
   private hurt(from: number) {
     const { me } = this;
     if (me.hurt > 0 || me.dead || this.jump || this.play || this.book) return;
-    if (this.market) return;
+    if (this.market || this.riding || this.door) return;
     me.well = 0;
     me.hurt = 80;
     me.vx = me.x < from ? -2.6 : 2.6;
@@ -1457,7 +1489,12 @@ export class Game {
 
   /** Where creatures bite. */
   private get danger() {
-    return this.me.y > this.brink && !this.place?.hall;
+    return (
+      this.me.y > this.brink &&
+      !this.place?.hall &&
+      !this.place?.bay &&
+      !this.riding
+    );
   }
 
   private blocked(x: number, y: number) {
@@ -1483,26 +1520,36 @@ export class Game {
         facing: me.facing,
       });
     if (this.play) this.stepPlay(this.play);
+    else if (this.riding) this.stepRide(this.ride);
+    else if (this.door) this.stepDoor(this.door);
     else if (this.jump) this.stepJump(this.jump);
     else if (this.book) this.stepBook(this.book);
     else if (this.market) this.stepMarket(this.market);
     else if (!this.waiting) this.stepHero(t);
     const { acting, book } = this;
     this.doll.step(
-      acting ? acting.pose : book ? 'stand' : this.pose(),
-      acting ? acting.step : me.climbing ? me.y : me.step,
+      this.riding
+        ? this.ride.pose
+        : acting
+          ? acting.pose
+          : book
+            ? 'stand'
+            : this.pose(),
+      acting ? acting.step : me.climbing || this.riding ? me.y : me.step,
       t,
-      book
-        ? 1.2
-        : me.swing > 2
-          ? 2.6 - this.swinging
-          : this.throwing !== undefined
-            ? this.throwing
-            : this.desk &&
-                acting?.pose === 'stand' &&
-                (this.play?.shown ?? 0) > 0.9
-              ? 1.05 + this.desk.y * 0.12 - this.desk.go * 0.3
-              : undefined
+      this.riding
+        ? this.ride.reach
+        : book
+          ? 1.2
+          : me.swing > 2
+            ? 2.6 - this.swinging
+            : this.throwing !== undefined
+              ? this.throwing
+              : this.desk &&
+                  acting?.pose === 'stand' &&
+                  (this.play?.shown ?? 0) > 0.9
+                ? 1.05 + this.desk.y * 0.12 - this.desk.go * 0.3
+                : undefined
     );
     if (!this.market) {
       this.stepFoes();
@@ -1548,8 +1595,8 @@ export class Game {
     if (this.note && ++this.note.t > 170) this.note = undefined;
 
     const place = placeAt(this.world, me.x / T, me.y / T - 0.5);
-    if (place !== this.place && !this.away) this.enter(place);
-    if (this.ticks % 12 === 0) this.look();
+    if (place !== this.place && !this.away && !this.riding) this.enter(place);
+    if (this.ticks % 12 === 0 && !this.riding) this.look();
     if (this.ticks % 600 === 0) this.events.save(this.save);
     const region = this.region(this.place?.id ?? 'mai-swe');
     if (this.place && region.quakes) {
@@ -1568,6 +1615,14 @@ export class Game {
       this.ambient[i] += (dark[i] - this.ambient[i]) * 0.04;
 
     if (this.away) return;
+    if (this.riding) {
+      const { x, y, down } = this.ride.focus;
+      const left = Math.max(0, Math.min(MAP_W * T - this.w, x - this.w / 2));
+      const u = Math.min(1, this.ride.t / 40);
+      this.cam.x += (left - this.cam.x) * (0.06 + 0.1 * u);
+      this.cam.y += (y - this.h * down - this.cam.y) * (0.05 + 0.15 * u);
+      return;
+    }
     const target = this.target();
     const slow = this.play ? 0.1 : 1;
     // Tight sideways, or it would still drift one way after turning around.
@@ -1601,7 +1656,7 @@ export class Game {
     const deep = Math.max(0, Math.min(1, (focus.y - GROUND) / 160));
     const share = h > w ? 0.62 : 0.76;
     const high =
-      this.place?.hall || this.fight || this.place?.lair
+      this.place?.hall || this.fight || this.place?.lair || this.place?.bay
         ? h > w
           ? 0.6
           : 0.8
@@ -1669,7 +1724,7 @@ export class Game {
         t: 0,
       };
     if (!this.fight) this.sound.banner();
-    if (place.hall) return;
+    if (place.hall || place.bay) return;
     if (!this.save.seen.includes(region.id)) {
       this.save.seen.push(region.id);
       this.earn(2);
@@ -2514,6 +2569,7 @@ export class Game {
 
   /** Calls the shop, or sends it away. */
   shop() {
+    if (this.riding || this.door) return;
     const { me, market } = this;
     if (this.waiting) return;
     if (market) return this.trade('read');
@@ -3088,7 +3144,7 @@ export class Game {
       ? Math.abs(play.t - AGAIN / 2) / 15
       : Math.abs(play.shown * DOOR - DARK) / 15;
     if (far >= 1) return;
-    const { pen, w, h, me } = this;
+    const { me } = this;
     let x = me.x - this.cam.x;
     let y = me.y - this.cam.y - 14;
     if (play.inside) {
@@ -3096,6 +3152,12 @@ export class Game {
       x = at.x + PW / 2;
       y = at.y + PH - 40;
     }
+    this.pinhole(far, x, y);
+  }
+
+  /** Dark all around (x, y), with a round hole; none at 0, all open at 1. */
+  private pinhole(far: number, x: number, y: number) {
+    const { pen, w, h } = this;
     const r = far ** 1.5 * Math.hypot(w, h) * 0.8;
     for (let i = 0; i < h; i += 2) {
       const d = i - y;
@@ -3309,6 +3371,20 @@ export class Game {
       else if (use) this.visit(shrine.kind);
       if (use || this.blocks === 0) return;
     }
+    if (this.place?.bay) {
+      const { ride, behind } = this;
+      if (Math.abs(me.x - behind.x) < 24) {
+        this.hint = 'Go back';
+        const { x, y } = this.machines.find(
+          ({ region }) => region.id === 'core'
+        ) as Machine;
+        if (use) this.pass(behind.x, { x, y });
+      } else if (Math.abs(me.x - ride.x) < 70 && me.y > behind.y - 6) {
+        this.hint = 'Climb on';
+        if (use) this.board();
+      }
+      return;
+    }
     const shown = this.exhibit();
     if (shown) {
       this.hint = 'Read more';
@@ -3323,8 +3399,8 @@ export class Game {
     if (machine) {
       const { id } = machine.region;
       if (id === 'core') {
-        if (this.save.merged) this.hint = 'Say hi';
-        if (this.hint && use) return this.read('contact');
+        if (this.save.merged) this.hint = 'Go through';
+        if (this.hint && use) return this.pass(machine.x, this.behind);
       } else {
         this.game = true;
         if (this.save.run.includes(id)) this.hint = 'Read more';
@@ -3341,6 +3417,119 @@ export class Game {
       return;
     }
     if (use && this.blocks > 0) this.lay();
+  }
+
+  /** Walks into a door at `x`, and comes out of another one. */
+  private pass(x: number, to: { x: number; y: number }) {
+    const { me } = this;
+    if (this.door) return;
+    me.facing = Math.sign(x - me.x) || me.facing;
+    me.vx = me.vy = 0;
+    Object.assign(me, still);
+    this.sound.swing();
+    this.hint = '';
+    this.door = { t: 0, from: me.x, x, to };
+  }
+
+  private stepDoor(door: NonNullable<Game['door']>) {
+    const { me } = this;
+    door.t++;
+    if (door.t <= INTO) {
+      me.x = door.from + (door.x - door.from) * ease(door.t / INTO);
+      if (Math.abs(door.x - door.from) > 6) me.step += 0.22;
+    }
+    if (door.t === INTO + SHUT) {
+      Object.assign(me, door.to, { facing: 1 });
+      this.spawn = { ...door.to };
+      this.track.clear();
+      for (const pet of this.pets)
+        if (pet.tame) Object.assign(pet, { x: me.x, y: me.y, light: 0 });
+      this.enter(placeAt(this.world, me.x / T, me.y / T - 0.5));
+      this.snap();
+    }
+    if (door.t >= INTO + SHUT * 2) this.door = undefined;
+  }
+
+  /** On his way out, or flying: nothing else goes on then. */
+  get riding() {
+    return this.ride.on;
+  }
+  /** Up in the sky, where the contact details are shown. */
+  get ending() {
+    return this.ride.phase === 'drift';
+  }
+
+  private board() {
+    this.releaseAll();
+    this.banner = undefined;
+    this.hint = '';
+    this.game = false;
+    this.aim = undefined;
+    this.smashed.clear();
+    this.ride.begin(this.me);
+  }
+
+  /** Down again from up there. */
+  descend() {
+    if (this.ending) this.pressed.add('jump');
+  }
+
+  private stepRide(ride: Ride) {
+    const { me, held, pressed, cursor } = this;
+    const way = (a: Action, b: Action) =>
+      (held.has(a) ? 1 : 0) - (held.has(b) ? 1 : 0);
+    // The button held down points the way too.
+    const by =
+      this.digging && cursor ? Math.sign(Math.round((cursor.x - 0.5) * 6)) : 0;
+    ride.step({
+      tiles: this.world.tiles,
+      sound: this.sound,
+      calm: this.calm,
+      steer: { x: way('right', 'left') || by, y: way('down', 'up') },
+      go: pressed.has('jump') || pressed.has('use'),
+      opened: (x0, y0, x1, y1) => this.terrain.touch(x0, y0, x1, y1),
+      shake: (n) => (this.shake = this.calm ? 0 : Math.max(this.shake, n)),
+      camp: this.ex,
+    });
+    const { x, y } = ride.aboard ? ride : ride.hero;
+    Object.assign(me, { x, y, vx: 0, vy: 0, hurt: 0, on: undefined });
+    for (const [machine, t] of this.smashed) this.smashed.set(machine, t + 1);
+    if (ride.phase === 'dig' || ride.phase === 'mad') {
+      for (const m of this.machines)
+        if (
+          !this.smashed.has(m) &&
+          Math.abs(m.y - 60 - y) < 150 &&
+          [-60, 0, 60].some((dx) => ride.gone(m.x + dx, m.y - 40))
+        ) {
+          this.smashed.set(m, 1);
+          this.sound.boom();
+        }
+      for (const f of this.foes) if (ride.gone(f.x, f.y - 6)) f.dead = true;
+    }
+    if (ride.phase !== 'over') return;
+    // All of it back where it was.
+    this.terrain.forget(ride.cut.keys());
+    ride.restore(this.world.tiles);
+    this.smashed.clear();
+    tidy();
+    this.releaseAll();
+    this.poked = false;
+    this.spawn = { x, y: GROUND };
+    Object.assign(me, this.spawn, { hp: this.hearts, facing: -1, land: 14 });
+    this.focus = { ...this.spawn };
+    this.bot = { ...this.bot, x: x + 120, y: y - 60 };
+    this.track.clear();
+    for (const pet of this.pets)
+      if (pet.tame) Object.assign(pet, { x: x + 20, y: GROUND, light: 0 });
+    this.place = undefined;
+    this.burst(x, GROUND, 14, ['#fff4dc', '#c8b89a'], 1.6);
+    this.banner = {
+      title: 'Reverted',
+      line: 'The cave is back to how it was',
+      cloth: ['#2e7d4f', '#fff4dc'],
+      t: 0,
+    };
+    this.sound.banner();
   }
 
   private pet(pet: Pet) {
@@ -3858,13 +4047,18 @@ export class Game {
     g.fillStyle = '#0a070e';
     g.fillRect(0, 0, w, h);
     this.surface.draw(pen, x, y, w, h, this.name, this.ex, this.calm ? 0 : t);
-    this.terrain.draw(g, 'back', x, y, w, h, !!this.jump);
+    this.terrain.draw(g, 'back', x, y, w, h, !!this.jump || this.riding);
     const lights: Light[] = [];
+    if (this.riding) this.ride.drawSky(pen, x, y, w, h, t);
+    /** The big drill has been here. */
+    const lost = (px: number, py: number) =>
+      this.riding && this.ride.gone(px, py - 6);
 
     for (const wall of this.walls)
       if (
         !this.inPlay(wall.x + wall.sprite.width / 2, wall.y + 90) &&
-        seen(wall.x + wall.sprite.width / 2, wall.y, 120)
+        seen(wall.x + wall.sprite.width / 2, wall.y, 120) &&
+        !lost(wall.x + wall.sprite.width / 2, wall.y + 12)
       ) {
         const wood = wall.medium === 'wood';
         for (const rope of wall.ropes)
@@ -3878,8 +4072,14 @@ export class Game {
         g.drawImage(wall.sprite, wall.x - x, wall.y - y);
       }
     for (const m of this.machines) {
-      if (seen(m.pad, m.y)) this.drawPad(m, x, y, t, lights);
+      if (seen(m.pad, m.y) && !lost(m.pad, m.y))
+        this.drawPad(m, x, y, t, lights);
       if (!seen(m.x, m.y - 60, 130)) continue;
+      const broken = this.smashed.get(m);
+      if (broken) {
+        this.drawSmashed(m, broken, x, y, t);
+        continue;
+      }
       const jolt = m.since < 0.4 && !this.calm ? Math.sin(m.since * 60) : 0;
       this.yielding(this.gone(m.x, m.y, 0), () =>
         pen.at(m.x - x + jolt, m.y - y, () =>
@@ -3912,7 +4112,7 @@ export class Game {
       );
     for (const kind of Object.keys(exhibits) as HallKind[])
       for (const e of exhibits[kind]) {
-        if (!seen(e.x, e.y - 60, 140)) continue;
+        if (!seen(e.x, e.y - 60, 140) || lost(e.x, e.y - 40)) continue;
         const near =
           Math.abs(me.x - e.x) < e.w / 2 && Math.abs(me.y - e.y) < 40;
         this.yielding(this.gone(e.x, e.y, e.w / 2), () =>
@@ -3935,7 +4135,7 @@ export class Game {
       );
     for (const { kind, x: sx, y: sy, out, near, turn } of this.shrines) {
       if (this.gone(sx, sy, -10)) continue;
-      if (!seen(sx, sy)) continue;
+      if (!seen(sx, sy) || lost(sx, sy)) continue;
       if (isLair(kind))
         drawGate(pen, kind, sx - x, sy - y, t, near, {
           out,
@@ -3953,7 +4153,7 @@ export class Game {
     for (const pool of this.pools) {
       const px = pool.x * T;
       const py = pool.y * T;
-      if (!seen(px, py)) continue;
+      if (!seen(px, py) || lost(px + 8, py + 12)) continue;
       const [top, body, spark] = {
         lava: ['#ffe08a', '#f0662e', '#ffb04a'],
         water: ['#a0e0f0', '#2c7098', '#5aa0c0'],
@@ -3981,7 +4181,18 @@ export class Game {
       if (pool.region.liquid !== 'water' && pool.x % 2)
         lights.push({ x: px, y: py, r: 60, color: [255, 150, 70], power: 0.5 });
     }
-    this.terrain.draw(g, 'front', x, y, w, h, !!this.jump);
+    if (seen(this.behind.x, this.behind.y)) {
+      const { behind } = this;
+      backDoor(pen, behind.x - x, behind.y - y);
+      lights.push({
+        x: behind.x,
+        y: behind.y - 30,
+        r: 90,
+        color: [255, 226, 160],
+        power: 0.8,
+      });
+    }
+    this.terrain.draw(g, 'front', x, y, w, h, !!this.jump || this.riding);
     for (const [key, hits] of this.cracks) {
       const px = (key % MAP_W) * T - x;
       const py = Math.floor(key / MAP_W) * T - y;
@@ -3992,10 +4203,18 @@ export class Game {
       }
     }
     for (const p of this.platforms)
-      if (seen(p.x + p.w / 2, p.y, 90) && !this.inPlay(p.x + p.w / 2, p.y))
+      if (
+        seen(p.x + p.w / 2, p.y, 90) &&
+        !this.inPlay(p.x + p.w / 2, p.y) &&
+        !lost(p.x + p.w / 2, p.y)
+      )
         drawPlatform(pen, p, x, y, t);
     for (const prop of this.props)
-      if (seen(prop.x, prop.y) && !this.inPlay(prop.x, prop.y))
+      if (
+        seen(prop.x, prop.y) &&
+        !this.inPlay(prop.x, prop.y) &&
+        !lost(prop.x, prop.y)
+      )
         this.drawProp(prop, x, y, t, lights);
     for (const f of this.foes)
       if (seen(f.x, f.y) && !this.inPlay(f.x, f.y)) drawFoe(pen, art, f, x, y);
@@ -4003,9 +4222,14 @@ export class Game {
       if (
         seen(pet.x, pet.y) &&
         !this.inPlay(pet.x, pet.y) &&
-        !(this.jump && pet.tame)
+        !((this.jump || this.riding) && pet.tame) &&
+        !lost(pet.x, pet.y)
       )
         drawPet(pen, pet, pet.x - x, pet.y - y);
+    if (this.riding || seen(this.ride.x, this.ride.y, 120)) {
+      this.ride.draw(pen, x, y, t, this.doll);
+      lights.push(...this.ride.lights());
+    }
     if (this.fight) {
       this.fight.draw(pen, x, y, t);
       for (const light of this.fight.lights())
@@ -4016,7 +4240,7 @@ export class Game {
         ticks: this.ticks,
         calm: this.calm,
       });
-    else this.drawHero(x, y);
+    else if (!this.riding) this.drawHero(x, y);
     if (
       this.play &&
       !this.play.rules.chamber &&
@@ -4027,7 +4251,12 @@ export class Game {
       pen.at(this.play.at.x - PW / 2 - x, this.play.at.y - PH - y, () =>
         this.play?.match.round.front?.(pen)
       );
-    if (this.has('bot') && !this.waiting && seen(this.bot.x, this.bot.y))
+    if (
+      this.has('bot') &&
+      !this.waiting &&
+      !this.riding &&
+      seen(this.bot.x, this.bot.y)
+    )
       drawBot(pen, art, this.bot, this.bot.x - x, this.bot.y - y, t);
     for (const b of this.bits) this.drawBit(b, x, y);
     for (const s of this.shots) {
@@ -4060,10 +4289,45 @@ export class Game {
     if (y + h > GROUND) this.darkness.draw(g, x, y, this.ambient, lights);
     if (this.jump && this.away) this.smear(this.jump);
     this.fight?.drawMarks(pen, x, y, t);
-    if (this.aim && this.aims) this.drawAim(x, y);
-    this.drawMark(x, y);
+    if (!this.riding) {
+      if (this.aim && this.aims) this.drawAim(x, y);
+      this.drawMark(x, y);
+    }
     this.drawAbove(x, y);
     this.events.drawn?.();
+  }
+
+  /** A machine that the big drill went through. */
+  private drawSmashed(
+    m: Machine,
+    since: number,
+    x: number,
+    y: number,
+    t: number
+  ) {
+    const { pen } = this;
+    if (since > WRECKED || this.calm) return;
+    pen.at(m.x - PW / 2 - x, m.y - PH - y, () =>
+      drawWreck(
+        pen,
+        'the drill',
+        aside(pen, 'game', () =>
+          pen.at(PW / 2, PH, () =>
+            m.region.machine(pen, {
+              t,
+              run: m.since,
+              count: m.count,
+              beat: t / BEAT,
+              dx: 0,
+              dy: 0,
+            })
+          )
+        ),
+        since + 12,
+        { l: -24, r: PW + 24, top: -80 },
+        m.region.rock
+      )
+    );
   }
 
   /** The last picture of a trip, and what was seen before the middle. */
@@ -4319,7 +4583,9 @@ export class Game {
     // Walks into the dark of the door.
     const gone = play?.rules.chamber
       ? Math.max(0, Math.min(1, (play.shown * DOOR - 42) / 16))
-      : 0;
+      : this.door
+        ? Math.max(0, 1 - Math.abs(this.door.t - INTO - SHUT) / 14)
+        : 0;
     if (gone === 1) return;
     if (gone) {
       const { doll } = this;
@@ -4443,6 +4709,12 @@ export class Game {
     pen.fine = world.fine;
     this.w = world.w;
     this.h = world.h;
+    if (this.door && this.door.t > INTO)
+      this.pinhole(
+        Math.abs(this.door.t - INTO - SHUT) / SHUT,
+        this.me.x - this.cam.x,
+        this.me.y - this.cam.y - 14
+      );
     if (this.play) {
       this.iris(this.play);
       this.drawWords(this.play);
@@ -4464,6 +4736,8 @@ export class Game {
     }
     this.drawPain();
     if (this.waiting) return;
+    if (this.riding)
+      return this.ride.drawOver(pen, w, this.h, this.touch, this.pad);
     // Hearts and commits, straight on the picture.
     // Phones have round corners.
     const m = this.touch ? 13 : 8;

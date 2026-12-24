@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { scale } from 'svelte/transition';
+  import { fade, scale } from 'svelte/transition';
   import type { Game } from '../../game/game.ts';
   import type { Action, Save } from '../../game/state.ts';
   import { watchPad } from '../../game/gamepad.ts';
@@ -41,6 +41,9 @@
   /** Before the play button is pressed. */
   let waiting = $state(true);
   let shopping = $state(false);
+  /** In the big drill, and then up in the sky. */
+  let riding = $state(false);
+  let ending = $state(false);
   /** Something to use here, and something to throw. */
   let usable = $state(false);
   let inHand = $state.raw<HTMLCanvasElement>();
@@ -114,6 +117,8 @@
     if (!game) return;
     waiting = game.waiting;
     shopping = game.shopping;
+    riding = game.riding;
+    ending = game.ending;
     if (touch) {
       usable = game.usable;
       inHand = game.inHand;
@@ -177,7 +182,7 @@
   }
 
   function unfold() {
-    if (!game || open) return;
+    if (!game || open || game.riding) return;
     game.paused = true;
     game.releaseAll();
     map = game.map();
@@ -795,7 +800,35 @@
       {#if !touch}<p class="hint">or press space</p>{/if}
     {/if}
   </div>
-  {#if ready && !waiting && !play && !open && !map && !shopping}
+  {#if ending}
+    <section class="ending" aria-label="Contact" out:fade={{ duration: 200 }}>
+      <h2>{name}</h2>
+      <p>Software engineer. Say hi!</p>
+      <ul>
+        {#each links as { icon, label, href }, i (icon)}
+          <li style:--i={i}>
+            <a class={icon} {href} rel="me">
+              <span><Pixels {icon} size="var(--px)" /></span>
+              <span>
+                <small>{label}</small>
+                {href.replace(/^(https?:\/\/(www\.)?|mailto:)/, '')}
+              </span>
+            </a>
+          </li>
+        {/each}
+      </ul>
+      <button
+        type="button"
+        onclick={() => {
+          game?.descend();
+          refocus();
+        }}
+      >
+        {#if !touch}<kbd>space</kbd>{/if}Back down to earth
+      </button>
+    </section>
+  {/if}
+  {#if ready && !waiting && !play && !open && !map && !shopping && !riding}
     <div class={['hud', { touch }]}>
       {#each hud as { icon, label, key, act } (label)}
         <button
@@ -810,7 +843,7 @@
       {/each}
     </div>
   {/if}
-  {#if ready && touch && !waiting && !open && !map && !shopping}
+  {#if ready && touch && !waiting && !open && !map && !shopping && !ending}
     <div class="stick rest" class:used={walk} bind:this={home}><i></i></div>
     <div class="pad acts">
       <!-- Only there while they do something. -->
@@ -840,9 +873,14 @@
           ></canvas>
         </button>
       {/if}
-      <button type="button" class="hop" aria-label="Jump" use:pad={'jump'}>
-        <Pixels icon="up" size="var(--px)" />
-      </button>
+      {#if !riding}<button
+          type="button"
+          class="hop"
+          aria-label="Jump"
+          use:pad={'jump'}
+        >
+          <Pixels icon="up" size="var(--px)" />
+        </button>{/if}
     </div>
     {#if stick}
       <div class="stick" style:left={`${stick.x}px`} style:top={`${stick.y}px`}>
@@ -979,6 +1017,114 @@
   .title.gone :is(a, button) {
     pointer-events: none;
   }
+  /* Straight on the night sky, no box around it. */
+  .ending {
+    --line:
+      var(--px) 0 0 #0a081e, calc(var(--px) * -1) 0 0 #0a081e,
+      0 var(--px) 0 #0a081e, 0 calc(var(--px) * -1) 0 #0a081e;
+    position: absolute;
+    inset: 40% 0 auto;
+    display: grid;
+    justify-items: center;
+    gap: calc(var(--px) * 5);
+    padding: 0 calc(var(--px) * 8);
+    color: #fff4dc;
+    text-align: center;
+    text-shadow: var(--line);
+    pointer-events: none;
+  }
+  .ending > * {
+    animation: rise 0.5s steps(8) backwards;
+  }
+  .ending h2 {
+    margin: 0;
+    font:
+      calc(var(--px) * 37.333) / calc(var(--px) * 26) 'Dig Head',
+      monospace;
+    text-shadow: 0 calc(var(--px) * 2) 0 #5a4a8c;
+  }
+  .ending p {
+    margin: 0 0 calc(var(--px) * 3);
+    color: #ffc93d;
+    animation-delay: 0.2s;
+  }
+  .ending ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: calc(var(--px) * 7) calc(var(--px) * 16);
+    justify-content: center;
+    padding: 0;
+    margin: 0;
+    list-style: none;
+    animation: none;
+  }
+  .ending li {
+    animation: rise 0.5s steps(8) backwards;
+    animation-delay: calc(0.4s + var(--i) * 0.15s);
+  }
+  .ending a {
+    display: flex;
+    gap: calc(var(--px) * 5);
+    align-items: center;
+    color: inherit;
+    text-align: left;
+    text-decoration: none;
+    pointer-events: auto;
+    transition: translate 0.12s;
+  }
+  .ending a:is(:hover, :focus-visible) {
+    color: #ffc93d;
+    translate: 0 calc(var(--px) * -1);
+  }
+  .ending a > span:first-child {
+    --cut: var(--px);
+    padding: var(--px);
+    background: var(--tile);
+    border: var(--px) solid #17111f;
+    box-shadow:
+      inset 0 var(--px) 0 rgb(255 255 255 / 0.3),
+      inset 0 calc(var(--px) * -1) 0 rgb(0 0 0 / 0.3);
+  }
+  .ending small {
+    display: block;
+    font-size: inherit;
+    line-height: calc(var(--px) * 11);
+    color: #b8b0e0;
+  }
+  .ending button {
+    padding: calc(var(--px) * 3);
+    margin-top: calc(var(--px) * 5);
+    font: inherit;
+    color: #8fffe0;
+    text-shadow: inherit;
+    pointer-events: auto;
+    cursor: pointer;
+    background: none;
+    border: 0;
+    animation-delay: 1.1s;
+  }
+  .ending button:is(:hover, :focus-visible) {
+    color: #ffffff;
+  }
+  .ending kbd {
+    padding: 0 calc(var(--px) * 3);
+    margin-right: calc(var(--px) * 4);
+    font: inherit;
+    color: #17111f;
+    text-shadow: none;
+    background: #fff4dc;
+    box-shadow: 0 var(--px) 0 #c8b89a;
+  }
+  .ending :is(a, button):focus-visible {
+    outline: var(--px) solid #ffc93d;
+    outline-offset: var(--px);
+  }
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(calc(var(--px) * 12));
+    }
+  }
   .title.gone {
     visibility: hidden;
     opacity: 0;
@@ -1002,17 +1148,18 @@
       inset 0 var(--big) 0 rgb(255 255 255 / 0.3),
       inset 0 calc(var(--big) * -1) 0 rgb(0 0 0 / 0.3);
   }
-  .title .github {
+  :is(.title, .ending) .github {
     --tile: #3a3248;
   }
-  .title .linkedin {
+  :is(.title, .ending) .linkedin {
     --tile: #2f6fc0;
   }
-  .title .email {
+  :is(.title, .ending) .email {
     --tile: #c8406f;
   }
   /* No square corners: one pixel is missing in each. */
   .title a,
+  .ending a > span:first-child,
   .play,
   .hud button {
     --cut: var(--big);

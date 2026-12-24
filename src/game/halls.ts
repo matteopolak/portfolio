@@ -679,8 +679,8 @@ const emblems: Record<string, Emblem> = {
     const u = (t * 0.4) % 1;
     // One stand carries the camera and the printer.
     p.box(23, -48, 5, 46, '#5a5468', K, '#8d93a6');
-    p.box(-20, -62, 48, 5, '#5a5468', K, '#8d93a6');
-    p.box(23, -62, 5, 16, '#5a5468', K, '#8d93a6');
+    p.box(-20, -71, 48, 5, '#5a5468', K, '#8d93a6');
+    p.box(23, -71, 5, 25, '#5a5468', K, '#8d93a6');
     p.ellipse(-16, -3, 23, 4, K);
     p.ellipse(-16, -4, 22, 3, '#c8b89a');
     p.ellipse(-16, -5, 22, 3, CREAM);
@@ -691,8 +691,8 @@ const emblems: Record<string, Emblem> = {
       p.g.globalAlpha = flash * 0.6;
       p.poly(
         [
-          [-24, -27],
-          [-8, -27],
+          [-24, -36],
+          [-8, -36],
           [6, -3],
           [-38, -3],
         ],
@@ -700,7 +700,7 @@ const emblems: Record<string, Emblem> = {
       );
       p.g.restore();
     }
-    camera(p, -14, -61 + (flash > 0.7 ? 1 : 0));
+    camera(p, -14, -70 + (flash > 0.7 ? 1 : 0));
     // The recipe comes down line by line, and drops into the tray.
     const out = Math.min(1, Math.max(0, (u - 0.16) / 0.44));
     const off = Math.max(0, (u - 0.82) / 0.16);

@@ -6,6 +6,7 @@ import {
   Tile,
   type Place,
   type World,
+  isRoom,
 } from './generate.ts';
 import { BAYER, context, hash, noise, Pen, rgb } from './pix.ts';
 import type { Region } from './types.ts';
@@ -60,7 +61,7 @@ export function drawChart(canvas: HTMLCanvasElement, chart: Chart) {
 
   // Rooms that nobody has been to, in pencil.
   for (const place of world.places) {
-    if (place.hall || place.lair || seen(place.id)) continue;
+    if (!isRoom(place) || seen(place.id)) continue;
     const [x, y] = [place.x * S, (place.y - top) * S];
     const [w, h] = [place.w * S, place.h * S];
     for (let i = 0; i < w; i += 7) {

@@ -1406,7 +1406,6 @@ export function core(p: Pen, s: MachineState) {
       for (const a of beams) beam(p, a, 62, '#fff6d4');
       p.disc(0, -44, 15 + Math.sin(s.t * 3) * 1.5, '#ffc93d');
       p.disc(0, -44, 11, '#fff0a8');
-      p.text('say hi', 0, -24, '#7c3440', { align: 'center' });
       p.g.restore();
     }
     for (let i = 0; i < 6; i++) {

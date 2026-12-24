@@ -14,6 +14,11 @@ const windows = () =>
     { r: '#f35325', g: '#81bc06', b: '#05a6f0', y: '#ffba08' },
     null
   );
+/** Dark red, so it gets a light line around it. */
+const outlined = (rows: string[], inks: Record<string, string>) => {
+  let sprite: HTMLCanvasElement | undefined;
+  return () => (sprite ??= makeSprite(rows, inks, '#fff4dc'));
+};
 let made: HTMLCanvasElement | undefined;
 export const logos: Record<string, () => HTMLCanvasElement> = {
   'mai-swe': () => (made ??= windows()),
@@ -62,7 +67,7 @@ export const logos: Record<string, () => HTMLCanvasElement> = {
     ],
     { g: '#3dba91', w: '#ffffff' }
   ),
-  'ciena-swe': figure(
+  'ciena-swe': outlined(
     [
       '....rrrrrrr',
       '..rrrrrrrrr',
@@ -83,15 +88,16 @@ export const logos: Record<string, () => HTMLCanvasElement> = {
   ),
 };
 
-/** On a small light plate, with its middle at (x, y). */
+/** With its middle at (x, y). The plain squares stand on something dark. */
 export function drawLogo(
   p: Pen,
   logo: HTMLCanvasElement,
   x: number,
   y: number
 ) {
-  const w = logo.width + 2;
-  const h = logo.height + 2;
-  p.box(x - w / 2, y - h / 2, w, h, '#fff4dc', K, '#ffffff', '#d0bfa0');
-  p.g.drawImage(logo, p.snap(x - logo.width / 2), p.snap(y - logo.height / 2));
+  const left = p.snap(x - logo.width / 2);
+  const top = p.snap(y - logo.height / 2);
+  if (logo === made)
+    p.round(left - 1, top - 1, logo.width + 2, logo.height + 2, 1, K);
+  p.g.drawImage(logo, left, top);
 }

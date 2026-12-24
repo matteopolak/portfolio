@@ -3,11 +3,16 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { parse } from 'smol-toml';
 import { Conflict, makeBoss } from '../src/game/bosses/index.ts';
+import type { Sound } from '../src/game/audio.ts';
+import { Ride } from '../src/game/escape.ts';
 import {
   at,
   generate,
   caves,
+  MAP_W,
+  SKY,
   isSolid,
+  isRoom,
   lairs,
   missing,
   placeAt,
@@ -46,7 +51,7 @@ test('every machine can be reached without digging', () => {
 test('rooms differ, and there is cave between them', () => {
   for (const seed of seeds.slice(0, 30)) {
     const world = generate(seed);
-    const rooms = world.places.filter(({ hall, lair }) => !hall && !lair);
+    const rooms = world.places.filter(isRoom);
     assert.deepEqual(rooms.map(({ id }) => id).sort(), strata.flat().sort());
     assert.ok(new Set(rooms.map(({ w, h }) => `${w}x${h}`)).size > 12);
     for (const a of rooms)
@@ -185,4 +190,45 @@ test('every boss goes through its stages, and can be beaten', () => {
       // Moves are drawn at random; no fight is over within 20 seconds.
       assert.ok(warned > 100 && t > 1200, `${boss.name}: ${warned}, ${t}`);
     }
+});
+
+test('the drill always gets out, and all of the cave is put back', () => {
+  const sound = new Proxy({}, { get: () => () => {} }) as Sound;
+  for (const seed of seeds.slice(0, 12)) {
+    const { tiles, places, entrance } = generate(seed);
+    const before = tiles.slice();
+    const bay = places.find((place) => place.bay)!;
+    const camp = (entrance + 1) * 16;
+    const ride = new Ride(bay.machine * 16, bay.floor * 16);
+    ride.begin({ x: ride.x - 50, y: bay.floor * 16 });
+    let t = 0;
+    let most = 0;
+    // Pushed one way all the time, or not at all.
+    const steer = { x: (seed % 3) - 1, y: 0 };
+    while (ride.phase !== 'over' && t++ < 6000) {
+      ride.step({
+        tiles,
+        sound,
+        calm: seed % 2 === 0,
+        steer,
+        go: true,
+        opened: () => {},
+        shake: () => {},
+        camp,
+      });
+      most = Math.max(most, ride.cut.size);
+      assert.ok(ride.x > 0 && ride.x < MAP_W * 16, `world ${seed}`);
+    }
+    assert.equal(ride.phase, 'over', `world ${seed}`);
+    assert.ok(most > 1000);
+    // Not through the camp.
+    for (const i of ride.cut.keys())
+      if (i < MAP_W * (SKY + 1))
+        assert.ok(
+          (i % MAP_W) * 16 < camp - 262 || (i % MAP_W) * 16 > camp + 420,
+          `through the camp in world ${seed}`
+        );
+    ride.restore(tiles);
+    assert.deepEqual(tiles, before);
+  }
 });

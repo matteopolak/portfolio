@@ -631,27 +631,43 @@ export class Terrain {
         );
   }
 
-  /** Call after changing a tile. */
-  touch(tx: number, ty: number) {
-    this.roughs.delete(
-      this.key(
-        Math.floor((tx * T) / CHUNK_W),
-        Math.floor((ty * T - TOP) / CHUNK_H) + 1
-      )
-    );
+  /** The chunks that a box of tiles is in. */
+  private *over(tx0: number, ty0: number, tx1: number, ty1: number) {
+    const row = (ty: number) => Math.floor((ty * T - TOP) / CHUNK_H) + 1;
+    for (let cy = row(ty0); cy <= row(ty1); cy++)
+      for (let cx = Math.floor(tx0 / 20); cx <= Math.floor(tx1 / 20); cx++)
+        yield this.key(cx, cy);
+  }
+
+  /** Paints everything around these tiles anew, once it is seen again. */
+  forget(tiles: Iterable<number>) {
+    for (const i of tiles) {
+      const [x, y] = [i % MAP_W, Math.floor(i / MAP_W)];
+      for (const key of this.over(x - 3, y - 3, x + 3, y + 3)) {
+        this.chunks.delete(key);
+        this.roughs.delete(key);
+      }
+    }
+    this.job = undefined;
+  }
+
+  /** Call after changing a tile, or all of those in a box. */
+  touch(tx: number, ty: number, tx1 = tx, ty1 = ty) {
+    for (const key of this.over(tx, ty, tx1, ty1)) this.roughs.delete(key);
     const x0 = (tx - 3) * T;
     const y0 = (ty - 3) * T;
-    const size = 7 * T;
     for (const chunk of this.chunks.values()) {
       const ox = chunk.cx * CHUNK_W;
       const oy = TOP + (chunk.cy - 1) * CHUNK_H;
       const left = Math.max(0, x0 - ox);
       const top = Math.max(0, y0 - oy);
-      const right = Math.min(CHUNK_W, x0 + size - ox);
-      const bottom = Math.min(CHUNK_H, y0 + size - oy);
+      const right = Math.min(CHUNK_W, (tx1 + 4) * T - ox);
+      const bottom = Math.min(CHUNK_H, (ty1 + 4) * T - oy);
       if (right > left && bottom > top)
         this.paintFront(chunk, left, top, right - left, bottom - top);
     }
-    if (this.job) this.job = undefined;
+    // One that is half painted starts over, if this is in it.
+    for (const key of this.over(tx - 3, ty - 3, tx1 + 3, ty1 + 3))
+      if (this.job?.key === key) this.job = undefined;
   }
 }
