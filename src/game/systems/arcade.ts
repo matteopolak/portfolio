@@ -110,6 +110,7 @@ export class Arcade extends System {
         (x) => !this.cave.blocked(x, at.y)
       ) ?? me.x;
     this.events.play?.(true);
+    this.sound.unfold();
     this.play = new Play(game.look, rules, at, door, this.sound, (won) => {
       if (!won) {
         this.play?.match.stage.thud(26);
@@ -165,6 +166,8 @@ export class Arcade extends System {
     )
       this.entry = { x: me.x, y: me.y, facing: me.facing };
     if (play.phase !== was) {
+      if (play.phase === 'ready') this.sound.banner();
+      else if (play.phase === 'close') this.sound.fold();
       if (play.phase === 'ready')
         this.hud.banner = {
           title: play.rules.title.toLowerCase(),

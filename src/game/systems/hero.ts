@@ -10,7 +10,15 @@ import { ease } from '../engine/parts.ts';
 import { inks } from '../art/sprites.ts';
 import { Doll, drawJet, ROOM, type Pose } from '../art/hero.ts';
 import type { Fixture } from '../world/types.ts';
-import { INTO, SHUT, still, HALF, TALL, CAN_JUMP } from '../world/measures.ts';
+import {
+  GROUND,
+  INTO,
+  SHUT,
+  still,
+  HALF,
+  TALL,
+  CAN_JUMP,
+} from '../world/measures.ts';
 import { System, type Frame } from './system.ts';
 
 /** Ticks for which a picture of him in a dash stays. */
@@ -182,6 +190,8 @@ export class Hero extends System {
     const swimming =
       this.cave.tile(me.x, me.y - 6) === Tile.liquid &&
       region?.liquid === 'water';
+    if (swimming && !this.wet) this.sound.splash();
+    this.wet = swimming;
     const gravity = 0.27 * pull * (swimming ? 0.35 : 1);
     const stunned = me.hurt > 62;
 
@@ -278,6 +288,9 @@ export class Hero extends System {
         me.climbing = false;
       else {
         me.vy = upDown * (run ? 2.6 : 1.45);
+        // Half a tile from one rung to the next.
+        const rung = Math.floor((me.y * 2) / T);
+        if (Math.floor(((me.y + me.vy) * 2) / T) !== rung) this.sound.rung();
         me.vx = 0;
         // Holds on to the middle; left and right only step off.
         me.x += (Math.floor(me.x / T) * T + T / 2 - me.x) * 0.35;
@@ -485,12 +498,16 @@ export class Hero extends System {
       )
         this.spawn = { x: me.x, y: me.y };
     } else me.air++;
-    if (down && way)
+    if (down && way) {
+      const last = Math.floor(me.step / Math.PI);
       // Backwards if he looks the other way.
       me.step +=
         0.16 *
         Math.max(1, Math.abs(me.vx) / 1.85) ** 0.7 *
         (me.vx * me.facing < 0 ? -1 : 1);
+      if (Math.floor(me.step / Math.PI) !== last && !me.roll)
+        this.sound.step(me.y > GROUND + 4);
+    }
 
     // Things that hurt.
     const inside = this.cave.tile(me.x, me.y - 3);
@@ -646,7 +663,7 @@ export class Hero extends System {
     me.roll = 26;
     me.spin = 0.01;
     me.land = 0;
-    this.sound.swing();
+    this.sound.roll();
     this.litter.burst(me.x, me.y, 4, ['#d7dbe6'], 1);
   }
 
@@ -914,6 +931,9 @@ export class Hero extends System {
     if (!this.trips.waiting) this.stepHero(this.ticks / 60);
     return true;
   }
+
+  /** Whether he was in the water a tick ago. */
+  private wet = false;
 
   /** His body, whoever it is that moves it. */
   tick() {

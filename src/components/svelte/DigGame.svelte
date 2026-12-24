@@ -6,6 +6,7 @@
   import type { HallKind } from '../../game/world/generate.ts';
   import type { Title } from '../../game/title.ts';
   import type { Action, Save } from '../../game/state.ts';
+  import { sound } from '../../game/engine/audio.ts';
   import { watchPad } from '../../game/engine/gamepad.ts';
   import { direction } from '../../game/engine/menu.ts';
   import GameMap from './GameMap.svelte';
@@ -64,7 +65,10 @@
   let open = $state(false);
   let entry = $state('');
   let map = $state<ReturnType<Game['atlas']['map']>>();
-  let muted = $state(false);
+  /** Off until it is asked for. */
+  let muted = $state(true);
+  /** Whether the button has been used, and need not say what it is for. */
+  let heard = $state(true);
   let touch = $state(false);
   let play = $state(false);
   let px = $state(2);
@@ -222,6 +226,7 @@
     }
     entry = id;
     open = true;
+    sound.page();
     if (front) front.paused = true;
     if (game) {
       game.paused = true;
@@ -232,6 +237,7 @@
 
   function close() {
     open = false;
+    sound.shut();
     if (front) front.paused = false;
     if (game) {
       game.paused = false;
@@ -246,10 +252,12 @@
     game.paused = true;
     game.controls.releaseAll();
     map = game.atlas.map();
+    sound.page();
   }
 
   function fold() {
     map = undefined;
+    sound.shut();
     refocus();
     if (game) game.paused = false;
   }
@@ -354,7 +362,9 @@
 
   function mute() {
     muted = !muted;
-    if (game) game.sound.muted = muted;
+    heard = true;
+    sound.muted = muted;
+    if (!muted) sound.find();
   }
 
   /** Set once the game's code is here: a new cave, and nothing in the bag. */
@@ -365,6 +375,8 @@
     const abort = new AbortController();
     const { signal } = abort;
     touch = matchMedia('(pointer: coarse)').matches;
+    muted = sound.muted;
+    heard = sound.chosen;
 
     // The painter gets going while the game is still on its way.
     openStudio();
@@ -462,7 +474,6 @@
           title
         );
         next.controls.touch = touch;
-        next.sound.muted = muted;
         await next.prepare();
         if (gone) return;
         game?.close();
@@ -781,6 +792,11 @@
       : []),
   ]);
 
+  /** Before a game, and in a small one, there is only the sound. */
+  const shown = $derived(
+    waiting || play ? hud.filter(({ key }) => key === 'N') : hud
+  );
+
   let stick = $state<{ x: number; y: number; dx: number; dy: number }>();
   /** The one to walk with, under the finger that moves it. */
   let walk = $state<{
@@ -907,7 +923,9 @@
       >
     {:else}
       {#if onleave}
-        <button type="button" onclick={onleave}>back to the page</button>
+        <button type="button" onclick={onleave} aria-label="back to the page"
+          >{touch ? 'back' : 'back to the page'}</button
+        >
       {/if}
       <a
         href="#log"
@@ -1001,11 +1019,12 @@
         </button>{/if}
     </section>
   {/if}
-  {#if ready && !waiting && !play && !open && !map && !shopping && !riding}
+  {#if ready && !open && !map && !shopping && !riding}
     <div class={['hud', { touch }]}>
-      {#each hud as { icon, label, key, on, act } (label)}
+      {#each shown as { icon, label, key, on, act } (label)}
         <button
           type="button"
+          class:hint={key === 'N' && !heard}
           title={key && !brand ? `${label} (${key})` : label}
           aria-label={label}
           onclick={act}
@@ -1013,6 +1032,7 @@
           <Pixels {icon} size="var(--px)" />
           {#if brand}{#if on}<PadKey name={on} {brand} />{/if}
           {:else if !touch}<kbd>{key}</kbd>{/if}
+          {#if key === 'N' && !heard}<span>unmute</span>{/if}
         </button>
       {/each}
     </div>
@@ -1523,6 +1543,33 @@
   }
   .hud.touch button {
     padding: calc(var(--px) * 5) calc(var(--px) * 4);
+  }
+  /* The only one that says what it does, until it has been used. */
+  .hud button.hint {
+    background: #2f8f4e;
+    box-shadow:
+      inset 0 var(--px) 0 #6fd08a,
+      inset 0 calc(var(--px) * -1) 0 #1f6236;
+    animation: nudge 5s 2s 4;
+  }
+  @keyframes nudge {
+    0%,
+    12%,
+    100% {
+      transform: none;
+    }
+    3%,
+    9% {
+      transform: rotate(-4deg) scale(1.06);
+    }
+    6% {
+      transform: rotate(4deg) scale(1.06);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hud button.hint {
+      animation: none;
+    }
   }
   .hud button:hover {
     background: #4a4260;

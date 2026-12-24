@@ -178,6 +178,7 @@ export class Trips extends System {
       return;
     }
     jump.light = undefined;
+    if (jump.t === 1) this.sound.apart();
     if (++jump.t === APART) {
       this.litter.burst(me.x, me.y - 10, 10, ['#8fffe0', '#fff4dc'], 2);
       const from = { ...cam };
@@ -207,7 +208,7 @@ export class Trips extends System {
     }
     if (jump.t < APART * 2) return;
     this.jump = undefined;
-    this.sound.land();
+    this.sound.together();
     this.litter.burst(me.x, me.y - 8, 14, ['#8fffe0', '#fff4dc'], 2);
   }
 

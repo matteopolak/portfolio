@@ -6,6 +6,13 @@ import { ease } from '../engine/parts.ts';
 import { friends } from '../world/measures.ts';
 import { System, type Frame } from './system.ts';
 
+const voices = {
+  dog: 'bark',
+  cat: 'meow',
+  duck: 'quack',
+  rabbit: 'squeak',
+} as const;
+
 export class Friends extends System {
   pets: Pet[] = [];
   /** Where he went: his friends go the same way. */
@@ -95,7 +102,7 @@ export class Friends extends System {
   pet(pet: Pet) {
     const { me, save } = this;
     if (pet.x !== me.x) me.facing = Math.sign(pet.x - me.x);
-    this.sound.bounce();
+    this.sound[voices[pet.kind]]();
     if (!stroke(pet)) return;
     save.pets.push(pet.kind);
     this.hud.say(friends[pet.kind]);

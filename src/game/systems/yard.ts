@@ -31,6 +31,7 @@ export class Yard extends System {
       Math.abs(who.x - this.cave.ex - camp.mail) < 16 &&
       Math.abs(who.y - GROUND) < 40 &&
       !this.trips.waiting;
+    if (by && flag.up === 0) this.sound.flick();
     if (by) flag.v = (flag.v + (1 - flag.up) * 0.09) * 0.84;
     // Then tips over, falls faster and faster, and bounces on its stop.
     else if (flag.up > 0 || flag.v > 0)
@@ -38,6 +39,7 @@ export class Yard extends System {
     flag.up += flag.v;
     if (flag.up < 0) {
       const again = flag.v < -0.035;
+      if (again) this.sound.clink();
       Object.assign(flag, { up: 0, v: again ? -flag.v * 0.52 : 0 });
     }
   }

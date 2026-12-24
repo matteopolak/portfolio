@@ -23,6 +23,8 @@ The home page is a platformer: a cave with a region for every job and nearly eve
 
 A system can have `tick` (sixty times a second), `lead` (true if it takes over that tick: a trip, a shop, a boss) and draw methods that `game.ts` calls in order with a `Frame`. Systems reach each other by name (`this.camera`, `this.hero`); the list is in `system.ts`.
 
+Sounds are made on the spot by `engine/audio.ts`; there are no files. They are off until the button in the corner (or N) turns them on, which is kept in `localStorage` under `dig-sound`. A running machine has a line in `machines/noises.ts`, and is heard from close by.
+
 Everything is pixel art at about 480 by 270 pixels, scaled up by whole device pixels. Sprites may move and turn smoothly, but are never drawn as vectors: bake them with `art`, `figure` or `spinner` from `parts.ts`. The cave's seed, what has been uncovered, commits, items, animals, beaten bosses and won games are kept in `localStorage` under `dig-save`.
 
 The page opens on the surface without the hero. Links to GitHub, LinkedIn and email hang under the name; Play, or any key of the game, puts him together (`begin`). They are page elements that follow the camera (`title`, `Events.drawn`). The corner shows how deep he is, and buttons for the surface (H), the map and the sound.
@@ -68,7 +70,7 @@ The page has no `ClientRouter`, so leaving it is a full load and always ends the
 **Add a job or project.** `pnpm test:game` fails until it has a region:
 
 1. Add its id to a row of `strata` in `generate.ts`; rows go from top to bottom. The id is the job's `id` or the project's file name; if they differ, add it to `regionIds` in `log-book.ts`.
-2. Add a `Region` with that id to `regions.ts`. `scene` paints the 640 by 256 back wall once (the floor is at y = 224): one or two things on each side of the machine and no more, or it is hard to see what can be stood on. `machine` is drawn every frame, standing on (0, 0), and may use about 200 by 130 pixels; `state.run` is the time since it was last hit. It should loop without a jump, and nothing in it should appear out of nowhere.
+2. Add a `Region` with that id to `regions.ts`. `scene` paints the 640 by 256 back wall once (the floor is at y = 224): one or two things on each side of the machine and no more, or it is hard to see what can be stood on. `machine` is drawn every frame, standing on (0, 0), and may use about 200 by 130 pixels (and gets a line in `machines/noises.ts`); `state.run` is the time since it was last hit. It should loop without a jump, and nothing in it should appear out of nowhere.
 3. Add a game for it to `plays` in `plays-b.ts`, and letters for its name to `styles` in `lettering.ts` if you like. Names of projects are lowercase, those of companies are not.
 
 **Add a hackathon win.** Add its trophy to `state.ts`, an emblem to `halls.ts` and a game to `winPlays` in `plays-wins.ts`.
