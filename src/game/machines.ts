@@ -3,13 +3,47 @@
  * with their bottom middle at (0, 0), in about 220 by 130 pixels. Whatever
  * moves starts and ends behind something, and loops without a jump.
  */
+import {
+  awning,
+  beacon,
+  beaconGreen,
+  blanket,
+  booth,
+  capsule,
+  codec,
+  craneHead,
+  feathers,
+  flue,
+  girder,
+  goldChest,
+  hotBeacon,
+  lampOf,
+  linePost,
+  mouth,
+  nameBoard,
+  perch,
+  pipe,
+  pipeRings,
+  pit,
+  pulleyRim,
+  pulleySpokes,
+  rackPost,
+  rackShelf,
+  scanHead,
+  scanner,
+  shutter,
+  stallBack,
+  stallFront,
+  stove,
+  trapdoor,
+  walkways,
+} from './art-rooms.ts';
 import { magnet } from './props.ts';
 import {
   art,
   ball,
   blink,
   CREAM,
-  column,
   crate,
   curtain,
   figure,
@@ -18,10 +52,9 @@ import {
   lever,
   moved,
   span,
-  panel,
 } from './parts.ts';
 import { drawBasket, drawQuasi } from './art-b.ts';
-import { flames } from './machines-projects.ts';
+import { bell, flames } from './machines-projects.ts';
 import { hash, type Pen } from './pix.ts';
 import type { MachineState } from './types.ts';
 
@@ -284,66 +317,26 @@ export function basket(p: Pen, s: MachineState) {
   const speed = Math.sin(go * Math.PI) - Math.sin(back * Math.PI);
   const turn = along * 14;
 
-  // Two posts and the line between them.
-  for (const px of [-74, 92]) {
-    column(p, px + 0.5, -106, 106, ['#4a2c1a', '#8a5a34', '#c08a50'], 6);
-    p.rect(px - 1, -104, 1, 100, '#8a5a34');
-  }
+  // Two posts and the line between them; the far one is part of the stall.
+  linePost(p, -74, 0);
   // Blanket, client.
-  p.poly(
-    [
-      [-112, -6],
-      [-34, -6],
-      [-26, 0],
-      [-118, 0],
-    ],
-    '#c84a4a'
-  );
-  for (let i = 0; i < 6; i++) p.rect(-108 + i * 14, -6, 7, 6, '#f8f0dc');
-  p.rect(-116, -4, 88, 1, '#a83a3a');
+  blanket(p, -72, 1);
   const munch = t > 0.915 && t < 0.99;
   p.sprite(fox(), -92, -2 + (munch && blink(s.t, 4) ? 1 : 0));
   // Server: a stall with a cook who gets to work when the note arrives.
   const busy = t > 0.4 && t < 0.58;
-  p.rect(44, -114, 64, 98, '#4b2f33');
-  for (let i = 0; i < 7; i++) p.rect(46, -103 + i * 13, 60, 1, '#6b4440');
-  // Corner posts, behind the line and what hangs from it.
-  for (const px of [40, 107]) {
-    column(p, px + 3, -116, 90, ['#5c3823', '#8a5a34', '#c08a50'], 5);
-    p.rect(px + 2, -110, 1, 30, '#6b4128');
-    p.rect(px + 3, -72, 1, 22, '#6b4128');
-    p.rect(px + 2, -44, 1, 12, '#a9713f');
-    const way = px < 60 ? 1 : -1;
-    for (let k = 0; k < 8; k++)
-      p.rect(px + (way > 0 ? 6 : -2) + k * way, -108 + k, 2, 4, '#8a5a34');
-    p.rect(px + 2, -98, 2, 2, '#e8c890');
-    p.rect(px + 2, -58, 2, 2, '#e8c890');
-  }
-  p.rect(48, -56, 18, 2, '#a9713f');
-  p.disc(53, -60, 3, '#c84a4a');
-  p.disc(60, -60, 3, '#f0c860');
+  stallBack(p, 76, -12);
   p.sprite(
     bear(),
     82 + (busy ? Math.sin(s.t * 14) * 2 : 0),
-    -26 - (busy ? Math.abs(Math.sin(s.t * 11)) * 2 : 0)
+    -30 - (busy ? Math.abs(Math.sin(s.t * 11)) * 2 : 0)
   );
   // The line runs under the canopy, over a wheel at each end.
   p.cable(-72, -106, 90, -106, 5, '#3a2c30');
   p.cable(-72, -100, 90, -100, 6, '#3a2c30');
   for (const px of [-74, 92]) {
-    p.disc(px, -103, 7, K);
-    p.disc(px, -103, 6, '#8d93a6');
-    for (let k = 0; k < 3; k++) {
-      const a = turn + (k * Math.PI) / 3;
-      p.line(
-        px - Math.cos(a) * 5,
-        -103 - Math.sin(a) * 5,
-        px + Math.cos(a) * 5,
-        -103 + Math.sin(a) * 5,
-        '#4a4452'
-      );
-    }
-    p.disc(px, -103, 2, '#ffc93d');
+    pulleyRim(p, px, -103);
+    pulleySpokes(p, px, -103, turn);
   }
   // The basket swings back when it moves off.
   const sway = -speed * 6 + Math.sin(s.t * 3) * (along % 1 ? 1 : 0);
@@ -394,28 +387,16 @@ export function basket(p: Pen, s: MachineState) {
       });
   }
   // The counter in front of it.
-  p.box(40, -28, 72, 28, '#a9713f', K, '#dba566', '#6b4128');
-  for (let i = 0; i < 5; i++) p.rect(45 + i * 14, -22, 9, 18, '#8a5a34');
-  p.box(36, -31, 80, 5, '#ecc88c', K, '#fff0c8');
-  for (let i = 0; i < 8; i++) {
-    const c = i % 2 ? '#f8f0dc' : '#c84a4a';
-    p.rect(36 + i * 10, -128, 10, 13, c);
-    p.ellipse(41 + i * 10, -115, 5, 3, c);
-  }
-  p.rect(36, -129, 80, 1, K);
-  p.rect(36, -128, 80, 2, 'rgba(255,255,255,0.4)');
+  stallFront(p, 76, 0);
+  // The canvas breathes in the wind.
+  awning(p, 76, -128, 0, 1, 1 + Math.sin(s.t * 1.7) * 0.035);
   // A bell for every request.
   const ring = t > 0.4 && t < 0.46;
   const shake = ring ? Math.sin(s.t * 50) : 0;
-  p.ellipse(54 + shake, -34, 7, 6, K);
-  p.ellipse(54 + shake, -34, 6, 5, '#ffc93d');
-  p.rect(51 + shake, -37, 2, 2, '#fff4b0');
-  p.rect(53 + shake, -41, 2, 2, '#d98a1f');
-  p.rect(47, -32, 14, 2, K);
-  p.text('server', 76, -20, CREAM, { align: 'center', outline: '#5c3823' });
-  p.box(-60, -16, 34, 13, '#dba566', K, '#f0c890');
-  p.rect(-45, -4, 3, 4, '#6b4128');
-  p.text('client', -43, -15, '#3a2016', { align: 'center' });
+  bell(p, 54 + shake, -34);
+  p.text('server', 76, -20, '#ffe8b0', { align: 'center' });
+  nameBoard(p, -42, 0);
+  p.text('client', -42, -19, '#3a2016', { align: 'center' });
   const ok = span(t, 0.59, 0.63) - span(t, 0.82, 0.86);
   if (ok)
     p.text('200', bx, y + 18, '#c8ffce', {
@@ -548,49 +529,26 @@ export function shopify(p: Pen, s: MachineState) {
   if (x < -20) hook();
   truck(p, -117, -47, 0);
   // Rack front.
-  for (const sx of [30, 68, 106]) {
-    p.box(sx, -86, 5, 86, '#3a6a9a', K, '#6a9aca');
-    for (let k = 0; k < 9; k++) p.rect(sx + 2, -80 + k * 9, 1, 3, K);
-  }
-  for (const sy of [-3, -41]) p.box(30, sy, 81, 4, '#e07a2c', K, '#ffb070');
+  for (const sx of [32, 70, 108]) rackPost(p, sx, 0);
+  for (const sy of [-3, -41]) rackShelf(p, 71, sy);
   if (x >= -20) hook();
   // Shutter: down, hides the crates while they leave, and up again.
   if (n === 4) {
     const shut = span(u, 0.05, 0.4) - span(u, 0.62, 0.95);
     const h = Math.round(shut * 82);
     inside(p, 32, -84, 78, h, () => {
-      p.rect(32, -84, 78, 84, '#8d93a6');
-      for (let k = -84; k < 0; k += 6) {
-        p.rect(32, k, 78, 1, '#d7dbe6');
-        p.rect(32, k + 5, 78, 1, '#5a5468');
-      }
-      p.box(48, -56, 46, 18, '#2e7d4f', K, '#5ec26a');
+      shutter(p, 32, -84);
       p.text('shipped', 71, -53, '#c8ffce', { align: 'center' });
     });
     if (h > 2) p.rect(32, -84 + h - 2, 78, 2, K);
   }
   // Gantry beam with its trolley, which is the assistant.
-  p.box(-114, -122, 230, 9, '#ffc93d', K, '#fff0a8', '#c8962c');
-  for (let k = -110; k < 112; k += 14)
-    p.poly(
-      [
-        [k, -114],
-        [k + 5, -114],
-        [k + 9, -121],
-        [k + 4, -121],
-      ],
-      '#3a3248'
-    );
-  p.box(x - 16, -118, 32, 20, '#3a4a5a', K, '#8aa4ba', '#22303c');
-  p.rect(x - 12, -114, 24, 11, '#10201a');
+  girder(p, 0, -118);
+  craneHead(p, x, -119);
   const look = held ? Math.sign(tx - x) : 0;
   const lid = blink(s.t + 0.2, 0.18) || s.t % 2.9 > 0.12 ? 5 : 1;
   p.rect(x - 7 + look, -111 + (5 - lid), 4, lid, '#7affa8');
   p.rect(x + 3 + look, -111 + (5 - lid), 4, lid, '#7affa8');
-  for (const w of [-10, 10]) {
-    p.disc(x + w, -122, 4, K);
-    p.disc(x + w, -122, 2, '#d7dbe6');
-  }
   // It says what it is doing.
   const talk = carrying
     ? ['move these', 'to Ottawa', 'order more', 'on its way'][n]
@@ -656,7 +614,7 @@ export function owl(p: Pen, s: MachineState) {
   const flap = hot ? Math.sin(s.t * 18) * 9 : Math.sin(s.t * 1.5) * 1.5;
 
   // Tail, legs, perch.
-  p.box(cx - 34, -9, 72, 9, '#5a3448', K, '#a06a72');
+  perch(p, cx, 0);
   for (const f of [-14, 10]) {
     p.rect(cx + f, -18, 5, 9, '#d98a1f');
     for (const q of [-3, 1, 5]) p.rect(cx + f + q, -11, 3, 4, '#ffc93d');
@@ -692,6 +650,7 @@ export function owl(p: Pen, s: MachineState) {
       );
   }
   ball(p, cx, -52, 27, 38, ['#7c4a3c', '#b8713e', '#d89a5c']);
+  feathers(p, cx, -58);
   // Belly window with the passes turning inside.
   p.disc(cx, -36, 16, K);
   p.disc(cx, -36, 14, '#2a1826');
@@ -817,14 +776,11 @@ export function owl(p: Pen, s: MachineState) {
     p.disc(42 + Math.sin(v * 5 + k) * 4, -108 - v * 22, 3 + v * 6, '#e8d8c8');
   }
   p.g.restore();
-  p.box(37, -108, 11, 18, '#5a5468', K, '#8d93a6');
-  p.rect(35, -110, 15, 4, '#8d93a6');
-  p.box(8, -92, 50, 92, '#d98a1f', K, '#ffe08a', '#8a4a10');
-  p.rect(9, -4, 48, 3, '#8a4a10');
-  p.text('-O2', 33, -89, K, { align: 'center' });
+  flue(p, 42, -88);
+  stove(p, 33, 0);
+  p.text('-O2', 33, -87, K, { align: 'center' });
   // Behind the glass: cogs that mesh, driven by a piston, and a press.
-  p.box(11, -77, 44, 50, '#2a1826', K, '#17111f', '#5a3a2a');
-  inside(p, 12, -76, 42, 48, () => {
+  inside(p, 12, -72, 42, 40, () => {
     const a = t * 1.5;
     cogs.large(p, 26, -56, a);
     cogs.small(p, 43, -64, (-a * 14) / 9 + 0.35);
@@ -853,18 +809,20 @@ export function owl(p: Pen, s: MachineState) {
         );
   });
   p.line(15, -40, 25, -74, 'rgba(255,255,255,0.18)', 2);
-  p.box(14, -24, 38, 18, K, '#8a4a10');
   const f = Math.floor(s.t * (hot ? 14 : 9));
   for (let k = 0; k < 3; k++)
     flames[(f + k * 3) % 4](
       p,
       22 + k * 11,
-      -7,
+      -9,
       0,
       k % 2 ? -1 : 1,
       (hot ? 1.4 : 1.1) - (k % 2) * 0.2
     );
-  for (const x of [23, 32, 41]) p.rect(x, -23, 2, 16, '#8a4a10');
+  for (const x of [20, 28, 36, 44]) {
+    p.rect(x, -25, 3, 16, K);
+    p.rect(x + 1, -25, 1, 16, '#8d86a4');
+  }
   // Gold hops out and stays where it lands. The heap sinks as slowly as it
   // grows, down into the box.
   p.rect(80, -40, 36, 34, '#3a2230');
@@ -892,14 +850,7 @@ export function owl(p: Pen, s: MachineState) {
   p.box(54, -66, 11, 28, '#5c3010', K, '#ffe08a');
   p.rect(63, -68, 3, 32, '#ffe08a');
   // Front of the box, planks held by two iron bands.
-  p.box(78, -26, 40, 26, '#a9713f', K, '#e0a868', '#6b4128');
-  for (const y of [-18, -10]) p.rect(79, y, 38, 1, '#6b4128');
-  for (const x of [83, 108]) {
-    p.rect(x, -26, 5, 26, '#5a5468');
-    p.rect(x, -26, 1, 26, '#8d93a6');
-  }
-  p.box(92, -18, 12, 10, '#ffc93d', K, '#fff0a8', '#b8761c');
-  p.rect(96, -15, 4, 3, K);
+  goldChest(p, 98, 0);
   lever(p, 70, s);
 }
 
@@ -936,10 +887,7 @@ export function wary(p: Pen, s: MachineState) {
   const falling = next && !next.ok ? Math.max(0, u - 0.46) : 0;
   const open = next && !next.ok ? span(u, 0.41, 0.46) - span(u, 0.8, 0.95) : 0;
 
-  for (const x of [-104, 104]) {
-    panel(p, x - 13, -74, 26, 58, ['#33373c', '#5c6168', '#a0a6ac'], false);
-    p.rect(x - 8, -62, 16, 46, '#1e2124');
-  }
+  for (const x of [-104, 104]) booth(p, x, deck + 2);
   p.rect(38, deck, 36, 18, '#0e0f12');
   inside(p, -103, -90, 206, 90, () => {
     for (const { v, ok, i, x } of queue) {
@@ -1007,42 +955,24 @@ export function wary(p: Pen, s: MachineState) {
     p.rect(-20, bar - 4, 46, 4, 'rgba(255,90,90,0.22)');
     p.rect(-20, bar + 2, 46, 3, 'rgba(255,90,90,0.3)');
   }
-  for (const x of [-33, 27]) {
-    panel(p, x - 1, -98, 14, 82, ['#24282e', '#4a5058', '#9aa0a8'], false);
-    p.rect(x + 4, -90, 4, 70, K);
-    p.rect(x + 5, -90, 1, 70, '#6b7076');
-    p.box(x + 1, bar - 3, 10, 8, lit ? '#ff6a5a' : '#8b9094', K, '#ffffff');
+  scanner(p, 3, deck);
+  for (const x of [-30, 36]) {
+    scanHead(p, x, bar + 1);
+    p.rect(x - 3, bar, 6, 2, lit ? '#ff6a5a' : '#6a3a3c');
+    if (lit) p.rect(x - 3, bar, 6, 1, '#ffe0d0');
   }
-  // Tape on both ends of the sign.
-  panel(p, -42, -114, 90, 23, ['#a87a1c', '#ffc93d', '#fff0a8'], false);
-  for (const from of [-39, 24])
-    inside(p, from, -111, 20, 16, () => {
-      p.rect(from, -111, 20, 16, '#2a2a30');
-      for (let k = -2; k < 4; k++)
-        p.poly(
-          [
-            [from + k * 9, -95],
-            [from + k * 9 + 5, -95],
-            [from + k * 9 + 15, -111],
-            [from + k * 9 + 10, -111],
-          ],
-          '#ffc93d'
-        );
-    });
-  p.text('wary', 3, -108, K, { align: 'center' });
+  p.text('wary', 3, -117, K, { align: 'center' });
   const verdict = known && judged ? judged.ok : undefined;
-  for (const [x, on, c] of [
-    [-26, verdict === false, '#ff5a4a'],
-    [32, verdict === true, '#7af08a'],
+  for (const [x, lamp, on, c] of [
+    [-24, { off: beacon, on: hotBeacon }, verdict === false, '#ff5a4a'],
+    [30, beaconGreen, verdict === true, '#7af08a'],
   ] as const) {
-    p.disc(x, -118, 5, K);
-    p.disc(x, -118, 4, on ? c : '#3a3a40');
-    if (on) {
-      p.g.save();
-      p.g.globalAlpha = 0.3;
-      p.disc(x, -118, 10, c);
-      p.g.restore();
-    }
+    (on ? lamp.on : lamp.off)(p, x, -128);
+    if (!on) continue;
+    p.g.save();
+    p.g.globalAlpha = 0.25;
+    p.disc(x, -129, 11, c);
+    p.g.restore();
   }
   if (verdict !== undefined) {
     const up = span(u, 0.8, 0.88);
@@ -1062,17 +992,14 @@ export function wary(p: Pen, s: MachineState) {
   }
 
   // Walkway in front, with the two flaps of the trapdoor.
-  p.box(-116, deck, 154, 18, '#6b7076', K, '#b9bec2', '#3c4148');
-  p.box(74, deck, 43, 18, '#6b7076', K, '#b9bec2', '#3c4148');
-  p.box(38, deck + 8, 36, 10, '#6b7076', K, undefined, '#3c4148');
-  p.rect(-112, -6, 146, 2, '#c8a23c');
-  p.rect(78, -6, 35, 2, '#c8a23c');
+  walkways.left(p, -116, deck);
+  walkways.right(p, 74, deck);
+  pit(p, 38, deck + 7);
   for (const side of [-1, 1]) {
     p.g.save();
     p.g.translate(56 + side * 18, deck + 2);
     p.g.rotate(-side * open * 1.45);
-    p.rect(side > 0 ? -18 : 0, -2, 18, 5, K);
-    p.rect(side > 0 ? -17 : 1, -1, 16, 3, '#ffc93d');
+    trapdoor(p, 0, 0, 0, -side, 1);
     p.g.restore();
   }
   // Whoever walks through pushes the curtains along; then they swing, each
@@ -1181,37 +1108,26 @@ export function axum(p: Pen, s: MachineState) {
   const locked = u > 0.4;
 
   // The value on its way through the pipe under the dial; it never changes.
-  p.box(-112, -26, 224, 18, '#345a9c', K, '#7aa4e0', '#1a2f60');
-  p.rect(-110, -23, 220, 12, '#16224a');
+  for (const side of [-1, 1]) pipe(p, side * 114, 0, 0, -side, 1);
   for (const [from, to, a, b] of [
-    [-120, -30, 0.02, 0.4],
-    [30, 120, 0.4, 0.78],
+    [-122, -30, 0.02, 0.4],
+    [30, 122, 0.4, 0.78],
   ] as const) {
     if (u < a || u > b) continue;
     const x = from + (to - from) * ((u - a) / (b - a));
-    inside(p, -112, -26, 224, 18, () => {
-      p.ellipse(x, -17, 9, 6, K);
-      p.ellipse(x, -17, 8, 5, '#ffe08a');
-      p.rect(x - 5, -21, 6, 1, '#fff8dc');
-      p.text('7', x, -22, K, { align: 'center' });
+    inside(p, -106, -26, 212, 20, () => {
+      capsule(p, x, -16);
+      p.text('7', x, -21, K, { align: 'center' });
     });
   }
-  // Glass, held by rings.
-  p.rect(-110, -22, 220, 1, 'rgba(190,220,255,0.45)');
-  for (const x of [-90, -62, 56, 84])
-    p.box(x, -28, 6, 22, '#26407a', K, '#5080c0');
-  for (const x of [-116, 104]) p.box(x, -30, 12, 26, '#26407a', K, '#5080c0');
-  for (const x of [-115, 105]) p.box(x, -5, 10, 5, '#1a2348', K);
-  // Cabinet.
-  panel(p, -44, -106, 88, 106, ['#16285a', '#2c4a8c', '#7aa4e0']);
-  p.box(-36, -12, 72, 8, '#1a2348', K);
+  for (const side of [-1, 1]) pipeRings(p, side * 114, 0, 0, -side, 1);
+  codec(p, 0, 0);
   for (let i = 0; i < 5; i++)
-    p.rect(
-      -31 + i * 14,
-      -10,
-      8,
-      3,
-      i === pick && locked ? kinds[i][2] : '#33406a'
+    lampOf(
+      p,
+      -28 + i * 14,
+      -9.5,
+      i === pick && locked ? kinds[i][2] : undefined
     );
   // The dial: one coloured slice for each format, the one asked for lit.
   dial(p, 0, -60);
@@ -1221,7 +1137,6 @@ export function axum(p: Pen, s: MachineState) {
   if (locked) label(p, pick, -0.5, -60.5, c);
   // The question goes in on the left.
   const ask = span(u, 0, 0.12) - span(u, 0.86, 0.97);
-  p.box(-54, -84, 12, 40, '#26407a', K, '#5080c0');
   inside(p, -116, -84, 64, 44, () => {
     const x = -52 - ask * 60;
     p.box(x, -78, 68, 28, CREAM, K, '#ffffff', '#d8c8a8');
@@ -1231,13 +1146,17 @@ export function axum(p: Pen, s: MachineState) {
   });
   // The answer rolls out on the right.
   const out = span(u, 0.46, 0.7) - span(u, 0.88, 0.99);
-  const w = 70;
-  p.box(42, -84, 12, 40, '#26407a', K, '#5080c0');
+  const w = 66;
   inside(p, 52, -84, 66, 44, () => {
-    const x = 52 - w + out * (w - 5);
+    const x = 52 - w + out * (w - 2);
     p.box(x, -78, w, 28, CREAM, K, '#ffffff', '#d8c8a8');
     p.rect(x + 1, -77, w - 2, 5, c);
-    p.text(body, x + w / 2, -68, '#26304a', { align: 'center' });
+    p.text(body, x + w / 2 + 4, -68, '#26304a', { align: 'center' });
   });
+  // The mouths swallow a little when something goes through them.
+  const gulp = Math.sin(Math.min(1, u * 8) * Math.PI) * 0.06;
+  const push = Math.sin(span(u, 0.46, 0.6) * Math.PI) * 0.06;
+  mouth(p, -50, -64, 0, -1, 1 + gulp);
+  mouth(p, 50, -64, 0, 1, 1 + push);
   lever(p, 70, s);
 }
