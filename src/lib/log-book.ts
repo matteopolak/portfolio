@@ -58,7 +58,8 @@ export function buildLogBook({
         const more = repositories.get(project.repository.toLowerCase());
         return {
           id,
-          title: project.title,
+          // All names in the game are lowercase, but for companies.
+          title: project.title.toLowerCase(),
           notes: [`${day(project.date)}: ${project.tags.join(', ')}`],
           text: [html, ...(more?.bullets.map(boldHtml) ?? [])],
           links: [
@@ -77,7 +78,7 @@ export function buildLogBook({
       label: 'Wins',
       entries: wins.map((win) => ({
         id: win.id,
-        title: win.project,
+        title: win.project.toLowerCase(),
         notes: [win.hackathon, `${day(win.date)}: ${win.awards.join(', ')}`],
         text: [boldHtml(win.description)],
         links: [

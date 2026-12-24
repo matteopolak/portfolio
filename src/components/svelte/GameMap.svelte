@@ -153,7 +153,7 @@
 
   function key(event: KeyboardEvent) {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
-    if (event.code === 'KeyM') return onclose();
+    if (event.code === 'KeyM' || event.key === 'Escape') return onclose();
     if (event.key === '+' || event.key === '=') return zoom(1.4);
     if (event.key === '-') return zoom(1 / 1.4);
     if (event.key === '0') return go(0.5, 0.5, 1);

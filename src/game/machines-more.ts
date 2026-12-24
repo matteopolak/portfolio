@@ -173,7 +173,7 @@ export function ciena(p: Pen, s: MachineState) {
   lever(p, 107, s);
 }
 
-/* --- MoonQwake: a turning moon, and a drum that draws every shake. --------- */
+/* --- Moonqwake: a turning moon, and a drum that draws every shake. --------- */
 
 let moonMap: HTMLCanvasElement | undefined;
 const QUAKES = [
@@ -1041,24 +1041,37 @@ export function stock(p: Pen, s: MachineState) {
   p.disc(bx, by, 32, '#1c3a34');
   p.disc(bx - 3, by - 3, 27, '#28524a');
   inside(p, bx - 27, by - 25, 54, 50, () => {
-    for (let i = 0; i < 4; i++)
+    for (let i = -1; i < 4; i++)
       candle(bx - 24 + (i - off) * 9 + 4, k0 + i - 3, by, 6);
-    const guess = price(k0 + 1);
-    const doubt = (1 - off) * Math.sin(s.t * 7) * 8;
-    const x = bx + 14;
-    p.g.save();
-    p.g.globalAlpha = 0.45 + off * 0.55;
-    for (let d = 0; d < 4; d++)
+    // Sets off from the last candle, looks for its place, and has become the
+    // next candle by the time that one starts to move.
+    const [from, to] = [price(k0), price(k0 + 1)];
+    const doubt = Math.sin(off * Math.PI);
+    const x = bx + 10 + doubt * 7;
+    const y =
+      by - from - (to - from) * ease(off) - doubt * Math.sin(s.t * 6) * 5;
+    const grown = span(off, 0.8, 1);
+    if (grown) {
+      const high = Math.max(2, Math.abs(to - from));
       p.rect(
-        bx + 4 + d * 3,
-        by - price(k0) + ((price(k0) - guess - doubt) * d) / 4,
+        bx + 7,
+        by - (to > from ? from + high * grown : from),
+        6,
+        high * grown,
+        to > from ? '#5ee08a' : '#ff6a5c'
+      );
+    }
+    const x0 = bx + 10 - off * 9;
+    for (let d = 1; d < 5; d++)
+      p.rect(
+        x0 + ((x - x0) * d) / 5,
+        by - from + ((y - by + from) * d) / 5,
         2,
         1,
         '#ffe08a'
       );
-    p.disc(x + 3, by - guess - doubt, 3, '#ffe08a');
-    p.disc(x + 3, by - guess - doubt, 1, '#ffffff');
-    p.g.restore();
+    p.disc(x, y, 3, '#ffe08a');
+    p.disc(x, y, 1, '#ffffff');
   });
   p.disc(bx - 15, by - 17, 5, 'rgba(255,255,255,0.35)');
   p.disc(bx - 19, by - 11, 2, 'rgba(255,255,255,0.35)');
@@ -1178,6 +1191,25 @@ export function core(p: Pen, s: MachineState) {
       '#3a3248',
       2
     );
+  }
+  // The light comes out of the door and gets weaker with every step.
+  if (open) {
+    p.g.save();
+    for (let r = 30; r < 150; r += 5) {
+      p.g.globalAlpha = open * 0.5 * (1 - (r - 30) / 120) ** 2;
+      for (let k = 0; k < 8; k++) {
+        const a = s.t * 0.25 + (k * TAU) / 8;
+        const at = (angle: number, far: number): [number, number] => [
+          Math.cos(angle) * far,
+          Math.min(0, -44 + Math.sin(angle) * far),
+        ];
+        p.poly(
+          [at(a, r), at(a, r + 5), at(a + 0.3, r + 5), at(a + 0.3, r)],
+          '#fff0b0'
+        );
+      }
+    }
+    p.g.restore();
   }
   p.box(-32, -130, 64, 19, '#3a1822', K, '#ffb070');
   p.head('main', 0, -126, '#ffc93d', { align: 'center' });

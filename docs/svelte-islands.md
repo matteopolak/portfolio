@@ -8,15 +8,15 @@ Stateful UI is written as Svelte 5 (runes) components mounted as Astro islands t
 
 Components live in `src/components/svelte/`; `svelte.config.js` uses `vitePreprocess`. Everything is server-rendered into the static HTML (no `client:only` for content), then hydrated:
 
-| Component                                       | Directive                            | Why                                                                                 |
-| ----------------------------------------------- | ------------------------------------ | ----------------------------------------------------------------------------------- |
-| `PaletteButton` (in `Nav.astro`)                | `client:load` + `transition:persist` | Survives `ClientRouter`; reapplies the palette on `astro:page-load`                 |
-| `DigGame` with `LogBook` (home page)            | `client:load`                        | The page is the game; the log book's text is SSR'd (see [game.md](./game.md))       |
-| `BlogToc`                                       | `client:idle`                        | List is SSR'd; only scroll tracking needs JS                                        |
-| `BauhausPattern` (ambient grid, `BauhausField`) | `client:idle`                        | Decorative; SSR'd empty grid, tiles appear on pointer move                          |
-| `BauhausPattern` in `ProjectDemoLoading`        | none (SSR only)                      | Pure CSS animation, no JS needed                                                    |
-| `CodeWorkspace` on `/playground/<id>`           | `client:load`                        | The page is the editor                                                              |
-| `CodeWorkspace` in `CodeDemoModal`              | `client:idle`                        | Hydrated before the dialog opens (`client:visible` never fires for a closed dialog) |
+| Component                                         | Directive                            | Why                                                                                 |
+| ------------------------------------------------- | ------------------------------------ | ----------------------------------------------------------------------------------- |
+| `PaletteButton` (in `Nav.astro`)                  | `client:load` + `transition:persist` | Survives `ClientRouter`; reapplies the palette on `astro:page-load`                 |
+| `DigGame` with `LogBook` (home page)              | `client:load`                        | The page is the game; the log book's text is SSR'd (see [game.md](./game.md))       |
+| `BlogToc`                                         | `client:idle`                        | List is SSR'd; only scroll tracking needs JS                                        |
+| `CaveStrip` (top of every page but the home page) | `client:idle`                        | Decorative canvas; its code loads on idle, and the space is reserved                |
+| `BauhausPattern` in `ProjectDemoLoading`          | none (SSR only)                      | Pure CSS animation, no JS needed                                                    |
+| `CodeWorkspace` on `/playground/<id>`             | `client:load`                        | The page is the editor                                                              |
+| `CodeWorkspace` in `CodeDemoModal`                | `client:idle`                        | Hydrated before the dialog opens (`client:visible` never fires for a closed dialog) |
 
 Islands remount on `ClientRouter` navigations, so converted code does not use `astro:page-load` except where the island is persisted.
 

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { Action, Game, Save } from '../../game/game.ts';
+  import { watchPad } from '../../game/gamepad.ts';
   import { direction } from '../../game/menu.ts';
   import GameMap from './GameMap.svelte';
   import LogBook, { type LogSection } from './LogBook.svelte';
@@ -73,7 +74,23 @@
     }
   }
 
+  /** Where the hero holds the book, on the page. */
+  let hands = $state<{ x: number; y: number }>();
+
+  /** He takes the book out first, if he can. */
+  function take(id = '') {
+    if (game && !open && !map && !play) game.read(id);
+    else show(id);
+  }
+
   function show(id = '') {
+    if (!open) {
+      const at = game?.bookAt;
+      hands = at && {
+        x: at.x * canvas.clientWidth,
+        y: at.y * canvas.clientHeight,
+      };
+    }
     entry = id;
     open = true;
     if (game) {
@@ -85,7 +102,10 @@
 
   function close() {
     open = false;
-    if (game) game.paused = false;
+    if (game) {
+      game.paused = false;
+      game.shut();
+    }
     history.replaceState(null, '', location.pathname + location.search);
   }
 
@@ -108,6 +128,7 @@
   }
 
   function key(event: KeyboardEvent, down: boolean) {
+    if (game && event.isTrusted) game.pad = false;
     if (!game || open || map || event.ctrlKey || event.metaKey || event.altKey)
       return;
     const { target } = event;
@@ -119,7 +140,7 @@
     )
       return;
     if (game.play) return playing(event, down);
-    if (down && !event.repeat && event.code === 'KeyL') return show();
+    if (down && !event.repeat && event.code === 'KeyL') return take();
     if (down && !event.repeat && event.code === 'KeyM') return unfold();
     if (down && !event.repeat && event.code === 'KeyN') return mute();
     const action = keys[event.code];
@@ -247,36 +268,59 @@
       },
       { signal, passive: false }
     );
+    // The left button digs where it points. A finger does once it has been
+    // still for a moment, or taps; moving at once looks around instead, and so
+    // does the middle button.
     let drag: { x: number; y: number } | undefined;
+    let hold: ReturnType<typeof setTimeout> | undefined;
+    let digs = false;
+    const place = (event: PointerEvent) =>
+      [
+        event.offsetX / canvas.clientWidth,
+        event.offsetY / canvas.clientHeight,
+      ] as const;
     canvas.addEventListener(
       'pointerdown',
       (event) => {
-        if (
-          game?.point(
-            event.offsetX / canvas.clientWidth,
-            event.offsetY / canvas.clientHeight,
-            true
-          )
-        )
-          return canvas.setPointerCapture(event.pointerId);
-        drag = { x: event.clientX, y: event.clientY };
+        if (!game) return;
+        if (event.pointerType === 'mouse') game.pad = false;
         canvas.setPointerCapture(event.pointerId);
+        if (game.point(...place(event), true)) return;
+        if (event.pointerType === 'mouse' && event.button === 0) {
+          digs = true;
+          return game.digAt(...place(event), true);
+        }
+        if (event.button > 1) return;
+        drag = { x: event.clientX, y: event.clientY };
+        const at = place(event);
+        if (event.pointerType !== 'mouse')
+          hold = setTimeout(() => {
+            hold = undefined;
+            drag = undefined;
+            digs = true;
+            game?.digAt(...at, true);
+          }, 190);
       },
       { signal }
     );
     canvas.addEventListener(
       'pointermove',
       (event) => {
-        if (game && (event.pointerType === 'mouse' || game.play))
-          game.cursor = {
-            x: event.offsetX / canvas.clientWidth,
-            y: event.offsetY / canvas.clientHeight,
-          };
-        if (!drag || !game) return;
-        const scale = (game?.width ?? 1) / canvas.clientWidth;
+        if (!game) return;
+        if (event.pointerType === 'mouse' || game.play || digs) {
+          const [x, y] = place(event);
+          game.cursor = { x, y };
+        }
+        if (!drag) return;
         const dx = event.clientX - drag.x;
         const dy = event.clientY - drag.y;
         if (!dx && !dy) return;
+        if (hold) {
+          if (Math.hypot(dx, dy) < 9) return;
+          clearTimeout(hold);
+          hold = undefined;
+        }
+        const scale = game.width / canvas.clientWidth;
         game.scroll(-dx * scale * 1.3, -dy * scale * 1.3, false);
         drag = { x: event.clientX, y: event.clientY };
       },
@@ -287,14 +331,32 @@
         type,
         (event) => {
           drag = undefined;
-          game?.point(
-            event.offsetX / canvas.clientWidth,
-            event.offsetY / canvas.clientHeight,
-            false
-          );
+          if (!game || game.point(...place(event), false)) return;
+          if (hold && type === 'pointerup') game.digAt(...place(event), true);
+          clearTimeout(hold);
+          hold = undefined;
+          digs = false;
+          game.digAt(...place(event), false);
+          // A finger that is gone points at nothing.
+          if (event.pointerType !== 'mouse') lift();
         },
         { signal }
       );
+    const lift = () =>
+      setTimeout(() => {
+        if (game && !digs && !game.play) game.cursor = undefined;
+      }, 200);
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault(), {
+      signal,
+    });
+
+    const pads = watchPad({
+      game: () => game,
+      menu: () => open || !!map,
+      map: unfold,
+      log: () => take(),
+    });
+    signal.addEventListener('abort', pads);
 
     return () => {
       gone = true;
@@ -364,21 +426,34 @@
     aria-label={`A cave with ${regions} regions, one for every job and project. The log book has all of it as text.`}
   ></canvas>
   <h1>{name}</h1>
-  <nav aria-label="Primary navigation" class:hidden={play}>
-    {#if ready}
-      <button type="button" onclick={unfold}>Map</button>
+  <nav aria-label="Primary navigation">
+    {#if play}
+      <button type="button" onclick={() => game?.quit()}>Leave</button>
+    {:else}
+      {#if ready}
+        <button type="button" onclick={unfold}>Map</button>
+      {/if}
+      <a
+        href="#log"
+        onclick={(event) => {
+          if (!ready) return;
+          event.preventDefault();
+          take();
+        }}>Log book</a
+      >
+      <a href="/blog">Blog</a>
+      <a
+        href="/projects"
+        onclick={(event) => {
+          // In the game they are a place to go to.
+          if (!ready || event.metaKey || event.ctrlKey || event.shiftKey)
+            return;
+          event.preventDefault();
+          game?.visit('projects');
+        }}>Projects</a
+      >
+      <a href="/resume.pdf">Résumé</a>
     {/if}
-    <a
-      href="#log"
-      onclick={(event) => {
-        if (!ready) return;
-        event.preventDefault();
-        show();
-      }}>Log book</a
-    >
-    <a href="/blog">Blog</a>
-    <a href="/projects">Projects</a>
-    <a href="/resume.pdf">Résumé</a>
   </nav>
   {#if ready && touch && !open && !map}
     <div class="pad moves">
@@ -444,6 +519,7 @@
   run={save?.run ?? []}
   trophies={save?.trophies ?? []}
   onclose={close}
+  from={hands}
   onpick={show}
   onwarp={(id) => {
     game?.warp(id);
@@ -500,9 +576,6 @@
     right: calc(var(--px) * 9);
     display: flex;
     gap: calc(var(--px) * 9);
-  }
-  nav.hidden {
-    visibility: hidden;
   }
   nav button {
     padding: 0;

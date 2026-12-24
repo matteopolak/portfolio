@@ -2,7 +2,8 @@
 import '../styles/global.css';
 import Head from '../components/Head.astro';
 import Nav from '../components/Nav.astro';
-import BauhausField from '../components/BauhausField.astro';
+import CaveStrip from '../components/svelte/CaveStrip.svelte';
+import '../styles/dig-fonts.css';
 import { ClientRouter } from 'astro:transitions';
 
 import config from '../lib/config';
@@ -39,7 +40,7 @@ const documentTitle = buildDocumentTitle(config.name, title, isHome);
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
     <div class="site-shell">
-      <BauhausField showHero={!isHome} />
+      <CaveStrip client:idle transition:persist="cave-strip" />
       <Nav />
       <main id="main" class="site-main" tabindex="-1">
         <slot />

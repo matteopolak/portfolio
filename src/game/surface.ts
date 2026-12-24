@@ -1,4 +1,5 @@
 /* The campsite above ground: sky, hills, tent, shop, mailbox and trophies. */
+import { drawButton, drawMouse, drawPad } from './buttons.ts';
 import { SKY } from './generate.ts';
 import { BAYER, context, hash, makeCanvas, noise, Pen, rgb, T } from './pix.ts';
 import type { Sprites } from './sprites.ts';
@@ -125,6 +126,8 @@ export class Surface {
       stock: ReadonlySet<string>;
       near: number;
       touch: boolean;
+      /** A controller is in use. */
+      pad: boolean;
     }
   ) {
     // Trophies.
@@ -216,16 +219,32 @@ export class Surface {
       return x + w + 3;
     };
     if (state.touch) {
-      p.text('Swipe to look', k, -58, '#4a2a1c', { align: 'center' });
-      p.text('around, or use', k, -46, '#4a2a1c', { align: 'center' });
-      p.text('the buttons', k, -34, '#4a2a1c', { align: 'center' });
+      p.text('Hold to dig,', k, -58, '#4a2a1c', { align: 'center' });
+      p.text('swipe to look', k, -46, '#4a2a1c', { align: 'center' });
+      p.text('around', k, -34, '#4a2a1c', { align: 'center' });
     } else {
-      p.text('jump', key(k - 40, -59, 'space'), -59, '#4a2a1c');
-      p.text('run', key(k - 40, -72, 'shift'), -72, '#4a2a1c');
-      p.text('dig', key(k - 40, -46, 'X'), -46, '#4a2a1c');
-      p.text('use', key(k + 2, -46, 'C'), -46, '#4a2a1c');
-      p.text('map', key(k - 40, -33, 'M'), -33, '#4a2a1c');
-      p.text('log', key(k + 2, -33, 'L'), -33, '#4a2a1c');
+      const says = (x: number, y: number, pad: string, text: string) => {
+        const next = x + drawButton(p, x, y, pad) + 3;
+        p.text(text, next, y, '#4a2a1c');
+      };
+      if (state.pad) {
+        says(k - 40, -72, 'A', 'jump');
+        says(k + 2, -72, 'X', 'dig');
+        says(k - 40, -59, 'B', 'use');
+        says(k + 2, -59, 'RB', 'run');
+        says(k - 40, -46, 'start', 'map');
+        says(k - 40, -33, 'back', 'log');
+        drawPad(p, k + 20, -40);
+      } else {
+        p.text('jump', key(k - 40, -59, 'space'), -59, '#4a2a1c');
+        p.text('run', key(k - 40, -72, 'shift'), -72, '#4a2a1c');
+        drawMouse(p, k - 40, -47);
+        p.text('dig', k - 26, -46, '#4a2a1c');
+        drawPad(p, k + 22, -71);
+        p.text('use', key(k + 2, -46, 'C'), -46, '#4a2a1c');
+        p.text('map', key(k - 40, -33, 'M'), -33, '#4a2a1c');
+        p.text('log', key(k + 2, -33, 'L'), -33, '#4a2a1c');
+      }
     }
     // Shop.
     const x = camp.shop;

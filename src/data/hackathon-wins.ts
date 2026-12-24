@@ -61,7 +61,7 @@ export const hackathonWins: HackathonWin[] = [
   {
     id: 'moonqwake-space-apps',
     date: '2023-10-08',
-    project: 'MoonQwake',
+    project: 'Moonqwake',
     hackathon: 'NASA Space Apps Challenge — Ottawa',
     awards: ['1st place locally'],
     description:

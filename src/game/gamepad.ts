@@ -1,0 +1,126 @@
+/* A controller, read once a frame while there is one. In a menu it stands in for
+ * the arrow keys, Enter and Escape. */
+import type { Action, Game } from './game.ts';
+
+interface Host {
+  game: () => Game | undefined;
+  /** Whether a dialog is open. */
+  menu: () => boolean;
+  map: () => void;
+  log: () => void;
+}
+
+/** Numbers of the standard layout. */
+const buttons: Record<number, Action> = {
+  0: 'jump',
+  1: 'use',
+  2: 'dig',
+  3: 'use',
+  4: 'run',
+  5: 'run',
+  6: 'run',
+  7: 'run',
+  12: 'up',
+  13: 'down',
+  14: 'left',
+  15: 'right',
+};
+const arrows = {
+  left: 'ArrowLeft',
+  right: 'ArrowRight',
+  up: 'ArrowUp',
+  down: 'ArrowDown',
+} as const;
+const DEAD = 0.35;
+
+/** Starts watching; the result stops it. */
+export function watchPad({ game, menu, map, log }: Host) {
+  let frame = 0;
+  let was = new Set<Action>();
+  let menus = false;
+  let system = '';
+  /** When an arrow held in a menu goes on by itself. */
+  let again = 0;
+
+  const type = (key: string) =>
+    (document.activeElement ?? document.body).dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key,
+        code: key,
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+
+  const look = () => {
+    const pad = navigator.getGamepads().find((each) => each?.connected);
+    if (!pad) {
+      frame = 0;
+      for (const action of was) game()?.release(action);
+      was = new Set();
+      return;
+    }
+    frame = requestAnimationFrame(look);
+    const now = new Set<Action>();
+    for (const [i, action] of Object.entries(buttons))
+      if (pad.buttons[Number(i)]?.pressed) now.add(action);
+    const [x = 0, y = 0, ax = 0, ay = 0] = pad.axes;
+    if (x < -DEAD) now.add('left');
+    if (x > DEAD) now.add('right');
+    // Up and down need a clearer push, or walking would grab every ladder.
+    if (y < -0.6) now.add('up');
+    if (y > 0.6) now.add('down');
+    const extra = pad.buttons[9]?.pressed
+      ? 'map'
+      : pad.buttons[8]?.pressed
+        ? 'log'
+        : '';
+    const it = game();
+    const fresh = [...now].filter((action) => !was.has(action));
+    if (it && (fresh.length || extra) && !it.pad) it.pad = true;
+
+    if (menu()) {
+      // What was held on the way in counts only once it is let go.
+      if (menus) {
+        const time = performance.now();
+        for (const [action, key] of Object.entries(arrows)) {
+          const way = action as Action;
+          if (!now.has(way)) continue;
+          if (!fresh.includes(way) && time < again) continue;
+          again = time + (fresh.includes(way) ? 380 : 120);
+          type(key);
+        }
+        if (fresh.includes('jump')) {
+          const at = document.activeElement;
+          // Not taken by the dialog itself: then it is a click.
+          if (type('Enter') && at instanceof HTMLElement) at.click();
+        }
+        if (fresh.includes('use') || (extra && !system)) type('Escape');
+      }
+      menus = true;
+    } else if (it) {
+      menus = false;
+      if (it.play && fresh.includes('use')) it.quit();
+      else {
+        for (const action of fresh) it.press(action);
+        for (const action of was) if (!now.has(action)) it.release(action);
+      }
+      const far = Math.hypot(ax, ay);
+      it.aim = far > DEAD ? { x: ax, y: ay } : undefined;
+      if (extra && extra !== system && !it.play)
+        (extra === 'map' ? map : log)();
+    }
+    was = now;
+    system = extra;
+  };
+
+  const start = () => {
+    game()?.welcome();
+    if (!frame) frame = requestAnimationFrame(look);
+  };
+  window.addEventListener('gamepadconnected', start);
+  return () => {
+    window.removeEventListener('gamepadconnected', start);
+    cancelAnimationFrame(frame);
+  };
+}
