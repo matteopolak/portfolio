@@ -5,7 +5,7 @@
  */
 import { hackathonWins } from '../data/hackathon-wins.ts';
 import { HALL_ROWS, REGION_H, ROWS, SKY, MAP_W, strata } from './generate.ts';
-import { ball, CREAM, K } from './parts.ts';
+import { CREAM, K, art, ball, figure, spinner } from './parts.ts';
 import { context, makeCanvas, Pen, random, rgb, T } from './pix.ts';
 import { regionById } from './regions.ts';
 import { texture } from './textures.ts';
@@ -662,6 +662,129 @@ const emblems: Record<string, Emblem> = {
 };
 
 /** A stone with the sign of its hall over it; `out` is the way back. */
+const stone = (kind: HallKind) => {
+  const [dark, mid] = hallColors[kind];
+  const sprite = figure(
+    [
+      '....llllllll....',
+      '...lssssssssd...',
+      '...sddddddddd...',
+      '....lsssssdd....',
+      '....lsbbbsdd....',
+      '....lbaaabdd....',
+      '....lbaccbdd....',
+      '....lbaacbdd....',
+      '....lbaaabdd....',
+      '....lsbbbsdd....',
+      '....lsssssdd....',
+      '...lssssssddd...',
+      '...lssdsssddd...',
+      '...lssssssddd...',
+      '..lllllllllldd..',
+      '..sssssssssddd..',
+      '.llllllllllllld.',
+      '.sssssssssssddd.',
+      '.dddddddddddddd.',
+    ],
+    {
+      l: '#c4bece',
+      s: '#8a8498',
+      d: '#5a5468',
+      b: '#2c2638',
+      a: dark,
+      c: mid,
+    }
+  );
+  return (p: Pen, x: number, y: number) => {
+    const made = sprite();
+    p.g.drawImage(
+      made,
+      p.snap(x - made.width / 2),
+      p.snap(y - made.height + 1)
+    );
+  };
+};
+const shrines = {
+  jobs: stone('jobs'),
+  projects: stone('projects'),
+  wins: stone('wins'),
+};
+const gem = art(6, 7, 3.5, 3, (p) => {
+  p.rect(1, 0, 3, 5, '#ffffff');
+  p.rect(0, 1, 5, 3, '#ffffff');
+});
+const icons = {
+  jobs: spinner(
+    [
+      '.....ddddd.....',
+      '....dd...dd....',
+      '....d.....d....',
+      '.lllllllllllll.',
+      '.mmmmmmmmmmmmm.',
+      '.mmmmmmmmmmmmm.',
+      '.mmmmmmmmmmmmm.',
+      '.dddddyyyddddd.',
+      '.mmmmmyyymmmmm.',
+      '.mmmmmmymmmmmm.',
+      '.mmmmmmmmmmmmm.',
+      '.ddddddddddddd.',
+    ],
+    { l: '#d4ecff', m: '#6ab0ff', d: '#2c5a9c', y: '#ffd050' }
+  ),
+  projects: spinner(
+    [
+      '...lllllll.....',
+      '..lmmmmmmmll...',
+      '.lmd..bh.dmml..',
+      '.md...bh...dml.',
+      '.d....bh....dm.',
+      '......bh.....d.',
+      '......bh.......',
+      '......bh.......',
+      '......bh.......',
+      '......bh.......',
+      '......bh.......',
+      '......bh.......',
+      '......bb.......',
+    ],
+    { l: '#d8ffe0', m: '#62d890', d: '#2a7a4c', b: '#7a4c2e', h: '#b98a52' }
+  ),
+  wins: spinner(
+    [
+      '...lllllllll...',
+      '.mmmyymmmmmmmm.',
+      '.m.myymmmmmd.m.',
+      '.m.myymmmmmd.m.',
+      '.mmmyymmmmmdmm.',
+      '....mymmmmd....',
+      '.....mmmmd.....',
+      '......mmd......',
+      '.......m.......',
+      '.......m.......',
+      '.....mmmmd.....',
+      '....bbbbbbb....',
+      '....bbbbbbb....',
+    ],
+    { l: '#fff6cc', y: '#fff6cc', m: '#ffd050', d: '#b8761c', b: '#6b4128' }
+  ),
+};
+const arrow = spinner(
+  [
+    '......l......',
+    '.....lll.....',
+    '....lmmml....',
+    '...lmmmmml...',
+    '..lmmmmmmml..',
+    '.lmmmmmmmmml.',
+    '....lmmmd....',
+    '....lmmmd....',
+    '....lmmmd....',
+    '....lmmmd....',
+    '....ddddd....',
+  ],
+  { l: '#ffffff', m: '#c8f4ff', d: '#5a9cc0' }
+);
+
 export function drawShrine(
   p: Pen,
   kind: HallKind,
@@ -671,98 +794,17 @@ export function drawShrine(
   near: boolean,
   out = false
 ) {
-  const [dark, mid, light] = hallColors[kind];
-  p.box(x - 10, y - 4, 20, 4, '#5a5468', K, '#a8a2b4');
-  p.poly(
-    [
-      [x - 8, y - 4],
-      [x - 5, y - 22],
-      [x + 5, y - 22],
-      [x + 8, y - 4],
-    ],
-    K
-  );
-  p.poly(
-    [
-      [x - 6, y - 4],
-      [x - 4, y - 21],
-      [x + 4, y - 21],
-      [x + 6, y - 4],
-    ],
-    '#7a7488'
-  );
-  p.rect(x - 4, y - 21, 8, 1, '#c4bece');
+  const [, mid] = hallColors[kind];
   const pulse = 0.5 + Math.sin(t * 3) * 0.5;
-  p.rect(x - 1, y - 18, 2, 12, pulse > 0.4 ? mid : dark);
-  p.rect(x - 3, y - 14, 6, 1, mid);
-  const cy = y - 34 - Math.sin(t * 2) * 2 - (near ? 2 : 0);
+  shrines[kind](p, x, y);
+  p.g.save();
+  p.g.globalAlpha = pulse * 0.6;
+  gem(p, x, y - 14);
+  p.g.restore();
+  const cy = y - 35 - Math.sin(t * 2) * 2 - (near ? 2 : 0);
   p.g.save();
   p.g.globalAlpha = 0.18 + pulse * 0.1 + (near ? 0.15 : 0);
-  p.disc(x, cy, 13, mid);
+  p.disc(x, cy, 14, mid);
   p.g.restore();
-  // Turns around its own axis.
-  p.g.save();
-  p.g.translate(x, cy);
-  if (out) {
-    p.poly(
-      [
-        [0, -7],
-        [8, 1],
-        [3, 1],
-        [3, 7],
-        [-3, 7],
-        [-3, 1],
-        [-8, 1],
-      ],
-      K
-    );
-    p.poly(
-      [
-        [0, -5],
-        [5, 0],
-        [2, 0],
-        [2, 6],
-        [-2, 6],
-        [-2, 0],
-        [-5, 0],
-      ],
-      light
-    );
-  } else {
-    p.g.scale(0.25 + Math.abs(Math.cos(t * 1.1)) * 0.75, 1);
-    if (kind === 'jobs') {
-      p.box(-3, -8, 6, 5, mid, K);
-      p.box(-8, -5, 16, 12, mid, K, light, dark);
-      p.rect(-7, 0, 14, 1, dark);
-      p.rect(-1, -1, 3, 3, light);
-    } else if (kind === 'projects') {
-      p.line(-5, 6, 3, -2, K, 5);
-      p.line(-5, 6, 3, -2, mid, 3);
-      p.poly(
-        [
-          [-2, -7],
-          [3, -9],
-          [9, -3],
-          [7, 2],
-        ],
-        K
-      );
-      p.poly(
-        [
-          [0, -7],
-          [3, -8],
-          [8, -3],
-          [6, 0],
-        ],
-        light
-      );
-    } else {
-      p.box(-6, -8, 12, 8, mid, K, light);
-      p.rect(-8, -7, 2, 4, mid);
-      p.rect(6, -7, 2, 4, mid);
-      p.rect(-1, 0, 2, 4, mid);
-      p.box(-4, 3, 8, 4, dark, K);
-    }
-  }
-  p.g.restore();
+  (out ? arrow : icons[kind])(p, x, cy, t * (near ? 2.6 : 1.5));
 }

@@ -1,5 +1,12 @@
 /* Pieces that machines and scenes share. */
-import { makeSprite, type Palette, type Pen, type Sprite } from './pix.ts';
+import {
+  context,
+  makeCanvas,
+  makeSprite,
+  Pen,
+  type Palette,
+  type Sprite,
+} from './pix.ts';
 import type { MachineState } from './types.ts';
 
 export const K = '#17111f';
@@ -155,4 +162,95 @@ export function ball(
   p.ellipse(x, y, rx, ry, dark);
   p.ellipse(x - rx * 0.06, y - ry * 0.08, rx * 0.9, ry * 0.88, mid);
   p.ellipse(x - rx * 0.24, y - ry * 0.32, rx * 0.5, ry * 0.42, light);
+}
+
+/**
+ * A piece of pixel art, painted once with the pen on whole pixels. It can then
+ * be moved, turned and stretched freely and stays made of pixels. (ox, oy) is
+ * the pixel it turns around.
+ */
+export function art(
+  w: number,
+  h: number,
+  ox: number,
+  oy: number,
+  draw: (p: Pen) => void
+) {
+  let made: HTMLCanvasElement | undefined;
+  return (p: Pen, x: number, y: number, turn = 0, sx = 1, sy = sx) => {
+    if (!made) {
+      made = makeCanvas(w, h);
+      draw(new Pen(context(made)));
+    }
+    const { g } = p;
+    g.save();
+    g.translate(p.snap(x), p.snap(y));
+    if (turn) g.rotate(turn);
+    if (sx !== 1 || sy !== 1) g.scale(sx, sy);
+    g.drawImage(made, -ox, -oy);
+    g.restore();
+  };
+}
+
+const shade = (hex: string, by: number) =>
+  `#${[1, 3, 5]
+    .map((i) =>
+      Math.min(255, Math.round(parseInt(hex.slice(i, i + 2), 16) * by))
+        .toString(16)
+        .padStart(2, '0')
+    )
+    .join('')}`;
+
+/**
+ * Pixel art with some thickness that turns around its upright axis: every
+ * frame is worked out pixel by pixel, sides included, and kept.
+ */
+export function spinner(
+  rows: readonly string[],
+  palette: Palette,
+  thick = 2,
+  count = 28
+) {
+  const frames: Sprite[] = [];
+  const frame = (n: number) => {
+    const turn = (n / count) * Math.PI * 2;
+    const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+    const w = Math.max(...rows.map((row) => row.length));
+    const mid = (w - 1) / 2;
+    const wide = w + thick * 2;
+    const colors: Record<string, string> = {};
+    const lines = rows.map((row) => {
+      const line: string[] = Array.from({ length: wide }, () => '.');
+      const depth = line.map(() => -Infinity);
+      // Half steps, so that no gaps open while it turns.
+      for (let i = 0; i < w; i += 0.5) {
+        const c = row[Math.floor(i)];
+        if (!c || c === '.') continue;
+        for (let z = -thick; z <= thick; z += 0.5) {
+          const x = Math.round((i - mid) * cos + z * sin + (wide - 1) / 2);
+          const near = z * cos - (i - mid) * sin;
+          if (near <= depth[x]) continue;
+          depth[x] = near;
+          const front = Math.abs(z) === thick;
+          const code = String.fromCharCode(
+            0x100 + c.charCodeAt(0) * 2 + (front ? 0 : 1)
+          );
+          colors[code] ??= front ? palette[c] : shade(palette[c], 0.62);
+          line[x] = code;
+        }
+      }
+      return line.join('');
+    });
+    return makeSprite(lines, colors);
+  };
+  return (p: Pen, x: number, y: number, turn: number) => {
+    const at = Math.floor((turn / (Math.PI * 2)) * count);
+    const n = ((at % count) + count) % count;
+    const sprite = (frames[n] ??= frame(n));
+    p.g.drawImage(
+      sprite,
+      p.snap(x - sprite.width / 2),
+      p.snap(y - sprite.height / 2)
+    );
+  };
 }

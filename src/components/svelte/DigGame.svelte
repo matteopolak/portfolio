@@ -48,7 +48,8 @@
     try {
       const value: unknown = JSON.parse(localStorage.getItem(STORE) ?? 'null');
       if (!value || typeof value !== 'object') return;
-      const { commits, items, seen, run, trophies, merged } = value as Save;
+      const { commits, items, seen, run, trophies, merged, seed, known } =
+        value as Save;
       if (![items, seen, run, trophies].every(Array.isArray)) return;
       return {
         commits: Number(commits) || 0,
@@ -57,6 +58,10 @@
         run,
         trophies,
         merged: merged === true,
+        // An older save has no cave of its own yet.
+        ...(Number.isInteger(seed) && typeof known === 'string'
+          ? { seed, known }
+          : {}),
       };
     } catch {
       return;
@@ -350,7 +355,7 @@
   <GameMap
     {map}
     {px}
-    draw={(node, id) => game?.drawRoom(node, id)}
+    draw={(node) => game?.drawMap(node)}
     onclose={fold}
     onwarp={(id) => {
       if (id) game?.warp(id);

@@ -4,6 +4,7 @@
  * moves starts and ends behind something, and loops without a jump.
  */
 import {
+  art,
   ball,
   blink,
   CREAM,
@@ -63,6 +64,17 @@ function bubble(
   );
 }
 
+/** Points up; the bottom of the root is where it is held. */
+const tooth = art(11, 14, 5.5, 13, (p) => {
+  const half = [1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 4];
+  half.forEach((h, y) => p.rect(5 - h, y, h * 2 + 1, 1, K));
+  half.forEach((h, y) => {
+    if (!y) return;
+    p.rect(6 - h, y, h * 2 - 1, 1, '#efe6c0');
+    if (h > 1) p.rect(4 + h, y, 1, 1, '#b8a878');
+  });
+});
+
 /* quasi: something with too many eyes eats an expression and says the answer. */
 export function quasi(p: Pen, s: MachineState) {
   const src = ['1', '+', '2', '*', '3'];
@@ -97,15 +109,15 @@ export function quasi(p: Pen, s: MachineState) {
     }
   });
   // The jaw, hanging from the cheeks.
-  p.rect(-49, m - 2, 98, low - m + 8, K);
-  p.rect(-48, m - 2, 96, low - m + 8, '#5d3f5a');
-  inside(p, -60, low, 120, 60, () =>
-    ball(p, 0, low, 48, 30, ['#4c3350', '#75506c', '#75506c'])
+  p.rect(-49, m - 2, 98, low - m + 14, K);
+  p.rect(-48, m - 2, 96, low - m + 14, '#5d3f5a');
+  inside(p, -60, low + 6, 120, 60, () =>
+    ball(p, 0, low + 6, 48, 24, ['#4c3350', '#75506c', '#75506c'])
   );
   // Throat and tongue.
-  p.rect(-41, m - 2, 82, low - m + 7, '#2a0f1e');
-  p.ellipse(0, low + 4, 26, 5 + open * 0.12, '#a83a58');
-  p.rect(-1, low + 1, 2, 5, '#7c2440');
+  p.rect(-43, m - 2, 86, low - m + 17, '#2a0f1e');
+  p.ellipse(0, low + 11, 26, 5 + open * 0.16, '#a83a58');
+  p.rect(-1, low + 7, 2, 6, '#7c2440');
   // What is being eaten flies in and is gone once the teeth meet.
   if (eating && u < 0.52) {
     const v = u / 0.45;
@@ -114,40 +126,11 @@ export function quasi(p: Pen, s: MachineState) {
     p.box(x - 7, y - 7, 14, 14, '#d8d0b8', K, CREAM, '#a89a80');
     p.text(src[n], x, y - 5, '#5a3a5a', { align: 'center' });
   }
-  // Lower teeth are part of the jaw.
-  p.rect(-44, low + 5, 88, 4, '#c2607a');
-  (
-    [
-      [-38, 7, 8],
-      [-29, 9, 12],
-      [-17, 7, 7],
-      [-6, 8, 10],
-      [5, 6, 6],
-      [14, 9, 11],
-      [26, 8, 8],
-      [35, 6, 10],
-    ] as const
-  ).forEach(([x, w, h]) => {
-    p.poly(
-      [
-        [x - 1, low + 7],
-        [x + w * 0.35, low + 5 - h],
-        [x + w * 0.75, low + 5 - h],
-        [x + w + 1, low + 7],
-      ],
-      K
-    );
-    p.poly(
-      [
-        [x, low + 7],
-        [x + w * 0.4, low + 6 - h],
-        [x + w * 0.7, low + 6 - h],
-        [x + w, low + 7],
-      ],
-      '#d8cc9c'
-    );
-    p.rect(x + w * 0.6, low + 8 - h, 1, h - 2, '#a89868');
-  });
+  // Lower teeth are part of the jaw. Each fits into a gap between two upper
+  // ones, and with the mouth shut the gums are one tooth apart.
+  p.rect(-46, low + 13, 92, 4, '#c2607a');
+  for (let i = 0; i < 7; i++)
+    tooth(p, -33 + i * 11, low + 14, 0, i % 3 ? 1 : 0.8);
   // The skull lifts as the jaw drops.
   inside(p, -70, m - 80, 140, 80, () => {
     ball(p, 0, m - 10, 55, 48, skin);
@@ -160,39 +143,8 @@ export function quasi(p: Pen, s: MachineState) {
   p.rect(-50, m - 5, 100, 6, K);
   p.rect(-49, m - 5, 98, 5, '#c2607a');
   p.rect(-49, m - 5, 98, 1, '#e08a9a');
-  (
-    [
-      [-46, 8, 9],
-      [-35, 9, 15],
-      [-23, 7, 8],
-      [-13, 9, 11],
-      [-1, 7, 7],
-      [9, 9, 16],
-      [21, 8, 9],
-      [32, 10, 12],
-    ] as const
-  ).forEach(([x, w, h]) => {
-    const tip = x + w * (0.4 + hash(x, 4) * 0.2);
-    p.poly(
-      [
-        [x - 1, m - 1],
-        [x + w + 1, m - 1],
-        [tip + 2, m + h],
-        [tip - 2, m + h],
-      ],
-      K
-    );
-    p.poly(
-      [
-        [x, m - 1],
-        [x + w, m - 1],
-        [tip + 1, m + h - 1],
-        [tip - 1, m + h - 1],
-      ],
-      '#efe6c0'
-    );
-    p.rect(x + w - 3, m - 1, 2, h * 0.4, '#b8a878');
-  });
+  for (let i = 0; i < 8; i++)
+    tooth(p, -38.5 + i * 11, m, Math.PI, i % 3 === 1 ? 1 : 0.85);
   // Eyes: each blinks when it likes, all of them watch whoever comes near.
   const dx = Math.max(-1, Math.min(1, s.dx / 70));
   const dy = Math.max(-1, Math.min(1, s.dy / 60));
@@ -308,7 +260,7 @@ export function basket(p: Pen, s: MachineState) {
   const back = span(t, 0.6, 0.84);
   const along = go - back;
   // Down behind the counter at one end, onto the blanket at the other.
-  const dip = span(t, 0.36, 0.42) - span(t, 0.54, 0.6) + (along > 0.5 ? 0 : 0);
+  const dip = span(t, 0.36, 0.42) - span(t, 0.54, 0.6);
   const rest = 1 - span(t, 0.08, 0.13) + span(t, 0.83, 0.89);
   const x = -52 + along * 118;
   const line = -104 + 26 * ((x + 72) / 162) * (1 - (x + 72) / 162);
@@ -337,8 +289,8 @@ export function basket(p: Pen, s: MachineState) {
   p.sprite(fox(), -92, -2 + (munch && blink(s.t, 4) ? 1 : 0));
   // Server: a stall with a cook who gets to work when the note arrives.
   const busy = t > 0.4 && t < 0.58;
-  p.rect(44, -76, 64, 60, '#4b2f33');
-  for (let i = 0; i < 4; i++) p.rect(46, -64 + i * 13, 60, 1, '#6b4440');
+  p.rect(44, -114, 64, 98, '#4b2f33');
+  for (let i = 0; i < 7; i++) p.rect(46, -103 + i * 13, 60, 1, '#6b4440');
   p.rect(48, -56, 18, 2, '#a9713f');
   p.disc(53, -60, 3, '#c84a4a');
   p.disc(60, -60, 3, '#f0c860');
@@ -347,7 +299,7 @@ export function basket(p: Pen, s: MachineState) {
     82 + (busy ? Math.sin(s.t * 14) * 2 : 0),
     -26 - (busy ? Math.abs(Math.sin(s.t * 11)) * 2 : 0)
   );
-  // The line runs over a wheel at each end.
+  // The line runs under the canopy, over a wheel at each end.
   p.cable(-72, -106, 90, -106, 5, '#3a2c30');
   p.cable(-72, -100, 90, -100, 6, '#3a2c30');
   for (const px of [-74, 92]) {
@@ -414,15 +366,15 @@ export function basket(p: Pen, s: MachineState) {
   p.box(40, -28, 72, 28, '#a9713f', K, '#dba566', '#6b4128');
   for (let i = 0; i < 5; i++) p.rect(45 + i * 14, -22, 9, 18, '#8a5a34');
   p.box(36, -31, 80, 5, '#ecc88c', K, '#fff0c8');
-  p.rect(40, -80, 4, 50, '#6b4128');
-  p.rect(108, -80, 4, 50, '#6b4128');
+  p.rect(40, -114, 4, 84, '#6b4128');
+  p.rect(108, -114, 4, 84, '#6b4128');
   for (let i = 0; i < 8; i++) {
     const c = i % 2 ? '#f8f0dc' : '#c84a4a';
-    p.rect(36 + i * 10, -90, 10, 13, c);
-    p.ellipse(41 + i * 10, -77, 5, 3, c);
+    p.rect(36 + i * 10, -128, 10, 13, c);
+    p.ellipse(41 + i * 10, -115, 5, 3, c);
   }
-  p.rect(36, -91, 80, 1, K);
-  p.rect(36, -90, 80, 2, 'rgba(255,255,255,0.4)');
+  p.rect(36, -129, 80, 1, K);
+  p.rect(36, -128, 80, 2, 'rgba(255,255,255,0.4)');
   // A bell for every request.
   const ring = t > 0.4 && t < 0.46;
   p.rect(50, -32, 9, 1, K);
@@ -973,6 +925,61 @@ export function wary(p: Pen, s: MachineState) {
   lever(p, -64, s);
 }
 
+const formats = [
+  ['json', '#ffc93d'],
+  ['yaml', '#6ad08a'],
+  ['toml', '#ff8a7a'],
+  ['cbor', '#7ac0ff'],
+  ['msg', '#c89aff'],
+] as const;
+/** Which slice of the dial a pixel is in, and whether it is on a line. */
+function sliceAt(dx: number, dy: number) {
+  const turn = Math.atan2(dx, -dy) / (Math.PI * 2);
+  const at = (((turn * 5 + 0.5) % 5) + 5) % 5;
+  const off = Math.min(at % 1, 1 - (at % 1)) * Math.hypot(dx, dy) * 1.25;
+  return { n: Math.floor(at), line: off < 0.8 };
+}
+const label = (p: Pen, i: number) => {
+  const a = (i / 5) * Math.PI * 2;
+  p.text(formats[i][0], 40 + Math.sin(a) * 23, 40 - Math.cos(a) * 20 - 5, K, {
+    align: 'center',
+  });
+};
+const face = (p: Pen, only?: number) => {
+  for (let y = -33; y <= 33; y++)
+    for (let x = -33; x <= 33; x++) {
+      const r = Math.hypot(x, y);
+      const { n, line } = sliceAt(x, y);
+      if (r > 33 || line || (only !== undefined && n !== only)) continue;
+      const lit = only !== undefined || r > 28;
+      p.rect(40 + x, 40 + y, 1, 1, lit ? formats[n][1] : '#f0e6cc');
+    }
+  if (only === undefined) formats.forEach((_, i) => label(p, i));
+  else label(p, only);
+};
+const dial = art(81, 81, 40.5, 40.5, (p) => {
+  p.disc(40, 40, 39, K);
+  p.disc(40, 40, 37, '#e0a040');
+  p.disc(39, 39, 35, '#ffd98a');
+  p.disc(40, 40, 34, K);
+  face(p);
+});
+const slices = formats.map((_, i) =>
+  art(81, 81, 40.5, 40.5, (p) => face(p, i))
+);
+const needle = art(11, 44, 5.5, 34.5, (p) => {
+  // A stepped tip, a straight shaft, a round hub and a short tail.
+  const rows = [0, 1, 2, 3, 3, 3, 1];
+  rows.forEach((h, y) => p.rect(5 - h - 1, y, h * 2 + 3, 1, K));
+  p.rect(3, 7, 5, 36, K);
+  rows.forEach((h, y) => y && p.rect(5 - h, y, h * 2 + 1, 1, '#e23d3d'));
+  p.rect(4, 6, 3, 36, '#e23d3d');
+  p.rect(4, 3, 1, 38, '#ff8a80');
+  p.disc(5, 34, 5, K);
+  p.disc(5, 34, 4, '#d98a1f');
+  p.disc(5, 34, 2, '#ffe08a');
+});
+
 /* axum-codec: the hand turns to the format that was asked for, and the same
  * value comes back in it. */
 export function axum(p: Pen, s: MachineState) {
@@ -1014,50 +1021,10 @@ export function axum(p: Pen, s: MachineState) {
       3,
       i === pick && locked ? kinds[i][2] : '#33406a'
     );
-  // The dial: one coloured slice for each format.
-  const { g } = p;
-  g.save();
-  g.translate(0, -60);
-  p.disc(0, 0, 39, K);
-  p.disc(0, 0, 37, '#e0a040');
-  p.disc(0, 0, 34, K);
-  kinds.forEach(([label, , color], i) => {
-    const mid = i * slice - Math.PI / 2;
-    const on = locked && i === pick;
-    g.fillStyle = on ? color : '#f0e6cc';
-    g.beginPath();
-    g.moveTo(0, 0);
-    g.arc(0, 0, 33, mid - slice / 2 + 0.03, mid + slice / 2 - 0.03);
-    g.fill();
-    g.fillStyle = color;
-    g.beginPath();
-    g.arc(0, 0, 33, mid - slice / 2 + 0.03, mid + slice / 2 - 0.03);
-    g.arc(0, 0, 28, mid + slice / 2 - 0.03, mid - slice / 2 + 0.03, true);
-    g.fill();
-    p.text(
-      label === 'msgpack' ? 'msg' : label,
-      Math.cos(mid) * 20,
-      Math.sin(mid) * 20 - 5,
-      K,
-      { align: 'center' }
-    );
-  });
-  g.rotate(angle);
-  g.fillStyle = K;
-  g.beginPath();
-  g.moveTo(-4.5, 8);
-  g.lineTo(0, -31);
-  g.lineTo(4.5, 8);
-  g.fill();
-  g.fillStyle = '#e23d3d';
-  g.beginPath();
-  g.moveTo(-2.8, 6.5);
-  g.lineTo(0, -27);
-  g.lineTo(2.8, 6.5);
-  g.fill();
-  g.restore();
-  p.disc(0, -60, 5, K);
-  p.disc(0, -60, 3, '#ffe08a');
+  // The dial: one coloured slice for each format, the one asked for lit.
+  dial(p, 0, -60);
+  if (locked) slices[pick](p, 0, -60);
+  needle(p, 0, -60, angle);
   // The question goes in on the left.
   const ask = span(u, 0, 0.12) - span(u, 0.86, 0.97);
   p.box(-54, -84, 12, 40, '#26407a', K, '#5080c0');

@@ -14,16 +14,16 @@ import {
 } from './foes.ts';
 import {
   at,
+  caveAt,
   generate,
   isSolid,
   MAP_H,
   MAP_W,
   placeAt,
   REGION_H,
-  REGION_W,
-  DEEP,
   ROWS,
   SKY,
+  strata,
   Tile,
   type HallKind,
   type Place,
@@ -49,7 +49,6 @@ import {
   type Platform,
 } from './platforms.ts';
 import { regionById } from './regions.ts';
-import { ROOM_W } from './rooms.ts';
 import { paintSign } from './signs.ts';
 import { inks, loadSprites, type SpriteName, type Sprites } from './sprites.ts';
 import { camp, Surface, wares } from './surface.ts';
@@ -77,6 +76,9 @@ export interface Save {
   run: string[];
   trophies: string[];
   merged: boolean;
+  /** Which cave it is, and what has been seen of it, for the map. */
+  seed: number;
+  known: string;
 }
 
 export interface Events {
@@ -93,6 +95,8 @@ const newSave = (): Save => ({
   run: [],
   trophies: [],
   merged: false,
+  seed: Math.floor(Math.random() * 1e6),
+  known: '',
 });
 
 const trophyIds = [
@@ -144,6 +148,22 @@ const fossils = [
   'log4j-ts',
 ];
 
+/** The map is uncovered in squares of two by two tiles. */
+const MW = MAP_W / 2;
+const MH = Math.ceil(MAP_H / 2);
+const pack = (bits: Uint8Array) => btoa(String.fromCharCode(...bits));
+function unpack(text: string) {
+  const bits = new Uint8Array(Math.ceil((MW * MH) / 8));
+  try {
+    const raw = atob(text);
+    if (raw.length === bits.length)
+      for (let i = 0; i < raw.length; i++) bits[i] = raw.charCodeAt(i);
+  } catch {
+    // Starts with nothing uncovered.
+  }
+  return bits;
+}
+
 interface Bit {
   x: number;
   y: number;
@@ -173,8 +193,11 @@ interface Prop {
 export interface Room {
   id: string;
   name: string;
-  col: number;
-  row: number;
+  /** Its box, as shares of the map. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
   seen: boolean;
   run: boolean;
   here: boolean;
@@ -292,6 +315,9 @@ export class Game {
   private cracks = new Map<number, number>();
   private boss!: Conflict;
   private core!: Place;
+  private known = new Uint8Array(0);
+  /** The last room there was a banner for, and when it was left. */
+  private left?: { place: Place; at: number };
   private w = 0;
   private h = 0;
 
@@ -354,7 +380,7 @@ export class Game {
     name: string,
     events: Events,
     save?: Partial<Save>,
-    seed = Math.floor(Math.random() * 1e6)
+    seed?: number
   ) {
     this.canvas = canvas;
     this.events = events;
@@ -364,7 +390,9 @@ export class Game {
     this.g = context(canvas);
     this.pen = new Pen(this.g);
     this.art = loadSprites();
-    this.build(seed);
+    if (seed !== undefined) this.save.seed = seed;
+    this.known = unpack(this.save.known);
+    this.build(this.save.seed);
     this.resize();
     this.snap();
   }
@@ -403,10 +431,10 @@ export class Game {
         this.props.push({ kind: thing.kind, x, y, region, done: false });
     }
     world.places.forEach((place, n) => {
-      if (place.filler) return;
+      if (place.hall) return;
       const region = this.region(place.id);
       const x = place.machine * T;
-      const y = (place.y + 14) * T;
+      const y = place.floor * T;
       this.machines.push({
         place,
         region,
@@ -416,9 +444,9 @@ export class Game {
         count: region.id === 'core' && this.save.merged ? 1 : 0,
         cooldown: 0,
         // On the side of the room's other half, past anything on show.
-        pad: x + (place.machine - place.x > ROOM_W ? -144 : 144),
+        pad: x + place.wide * 144,
       });
-      this.hang(region.signs[0], region, x, (place.y + 2) * T + 22);
+      this.hang(region.signs[0], region, x, (place.floor - 12) * T + 22);
       const spots = pedestals.get(region.id) ?? [];
       const things = [
         ...(region.item
@@ -463,13 +491,11 @@ export class Game {
         machine.region.trophy && kind !== 'wins' ? [kind, 'wins'] : [kind];
       for (const each of kinds) this.enshrine(each, machine);
     }
-    this.core = world.places.find(
-      (place) => place.id === 'core' && !place.filler
-    ) as Place;
+    this.core = world.places.find(({ id }) => id === 'core') as Place;
     this.boss = new Conflict(
       (this.core.x + 1) * T,
-      (this.core.x + REGION_W - 1) * T,
-      (this.core.y + 14) * T
+      (this.core.x + this.core.w - 1) * T,
+      this.core.floor * T
     );
     if (this.save.merged) this.boss.state = 'done';
     this.spawn = { x: this.ex + camp.start, y: GROUND };
@@ -480,7 +506,9 @@ export class Game {
   private enshrine(kind: HallKind, machine: Machine) {
     const side = Math.sign(machine.pad - machine.x);
     const { y } = machine;
-    for (const off of [170, 196, 222, 248, -134, 274, 300]) {
+    for (const off of [
+      170, -134, -150, -170, 196, -196, 222, 248, -222, 274, 300,
+    ]) {
       const x = machine.x + side * off;
       const free = [-8, 8].every(
         (dx) =>
@@ -502,6 +530,11 @@ export class Game {
 
   private region(id: string) {
     return regionById.get(id) as Region;
+  }
+
+  /** The room at a tile, or the plain cave there. */
+  private regionAt(tx: number, ty: number) {
+    return this.region(placeAt(this.world, tx, ty)?.id ?? caveAt(ty));
   }
 
   /** Middle of the hole in the ground. */
@@ -586,8 +619,8 @@ export class Game {
     return (
       !place ||
       x0 < place.x * T ||
-      x1 > (place.x + REGION_W) * T ||
-      y1 > (place.y + 13) * T ||
+      x1 > (place.x + place.w) * T ||
+      y1 > (place.y + place.h - 2) * T ||
       (x1 > place.machine * T - 118 && x0 < place.machine * T + 118)
     );
   }
@@ -687,21 +720,25 @@ export class Game {
     tour.x += dx;
     tour.y = Math.max(
       GROUND - this.h * 0.2,
-      Math.min(
-        (SKY + (this.place?.hall ? DEEP : ROWS) * REGION_H) * T - this.h * 0.4,
-        tour.y + dy
-      )
+      Math.min((SKY + ROWS * REGION_H) * T - this.h * 0.4, tour.y + dy)
     );
     if (guided && this.led) {
       // Passes every job's machine on the way down.
-      const row = (tour.y - GROUND) / (REGION_H * T) - 0.5;
-      const stop = (n: number) =>
-        n < 0
-          ? this.ex + 40
-          : this.world.places[Math.min(ROWS - 1, n) * 3 + 1].machine * T;
-      const from = Math.floor(row);
-      const u = Math.max(0, Math.min(1, (row - from - 0.25) * 2));
-      tour.x = stop(from) + (stop(from + 1) - stop(from)) * u * u * (3 - 2 * u);
+      const stops = [
+        { x: this.ex + 40, y: GROUND - 60 },
+        ...strata.map(([id]) => {
+          const { x, y } = this.machines.find(
+            ({ region }) => region.id === id
+          ) as Machine;
+          return { x, y: y - 70 };
+        }),
+      ];
+      const next = stops.findIndex(({ y }) => y > tour.y);
+      const b = stops[next < 0 ? stops.length - 1 : next];
+      const a = stops[Math.max(0, next < 0 ? stops.length - 1 : next - 1)];
+      const u = b === a ? 0 : (tour.y - a.y) / (b.y - a.y);
+      const v = Math.max(0, Math.min(1, (u - 0.25) * 2));
+      tour.x = a.x + (b.x - a.x) * v * v * (3 - 2 * v);
     }
   }
 
@@ -835,53 +872,78 @@ export class Game {
     }
   }
 
-  /** Every room, row by row, and where the hero is as a share of the map. */
+  /** How many rows of tiles the map shows: down to just under the last room. */
+  private get mapRows() {
+    return this.core.y + this.core.h + 4 - (SKY - 6);
+  }
+
+  /** Every room, and where the hero is, as shares of the map. */
   map() {
-    const rooms = this.world.places.flatMap((place, i): Room[] =>
-      place.filler
-        ? []
-        : [
-            {
-              id: place.id,
-              name: this.region(place.id).name,
-              col: i % 3,
-              row: Math.floor(i / 3),
-              seen: this.save.seen.includes(place.id),
-              run:
-                place.id === 'core'
-                  ? this.save.merged
-                  : this.save.run.includes(place.id),
-              here: this.place === place,
-            },
-          ]
-    );
+    const high = this.mapRows * T;
+    const top = GROUND - 6 * T;
+    const wide = MAP_W * T;
     return {
-      rooms,
+      ratio: wide / high,
+      rooms: this.world.places
+        .filter(({ hall }) => !hall)
+        .map((place): Room => ({
+          id: place.id,
+          name: this.region(place.id).name,
+          x: (place.x * T) / wide,
+          y: (place.y * T - top) / high,
+          w: (place.w * T) / wide,
+          h: (place.h * T) / high,
+          seen: this.save.seen.includes(place.id),
+          run:
+            place.id === 'core'
+              ? this.save.merged
+              : this.save.run.includes(place.id),
+          here: this.place === place,
+        })),
       hall: this.place?.hall,
-      x: this.me.x / (MAP_W * T),
-      y: (this.me.y - 8 - GROUND) / (ROWS * REGION_H * T),
+      home: this.ex / wide,
+      ground: (GROUND - top) / high,
+      x: this.me.x / wide,
+      y: (this.me.y - 8 - top) / high,
     };
   }
 
-  /** One room as it is right now, four pixels to a tile. */
-  drawRoom(canvas: HTMLCanvasElement, id: string) {
-    const place = this.world.places.find((p) => p.id === id && !p.filler);
-    if (!place) return;
-    const region = this.region(id);
+  /** Paints the whole cave: what is known in colour, the rest dimmed. */
+  drawMap(canvas: HTMLCanvasElement) {
+    const { world } = this;
     const size = 4;
-    canvas.width = REGION_W * size;
-    canvas.height = REGION_H * size;
+    const top = SKY - 6;
+    const rows = this.mapRows;
+    canvas.width = MAP_W * size;
+    canvas.height = rows * size;
     const pen = new Pen(context(canvas));
-    pen.rect(0, 0, canvas.width, canvas.height, region.back[3]);
-    const tileAt = (x: number, y: number) =>
-      this.world.tiles[at(place.x + x, place.y + y)];
-    for (let y = 0; y < REGION_H; y++)
-      for (let x = 0; x < REGION_W; x++) {
-        const tile = tileAt(x, y);
+    pen.rect(0, 0, canvas.width, canvas.height, '#17131f');
+    pen.rect(0, 0, canvas.width, 6 * size, '#5a4a8c');
+    pen.rect(0, 3 * size, canvas.width, 3 * size, '#c46c8e');
+    const has = (x: number, y: number) => {
+      const i = (y >> 1) * MW + (x >> 1);
+      return (this.known[i >> 3] >> (i & 7)) & 1;
+    };
+    for (let y = SKY; y < top + rows; y++)
+      for (let x = 0; x < MAP_W; x++) {
+        const i = at(x, y);
+        const tile = world.tiles[i];
+        const part = world.owner[i];
+        const place = part
+          ? world.places[world.parts[part - 1].place]
+          : undefined;
+        const seen = place ? this.save.seen.includes(place.id) : has(x, y);
         const px = x * size;
-        const py = y * size;
-        if (isSolid(tile)) {
-          const open = y > 0 && !isSolid(tileAt(x, y - 1));
+        const py = (y - top) * size;
+        const solid = isSolid(tile);
+        if (!seen) {
+          if (!solid)
+            pen.rect(px, py, size, size, place ? '#4b4757' : '#292433');
+          else if (place) pen.rect(px, py, size, size, '#353141');
+          continue;
+        }
+        const region = this.region(place?.id ?? caveAt(y));
+        if (solid) {
           pen.rect(
             px,
             py,
@@ -889,36 +951,56 @@ export class Game {
             size,
             region.rock[(x * 7 + y * 3) % 5 ? 1 : 2]
           );
-          if (open) pen.rect(px, py, size, 1, region.edge[0]);
+          if (y > SKY && !isSolid(world.tiles[at(x, y - 1)]))
+            pen.rect(px, py, size, 1, region.edge[0]);
           if (tile === Tile.ore) pen.rect(px + 1, py + 1, 2, 2, '#5ec26a');
-        } else if (tile === Tile.ledge)
-          pen.rect(px, py, size, 2, region.platform[1]);
+          continue;
+        }
+        pen.rect(px, py, size, size, region.back[4]);
+        if (tile === Tile.ledge) pen.rect(px, py, size, 2, region.platform[1]);
         else if (tile === Tile.ladder) {
-          pen.rect(px, py, size, size, '#8a5a34');
-          pen.rect(px + 1, py + 1, 2, 3, region.back[2]);
+          pen.rect(px, py, size, size, '#a9713f');
+          pen.rect(px + 1, py + 1, 2, 2, region.back[2]);
         } else if (tile === Tile.spikes)
           pen.rect(px + 1, py + 1, 2, 3, '#d7dbe6');
         else if (tile === Tile.liquid) pen.rect(px, py + 1, size, 3, '#f0662e');
       }
-    for (const run of this.world.runs)
-      if (run.region === id)
+    pen.rect(0, 6 * size, canvas.width, 2, '#6fae4a');
+    for (const run of world.runs)
+      if (this.save.seen.includes(run.region))
         pen.rect(
-          (run.x - place.x) * size,
-          (run.y - place.y) * size,
+          run.x * size,
+          (run.y - top) * size,
           run.length * size,
           2,
-          region.platform[0]
+          this.region(run.region).platform[0]
         );
-    const mx = (place.machine - place.x) * size;
-    pen.box(
-      mx - 9,
-      14 * size - 20,
-      18,
-      20,
-      region.cloth[0],
-      inks.k,
-      region.glow
-    );
+    for (const { x, y, region, pad } of this.machines) {
+      if (!this.save.seen.includes(region.id)) continue;
+      const mx = (x / T) * size;
+      const my = (y / T - top) * size;
+      pen.box(mx - 10, my - 22, 20, 22, region.cloth[0], inks.k, region.glow);
+      pen.rect((pad / T) * size - 4, my - 2, 8, 2, '#8fffe0');
+    }
+  }
+
+  /** Uncovers the cave around the hero. */
+  private look() {
+    const cx = Math.floor(this.me.x / T / 2);
+    const cy = Math.floor((this.me.y - 8) / T / 2);
+    let fresh = false;
+    for (let dy = -4; dy <= 4; dy++)
+      for (let dx = -6; dx <= 6; dx++) {
+        const x = cx + dx;
+        const y = cy + dy;
+        if ((dx / 6) ** 2 + (dy / 4) ** 2 > 1.1) continue;
+        if (x < 0 || y < 0 || x >= MW || y >= MH) continue;
+        const i = y * MW + x;
+        if ((this.known[i >> 3] >> (i & 7)) & 1) continue;
+        this.known[i >> 3] |= 1 << (i & 7);
+        fresh = true;
+      }
+    if (fresh) this.save.known = pack(this.known);
   }
 
   private snap() {
@@ -1008,9 +1090,8 @@ export class Game {
     if (!isSolid(tile)) return false;
     const cx = tx * T + T / 2;
     const cy = ty * T + T / 2;
-    const place = placeAt(this.world, tx, ty);
-    const region = place && this.region(place.id);
-    if (tile === Tile.bedrock || !region) {
+    const region = this.regionAt(tx, ty);
+    if (tile === Tile.bedrock) {
       this.sound.clink();
       this.burst(cx, cy, 3, ['#fff4dc']);
       return true;
@@ -1106,11 +1187,9 @@ export class Game {
     if (this.note && ++this.note.t > 170) this.note = undefined;
 
     const place = placeAt(this.world, me.x / T, me.y / T - 0.5);
-    const deep =
-      place &&
-      me.y - TALL > (place.y + 1) * T &&
-      me.y < (place.y + REGION_H) * T;
-    if (place !== this.place && (deep || !place)) this.enter(place);
+    if (place !== this.place) this.enter(place);
+    if (this.ticks % 12 === 0) this.look();
+    if (this.ticks % 600 === 0) this.events.save(this.save);
     const region = this.region(this.place?.id ?? 'mai-swe');
     if (this.place && region.quakes) {
       const u = this.ticks % 900;
@@ -1119,10 +1198,11 @@ export class Game {
         if (u % 9 === 0) this.quake();
       }
     }
-    const eye = this.tour
-      ? placeAt(this.world, this.tour.x / T, this.tour.y / T)
-      : this.place;
-    const dark: Rgb = eye ? this.region(eye.id).dark : [0.8, 0.75, 0.8];
+    const eye = this.tour ?? { x: me.x, y: me.y - 8 };
+    const dark: Rgb =
+      eye.y < GROUND
+        ? [0.8, 0.75, 0.8]
+        : this.regionAt(eye.x / T, eye.y / T).dark;
     for (let i = 0; i < 3; i++)
       this.ambient[i] += (dark[i] - this.ambient[i]) * 0.04;
 
@@ -1148,21 +1228,37 @@ export class Game {
     const y = tour
       ? tour.y - h / 2
       : focus.y - h * (share + (0.56 - share) * deep);
+    const left = Math.max(0, Math.min(MAP_W * T - w, x));
+    // A hall is all there is while in it.
+    const hall =
+      this.place?.hall ??
+      (me.y > this.under
+        ? placeAt(this.world, me.x / T, me.y / T - 0.5)?.hall
+        : undefined);
+    const place = hall && this.world.places.find((p) => p.hall === hall);
+    if (place) {
+      const top = place.y * T;
+      const spare = place.h * T - h;
+      return {
+        x: left,
+        y:
+          top + (spare < 0 ? spare / 2 : Math.max(0, Math.min(spare, y - top))),
+      };
+    }
     return {
-      x: Math.max(0, Math.min(MAP_W * T - w, x)),
-      y: Math.min(
-        (SKY +
-          (this.place?.hall || me.y > this.under ? DEEP : ROWS) * REGION_H) *
-          T -
-          h * 0.9,
-        y
-      ),
+      x: left,
+      y: Math.min((SKY + ROWS * REGION_H) * T - h * 0.9, y),
     };
   }
 
   private enter(place?: Place) {
+    if (this.place) this.left = { place: this.place, at: this.ticks };
     this.place = place;
-    if (!place) return;
+    if (!place) return this.boss.sleep();
+    if (place.id === 'core') this.boss.wake();
+    else this.boss.sleep();
+    // Only stepped out for a moment.
+    if (this.left?.place === place && this.ticks - this.left.at < 900) return;
     const region = this.region(place.id);
     this.banner = {
       title: region.name,
@@ -1171,13 +1267,11 @@ export class Game {
       t: 0,
     };
     this.sound.banner();
-    if (place.hall) return this.boss.sleep();
+    if (place.hall) return;
     if (!this.save.seen.includes(region.id)) {
       this.save.seen.push(region.id);
       this.earn(2);
     }
-    if (region.id === 'core') this.boss.wake();
-    else this.boss.sleep();
   }
 
   private quake() {
@@ -1371,7 +1465,7 @@ export class Game {
         region &&
         me.hurt === 0 &&
         this.place &&
-        Math.abs(me.y - (this.place.y + 14) * T) < 2 &&
+        Math.abs(me.y % T) < 2 &&
         this.tile(me.x, me.y - 2) === Tile.air
       )
         this.spawn = { x: me.x, y: me.y };
@@ -1703,8 +1797,8 @@ export class Game {
       )
         f.t++;
       else {
-        const place = placeAt(this.world, f.x / T, f.y / T - 0.5);
-        const gravity = 0.25 * ((place && this.region(place.id).gravity) ?? 1);
+        const { gravity: pull = 1 } = this.regionAt(f.x / T, f.y / T - 0.5);
+        const gravity = 0.25 * pull;
         if (stepFoe(f, this.ground, me.x, me.y, gravity)) {
           f.dead = true;
           this.explode(f.x, f.y);
@@ -2286,22 +2380,22 @@ export class Game {
             ? ''
             : 'C';
       const label = talk;
-      const kw = key ? 12 : 0;
+      const kw = key ? 13 : 0;
       const lw = label ? pen.width(label) : 0;
       const left = Math.max(4, Math.min(w - kw - lw - 8, px - (kw + lw) / 2));
       if (key) {
         const press = Math.floor(this.ticks / 24) % 2;
         pen.box(
           left,
-          py - 38 + press,
-          10,
-          11 - press,
+          py - 40 + press,
+          11,
+          14 - press,
           '#fff4dc',
           inks.k,
           '#ffffff',
           '#c8b89a'
         );
-        pen.text(key, left + 5, py - 37 + press, inks.k, { align: 'center' });
+        pen.text(key, left + 5.5, py - 39 + press, inks.k, { align: 'center' });
       }
       if (label)
         pen.text(label, left + kw + 2, py - 38, '#fff4dc', {

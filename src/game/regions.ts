@@ -6,24 +6,41 @@
 import { hash } from './pix.ts';
 import { axum, basket, owl, quasi, shopify, wary } from './machines.ts';
 import {
-  K,
   CREAM,
-  scroll,
-  blink,
-  running,
-  moved,
-  inside,
-  hatch,
-  lever,
+  K,
+  art,
   belt,
+  blink,
+  crate,
+  hatch,
+  inside,
+  lever,
+  monitor,
+  moved,
+  running,
+  scroll,
   shelf,
   windowGrid,
-  crate,
-  monitor,
 } from './parts.ts';
 import type { Region } from './types.ts';
 
 const cave = ['#1c1426', '#261a30', '#2e2038', '#37283f', '#45324b'];
+
+const basketball = art(18, 18, 9, 9, (p) => {
+  p.disc(9, 9, 9, K);
+  for (let y = -8; y < 8; y++)
+    for (let x = -8; x < 8; x++) {
+      const [a, b] = [x + 0.5, y + 0.5];
+      if (a * a + b * b > 62) continue;
+      const seam =
+        x === 0 ||
+        y === 0 ||
+        Math.abs(Math.hypot(Math.abs(a) - 10.5, b) - 6.4) < 0.55;
+      const light = a + b;
+      const skin = light < -5 ? '#ffb46a' : light > 5 ? '#c85a20' : '#f07f2e';
+      p.rect(9 + x, 9 + y, 1, 1, seam ? '#7a3018' : skin);
+    }
+});
 
 export const regions: readonly Region[] = [
   {
@@ -624,36 +641,13 @@ export const regions: readonly Region[] = [
       }
       const through = shot >= 0.44 && shot < 0.66;
       const ball = () => {
-        const angle = x / 9 + s.beat * 0.4;
-        const cos = Math.cos(angle);
-        const sin = Math.sin(angle);
-        p.disc(x, y, 9, K);
-        for (let dy = -8; dy < 8; dy++)
-          for (let dx = -8; dx < 8; dx++) {
-            const a = dx + 0.5;
-            const b = dy + 0.5;
-            if (a * a + b * b > 62) continue;
-            const u = a * cos + b * sin;
-            const v = b * cos - a * sin;
-            const seam =
-              Math.abs(u) < 0.6 ||
-              Math.abs(v) < 0.6 ||
-              Math.abs(Math.hypot(Math.abs(u) - 10.5, v) - 6.2) < 0.6;
-            const light = a + b;
-            p.rect(
-              x + dx,
-              y + dy,
-              1,
-              1,
-              seam
-                ? '#6a2a18'
-                : light < -5
-                  ? '#ffb46a'
-                  : light > 5
-                    ? '#c85a20'
-                    : '#f07f2e'
-            );
-          }
+        // Squashed a little where it touches the ground.
+        const flat = shot < 0 ? Math.max(0, 1 - bounce * 5) * 0.16 : 0;
+        p.g.save();
+        p.g.translate(x, p.snap(y + flat * 9));
+        p.g.scale(1 + flat, 1 - flat);
+        basketball(p, 0, 0, x / 9 + s.beat * 1.4);
+        p.g.restore();
       };
       if (x < -34)
         p.ellipse(

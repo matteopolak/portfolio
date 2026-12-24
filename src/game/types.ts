@@ -67,7 +67,7 @@ export interface MachineState {
 
 export interface Region {
   id: string;
-  kind: 'job' | 'project' | 'win' | 'core' | 'hall';
+  kind: 'job' | 'project' | 'win' | 'core' | 'hall' | 'cave';
   /** On the banner. */
   name: string;
   line: string;
