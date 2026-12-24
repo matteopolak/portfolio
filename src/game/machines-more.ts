@@ -826,13 +826,12 @@ export function nameIndex(p: Pen, s: MachineState) {
     p.rect(-37, y + 11, 74, 1, '#e08a80');
     p.text(word.toLowerCase(), -33, y + 1, '#4a3a4a');
     if (u > 0.68) {
-      p.box(-14, y + 14, 46, 14, CREAM, free ? '#2f9a4a' : '#c83a34');
-      p.text(free ? 'free' : 'taken', 9, y + 15, free ? '#2f9a4a' : '#c83a34', {
-        align: 'center',
-      });
+      p.rect(-14, y + 12, 46, 12, free ? '#2f9a4a' : '#c83a34');
+      p.text(free ? 'free' : 'taken', 9, y + 11, CREAM, { align: 'center' });
     }
   });
-  const sy = -68 + down * 22;
+  // Its face ends where the mark is.
+  const sy = -68 + down * 36;
   p.rect(6, -68, 6, sy + 58, '#8d93a6');
   p.rect(6, -68, 2, sy + 58, '#d7dbe6');
   p.box(-15, sy - 12, 48, 8, free ? '#2f9a4a' : '#c83a34', K, '#ffffff');

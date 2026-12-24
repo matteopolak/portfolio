@@ -53,21 +53,24 @@ export const judge: Rules = {
     const say = (pass: boolean) => {
       said = pass ? 1 : -1;
       gone = 1;
-      s.sound.dig();
-      if (pass === sum.right) s.good(PW / 2 + said * 60, 60);
-      else s.bad(PW / 2 + said * 60, 60, sum.right ? 'was right' : 'was wrong');
     };
     return {
       step({ hit, click, mouse }) {
         slide = Math.min(1, slide + 0.07);
         if (gone) {
-          if (++gone > 24) next();
+          gone++;
+          if (gone === 7 && said) {
+            s.sound.dig();
+            if (said > 0 === sum.right) s.good(PW / 2, 32);
+            else s.bad(PW / 2, 32, sum.right ? 'was right' : 'was wrong');
+          }
+          if (gone > 30) next();
           return;
         }
         if (++time > limit()) {
           said = 0;
           gone = 1;
-          return s.bad(PW / 2, 60, 'too slow');
+          return s.bad(PW / 2, 32, 'too slow');
         }
         if (slide < 0.7) return;
         if (hit.has('left') || (click && mouse && mouse.x < PW / 2)) say(false);
@@ -86,39 +89,33 @@ export const judge: Rules = {
             2,
             '#8d93a6'
           );
-        const out = gone ? ease((gone - 9) / 15) : 0;
-        const x = -80 + ease(slide) * (PW / 2 + 80) + out * said * 190;
-        paper(p, x - 58, 50, 116, 46);
-        p.text('answer', x - 52, 52, '#a89a90');
-        p.head(sum.text, x, 70, '#3a2a3a', { align: 'center' });
-        if (gone > 5 && said) {
-          const ok = said > 0;
-          p.box(x + 14, 78, 38, 14, CREAM, ok ? '#2f9a4a' : '#c83a34');
-          p.text(ok ? 'pass' : 'fail', x + 33, 79, ok ? '#2f9a4a' : '#c83a34', {
+        // Down by tick 7, up again from 11, and only then the paper leaves.
+        const out = ease((gone - 16) / 14);
+        const x = -80 + ease(slide) * (PW / 2 + 80) + out * (said || 1) * 190;
+        paper(p, x - 60, 38, 120, 60);
+        p.text('answer', x - 54, 40, '#a89a90');
+        p.head(sum.text, x, 58, '#3a2a3a', { align: 'center' });
+        const cs = (way: number) => (way < 0 ? '#c83a34' : '#2f9a4a');
+        const MARK = 34;
+        if (gone >= 7 && said) {
+          const mx = x + said * MARK;
+          p.rect(mx - 18, 79, 36, 15, cs(said));
+          p.text(said < 0 ? 'fail' : 'pass', mx, 80, CREAM, {
             align: 'center',
           });
         }
-        // Two stamps wait at the sides.
+        // Two stamps wait at the sides and come down exactly on their mark.
         for (const way of [-1, 1]) {
           const down =
-            gone && said === way
-              ? Math.sin(Math.min(1, gone / 10) * Math.PI)
-              : 0;
-          const sx = PW / 2 + way * 92 - way * down * 62;
-          const sy = 26 + down * 26;
-          p.rect(sx - 4, sy - 40, 8, 40, '#8d93a6');
+            gone && said === way ? ease(gone / 7) - ease((gone - 11) / 8) : 0;
+          const sx = PW / 2 + way * (96 - down * (96 - MARK));
+          const sy = 26 + down * 47;
+          p.rect(sx - 4, -10, 8, sy + 10, '#8d93a6');
+          p.rect(sx - 4, -10, 2, sy + 10, '#d7dbe6');
           p.disc(sx, sy, 9, K);
-          p.disc(sx, sy, 8, way < 0 ? '#c83a34' : '#2f9a4a');
-          p.box(
-            sx - 18,
-            sy + 6,
-            36,
-            13,
-            way < 0 ? '#c83a34' : '#2f9a4a',
-            K,
-            '#ffffff'
-          );
-          p.text(way < 0 ? '← fail' : 'pass →', sx, sy + 6, CREAM, {
+          p.disc(sx, sy, 8, cs(way));
+          p.box(sx - 19, sy + 5, 38, 16, cs(way), K, '#ffffff');
+          p.text(way < 0 ? '← fail' : 'pass →', sx, sy + 7, CREAM, {
             align: 'center',
           });
         }
