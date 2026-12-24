@@ -107,16 +107,10 @@ export class Surface {
       scale,
       outline: '#17111f',
     });
-    const words = [
-      'Software engineer.',
-      'Everything I have built is down there.',
-    ];
-    (w >= 330 ? [words.join(' ')] : words).forEach((line, i) =>
-      p.text(line, tx, ty + scale * 10 + 11 + i * 13, '#fff4dc', {
-        align: 'center',
-        outline: '#3b2350',
-      })
-    );
+    p.text('Software engineer', tx, ty + scale * 10 + 11, '#fff4dc', {
+      align: 'center',
+      outline: '#3b2350',
+    });
   }
 
   /** The camp itself, in world space with the entrance at 0 and the ground at 0. */
