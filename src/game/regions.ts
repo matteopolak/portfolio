@@ -35,6 +35,35 @@ const blink = (t: number, hz = 1) => Math.floor(t * hz * 2) % 2 === 0;
 /** 0 to 1 while a machine that takes `seconds` is running, else -1. */
 const running = (s: MachineState, seconds: number) =>
   s.run < seconds ? s.run / seconds : -1;
+/**
+ * How far things have moved: `rate` pixels a second, and while the machine runs
+ * `laps` whole laps of `lap` pixels on top, so nothing jumps when it slows down.
+ */
+const moved = (s: MachineState, rate: number, lap: number, laps = 2) =>
+  s.t * rate + (Math.min(s.run, 6) / 6) * lap * laps;
+/** Draws inside a box only: things slide in and out from behind its edges. */
+function inside(
+  p: Pen,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  draw: () => void
+) {
+  p.g.save();
+  p.g.beginPath();
+  p.g.rect(x, y, w, h);
+  p.g.clip();
+  draw();
+  p.g.restore();
+}
+/** The box a belt comes out of or runs into. */
+function hatch(p: Pen, x: number, top: number, c: string, light: string) {
+  p.box(x - 9, top, 18, -top, c, K, light);
+  p.rect(x - 5, top + 5, 10, 2, K);
+  p.rect(x - 5, top + 9, 10, 2, K);
+  p.rect(x - 8, -5, 16, 4, 'rgba(23,17,31,0.35)');
+}
 /** The lever that shows a machine can be hit. */
 function lever(p: Pen, x: number, s: MachineState) {
   p.box(x - 5, -8, 10, 8, '#5a5468', K, '#8d93a6');
@@ -157,18 +186,21 @@ export const regions: readonly Region[] = [
     // The eval line: answers roll past a judge that stamps them.
     machine(p, s) {
       belt(p, -100, -30, 200, s.t);
-      for (let i = 0; i < 6; i++) {
-        const x = -96 + ((i * 34 + s.t * 24) % 190);
-        const judged = x > -4;
-        const ok =
-          hash(Math.floor((i * 34 + s.t * 24) / 190), i, 3) >
-          (s.run < 6 ? 0.02 : 0.3);
-        p.box(x - 7, -46, 15, 16, CREAM, K);
-        p.rect(x - 4, -42, 9, 1, '#8d93a6');
-        p.rect(x - 4, -39, 7, 1, '#8d93a6');
-        if (judged)
-          p.text(ok ? 'ok' : 'x', x - 4, -41, ok ? '#2e7d4f' : '#e23d3d');
-      }
+      const gone = moved(s, 24, 216);
+      inside(p, -100, -60, 200, 60, () => {
+        for (let i = 0; i < 6; i++) {
+          const far = i * 36 + gone;
+          const x = -108 + (far % 216);
+          const ok = hash(Math.floor(far / 216), i, 3) > 0.25;
+          p.box(x - 7, -46, 15, 16, CREAM, K);
+          p.rect(x - 4, -42, 9, 1, '#8d93a6');
+          p.rect(x - 4, -39, 7, 1, '#8d93a6');
+          if (x > -4)
+            p.text(ok ? 'ok' : 'x', x - 4, -41, ok ? '#2e7d4f' : '#e23d3d');
+        }
+      });
+      hatch(p, -104, -54, '#5d7699', '#b9cbdc');
+      hatch(p, 104, -54, '#5d7699', '#b9cbdc');
       p.box(-26, -112, 52, 54, '#5d7699', K, '#b9cbdc', '#44587a');
       p.rect(-18, -104, 36, 20, '#122');
       p.rect(-11, -98, 6, 7, '#7ad3e8');
@@ -403,7 +435,9 @@ export const regions: readonly Region[] = [
       );
       p.box(6, -116, 12, 12, '#e23d3d', K, '#ff8a80');
       p.cable(12, -112, -40, -66, 4, '#e23d3d');
-      const off = (s.t * (t >= 0 ? 40 : 14)) % 60;
+      const gone = moved(s, 14, 240, 1);
+      const off = gone % 60;
+      const cell = Math.floor(gone / 60);
       p.g.save();
       p.g.beginPath();
       p.g.rect(-84, -56, 168, 18);
@@ -411,7 +445,7 @@ export const regions: readonly Region[] = [
       p.rect(-84, -44, 46, 5, CREAM);
       for (let i = -1; i < 3; i++)
         p.text(
-          ['#run', 'main()', 'using', '::'][(i + 4) % 4],
+          ['#run', 'main()', 'using', '::'][(((i - cell) % 4) + 4) % 4],
           -84 + i * 60 + off,
           -54,
           '#ffd98a'
@@ -495,10 +529,10 @@ export const regions: readonly Region[] = [
     // Boxes in, a scanner that counts them, and the number on the board.
     machine(p, s) {
       belt(p, -104, -32, 208, s.t * 1.4);
-      const speed = s.run < 6 ? 60 : 34;
-      for (let i = 0; i < 6; i++) {
-        const x = -112 + ((i * 38 + s.t * speed) % 228);
-        if (x < 90)
+      const gone = moved(s, 34, 228);
+      inside(p, -100, -60, 200, 60, () => {
+        for (let i = 0; i < 6; i++) {
+          const x = -118 + ((i * 38 + gone) % 228);
           crate(
             p,
             x,
@@ -506,8 +540,12 @@ export const regions: readonly Region[] = [
             14 + (i % 3) * 2,
             ['#b57a42', '#c98f52', '#a56a38'][i % 3]
           );
-        if (x > 8 && x < 90) p.rect(x + 3, -41, 6, 5, '#5ec26a');
-      }
+          // Counted while it is behind the second post.
+          if (x > 33) p.rect(x + 3, -41, 6, 5, '#5ec26a');
+        }
+      });
+      hatch(p, -104, -56, '#4a6b52', '#7fae8a');
+      hatch(p, 104, -56, '#4a6b52', '#7fae8a');
       p.box(-16, -96, 12, 64, '#4a6b52', K, '#7fae8a');
       p.box(36, -96, 12, 64, '#4a6b52', K, '#7fae8a');
       p.box(-20, -112, 72, 20, '#2e7d4f', K, '#5ec26a', '#1f5a38');
@@ -519,20 +557,10 @@ export const regions: readonly Region[] = [
         '#c8ffce',
         { align: 'center' }
       );
-      p.box(62, -76, 34, 34, CREAM, K);
-      p.text('PO', 79, -72, '#2e7d4f', { align: 'center' });
+      p.box(56, -92, 34, 34, CREAM, K);
+      p.text('PO', 73, -88, '#2e7d4f', { align: 'center' });
       for (let i = 0; i < 4; i++)
-        p.rect(66, -60 + i * 4, i === 3 ? 14 : 26, 1, '#8d93a6');
-      p.poly(
-        [
-          [84, -14],
-          [110, -14],
-          [110, 0],
-          [84, 0],
-        ],
-        '#c0702c'
-      );
-      p.rect(86, -20, 22, 6, '#94643a');
+        p.rect(60, -76 + i * 4, i === 3 ? 14 : 26, 1, '#8d93a6');
       lever(p, -74, s);
     },
     output: { glyphs: ['+12', '+30', 'SKU'], color: '#9adf8a' },
@@ -949,43 +977,67 @@ export const regions: readonly Region[] = [
         );
       }
     },
-    // The broker: one queue in, every subscriber gets a copy.
+    // The broker: one queue in, every subscriber gets a copy. Mail rides inside
+    // the pipes, and only ever starts or ends behind a box or the hub.
     machine(p, s) {
-      const fast = s.run < 6 ? 4 : 1;
-      p.rect(-104, -66, 70, 12, '#2f7078');
-      p.rect(-104, -64, 70, 2, '#8fcabc');
-      for (let i = 0; i < 3; i++) {
-        const y = -96 + i * 32;
-        p.rect(34, y, 60, 10, '#2f7078');
-        p.rect(34, y + 2, 60, 2, '#8fcabc');
-        p.box(88, y - 6, 18, 22, '#1c4a58', K, '#4a9090');
-        p.rect(
-          92,
-          y - 1,
-          10,
-          3,
-          blink(s.t + i * 0.3, 2) ? '#8fffe0' : '#0b1c24'
-        );
+      // Whole laps extra while it runs fast, so nothing jumps when it slows.
+      const lap = (s.t / 3 + Math.min(s.run, 6)) % 1;
+      const pipe = (x: number, y: number, w: number) => {
+        p.rect(x, y - 8, w, 16, K);
+        p.rect(x, y - 7, w, 14, '#2f7078');
+        p.rect(x, y - 5, w, 10, '#123a46');
+      };
+      const glass = (x: number, y: number, w: number) => {
+        p.rect(x, y - 5, w, 1, 'rgba(200,255,240,0.55)');
+        p.rect(x, y - 3, w, 1, 'rgba(200,255,240,0.2)');
+        for (const at of [0.3, 0.72]) {
+          p.box(
+            x + Math.round(w * at) - 2,
+            y - 9,
+            5,
+            18,
+            '#4a9090',
+            K,
+            '#8fcabc'
+          );
+        }
+      };
+      const mail = (x: number, y: number) => {
+        const l = Math.round(x) - 6;
+        p.rect(l, y - 4, 12, 8, K);
+        p.rect(l + 1, y - 3, 10, 6, CREAM);
+        p.line(l + 1, y - 3, l + 5, y, '#c0a894');
+        p.line(l + 10, y - 3, l + 6, y, '#c0a894');
+        p.rect(l + 5, y - 1, 2, 2, '#e23d3d');
+      };
+      const rows = [-90, -60, -30];
+      pipe(-98, -60, 98);
+      for (let k = 0; k < 3; k++) mail(-98 + ((k + lap) / 3) * 98, -60);
+      glass(-94, -60, 56);
+      p.rect(95, -96, 6, 96, K);
+      p.rect(96, -96, 4, 96, '#4a9090');
+      for (const y of rows) {
+        pipe(0, y, 98);
+        for (let k = 0; k < 3; k++) mail(((k + lap) / 3) * 98, y);
+        glass(34, y, 56);
+        const got = lap < 0.35;
+        p.box(87, y - 12, 23, 24, '#1c4a58', K, '#4a9090', '#0f3038');
+        p.rect(87, y - 6, 2, 12, '#0b1c24');
+        p.rect(92, y - 7, 13, 4, got ? '#8fffe0' : '#0b1c24');
+        p.rect(92, y + 4, 13, 1, '#2f7078');
       }
-      for (let i = 0; i < 3; i++) {
-        const u = (i / 3 + s.t * 0.35 * fast) % 1;
-        p.box(-104 + u * 66, -65, 13, 10, CREAM, K);
-        p.line(-102 + u * 66, -63, -98 + u * 66, -60, '#e23d3d');
-        for (let k = 0; k < 3; k++)
-          if (k !== 1 || u > 0.2)
-            p.box(36 + u * 46, -97 + k * 32, 13, 10, CREAM, K);
-      }
+      // The outbox everything is posted from.
+      p.box(-111, -74, 24, 74, '#1c4a58', K, '#4a9090', '#0f3038');
+      p.rect(-107, -66, 16, 3, '#0b1c24');
+      p.box(-106, -40, 14, 10, CREAM, K);
+      p.line(-104, -38, -100, -35, '#c0a894');
+      p.line(-95, -38, -99, -35, '#c0a894');
       p.disc(0, -60, 40, K);
       p.disc(0, -60, 38, '#1f8a78');
       p.disc(0, -60, 31, '#0f3038');
       for (let i = 0; i < 8; i++) {
-        const a = s.t * fast + (i * Math.PI) / 4;
-        p.disc(
-          Math.cos(a) * 24,
-          -60 + Math.sin(a) * 24,
-          4,
-          i % 2 ? '#8fffe0' : '#1f8a78'
-        );
+        const a = ((lap + i) * Math.PI) / 4;
+        p.disc(Math.cos(a) * 24, -60 + Math.sin(a) * 24, 4, '#8fffe0');
       }
       p.disc(0, -60, 13, '#8fffe0');
       p.text('hub', 0, -64, '#0f3038', { align: 'center' });
@@ -1065,6 +1117,17 @@ export const regions: readonly Region[] = [
     machine(p, s) {
       const hot = s.run < 8;
       const u = hot ? 3 : 1;
+      const fall = moved(s, 16, 56);
+      ['let', 'fn', 'x*7', '{ }'].forEach((w, i) =>
+        p.text(
+          w,
+          -83 + ((i * 13) % 16) - 8,
+          -149 + ((i * 14 + fall) % 56),
+          '#ffe9c4',
+          { align: 'center' }
+        )
+      );
+      p.box(-106, -152, 46, 14, '#5a3448', K, '#c98f86');
       p.poly(
         [
           [-108, -112],
@@ -1075,13 +1138,21 @@ export const regions: readonly Region[] = [
         '#8a5a34'
       );
       p.rect(-108, -114, 50, 3, '#dba566');
-      ['let', 'fn', 'x*7', '{ }'].forEach((w, i) => {
-        const y = -140 + ((i * 14 + s.t * 16 * u) % 50);
-        if (y < -98)
-          p.text(w, -83 + ((i * 13) % 16) - 8, y, '#ffe9c4', {
-            align: 'center',
-          });
-      });
+      // The bits ride out from behind the compiler and into the bin.
+      belt(p, -60, -30, 164, s.t * u);
+      const gone = moved(s, 24, 176);
+      for (let i = 0; i < 11; i++) {
+        const x = -68 + ((i * 16 + gone) % 176);
+        const gold = x > 20 && hot;
+        p.text(
+          hash(i, 2) > 0.5 ? '1' : '0',
+          x,
+          -41,
+          gold ? '#ffc93d' : x > 20 ? '#c8b090' : '#d7dbe6',
+          gold ? { outline: '#8a4a10' } : {}
+        );
+      }
+      hatch(p, 109, -48, '#7c4a5c', '#c98f86');
       p.rect(-100, -26, 6, 26, '#3a1f33');
       p.rect(-68, -26, 6, 26, '#3a1f33');
       p.rect(-8, -32, 6, 32, '#5a3410');
@@ -1103,19 +1174,6 @@ export const regions: readonly Region[] = [
           4,
           blink(s.t + i * 0.2, 3) ? '#5ec26a' : '#2e4a34'
         );
-      belt(p, -60, -30, 164, s.t * u);
-      for (let i = 0; i < 11; i++) {
-        const x = -58 + ((i * 15 + s.t * 24 * u) % 158);
-        if (x > -8 && x < 44) continue;
-        const gold = x > 40 && hot;
-        p.text(
-          hash(i, 2) > 0.5 ? '1' : '0',
-          x,
-          -41,
-          gold ? '#ffc93d' : x > 40 ? '#c8b090' : '#d7dbe6',
-          gold ? { outline: '#8a4a10' } : {}
-        );
-      }
       p.box(-12, -94, 58, 62, '#d98a1f', K, '#ffe08a', '#8a4a10');
       p.text('-O2', 17, -88, K, { align: 'center' });
       p.box(-6, -72, 46, 14, K, K);
@@ -1128,13 +1186,13 @@ export const regions: readonly Region[] = [
           hot ? '#ffc93d' : '#5ec26a'
         );
       const puff = (s.t * u) % 1;
-      p.rect(10, -104, 14, 11, '#5a5468');
       p.disc(
         17,
-        -108 - puff * 18,
+        -99 - puff * 28,
         4 + puff * 5,
         `rgba(255,233,196,${(0.5 * (1 - puff)).toFixed(2)})`
       );
+      p.rect(10, -104, 14, 11, '#5a5468');
       lever(p, 60, s);
     },
     output: { glyphs: ['1', '0', '1', '1', '0'], color: '#ffc93d' },
@@ -1215,16 +1273,26 @@ export const regions: readonly Region[] = [
         ['""', false],
         ['[1,2]', true],
       ];
-      items.forEach(([v, ok], i) => {
-        const x = -110 + ((i * 42 + s.t * 24) % 214);
-        p.box(x - 16, -46, 32, 18, CREAM, K);
-        p.text(v, x, -42, K, { align: 'center' });
-        if (x > 6) {
+      const gone = moved(s, 24, 240);
+      inside(p, -100, -70, 200, 70, () =>
+        items.forEach(([v, ok], i) => {
+          const x = -120 + ((i * 48 + gone) % 240);
           const y = !ok && x > 44 ? -46 + (x - 44) * 1.5 : -46;
-          p.box(x - 14, y - 9, 28, 11, ok ? '#5ec26a' : '#e23d3d', K);
-          p.text(ok ? 'valid' : 'nope', x, y - 9, CREAM, { align: 'center' });
-        }
-      });
+          if (y > -16) return;
+          // The verdict slides up from behind the card.
+          if (x > 6) {
+            const up = y + 2 - Math.min(11, (x - 6) * 1.2);
+            p.box(x - 14, up, 28, 11, ok ? '#5ec26a' : '#e23d3d', K);
+            p.text(ok ? 'valid' : 'nope', x, up, CREAM, { align: 'center' });
+          }
+          p.box(x - 16, y, 32, 18, CREAM, K);
+          p.text(v, x, y + 4, K, { align: 'center' });
+        })
+      );
+      hatch(p, -104, -58, '#54585e', '#8b9094');
+      hatch(p, 104, -58, '#54585e', '#8b9094');
+      p.box(44, -20, 48, 20, '#7a2020', K, '#e23d3d');
+      p.text('nope', 68, -14, CREAM, { align: 'center' });
       const y = -96 + ((s.t * 50) % 64);
       p.rect(-22, y, 50, 1, '#ff5a5a');
       p.rect(-22, y + 1, 50, 1, 'rgba(255,90,90,0.4)');
@@ -1457,44 +1525,153 @@ export const regions: readonly Region[] = [
         lines: ['Borrows straight from', 'the request when it can'],
       },
     ],
-    scene(p, r) {
-      const flags = [
-        ['#c84a4a', '#f8f0dc'],
-        ['#4a8ac8', '#f0d060'],
-        ['#4aa070', '#f8f0dc'],
-        ['#a05ac0', '#f0d060'],
-        ['#e08a3c', '#2a2d54'],
-      ];
-      p.cable(0, 56, 640, 56, 0, '#8d93a6');
-      for (let x = 10; x < 640; x += 28) {
-        const [a, b] = flags[Math.floor(r() * 5)];
-        p.poly(
+    scene(p, r, mx) {
+      // One banner per format, each saying the same thing its own way.
+      type Line = readonly (readonly [string, string])[];
+      const banners: [
+        string,
+        string,
+        string,
+        'v' | 'tail' | 'teeth',
+        Line[],
+      ][] = [
+        [
+          'json',
+          '#c8963c',
+          '#2a2032',
+          'tail',
           [
-            [x, 57],
-            [x + 20, 57],
-            [x + 10, 82],
+            [['{', '#ffe08a']],
+            [
+              ['  "n"', '#8fd0ff'],
+              [': ', CREAM],
+              ['7', '#ff9a8a'],
+            ],
+            [['}', '#ffe08a']],
           ],
-          a
-        );
-        p.rect(x + 6, 62, 8, 4, b);
-      }
-      for (let x = 14; x < 640; x += 88) {
-        p.box(x, 118, 66, 70, '#2c3a6a', '#10122a', '#4a5c98');
-        p.box(x + 8, 126, 50, 30, '#7a90c0', '#10122a');
-        p.disc(x + 33, 142, 8, '#1a1c38');
-        p.rect(x + 24, 149, 18, 7, '#1a1c38');
-        p.cable(x + 24, 140, x + 42, 140, -6, '#c8963c', 2);
-        p.text(
-          ['json', 'cbor', 'yaml', 'toml', 'msgpack', 'bitcode'][
-            Math.floor(x / 88) % 6
+        ],
+        [
+          'yaml',
+          '#4aa070',
+          '#14342c',
+          'v',
+          [
+            [
+              ['n', '#9adf8a'],
+              [': ', CREAM],
+              ['7', '#ffe08a'],
+            ],
+            [
+              ['to', '#9adf8a'],
+              [':', CREAM],
+            ],
+            [
+              ['  - ', CREAM],
+              ['you', '#ffe08a'],
+            ],
           ],
-          x + 33,
-          166,
-          '#ffe08a',
-          { align: 'center' }
+        ],
+        [
+          'toml',
+          '#c84a4a',
+          '#3a1626',
+          'teeth',
+          [
+            [['[msg]', '#ff9a8a']],
+            [
+              ['n', CREAM],
+              [' = ', '#ff9a8a'],
+              ['7', '#ffe08a'],
+            ],
+            [['# hi', '#9a7080']],
+          ],
+        ],
+        [
+          'cbor',
+          '#4a8ac8',
+          '#12284a',
+          'v',
+          [
+            [
+              ['a1', '#ffe08a'],
+              [' 61', '#8fd0ff'],
+            ],
+            [
+              ['6e', '#8fd0ff'],
+              [' 07', '#ff9a8a'],
+            ],
+          ],
+        ],
+        [
+          'bitcode',
+          '#a05ac0',
+          '#2a1a40',
+          'teeth',
+          [[['0110', '#d8a8ff']], [['0111', '#d8a8ff']]],
+        ],
+      ];
+      p.cable(0, 88, 640, 88, 0, '#8d93a6');
+      // Two on each side of the machine, below its sign, then on along the wall.
+      const spots = [-146, -89, 33, 90].map((x) => mx + x);
+      for (let x = mx + 164; x < 640; x += 66) spots.push(x);
+      for (let x = mx - 222; x > -60; x -= 66) spots.push(x);
+      spots.forEach((x, n) => {
+        const [name, rim, cloth, cut, lines] = banners[n % banners.length];
+        const end =
+          cut === 'v'
+            ? [
+                [56, 54],
+                [28, 66],
+                [0, 54],
+              ]
+            : cut === 'tail'
+              ? [
+                  [56, 66],
+                  [28, 54],
+                  [0, 66],
+                ]
+              : [
+                  [56, 56],
+                  [46, 65],
+                  [37, 56],
+                  [28, 65],
+                  [19, 56],
+                  [10, 65],
+                  [0, 56],
+                ];
+        const shape = (inset: number) =>
+          [[0, 0], [56, 0], ...end].map(
+            ([a, b]) =>
+              [
+                x + Math.max(inset, Math.min(56 - inset, a)),
+                90 + Math.max(inset, b ? b - inset * 1.4 : 0),
+              ] as const
+          );
+        p.poly(shape(-1), K);
+        p.poly(shape(0), rim);
+        p.poly(shape(3), cloth);
+        p.rect(x, 90, 56, 13, rim);
+        p.text(name, x + 28, 91, K, { align: 'center' });
+        for (const hook of [7, 47]) p.rect(x + hook, 86, 2, 6, '#d7dbe6');
+        const widest = Math.max(
+          ...lines.map((line) => p.width(line.map(([t]) => t).join('')))
         );
-        p.rect(x + 4, 188, 6, 36, '#22305c');
-        p.rect(x + 56, 188, 6, 36, '#22305c');
+        lines.forEach((line, i) => {
+          let at = x + 28 - Math.round(widest / 2);
+          for (const [t, c] of line) {
+            p.text(t, at, 104 + i * 11 + (lines.length < 3 ? 5 : 0), c);
+            at += p.width(t);
+          }
+        });
+      });
+      // Interpreters at their desks.
+      for (let x = 22; x < 640; x += 76) {
+        const hair = Math.floor(r() * 3);
+        p.disc(x + 16, 186, 7, '#141631');
+        p.rect(x + 7, 193, 18, 9, '#141631');
+        p.cable(x + 8, 184, x + 24, 184, -5 - hair, '#c8963c', 2);
+        p.box(x - 4, 200, 40, 24, '#2c3a6a', '#10122a', '#4a5c98');
+        p.rect(x + 3, 207, 26, 3, '#22305c');
       }
     },
     // One message, translated into whatever the header asked for.
@@ -1702,7 +1879,7 @@ export const regions: readonly Region[] = [
     walk: 'imp',
     fly: 'eye',
     signs: [
-      { medium: 'neon', lines: ['100,000 objects,', '200 frames a second'] },
+      { medium: 'neon', lines: ['100,000+ objects,', 'real-time physics'] },
       { medium: 'neon', lines: ['Not looking at it?', 'Then it is not drawn'] },
     ],
     scene(p, r) {
@@ -1901,26 +2078,42 @@ export const regions: readonly Region[] = [
       p.rect(80, -128, 5, 60, '#5a3a1c');
       box(-82, 'client', '#3568c8');
       box(82, 'server', '#2e7d4f');
-      const u = (s.t * (s.run < 6 ? 0.8 : 0.25)) % 1;
-      for (const back of [false, true]) {
-        const x = back ? 72 - u * 144 : -72 + u * 144;
-        const y = (back ? -110 : -122) + 16 * u * (1 - u);
-        p.rect(x, y, 1, 10, K);
+      // Two baskets on a loop, changing over inside the boxes at the ends.
+      const lap = moved(s, 0.2, 1, 3);
+      inside(p, -78, -140, 156, 80, () => {
+        for (const back of [false, true]) {
+          const u = lap % 1;
+          const x = back ? 96 - u * 192 : -96 + u * 192;
+          const y = (back ? -110 : -122) + 16 * u * (1 - u);
+          p.rect(x, y, 1, 10, K);
+          p.poly(
+            [
+              [x - 12, y + 10],
+              [x + 13, y + 10],
+              [x + 9, y + 24],
+              [x - 8, y + 24],
+            ],
+            '#c89a5c'
+          );
+          p.rect(x - 12, y + 10, 25, 2, '#ecc88c');
+          if (back) {
+            p.disc(x - 5, y + 8, 4, '#e0503c');
+            p.disc(x + 4, y + 7, 5, '#f0c860');
+          }
+          p.text(back ? '200' : 'GET', x, y + 13, K, { align: 'center' });
+        }
+      });
+      for (const x of [-92, 92]) {
+        p.box(x - 16, -126, 32, 42, '#5a3a1c', K, '#a87a42');
         p.poly(
           [
-            [x - 12, y + 10],
-            [x + 13, y + 10],
-            [x + 9, y + 24],
-            [x - 8, y + 24],
+            [x - 21, -125],
+            [x, -137],
+            [x + 21, -125],
           ],
-          '#c89a5c'
+          '#c84a4a'
         );
-        p.rect(x - 12, y + 10, 25, 2, '#ecc88c');
-        if (back) {
-          p.disc(x - 5, y + 8, 4, '#e0503c');
-          p.disc(x + 4, y + 7, 5, '#f0c860');
-        }
-        p.text(back ? '200' : 'GET', x, y + 13, K, { align: 'center' });
+        p.rect(x - 8, -112, 16, 3, K);
       }
       p.text(s.run < 6 ? 'keep-alive' : 'HTTP/1.1', 0, -58, CREAM, {
         align: 'center',
@@ -2011,17 +2204,33 @@ export const regions: readonly Region[] = [
         '#7ad3e8',
         68
       );
+      const feed = moved(s, 10, 45);
+      inside(p, -94, -34, 66, 29, () => {
+        for (let i = 0; i < 5; i++) {
+          const y = -43 + ((i * 9 + feed) % 45);
+          p.rect(-88, y, 54, 8, i % 2 ? '#f8f0dc' : '#dfe8dc');
+          const err = i === 2;
+          p.rect(
+            -84,
+            y + 3,
+            err ? 40 : 28 + i * 4,
+            1,
+            err ? '#e23d3d' : '#8d93a6'
+          );
+        }
+      });
       p.rect(-94, -38, 66, 5, K);
-      for (let i = 0; i < 5; i++) {
-        const y = -36 + ((i * 9 + s.t * 10 * u) % 40);
-        p.rect(-88, y, 54, 8, i % 2 ? '#f8f0dc' : '#dfe8dc');
-        const err = i === 2;
+      p.box(-94, -8, 66, 8, '#4a4468', K, '#9c94b8');
+      // Sorted lines fly from behind the classifier into the bins.
+      const sorted = moved(s, 0.6, 1, 6);
+      for (let i = 0; i < 3; i++) {
+        const v = (sorted + i / 3) % 1;
         p.rect(
-          -84,
-          y + 3,
-          err ? 40 : 28 + i * 4,
-          1,
-          err ? '#e23d3d' : '#8d93a6'
+          10 + (32 + i * 26) * v,
+          -74 + 42 * v * v - Math.sin(v * Math.PI) * 18,
+          9,
+          7,
+          '#ff8a80'
         );
       }
       p.box(-14, -86, 40, 86, '#c03a5c', K, '#ff9ab0', '#7a2038');
@@ -2036,14 +2245,6 @@ export const regions: readonly Region[] = [
         p.box(x, -40, 24, 40, '#4a4468', K, '#9c94b8');
         p.rect(x + 3, -36, 18, 9, CREAM);
         p.text(n, x + 12, -37, K, { align: 'center' });
-        const v = (s.t * u * 0.6 + i / 3) % 1;
-        p.rect(
-          26 + (x - 14) * v,
-          -74 + 34 * v * v - Math.sin(v * Math.PI) * 18,
-          9,
-          7,
-          '#ff8a80'
-        );
         p.rect(x + 8, -18, 8, 3, '#1c1a2e');
       });
       lever(p, 112, s);
@@ -2070,7 +2271,7 @@ export const regions: readonly Region[] = [
     signs: [
       {
         medium: 'paper',
-        lines: ['100+ cooks, and a million', 'recipes to match them with'],
+        lines: ['100+ users, and a million', 'recipes to match them with'],
       },
       { medium: 'paper', lines: ['Jelly holds your weight.', 'Briefly.'] },
     ],
@@ -2124,35 +2325,59 @@ export const regions: readonly Region[] = [
         const h = 4 + Math.abs(Math.sin(s.t * 8 + i)) * 6;
         p.rect(-44 + i * 12, -8 - h, 6, h, i % 2 ? '#ffc93d' : '#f07f2e');
       }
+      // Back of the rim and the soup, then whatever is rising out of it, then
+      // the front of the pot over the top.
+      p.ellipse(0, -64, 62, 8, K);
+      p.ellipse(0, -64, 60, 7, '#6a6478');
+      p.ellipse(0, -62, 55, 5, '#e07a4a');
+      for (let i = 0; i < 5; i++) {
+        const v = (s.t * 0.9 + i * 0.37) % 1;
+        p.disc(
+          Math.sin(i * 9.1) * 40,
+          -63,
+          Math.sin(v * Math.PI) * 4,
+          '#ffb27a'
+        );
+      }
+      p.line(16, -56, 30 + Math.sin(s.t * 3 * u) * 10, -112, '#8a5a34', 3);
+      const rise = moved(s, 0.12, 1, 1);
+      for (let i = 0; i < 9; i++) {
+        const v = (i / 9 + rise) % 1;
+        const x = Math.sin(i * 2.4 + s.t * 0.7) * (18 + v * 46);
+        const y = -46 - v * 88;
+        const near = i % 3 === 0;
+        p.g.save();
+        p.g.globalAlpha = Math.min(1, (1 - v) * 5);
+        p.box(x - 8, y - 6, 16, 12, near ? '#fff0d8' : '#c89aa8', '#5a3040');
+        p.rect(x - 5, y - 3, 10, 1, '#c86a5a');
+        p.rect(x - 5, y, 7, 1, '#c86a5a');
+        if (near) {
+          p.g.globalAlpha *= Math.max(0, Math.min(1, (v - 0.35) * 8));
+          p.text(`.9${i % 9}`, x, y - 17, CREAM, {
+            align: 'center',
+            outline: '#5a3040',
+          });
+        }
+        p.g.restore();
+      }
       p.poly(
         [
-          [-58, -62],
-          [58, -62],
+          [-60, -62],
+          [60, -62],
           [48, -16],
           [-48, -16],
         ],
         '#5a5468'
       );
-      p.rect(-62, -66, 124, 6, '#8d93a6');
-      p.rect(-50, -56, 5, 34, '#8d93a6');
-      p.rect(-74, -56, 14, 5, '#8d93a6');
-      p.rect(60, -56, 14, 5, '#8d93a6');
-      p.ellipse(0, -65, 54, 5, '#e07a4a');
-      for (let i = 0; i < 9; i++) {
-        const v = (i / 9 + s.t * 0.12 * u) % 1;
-        const x = Math.sin(i * 2.4 + s.t * 0.7) * (20 + v * 44);
-        const y = -68 - v * 62;
-        const near = i % 3 === 0;
-        p.box(x - 8, y - 6, 16, 12, near ? '#fff0d8' : '#c89aa8', '#5a3040');
-        p.rect(x - 5, y - 3, 10, 1, '#c86a5a');
-        p.rect(x - 5, y, 7, 1, '#c86a5a');
-        if (near)
-          p.text(`.9${i % 9}`, x, y - 17, CREAM, {
-            align: 'center',
-            outline: '#5a3040',
-          });
+      for (let x = -62; x < 62; x++) {
+        const dip = Math.round(5 * Math.sqrt(1 - ((x + 0.5) / 62.5) ** 2));
+        p.rect(x, -65 + dip, 1, 7, K);
+        p.rect(x, -64 + dip, 1, 5, '#8d93a6');
+        p.rect(x, -64 + dip, 1, 1, '#d7dbe6');
       }
-      p.line(16, -68, 30 + Math.sin(s.t * 3 * u) * 10, -112, '#8a5a34', 3);
+      p.rect(-49, -48, 5, 26, '#8d93a6');
+      p.rect(-76, -56, 16, 5, '#8d93a6');
+      p.rect(60, -56, 16, 5, '#8d93a6');
       p.box(76, -92, 30, 34, CREAM, K);
       p.text('you', 91, -90, K, { align: 'center' });
       p.poly(
@@ -2257,6 +2482,15 @@ export const regions: readonly Region[] = [
       const open = Math.abs(Math.sin(s.t * (s.run < 6 ? 8 : 2.4))) * 12;
       const look = Math.max(-4, Math.min(4, s.dx / 14));
       const lookY = Math.max(-3, Math.min(3, s.dy / 20));
+      // Tokens come out from behind the head and drop into the tray.
+      const out = moved(s, 0.22, 1);
+      ['let', 'a', '=', '(', '1'].forEach((c, i) => {
+        const u = (i / 5 + out) % 1;
+        const x = 30 + u * 70;
+        p.box(x - 9, -54 + u * u * 40, 18, 13, '#d8d0b8', K);
+        p.text(c, x, -53 + u * u * 40, '#5a3a5a', { align: 'center' });
+      });
+      p.box(82, -20, 34, 20, '#645a5e', K, '#9a9084');
       p.ellipse(0, -66, 52, 46, K);
       p.ellipse(0, -66, 50, 44, '#807672');
       p.ellipse(-4, -72, 40, 32, '#9a9084');
@@ -2281,19 +2515,17 @@ export const regions: readonly Region[] = [
       p.rect(-34, -24, 10, 24, '#645a5e');
       p.rect(24, -24, 10, 24, '#645a5e');
       const src = 'let a = (1 + 2)';
-      const off = (s.t * 18) % 60;
+      const lap = p.width(src) + 16;
+      const off = (s.t * 18) % lap;
       p.g.save();
       p.g.beginPath();
       p.g.rect(-112, -60, 90, 20);
       p.g.clip();
-      p.text(src, -150 + off, -48, '#d8ff9a');
+      for (let k = -1; k < 3; k++)
+        p.text(src, -112 + (k - 1) * lap + off, -48, '#d8ff9a');
       p.g.restore();
-      ['let', 'a', '=', '(', '1'].forEach((c, i) => {
-        const u = (i / 5 + s.t * 0.22) % 1;
-        const x = 34 + u * 70;
-        p.box(x - 9, -54 + u * u * 40, 18, 13, '#d8d0b8', K);
-        p.text(c, x, -53 + u * u * 40, '#5a3a5a', { align: 'center' });
-      });
+      p.box(-118, -64, 12, 64, '#645a5e', K, '#9a9084');
+      p.rect(-114, -54, 4, 18, K);
       lever(p, -56, s);
     },
     output: { glyphs: ['tok', '??', ';'], color: '#d8ff9a' },
@@ -2548,7 +2780,7 @@ export const regions: readonly Region[] = [
     id: 'statpixel',
     kind: 'project',
     name: 'StatPixel',
-    line: 'Player stats, drawn as cards',
+    line: 'Stats for the Hypixel Minecraft server',
     rock: ['#3a1a10', '#7a3a1c', '#a0522a', '#c4703c', '#f0a868'],
     rockTexture: 'blocks',
     edge: ['#ffd98a', '#c8963c'],
@@ -2565,7 +2797,7 @@ export const regions: readonly Region[] = [
     signs: [
       {
         medium: 'screen',
-        lines: ['Follows Hypixel players', 'and charts how they improve'],
+        lines: ['Keeps the history of Hypixel', 'players, charts what changed'],
       },
       { medium: 'screen', lines: ['Rust, Skia', 'and a Discord bot'] },
     ],
@@ -2625,7 +2857,9 @@ export const regions: readonly Region[] = [
       p.g.beginPath();
       p.g.rect(-46, -73, 92, 73);
       p.g.clip();
-      p.at(0, -73 + h - 62, () => {
+      // Out of the slot, held up for a while, then down and away.
+      const leave = Math.max(0, u - 0.86) / 0.14;
+      p.at(0, -73 + h - 62 + leave * leave * 74, () => {
         p.box(-44, 0, 88, 60, '#343b56', '#11131e', '#8a96c0');
         p.rect(-38, 6, 18, 18, '#c8966a');
         p.rect(-38, 6, 18, 5, '#4a2a1c');
@@ -2752,7 +2986,7 @@ export const regions: readonly Region[] = [
   {
     id: 'name-index',
     kind: 'project',
-    name: 'Name index',
+    name: 'Minecraft name index',
     line: '400,000 words checked for free names',
     rock: ['#2c1c14', '#54362a', '#6e4a36', '#8a6246', '#c09a6c'],
     rockTexture: 'drawers',
@@ -2869,7 +3103,10 @@ export const regions: readonly Region[] = [
     hop: 'slime',
     fly: 'bat',
     signs: [
-      { medium: 'neon', lines: ['/play anything', 'from anywhere'] },
+      {
+        medium: 'neon',
+        lines: ['Songs and playlists from', 'several streaming services'],
+      },
       { medium: 'neon', lines: ['ffmpeg in the back,', 'effects up front'] },
     ],
     scene(p, r) {
@@ -2912,6 +3149,20 @@ export const regions: readonly Region[] = [
         '#6ac8ff',
         '#b08aff',
       ];
+      // Notes drift out from behind the case and fade.
+      for (let i = 0; i < 4; i++) {
+        const v = (i / 4 + s.t * 0.2) % 1;
+        p.g.save();
+        p.g.globalAlpha = Math.min(1, (1 - v) * 3);
+        p.text(
+          i % 2 ? '♪' : '♫',
+          (i % 2 ? 1 : -1) * (32 + 34 * Math.min(1, v * 2.5)) +
+            Math.sin(v * 7) * 6,
+          -50 - v * 60,
+          cs[i]
+        );
+        p.g.restore();
+      }
       p.ellipse(0, -84, 46, 44, K);
       p.rect(-46, -84, 92, 84, K);
       const n = Math.floor(s.beat * 2);
@@ -2946,142 +3197,16 @@ export const regions: readonly Region[] = [
       for (let i = 0; i < 6; i++) p.rect(-24, -26 + i * 4, 48, 2, '#8a3468');
       for (let i = 0; i < 6; i++) {
         const v = (i / 6 + s.t * 0.3) % 1;
-        p.disc(i % 2 ? 36 : -37, -8 - v * 72, 2, '#ffffff');
-      }
-      for (let i = 0; i < 4; i++) {
-        const v = (i / 4 + s.t * 0.2) % 1;
-        p.text(
-          i % 2 ? '♪' : '♫',
-          (i % 2 ? 1 : -1) * (54 + Math.sin(v * 7) * 8),
-          -50 - v * 60,
-          cs[i]
+        p.disc(
+          i % 2 ? 36 : -37,
+          -8 - v * 72,
+          Math.sin(v * Math.PI) * 2.4,
+          '#ffffff'
         );
       }
       lever(p, 68, s);
     },
     output: { glyphs: ['♪', '♫', '♪'], color: '#ff9ad0' },
-  },
-  {
-    id: 'thearchon',
-    kind: 'project',
-    name: 'thearchon',
-    line: 'A bot that fished while I slept',
-    rock: ['#1c3040', '#30505c', '#446a70', '#608884', '#a0c0a8'],
-    rockTexture: 'cobble',
-    edge: ['#b0d890', '#5a8a5a'],
-    grass: '#8ac070',
-    back: ['#123048', '#173a56', '#1c4462', '#224f70', '#2e6286'],
-    backTexture: 'sand',
-    dark: [0.54, 0.58, 0.68],
-    glow: '#c0f0ff',
-    cloth: ['#2e6286', CREAM],
-    gimmick: 'carrier',
-    platform: ['#dba566', '#a9713f', '#6b4128'],
-    liquid: 'water',
-    walk: 'crab',
-    fly: 'fish',
-    signs: [
-      { medium: 'wood', lines: ['Solved the captchas,', 'dodged the staff'] },
-      { medium: 'wood', lines: ['"are you a bot?"', '"nah just tired lol"'] },
-    ],
-    scene(p, r) {
-      p.disc(520, 78, 16, '#fff0d0');
-      p.disc(527, 73, 14, '#1c4462');
-      for (let i = 0; i < 70; i++)
-        p.rect(r() * 640, 36 + r() * 80, 1, 1, '#a0c8e0');
-      for (let x = 0; x < 640; x++) {
-        const y = 140 - 16 * Math.sin(x / 60) * Math.cos(x / 23);
-        p.rect(x, y, 1, 30, '#143450');
-      }
-      p.rect(0, 164, 640, 60, '#1f5a80');
-      for (let i = 0; i < 90; i++)
-        p.rect(
-          r() * 640,
-          168 + r() * 50,
-          6 + r() * 14,
-          1,
-          r() > 0.6 ? '#5aa0c0' : '#2c7098'
-        );
-      for (let i = 0; i < 12; i++)
-        p.rect(
-          505 + (r() - 0.5) * 30,
-          168 + i * 4,
-          10 + r() * 14,
-          1,
-          '#fff0d0'
-        );
-      for (let x = 20; x < 640; x += 130) {
-        p.rect(x, 190, 90, 5, '#8a5a34');
-        p.rect(x, 195, 90, 2, '#5c3823');
-        for (let i = 0; i < 4; i++)
-          p.rect(x + 4 + i * 26, 182, 5, 42, '#6b4128');
-      }
-      for (let x = 100; x < 640; x += 150)
-        for (let i = 0; i < 5; i++) {
-          const h = 24 + r() * 24;
-          p.rect(x + i * 4, 224 - h, 1, h, '#5a8a5a');
-          p.rect(x - 1 + i * 4, 220 - h, 3, 8, '#6b4128');
-        }
-    },
-    // The bot on its bucket, casting forever.
-    machine(p, s) {
-      p.box(-60, -20, 120, 7, '#a9713f', K, '#dba566', '#6b4128');
-      for (const x of [-52, 0, 48]) p.rect(x, -13, 6, 13, '#6b4128');
-      p.rect(60, -8, 52, 8, '#2c7098');
-      p.rect(60, -8, 52, 1, '#a0e0f0');
-      p.box(-34, -38, 24, 18, '#8d93a6', K, '#d7dbe6');
-      p.box(-38, -64, 32, 26, '#5a8a9a', K, '#a0e0f0');
-      p.box(-40, -92, 36, 28, '#d7dbe6', K, '#ffffff', '#8d93a6');
-      p.rect(-35, -86, 26, 14, K);
-      const asleep = s.run > 6;
-      p.rect(-30, -81, 5, asleep ? 2 : 5, '#7ad3e8');
-      p.rect(-19, -81, 5, asleep ? 2 : 5, '#7ad3e8');
-      p.poly(
-        [
-          [-44, -92],
-          [0, -92],
-          [-8, -100],
-          [-36, -100],
-        ],
-        '#dba566'
-      );
-      if (asleep) {
-        const v = (s.t * 0.5) % 1;
-        p.text('z', 4 + v * 8, -100 - v * 16, CREAM);
-      }
-      const pull =
-        s.run < 2
-          ? Math.sin(Math.min(1, s.run) * Math.PI) * 44
-          : Math.max(0, Math.sin(s.t * 0.9) - 0.9) * 90;
-      p.line(-8, -52, 58, -96 - pull * 0.3, '#8a5a34', 2);
-      p.line(58, -96 - pull * 0.3, 84, -10 - pull, '#d7dbe6');
-      p.disc(84, -9 - pull, 3, '#e23d3d');
-      p.rect(82, -12 - pull, 4, 2, CREAM);
-      if (pull > 20) {
-        p.ellipse(84, -2 - pull, 7, 4, '#7ad3e8');
-        p.poly(
-          [
-            [84, 2 - pull],
-            [80, 8 - pull],
-            [88, 8 - pull],
-          ],
-          '#3c8fb5'
-        );
-      }
-      p.box(-108, -84, 44, 44, '#241d33', K, '#5a5468');
-      p.text('captcha', -86, -82, '#8d93a6', { align: 'center' });
-      for (let i = 0; i < 9; i++)
-        p.rect(
-          -101 + (i % 3) * 10,
-          -71 + Math.floor(i / 3) * 9,
-          9,
-          8,
-          hash(i, Math.floor(s.t / 2)) > 0.6 ? '#5ec26a' : '#4a5a7a'
-        );
-      p.rect(-88, -40, 4, 40, '#5a5468');
-      lever(p, -56 + 100, s);
-    },
-    output: { glyphs: ['+1 cod', 'gg', '+$40'], color: '#a0e0f0' },
   },
   {
     id: 'stock-predict',
