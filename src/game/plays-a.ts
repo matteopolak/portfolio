@@ -70,6 +70,7 @@ import {
   cafeTable,
   bearBody,
   bearHead,
+  hatch,
   pantry,
   FORMATS,
   WHEEL,
@@ -657,6 +658,7 @@ export const claw: Rules = {
             1 - (bounce > 6 ? 0.1 : 0)
           );
         tunnel(p, 164, PH);
+        tunnel(p, -6, PH);
 
         // The truck, whose driver says what it came for.
         const cx = carX();
@@ -3291,6 +3293,7 @@ export const plate: Rules = {
             });
         }
         pantry(p, BEAR.x + 15, -30);
+        hatch(p, -5, -30);
 
         // The one who is waiting for it.
         const { chew, yes, no } = mood;

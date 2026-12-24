@@ -16,7 +16,16 @@ import {
   type Match,
   type View,
 } from './play.ts';
-import { aside, drawFate, drawWreck, lossOf, tidy, WRECKED } from './wreck.ts';
+import {
+  aside,
+  drawFate,
+  drawWreck,
+  fallOf,
+  lossOf,
+  stands,
+  tidy,
+  WRECKED,
+} from './wreck.ts';
 import { drawCover, drawShift } from './shifts.ts';
 import { drawChart } from './chart.ts';
 import { texture } from './textures.ts';
@@ -2923,6 +2932,12 @@ export class Game {
     const stand = play.rules.stand ?? 12;
     const own = round.hero?.();
     const actor: Actor = own ?? { x: stand, y: PH, flip: stand > PW / 2 };
+    const drop = own && !this.calm ? fallOf(play.rules.title, play.broken) : 0;
+    if (drop && actor.y < PH) {
+      // What he stood on is gone.
+      const y = Math.min(PH, actor.y + drop);
+      Object.assign(actor, { y, pose: y < PH ? 'fall' : 'crouch' });
+    }
     this.actor = actor;
     // Without a part in it, he works the thing from a desk.
     if (own) this.desk = undefined;
@@ -3008,6 +3023,11 @@ export class Game {
       this.say(
         `${this.save.won.length} of ${Object.keys({ ...extras.plays, ...extras.winPlays }).length} games won`
       );
+  }
+
+  /** Whether what is in front of him is still there. */
+  private fronted({ match, rules }: Play) {
+    return match.over !== 'lost' || stands(rules.title);
   }
 
   /** How far what stands here has made way for a game, from 0 to 1. */
@@ -3254,7 +3274,7 @@ export class Game {
         spaced: play.id === 'moonqwake',
         blink: this.ticks % 210 < 8,
       });
-    if (!shown.over) pen.at(x, y, () => shown.round.front?.(pen));
+    if (this.fronted(play)) pen.at(x, y, () => shown.round.front?.(pen));
   }
 
   /** Hides the picture while he goes through the hidden door, or back. */
@@ -4290,20 +4310,27 @@ export class Game {
         { ...light, r: 26, color: [255, 255, 255], power: 1 }
       );
     for (const { kind, x: sx, y: sy, out, near, turn } of this.shrines) {
-      if (this.gone(sx, sy, -10)) continue;
+      // Sinks into the ground while there is a game in front of it.
+      const down = ease(this.gone(sx, sy, 30));
+      if (down === 1) continue;
       if (!seen(sx, sy) || lost(sx, sy)) continue;
-      if (isLair(kind))
-        drawGate(pen, kind, sx - x, sy - y, t, near, {
-          out,
-          beaten: !out && this.save.beaten.includes(kind),
-        });
-      else drawShrine(pen, kind, sx - x, sy - y, t, near, turn, out);
+      const draw = () => {
+        const sunk = sy - y + down * 60;
+        if (isLair(kind))
+          drawGate(pen, kind, sx - x, sunk, t, near, {
+            out,
+            beaten: !out && this.save.beaten.includes(kind),
+          });
+        else drawShrine(pen, kind, sx - x, sunk, t, near, turn, out);
+      };
+      if (down) inside(pen, sx - x - 40, sy - y - 100, 80, 100, draw);
+      else draw();
       lights.push({
         x: sx,
         y: sy - 32,
         r: 58,
         color: rgb(isLair(kind) ? gates[kind].hue : hallColors[kind][1]),
-        power: 0.6,
+        power: 0.6 * (1 - down),
       });
     }
     for (const pool of this.pools) {
@@ -4409,7 +4436,7 @@ export class Game {
       this.play &&
       !this.play.rules.chamber &&
       this.play.shown === 1 &&
-      !this.play.match.over &&
+      this.fronted(this.play) &&
       !this.play.old
     )
       pen.at(this.play.at.x - PW / 2 - x, this.play.at.y - PH - y, () =>

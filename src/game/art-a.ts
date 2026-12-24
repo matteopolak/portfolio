@@ -1515,6 +1515,17 @@ export const pantry = art(74, 58, 37, 0, (p) => {
   }
   p.rect(2, 16, 5, 26, '#1c0e1c');
 });
+/** The hatch at the other end of the rail. */
+export const hatch = art(36, 66, 18, 0, (p) => {
+  block(p, 1, 1, 34, 62, OAK, { r: 4, soft: 3, grain: 'y' });
+  block(p, 5, 7, 26, 44, WOOD, { r: 2, soft: 2, grain: 'y' });
+  for (let i = 0; i < 5; i++) {
+    p.rect(9, 12 + i * 5, 18, 2, '#5a2c1c');
+    p.rect(9, 14 + i * 5, 18, 1, '#e0a060');
+  }
+  lump(p, 25, 43, 2.6, 2.6, GOLD);
+  p.rect(30, 16, 5, 32, '#1c0e1c');
+});
 
 /* Accept: anything */
 /** Every format a request can come in, and its colour. */

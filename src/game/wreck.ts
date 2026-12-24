@@ -94,7 +94,7 @@ const ends: Readonly<Record<string, readonly [Way, string, string?]>> = {
   'Strictly typed': ['jam', 'something got through'],
   'Paint it': ['melt', 'the paint ran'],
   'What was in it?': ['blast', 'the kitchen blew up'],
-  'Accept: anything': ['jam', 'the needle came off'],
+  'Accept: anything': ['jam', 'the wheel came loose'],
   'Jukebox hero': ['short', 'the jukebox blew a tube'],
   'Frustum flight': ['glitch', 'the signal is gone'],
   'Proof of work': ['rocks', 'the mine caved in'],
@@ -118,6 +118,18 @@ const ends: Readonly<Record<string, readonly [Way, string, string?]>> = {
 const endOf = (title: string) =>
   ends[title] ?? (['blast', 'it broke'] as const);
 export const lossOf = (title: string) => endOf(title)[1];
+/** When nothing is left to stand on, for games that go to pieces. */
+const gone: Partial<Record<Way, number>> = {
+  blast: 16,
+  crumble: 26,
+  swallow: 40,
+  glitch: 50,
+};
+/** How far he has fallen by then. */
+export const fallOf = (title: string, t: number) =>
+  0.13 * Math.max(0, t - (gone[endOf(title)[0]] ?? Infinity)) ** 2;
+/** Whether it still stands, only broken. */
+export const stands = (title: string) => endOf(title)[0] === 'jam';
 
 /** All of it has come to rest by then. */
 export const WRECKED = 96;
