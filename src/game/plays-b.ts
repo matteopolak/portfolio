@@ -1465,7 +1465,7 @@ const spell: Rules = {
 const run: Rules = {
   title: 'Down to one',
   how: ['Leap from number to number.', 'Hold space to jump further'],
-  goal: 20,
+  goal: 16,
   lives: 3,
   start: (s) => {
     let value = s.pick([27, 31, 41, 47, 55, 63, 71]);
@@ -1482,6 +1482,8 @@ const run: Rules = {
     let on = posts[0];
     let rest = 0;
     let turn = 0;
+    let asked = 0;
+    let late = 0;
     const speed = () => 1.35 + s.score * 0.018;
     const grow = () => {
       while (posts[posts.length - 1].x < cam + PW + 80) {
@@ -1518,14 +1520,17 @@ const run: Rules = {
         const under = posts.find(
           ({ x, w }) => me.x > x - 5 && me.x < x + w + 5
         );
-        if (me.ground) {
-          if (under !== on) me.ground = false;
-          if (hit.has('go') || hit.has('up') || click) {
-            me.ground = false;
-            me.vy = -2.9;
-            me.hold = 16;
-            s.sound.swing();
-          }
+        if (hit.has('go') || hit.has('up') || click) asked = 9;
+        else if (asked) asked--;
+        if (me.ground && under !== on) me.ground = false;
+        // A little late, or a little before landing, still counts.
+        late = me.ground ? 8 : Math.max(0, late - 1);
+        if (asked && late) {
+          asked = late = 0;
+          me.ground = false;
+          me.vy = -2.9;
+          me.hold = 16;
+          s.sound.swing();
         }
         if (me.ground) return;
         turn += 0.16;
