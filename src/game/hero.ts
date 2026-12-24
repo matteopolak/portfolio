@@ -6,7 +6,21 @@
 import { K } from './parts.ts';
 import { makeSprite, rgb, type Palette, type Pen } from './pix.ts';
 
-export type Pose = 'stand' | 'run' | 'jump' | 'fall' | 'climb' | 'hurt';
+export type Pose =
+  | 'stand'
+  | 'run'
+  | 'jump'
+  | 'fall'
+  | 'climb'
+  | 'hurt'
+  /** Ducks, for as long as it lasts, or when landing hard. */
+  | 'crouch'
+  /** Tucked in; the game turns him around his middle. */
+  | 'roll'
+  | 'dive'
+  | 'slam'
+  /** Slides down a wall in front of him. */
+  | 'wall';
 
 /** Angles from hanging straight down, forward is positive. */
 interface Joints {
@@ -26,26 +40,24 @@ interface Joints {
 }
 
 const metal: Palette = {
-  // Hat and lamp, gloves and boots.
+  // Hat and lamp.
   y: '#ffc53a',
   Y: '#fff0a0',
   o: '#e08a24',
   O: '#a85a1c',
   w: '#ffffff',
-  // Shell, light and round; dark joints; a screen for a face.
-  a: '#f6f2ea',
-  b: '#cfd3e0',
-  c: '#98a0b8',
-  d: '#6a7390',
-  D: '#4a5270',
-  k: '#1b2440',
-  K: '#2c3a62',
+  // Painted steel, light and dark, and the bare metal of the joints.
+  a: '#f2f4fa',
+  b: '#c2cadc',
+  c: '#8c98b4',
+  d: '#5a6684',
+  D: '#3c4664',
+  k: '#141c34',
+  K: '#26345a',
+  // What glows.
   e: '#7affe0',
+  E: '#2ec4b0',
   r: '#ff6a5a',
-  // Dungarees.
-  t: '#3f86c8',
-  T: '#2c5f9c',
-  l: '#7cc0ee',
 };
 
 /** A part with its outline, without, and in the shade of the body. */
@@ -72,48 +84,44 @@ function piece(rows: readonly string[], palette: Palette) {
     });
 }
 
-const hat = [
-  '...yyyyy...',
-  '..yYYyyyy..',
-  '.yYYyyyywwo',
-  '.yYyyyyywwo',
-  'ooooooooooo',
-];
+const hat = ['..yyyyy..', '.yYYyyyy.', '.yYyyyyww', 'ooooooooo'];
+/** A box with a screen on it, and a bolt for an ear. */
 const face = (...rows: string[]) =>
-  piece([...hat, ...rows, '..bbbbbbb..'], metal);
+  piece([...hat, ...rows, '.abbbbbc.', '...dDd...'], metal);
 const parts = {
-  head: face('.aaKKKKKKb.', '.aakekkekb.', '.aakekkekb.', '.bakkkkkkb.'),
-  blink: face('.aaKKKKKKb.', '.aakkkkkkb.', '.aakekkekb.', '.bakkkkkkb.'),
-  ouch: face('.aaKKKKKKb.', '.aarkrrkrb.', '.aakrkkrkb.', '.barkrrkrb.'),
+  head: face('.adkkkkkk', '.crkekekk', '.bdkekekk'),
+  blink: face('.adkkkkkk', '.crkkkkkk', '.bdkekekk'),
+  ouch: face('.adkkkkkk', '.crkrkrkk', '.bdkkrkkk'),
   behind: piece(
     [
-      '...yyyyy...',
-      '..yYYyyyy..',
-      '.yYYyyyyyo.',
-      '.yYyyyyyyo.',
-      'ooooooooooo',
-      '.aaaaaaaab.',
-      '.aabddddbb.',
-      '.aabbbbbbb.',
-      '.babddddbb.',
-      '..bbbbbbb..',
+      '..yyyyy..',
+      '.yYYyyyy.',
+      '.yYyyyyo.',
+      'ooooooooo',
+      '.aaaaaab.',
+      'rbdDdDdbr',
+      '.bdDdDdb.',
+      '.bbbbbbc.',
+      '...dDd...',
     ],
     metal
   ),
+  // A chest plate with a light in it, on a spine that can be seen.
   trunk: piece(
-    ['.aabab.', 'atatatb', 'tlttttT', 'tlyyttT', 'tlttttT', '.ttttT.'],
+    ['abbbc', 'abeEc', 'abEEc', '.bbc.', '..d..', '.dDd.', '.bcc.'],
     metal
   ),
   trunkBehind: piece(
-    ['.aabab.', 'atabatb', 'tlttttT', 'tltttTT', 'tlttttT', '.ttttT.'],
+    ['abbbc', 'adDdc', 'adDdc', '.bbc.', '..d..', '.dDd.', '.bcc.'],
     metal
   ),
-  arm: piece(['ab', 'ab', 'bc', 'cc'], metal),
-  fore: piece(['ab', 'bc', 'yoo', 'ooO'], metal),
-  leg: piece(['ttT', 'ttT', 'ttT'], metal),
-  shin: piece(['ttT.', 'abb.', 'yooo', 'OOOO'], metal),
+  // Thin rods between round joints, and a claw at the end.
+  arm: piece(['b', 'd', 'D', 'd'], metal),
+  fore: piece(['.c.', '.d.', 'obo', 'y.y'], metal),
+  leg: piece(['c', 'd', 'D', 'd'], metal),
+  shin: piece(['.b..', '.b..', '.bc.', 'ooyo'], metal),
 };
-const pack = piece(['aab', 'abb', 'obb', 'abb', 'bbc'], metal);
+const pack = piece(['aab', 'abb', 'obb', 'bbc'], metal);
 const dome = piece(
   [
     '...wwwwww...',
@@ -193,6 +201,80 @@ function target(pose: Pose, step: number, t: number): Joints {
       lean: -0.06,
       lift: 0,
     };
+  if (pose === 'crouch')
+    return {
+      ...base,
+      ft: 1.15,
+      fk: 1.95,
+      bt: 0.55,
+      bk: 1.9,
+      fa: 0.9,
+      fe: 0.7,
+      ba: -0.5,
+      be: 0.4,
+      lean: 0.32,
+      lift: -1.6,
+      nod: 0.4,
+    };
+  if (pose === 'roll')
+    return {
+      ...base,
+      ft: 2.1,
+      fk: 2.3,
+      bt: 1.7,
+      bk: 2.2,
+      fa: 1.5,
+      fe: 0.9,
+      ba: 1.2,
+      be: 1,
+      lean: 0.75,
+      lift: -1,
+      nod: 2,
+    };
+  if (pose === 'dive')
+    return {
+      ...base,
+      ft: -1.25,
+      fk: 0.15,
+      bt: -1.55,
+      bk: 0.3,
+      fa: 1.75,
+      fe: 0.1,
+      ba: 1.5,
+      be: 0.15,
+      lean: 1.2,
+      lift: -1,
+      nod: -0.6,
+    };
+  if (pose === 'slam')
+    return {
+      ...base,
+      ft: 0.5,
+      fk: 0.35,
+      bt: -0.4,
+      bk: -0.1,
+      fa: 2.7,
+      fe: 0.2,
+      ba: -2.7,
+      be: -0.2,
+      lean: 0,
+      lift: 0,
+      nod: 0.6,
+    };
+  if (pose === 'wall')
+    return {
+      ...base,
+      ft: 0.9,
+      fk: 1.3,
+      bt: 0.2,
+      bk: 0.9,
+      fa: 2.1,
+      fe: 0.2,
+      ba: 1.1,
+      be: 0.9,
+      lean: 0.06,
+      lift: 0,
+    };
   if (pose === 'climb') {
     const a = Math.sin(step * Math.PI);
     return {
@@ -226,6 +308,8 @@ function target(pose: Pose, step: number, t: number): Joints {
     };
   return base;
 }
+
+const quick = new Set<Pose>(['roll', 'dive', 'slam', 'crouch']);
 
 type Point = [number, number];
 const from = ([x, y]: Point, angle: number, length: number): Point => [
@@ -297,7 +381,7 @@ export class Doll {
     if (!this.now) this.now = want;
     for (const key of Object.keys(want) as (keyof Joints)[]) {
       const arm = reach !== undefined && /^[fb][ae]$/.test(key);
-      const rate = arm || pose === 'hurt' ? 0.7 : 0.38;
+      const rate = arm || pose === 'hurt' ? 0.7 : quick.has(pose) ? 0.55 : 0.38;
       this.now[key] += (want[key] - this.now[key]) * rate;
     }
   }
@@ -312,11 +396,14 @@ export class Doll {
       spaced = false,
       back = false,
       blink = false,
+      spin = 0,
     }: {
       flip?: boolean;
       spaced?: boolean;
       back?: boolean;
       blink?: boolean;
+      /** Around his middle, in radians; forward is positive. */
+      spin?: number;
     } = {}
   ) {
     const { g } = p;
@@ -324,19 +411,24 @@ export class Doll {
     g.save();
     g.translate(x, y - j.lift);
     if (flip) g.scale(-1, 1);
+    if (spin) {
+      g.translate(0, -8);
+      g.rotate(spin);
+      g.translate(0, 8);
+    }
     const hip: Point = [0, -7];
     const neck = from(hip, Math.PI - j.lean, 6.5);
     const leg = (thigh: number, knee: number, side: number) => {
       const top: Point = [hip[0] + side, hip[1]];
       const dim = side < 0 && !back;
-      hang(p, parts.leg(), top, thigh, 1.5, 0.5, dim);
-      hang(p, parts.shin(), from(top, thigh, 3), thigh - knee, 1.5, 0, dim);
+      hang(p, parts.shin(), from(top, thigh, 3.4), thigh - knee, 1.5, 0, dim);
+      hang(p, parts.leg(), top, thigh, 0.5, 0.5, dim);
     };
     const arm = (angle: number, elbow: number, side: number) => {
       const top: Point = [neck[0] + side, neck[1] + 1.4];
       const dim = side < 0 && !back;
-      hang(p, parts.fore(), from(top, angle, 3.2), angle + elbow, 1, 0, dim);
-      hang(p, parts.arm(), top, angle, 1, 0.5, dim);
+      hang(p, parts.fore(), from(top, angle, 3.2), angle + elbow, 1.5, 0, dim);
+      hang(p, parts.arm(), top, angle, 0.5, 0.5, dim);
     };
     if (this.pose === 'climb') {
       this.climb(p);
@@ -344,12 +436,12 @@ export class Doll {
       g.restore();
       return;
     }
-    const wide = back ? 2 : 1.2;
-    arm(j.ba, j.be, back ? -4 : -1.5);
+    const wide = back ? 1.6 : 0.9;
+    arm(j.ba, j.be, back ? -3 : -1.4);
     leg(j.bt, j.bk, -wide);
     leg(j.ft, j.fk, wide);
-    if (spaced && !back) hang(p, pack(), neck, j.lean, 6, 0);
-    hang(p, back ? parts.trunkBehind() : parts.trunk(), neck, j.lean, 3.5, 0);
+    if (spaced && !back) hang(p, pack(), neck, j.lean, 5, 0);
+    hang(p, back ? parts.trunkBehind() : parts.trunk(), neck, j.lean, 2.5, 0);
     if (spaced && back) hang(p, pack(), neck, j.lean, 1.5, 0);
     const head = back
       ? parts.behind()
@@ -359,11 +451,11 @@ export class Doll {
           ? parts.blink()
           : parts.head();
     const top: Point = [neck[0], neck[1] + 0.6 + j.nod];
-    hang(p, head, top, j.lean * 0.5, 5, 10);
-    if (spaced) hang(p, dome(), top, j.lean * 0.5, 5.6, 11);
+    hang(p, head, top, j.lean * 0.5, 4.5, 9);
+    if (spaced) hang(p, dome(), top, j.lean * 0.5, 5.8, 10.5);
     // The near arm has a line of its own, so that it stands out.
     flush(p);
-    arm(j.fa, j.fe, back ? 4 : 1);
+    arm(j.fa, j.fe, back ? 3 : 0.8);
     flush(p);
     g.restore();
   }
@@ -392,8 +484,7 @@ export class Doll {
       b: number,
       side: number,
       upper: Piece,
-      lower: Piece,
-      ox: number
+      lower: Piece
     ) => {
       const dx = end[0] - top[0];
       const dy = end[1] - top[1];
@@ -405,17 +496,17 @@ export class Doll {
       const first = aim + bend * side;
       const mid = from(top, first, a);
       const last = Math.atan2(end[0] - mid[0], end[1] - mid[1]);
-      hang(p, lower, mid, last, ox, 0);
-      hang(p, upper, top, first, ox, 0.5);
+      hang(p, lower, mid, last, 1.5, 0);
+      hang(p, upper, top, first, 0.5, 0.5);
     };
     // Knees come towards the ladder, so from here a leg only gets shorter.
     const leg = (side: number, lift: number) => {
       const { g } = p;
       g.save();
-      g.translate(side * 2 + sway * 0.4, -7.4);
+      g.translate(side * 1.6 + sway * 0.4, -7.4);
       g.scale(1, 1 - lift * 0.55);
-      hang(p, parts.shin(), [0, 3], 0, side < 0 ? 2.5 : 1.5, 0);
-      hang(p, parts.leg(), [0, 0], 0, 1.5, 0.5);
+      hang(p, parts.shin(), [0, 3.4], 0, side < 0 ? 2 : 1.5, 0);
+      hang(p, parts.leg(), [0, 0], 0, 0.5, 0.5);
       g.restore();
     };
     const arms = [parts.arm(), parts.fore()] as const;
@@ -426,16 +517,15 @@ export class Doll {
     ]) {
       leg(side, 1 - foot);
       limb(
-        [side * 3.6 + sway, high + 1.6],
-        [side * 6.4, high - 7 + hand * 8],
+        [side * 2.8 + sway, high + 1.6],
+        [side * 5.4, high - 7 + hand * 8],
         4.4,
         4.4,
         side,
-        ...arms,
-        1
+        ...arms
       );
     }
-    hang(p, parts.trunkBehind(), [sway, high], 0, 3.5, 0);
-    hang(p, parts.behind(), [sway * 1.4, high + 0.6], sway * 0.05, 5, 10);
+    hang(p, parts.trunkBehind(), [sway, high], 0, 2.5, 0);
+    hang(p, parts.behind(), [sway * 1.4, high + 0.6], sway * 0.05, 4.5, 9);
   }
 }

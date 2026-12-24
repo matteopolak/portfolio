@@ -318,6 +318,17 @@ interface Machine {
   pad: number;
 }
 
+/** On his feet again. */
+const still = {
+  roll: 0,
+  spin: 0,
+  dive: '' as const,
+  hang: 0,
+  wall: 0,
+  kick: 0,
+  land: 0,
+  duck: false,
+};
 const HALF = 4;
 const TALL = 14;
 const GROUND = SKY * T;
@@ -429,6 +440,19 @@ export class Game {
     /** Runs until the key is let go, after a double tap. */
     run: false,
     on: undefined as Platform | undefined,
+    /** Ticks left of a roll. */
+    roll: 0,
+    /** How far he has turned over, in radians; 0 is upright. */
+    spin: 0,
+    /** Throws himself forward, or straight down once `hang` is over. */
+    dive: '' as '' | 'dive' | 'slam',
+    hang: 0,
+    /** The side of a wall he slides down, and ticks he was thrown off one. */
+    wall: 0,
+    kick: 0,
+    /** Ticks in which his knees give after a landing. */
+    land: 0,
+    duck: false,
   };
   private spawn = { x: 0, y: 0 };
   private blocks = 0;
@@ -911,6 +935,7 @@ export class Game {
     this.releaseAll();
     this.tour = undefined;
     me.vx = me.vy = 0;
+    Object.assign(me, still);
     this.book = { id, t: 0, way: 1 };
     this.sound.swing();
   }
@@ -1171,6 +1196,7 @@ export class Game {
         swing: 0,
         climbing: false,
         on: undefined,
+        ...still,
       });
       this.place = undefined;
       this.boss.sleep();
@@ -1475,6 +1501,7 @@ export class Game {
     me.vx = me.x < from ? -2.6 : 2.6;
     me.vy = -2.8;
     me.climbing = false;
+    Object.assign(me, still);
     if (this.has('shield') && me.shield <= 0) {
       me.shield = 600;
       this.sound.clink();
@@ -1682,6 +1709,7 @@ export class Game {
           hurt: 60,
           climbing: false,
           on: undefined,
+          ...still,
         });
         this.boss.sleep();
         if (this.place?.id === 'core') this.boss.wake();
@@ -1713,15 +1741,31 @@ export class Game {
 
     const way = stunned
       ? 0
-      : (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0);
+      : me.kick > 0
+        ? Math.sign(me.vx)
+        : (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0);
     // With the mouse he can walk one way and dig the other way.
     const aside = me.swing > 0 && me.dash === 0 && this.mark ? me.dir[0] : 0;
     if (aside || way) me.facing = aside || way;
     const run = held.has('run') || me.run;
     const top = swimming ? 1.1 : run && !me.climbing ? 2.9 : 1.85;
-    me.vx +=
-      (way * top - me.vx) *
-      (stunned ? 0.03 : me.air > 0 && !me.climbing ? 0.14 : 0.24);
+    this.tumble(way, swimming, stunned);
+    // Going faster than he runs, he keeps most of it.
+    const fastest = way * me.vx > top;
+    if (!me.roll && !me.dive)
+      me.vx +=
+        (way * top - me.vx) *
+        (stunned
+          ? 0.03
+          : fastest
+            ? me.air
+              ? 0.02
+              : 0.09
+            : me.air > 0 && !me.climbing
+              ? 0.15
+              : 0.24);
+    if (me.air === 0 && way * me.vx < -1.2 && this.ticks % 3 === 0)
+      this.burst(me.x + way * 4, me.y, 1, ['#d7dbe6', '#a8a2b4'], 0.7);
     if (Math.abs(me.vx) < 0.04) me.vx = 0;
 
     if (
@@ -1757,7 +1801,7 @@ export class Game {
       (this.onLadder() || (upDown > 0 && this.onLadder(me.y + 3)))
     ) {
       me.climbing = true;
-      me.on = undefined;
+      Object.assign(me, { roll: 0, spin: 0, dive: '', on: undefined });
       if (me.free) this.sound.clink();
       me.free = false;
     }
@@ -1808,6 +1852,9 @@ export class Game {
           me.vx = way * 2;
         }
         me.vy = -5.4 * hop * (pull < 1 ? 0.8 : 1) * (swimming ? 0.6 : 1);
+        // Out of a roll it is a long one.
+        if (me.roll) me.vx = me.facing * 3.9;
+        me.roll = me.land = 0;
         this.sound.jump();
         this.burst(me.x, me.y, 3, ['#d7dbe6'], 0.8);
       }
@@ -1815,7 +1862,23 @@ export class Game {
       me.air = CAN_JUMP;
       me.climbing = false;
       me.on = undefined;
-    } else if (pressed.has('jump') && me.jumps > 0 && !stunned) {
+    } else if (pressed.has('jump') && me.wall && !stunned) {
+      // Kicks himself off the wall.
+      me.vy = -5.1 * (pull < 1 ? 0.8 : 1);
+      me.vx = -me.wall * 3.3;
+      me.facing = -me.wall;
+      me.kick = 9;
+      this.burst(me.x + me.wall * 5, me.y - 6, 6, ['#d7dbe6', '#a8a2b4'], 1.2);
+      Object.assign(me, { wall: 0, wish: 0, jumps: 1, dashed: false });
+      this.sound.jump();
+    } else if (
+      pressed.has('jump') &&
+      me.jumps > 0 &&
+      !stunned &&
+      me.dive !== 'slam'
+    ) {
+      me.spin = 0.01;
+      me.dive = '';
       me.jumps--;
       me.wish = 0;
       me.vy = -4.9 * (pull < 1 ? 0.8 : 1);
@@ -1838,9 +1901,18 @@ export class Game {
       if (me.fuel % 2)
         this.burst(me.x - me.facing * 4, me.y, 1, ['#ffc93d', '#f07f2e'], 0.7);
     }
-    if (!me.climbing && !me.dash && !hover) {
-      me.vy = Math.min(swimming ? 1.4 : 6, me.vy + gravity);
-      if (me.vy < -1.6 && !held.has('jump') && me.hurt < 60)
+    if (!me.climbing && !me.dash && !hover && !me.hang) {
+      me.vy = Math.min(
+        swimming ? 1.4 : me.dive === 'slam' ? 9 : me.wall ? 1.1 : 6,
+        me.vy + gravity
+      );
+      if (
+        me.vy < -1.6 &&
+        !held.has('jump') &&
+        me.hurt < 60 &&
+        !me.dive &&
+        !me.kick
+      )
         me.vy += 0.35 * pull;
     }
 
@@ -1851,6 +1923,7 @@ export class Game {
       while (!this.blocked(me.x + Math.sign(me.vx), me.y))
         me.x += Math.sign(me.vx);
       me.vx = 0;
+      me.roll = 0;
     }
     me.x = Math.max(T + HALF, Math.min((MAP_W - 1) * T - HALF, me.x));
 
@@ -1903,7 +1976,11 @@ export class Game {
       if (fast > 3 && me.air > 8) {
         this.sound.land();
         this.burst(me.x, me.y, 4, ['#d7dbe6'], 1);
+        me.land = Math.min(12, Math.round(fast * 2));
       }
+      if (me.dive === 'slam') this.slam();
+      else if (me.dive) this.tuck();
+      me.dive = '';
       if (landed?.kind === 'bounce') {
         me.vy = held.has('jump') ? -7 : -4.6;
         landed.timer = 9;
@@ -2000,6 +2077,98 @@ export class Game {
       this.sound.swing();
     }
     this.reach();
+  }
+
+  /** Rolls, dives, and what walls are good for. */
+  private tumble(way: number, swimming: boolean, stunned: boolean) {
+    const { me, held, pressed } = this;
+    const down = pressed.has('down') && !stunned && !me.climbing && !swimming;
+    if (me.land > 0) me.land--;
+    if (me.kick > 0) me.kick--;
+    if (me.hang > 0 && --me.hang === 0) me.vy = 7;
+    if (me.spin > 0) {
+      me.spin += me.dive === 'slam' ? 0.42 : me.roll ? 0.27 : 0.32;
+      if (me.spin >= Math.PI * 2) me.spin = 0;
+    }
+    const below = this.onLadder(me.y + 3) || this.onLadder();
+    me.duck = held.has('down') && me.air === 0 && !way && !below;
+    if (me.roll > 0) {
+      me.roll--;
+      if (me.air === 0) {
+        me.vx = me.facing * (2 + (me.roll / 26) * 1.9);
+        if (me.roll % 5 === 0)
+          this.burst(me.x - me.facing * 5, me.y, 1, ['#d7dbe6'], 0.6);
+      }
+      if (stunned) me.roll = 0;
+    } else if (down && me.air === 0 && !below && way) this.tuck();
+    else if (down && me.air > 4 && !below && !me.dive && !me.free) {
+      me.roll = me.dash = 0;
+      if (way) {
+        me.dive = 'dive';
+        me.facing = way;
+        me.vx = way * 4.3;
+        me.vy = Math.min(me.vy, -1.7);
+        me.spin = 0;
+      } else {
+        // Turns over once on the spot, then comes down like a hammer.
+        me.dive = 'slam';
+        me.hang = 14;
+        me.vx = me.vy = 0;
+        me.spin = 0.01;
+      }
+      this.sound.swing();
+      this.burst(me.x, me.y - 8, 5, ['#fff4dc', '#ffc93d'], 1.2);
+    }
+    if (stunned) me.dive = '';
+    if (me.dive === 'slam') me.vx = 0;
+    else if (me.dive && this.ticks % 3 === 0)
+      this.burst(me.x - me.facing * 8, me.y - 7, 1, ['#fff4dc'], 0.4);
+
+    const side = me.kick || me.dive || stunned || swimming ? 0 : way;
+    const holds = (up: number) =>
+      isSolid(this.tile(me.x + side * 6, me.y - up));
+    me.wall =
+      side && me.air > 3 && me.vy > 0 && !me.climbing && holds(2) && holds(12)
+        ? side
+        : 0;
+    if (!me.wall) return;
+    me.facing = side;
+    me.spin = 0;
+    if (this.ticks % 6 === 0)
+      this.burst(me.x + side * 5, me.y - 10, 1, ['#d7dbe6', '#a8a2b4'], 0.5);
+  }
+
+  /** Into a roll, the way he is going. */
+  private tuck() {
+    const { me } = this;
+    if (Math.abs(me.vx) > 0.4) me.facing = Math.sign(me.vx);
+    me.roll = 26;
+    me.spin = 0.01;
+    me.land = 0;
+    this.sound.swing();
+    this.burst(me.x, me.y, 4, ['#d7dbe6'], 1);
+  }
+
+  /** What is right under him breaks, and what is near gets thrown back. */
+  private slam() {
+    const { me } = this;
+    this.sound.boom();
+    if (!this.calm) this.shake = 9;
+    me.land = 16;
+    me.spin = 0;
+    for (const way of [-1, 1])
+      for (let i = 0; i < 6; i++)
+        this.burst(
+          me.x + way * (4 + i * 4),
+          me.y - 1,
+          1,
+          ['#d7dbe6', '#fff4dc'],
+          1.4
+        );
+    this.dig(Math.floor(me.x / T), Math.floor((me.y + 4) / T), 2);
+    for (const f of this.foes)
+      if (Math.abs(f.x - me.x) < 34 && Math.abs(f.y - me.y) < 22)
+        this.beat(f, Math.sign(f.x - me.x) || 1);
   }
 
   private strike() {
@@ -2148,6 +2317,7 @@ export class Game {
 
   private stepPlay(play: Play) {
     const { me, entry } = this;
+    Object.assign(me, still);
     const was = play.phase;
     const hit = this.keysHit.size > 0 || this.tapped;
     play.step({
@@ -2773,7 +2943,14 @@ export class Game {
         f.y < me.y - TALL
       )
         continue;
-      if (me.vy > 0.3 && me.y < f.y - f.h * 0.35) {
+      if (me.roll > 0 || me.dive === 'dive') {
+        if (f.flash) continue;
+        this.beat(f, me.facing);
+        if (me.dive) {
+          Object.assign(me, { dive: '', vy: -4.2, jumps: 1, spin: 0.01 });
+          me.vx = me.facing * 2;
+        }
+      } else if (me.vy > 0.3 && me.y < f.y - f.h * 0.35) {
         me.vy = this.held.has('jump') ? -5 : -3.4;
         me.air = CAN_JUMP;
         this.beat(f, 0);
@@ -3309,6 +3486,12 @@ export class Game {
     const { me } = this;
     if (me.hurt >= 62) return 'hurt';
     if (me.climbing) return 'climb';
+    if (me.dive === 'dive') return 'dive';
+    if (me.spin > 0) return 'roll';
+    if (me.dive) return 'slam';
+    if (me.wall) return 'wall';
+    if (me.air === 0 && Math.abs(me.vx) < 0.6 && (me.duck || me.land > 0))
+      return 'crouch';
     if (me.air > 3) return me.vy < 0.4 ? 'jump' : 'fall';
     return Math.abs(me.vx) > 0.35 ? 'run' : 'stand';
   }
@@ -3405,6 +3588,7 @@ export class Game {
       back: me.climbing,
       spaced: this.place?.id === 'moonqwake',
       blink: this.ticks % 210 < 8,
+      spin: me.spin,
     });
     if (this.book) this.drawBook(this.book, px, py);
     else if (this.has('shield') && me.shield <= 0)
