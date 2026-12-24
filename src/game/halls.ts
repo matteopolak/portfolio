@@ -3,23 +3,21 @@
  * the projects and one for the hackathon wins, each with a display for every
  * entry. Shrines in the rooms and at the camp lead to them.
  */
-import { burger, burrow, camera, drawCaret, drawPointer } from './props.ts';
 import { hackathonWins } from '../data/hackathon-wins.ts';
 import { HALL_ROWS, REGION_H, ROWS, SKY, MAP_W, strata } from './generate.ts';
+import { art, CREAM, ease, figure, inside, K, span, spinner } from './parts.ts';
 import {
-  CREAM,
-  ease,
-  inside,
-  K,
-  art,
-  figure,
-  span,
-  spinner,
-  panel,
-} from './parts.ts';
-import { context, hash, makeCanvas, Pen, random, rgb, T } from './pix.ts';
+  column,
+  cornice,
+  emblems,
+  frame,
+  pennant,
+  plinth,
+  STAGE,
+  theatre,
+} from './art-halls.ts';
+import { BAYER, context, makeCanvas, Pen, random, rgb, T } from './pix.ts';
 import { lettering, MARGIN, RISE } from './lettering.ts';
-import { moonBall, moonQuake } from './machines-more.ts';
 import { drawLogo, logos } from './logos.ts';
 import { regionById } from './regions.ts';
 import { texture } from './textures.ts';
@@ -134,44 +132,21 @@ export const wayOut = (kind: HallKind) => ({
 
 // --- Looks ----------------------------------------------------------------
 
-function decorate(
-  p: Pen,
-  [dark, mid, light]: readonly [string, string, string]
-) {
+function decorate(p: Pen, kind: HallKind) {
   for (let x = 0; x < 640; x += 128) {
-    // Tall niches between half columns.
-    p.poly(
-      [
-        [x + 24, 224],
-        [x + 24, 84],
-        [x + 44, 62],
-        [x + 84, 62],
-        [x + 104, 84],
-        [x + 104, 224],
-      ],
-      'rgba(10,7,14,0.28)'
-    );
-    p.rect(x - 7, 46, 14, 178, dark);
-    p.rect(x - 5, 46, 2, 178, mid);
-    p.rect(x + 1, 46, 1, 178, 'rgba(255,255,255,0.25)');
-    p.rect(x - 11, 42, 22, 8, mid);
-    p.rect(x - 11, 42, 22, 2, light);
-    p.rect(x - 11, 214, 22, 10, mid);
-    p.rect(x - 11, 214, 22, 2, light);
-    p.poly(
-      [
-        [x + 56, 34],
-        [x + 72, 34],
-        [x + 72, 58],
-        [x + 64, 50],
-        [x + 56, 58],
-      ],
-      mid
-    );
-    p.rect(x + 63, 38, 2, 10, light);
+    // Tall niches between half columns, darker the deeper.
+    for (const [k, alpha] of [0.12, 0.12, 0.12].entries()) {
+      p.g.fillStyle = `rgba(10,7,14,${alpha})`;
+      p.g.beginPath();
+      p.g.rect(x + 26 + k * 3, 98, 76 - k * 6, 126);
+      p.g.arc(x + 64, 98, 38 - k * 3, Math.PI, 0);
+      p.g.fill();
+    }
+    p.g.drawImage(column(kind), x - 17, 40);
+    p.g.drawImage(cornice(kind), x, 31);
+    p.g.drawImage(pennant(kind), x + 51, 41);
   }
-  p.rect(0, 32, 640, 4, mid);
-  p.rect(0, 32, 640, 1, light);
+  p.g.drawImage(column(kind), 623, 40);
 }
 
 const base = {
@@ -197,7 +172,7 @@ export const halls: Record<HallKind, Region> = {
     glow: '#a8d0ff',
     cloth: ['#24508c', CREAM],
     platform: ['#d4ecff', '#6ab0ff', '#24508c'],
-    scene: (p) => decorate(p, hallColors.jobs),
+    scene: (p) => decorate(p, 'jobs'),
   },
   projects: {
     ...base,
@@ -213,7 +188,7 @@ export const halls: Record<HallKind, Region> = {
     glow: '#b0ffd0',
     cloth: ['#1f6a48', CREAM],
     platform: ['#d8ffe0', '#62d890', '#1f6a48'],
-    scene: (p) => decorate(p, hallColors.projects),
+    scene: (p) => decorate(p, 'projects'),
   },
   wins: {
     ...base,
@@ -229,7 +204,7 @@ export const halls: Record<HallKind, Region> = {
     glow: '#ffe0a0',
     cloth: ['#c8842c', K],
     platform: ['#fff6cc', '#ffd050', '#94601a'],
-    scene: (p) => decorate(p, hallColors.wins),
+    scene: (p) => decorate(p, 'wins'),
   },
 };
 for (const hall of Object.values(halls)) regionById.set(hall.id, hall);
@@ -280,25 +255,34 @@ function nameplate(e: Exhibit, kind: HallKind) {
   const logo = logos[e.id]?.();
   const side = logo ? logo.width + 12 : 0;
   const w = Math.max(56, name.width - MARGIN * 2 + 26 + side);
-  plate = makeCanvas(w + 8, 26);
+  plate = makeCanvas(w + 8, 28);
   const p = new Pen(context(plate));
   const [r, g, b] = rgb(back);
   const tone = (by: number) =>
     `rgb(${[r, g, b].map((v) => Math.min(255, Math.round(v * by))).join()})`;
-  // Folds, and an edge that swings a little lower towards the sides.
+  // Folds, a shadow under the rod, and a fringe along its hem, which hangs a
+  // little lower towards the sides.
   for (let i = 0; i < w; i++) {
     const far = Math.abs((i + 0.5) / w - 0.5) * 2;
-    const drop = 20 + Math.round(far * far * 3);
+    const drop = 18 + Math.round(far * far * 3);
     const fold = Math.sin(i / 5.5) * (0.35 + far * 0.65);
-    p.rect(4 + i, 1, 1, drop + 1, K);
-    p.rect(4 + i, 2, 1, drop - 1, tone(1 + fold * 0.13));
-    if (i > 1 && i < w - 2) p.rect(4 + i, drop - 2, 1, 1, ink);
-    if (i === 0 || i === w - 1) p.rect(4 + i, 1, 1, drop + 1, K);
+    p.rect(4 + i, 1, 1, drop + 4, K);
+    if (i === 0 || i === w - 1) continue;
+    for (let y = 2; y < drop; y++) {
+      const wave = fold * 1.5 - Math.max(0, 6 - y) * 0.5;
+      const step = Math.round(wave + BAYER[(y % 4) * 4 + (i % 4)] - 0.5);
+      p.rect(4 + i, y, 1, 1, tone(1 + step * 0.11));
+    }
+    p.rect(4 + i, drop, 1, 1, ink);
+    if (i % 3) p.rect(4 + i, drop + 1, 1, 2, i % 3 > 1 ? '#b06c24' : '#ffcf50');
   }
   // The rod it hangs from.
   p.box(1, 0, w + 6, 4, '#b98a52', K, '#f0c890');
-  p.box(0, 0, 4, 5, '#ffc93d', K);
-  p.box(w + 4, 0, 4, 5, '#ffc93d', K);
+  for (const x of [0, w + 3]) {
+    p.disc(x + 2.5, 2.5, 2.5, K);
+    p.rect(x + 1, 1, 3, 3, '#ffc93d');
+    p.rect(x + 1, 1, 1, 1, '#fff4c0');
+  }
   p.g.drawImage(
     name,
     Math.round(4 + w / 2 - name.width / 2 + side / 2),
@@ -334,19 +318,16 @@ export function drawExhibit(
   near: boolean,
   dx: number
 ) {
-  const [dark, mid, light] = hallColors[kind];
+  const [dark, , light] = hallColors[kind];
   const w = e.w;
   const foot = 36;
-  const h = e.region ? HIGH * e.scale : 126;
+  const h = e.region ? Math.round(HIGH * e.scale) : 126;
   const left = x - w / 2;
   const top = y - foot - h;
-  // Frame.
-  p.box(left - 4, top - 4, w + 8, h + 6, dark, K, light);
-  p.rect(left - 2, top - 2, w + 4, h + 2, mid);
+  const { g } = p;
   p.rect(left - 1, top - 1, w + 2, h + 1, K);
   if (e.region) {
     const { region } = e;
-    const { g } = p;
     const { fine } = p;
     g.save();
     g.beginPath();
@@ -360,20 +341,22 @@ export function drawExhibit(
     p.fine = fine;
     g.restore();
   } else {
-    p.g.drawImage(cloth(w, h), left, top);
-    p.g.save();
-    p.g.globalAlpha = 0.16 + (near ? 0.12 : 0);
+    g.drawImage(theatre(w, h), p.snap(left), p.snap(top));
+    // A spotlight, and where it falls on the boards.
+    g.save();
+    g.globalAlpha = 0.15 + (near ? 0.12 : 0) + Math.sin(t * 1.7) * 0.015;
     p.poly(
       [
-        [x - 12, top],
-        [x + 12, top],
-        [x + 46, y - foot],
-        [x - 46, y - foot],
+        [x - 10, top],
+        [x + 10, top],
+        [x + 50, top + STAGE],
+        [x - 50, top + STAGE],
       ],
       light
     );
-    p.g.restore();
-    p.at(x, top + 80, () => emblems[e.id]?.(p, t));
+    p.ellipse(x, top + STAGE, 50, 2, light);
+    g.restore();
+    p.at(x, top + STAGE, () => emblems[e.id]?.(p, t));
     const { event = '', awards = [] } = e;
     const turn = t / 4.5;
     const n = Math.floor(turn) % awards.length;
@@ -412,483 +395,20 @@ export function drawExhibit(
       awards.forEach((_, i) =>
         p.rect(
           x + (i - (awards.length - 1) / 2) * 6 - 1,
-          y - foot - 5,
+          y - foot - 7,
           3,
           2,
           i === n ? light : dark
         )
       );
   }
-  panel(
-    p,
-    left - 8,
-    y - foot,
-    w + 16,
-    foot,
-    ['#2b2436', '#4a4452', '#a8a2b4'],
-    false
-  );
-  // A sunken field, with the name hanging in it.
-  p.rect(left - 3, y - foot + 5, w + 6, 25, '#241d30');
-  p.rect(left - 2, y - foot + 6, w + 5, 24, '#8a8498');
-  p.rect(left - 2, y - foot + 6, w + 4, 23, '#332e3e');
-  p.box(left - 11, y - 4, w + 22, 4, '#5a5464', K, '#a8a2b4');
-  p.box(left - 10, y - foot - 2, w + 20, 4, near ? light : mid, K, light);
+  g.drawImage(frame(kind, w, h), p.snap(left - 6), p.snap(top - 6));
+  g.drawImage(plinth(kind, w), p.snap(left - 7), p.snap(y - 40));
+  // Its ledge shines while somebody stands in front of it.
+  if (near) p.rect(left - 4, y - 37, w + 8, 1, '#ffffff');
   const plate = nameplate(e, kind);
   p.g.drawImage(plate, p.snap(x - plate.width / 2), p.snap(y - foot + 5));
 }
-
-let velvet: HTMLCanvasElement | undefined;
-function cloth(w: number, h: number) {
-  if (velvet) return velvet;
-  velvet = makeCanvas(w, h);
-  const p = new Pen(context(velvet));
-  for (let x = 0; x < w; x++) {
-    const fold = Math.sin(x / 4.2) + Math.sin(x / 9.5) * 0.6;
-    p.rect(
-      x,
-      0,
-      1,
-      h,
-      fold > 0.8 ? '#8a2440' : fold > -0.4 ? '#701c36' : '#56142a'
-    );
-  }
-  for (let x = 0; x < w; x += 12) {
-    p.ellipse(x + 6, 0, 7, 9, '#a83050');
-    p.ellipse(x + 6, 0, 7, 7, '#8a2440');
-    p.rect(x + 5, 8, 2, 4, '#ffd050');
-  }
-  return velvet;
-}
-
-type Emblem = (p: Pen, t: number) => void;
-/** A circle, or a part of one, in whole pixels. */
-function ring(
-  p: Pen,
-  cx: number,
-  cy: number,
-  r: number,
-  size: number,
-  color: string,
-  part: (x: number, y: number) => boolean = () => true
-) {
-  const far = Math.ceil(r + size);
-  for (let y = -far; y <= far; y++)
-    for (let x = -far; x <= far; x++)
-      if (Math.abs(Math.hypot(x, y) - r) < size / 2 && part(x, y))
-        p.rect(cx + x, cy + y, 1, 1, color);
-}
-/** A bowl that looks up to the right, with what listens in front of it. */
-const dish = art(30, 30, 11, 19, (p) => {
-  for (let y = 0; y < 30; y++)
-    for (let x = 0; x < 30; x++) {
-      const [dx, dy] = [x - 13, y - 16];
-      const d = Math.hypot(dx, dy);
-      const open = dx - dy;
-      if (d > 12 || open > 3) continue;
-      p.rect(
-        x,
-        y,
-        1,
-        1,
-        d > 11 || open > 1
-          ? K
-          : open > -1
-            ? '#ffffff'
-            : d > 9
-              ? '#8d93a6'
-              : open > -7
-                ? '#d7dbe6'
-                : '#b4bac8'
-      );
-    }
-  p.line(12, 17, 21, 8, K, 3);
-  p.line(12, 17, 21, 8, '#8d93a6');
-  p.box(19, 5, 6, 6, '#ff9a3c', K, '#ffd9a0');
-});
-/** A mouse pointer, whose tip is at 0, for everyone in the document. */
-const lens = art(36, 36, 13, 13, (p) => {
-  p.line(21, 21, 32, 32, K, 6);
-  p.line(21, 21, 32, 32, '#a9713f', 4);
-  p.line(21, 20, 31, 30, '#dba566', 1);
-  p.disc(13, 13, 10, 'rgba(143,220,244,0.22)');
-  ring(p, 13, 13, 11, 5, K);
-  ring(p, 13, 13, 11, 3, '#ffd050');
-  p.rect(8, 7, 4, 2, '#ffffff');
-});
-const visitor = ['#8ff0a8', '#ff6a5a'].map((c, bot) =>
-  art(12, 12, 6, 7, (p) => {
-    if (bot) {
-      p.rect(5, 0, 2, 4, K);
-      p.rect(4, 0, 4, 2, '#ffd050');
-    }
-    p.box(0, 3, 12, 9, c, K, bot ? '#ffb0a0' : '#d8ffe0');
-    p.rect(3, 6, 2, 2, K);
-    p.rect(7, 6, 2, 2, K);
-    p.rect(4, 9, 4, 1, K);
-  })
-);
-const shield = art(40, 52, 20, 50, (p) => {
-  const layer = (grow: number, c: string) =>
-    p.poly(
-      [
-        [4 - grow, 4 - grow],
-        [36 + grow, 4 - grow],
-        [35 + grow, 30],
-        [20, 49 + grow],
-        [5 - grow, 30],
-      ],
-      c
-    );
-  layer(2, K);
-  layer(0, '#5a9af0');
-  p.g.save();
-  p.g.beginPath();
-  p.g.rect(20, 0, 20, 52);
-  p.g.clip();
-  layer(0, '#3f78c8');
-  layer(-4, '#1c4078');
-  p.g.restore();
-  p.g.save();
-  p.g.beginPath();
-  p.g.rect(0, 0, 20, 52);
-  p.g.clip();
-  layer(-4, '#24508c');
-  p.g.restore();
-  p.rect(4, 4, 32, 1, '#c0dcff');
-  for (const [c, d] of [
-    [K, 1],
-    ['#ffd050', 0],
-  ] as const) {
-    p.line(12, 24 + d, 18, 30 + d, c, 3);
-    p.line(18, 30 + d, 28, 17 + d, c, 3);
-  }
-});
-const letter = art(16, 12, 8, 6, (p) => {
-  p.box(0, 0, 16, 12, CREAM, K, '#ffffff', '#c8b89a');
-  p.rect(3, 3, 9, 1, '#e07a30');
-  p.rect(3, 5, 10, 1, '#8d8478');
-  p.rect(3, 7, 7, 1, '#8d8478');
-});
-const TURN = Math.PI * 2;
-/** One moving thing per win, about 80 by 50 pixels, standing on 0. */
-const emblems: Record<string, Emblem> = {
-  // Guard: a shield that lets people through and turns bots away.
-  'guard-uottahack-8'(p, t) {
-    let push = 0;
-    for (let i = 0; i < 4; i++) {
-      const u = (t * 0.35 + i / 4) % 1;
-      const bot = i % 2 === 1;
-      // The front of a bot is at the shield by then.
-      const v = bot ? Math.max(0, u - 0.31) : 0;
-      if (v) push = Math.max(push, 1 - v / 0.12);
-      const x = v ? -22 - v * 80 : -58 + u * 116;
-      const y = -24 + (i - 1.5) * 7 - v * 70 + v * v * 190;
-      const seen = bot ? (0.75 - u) * 8 : (1 - u) * 6;
-      if (seen <= 0) continue;
-      p.g.save();
-      p.g.globalAlpha = Math.min(1, u * 8, seen);
-      visitor[+bot](p, x, y, -v * 9);
-      p.g.restore();
-    }
-    shield(p, push * 2, 0);
-  },
-  // uOttaType: two carets write in the same document.
-  'uottatype-uottahack-7'(p, t) {
-    p.box(-36, -52, 72, 52, CREAM, K, '#ffffff', '#c8b89a');
-    p.rect(-29, -48, 20, 2, '#c8b89a');
-    // They take the lines in turn, and the page moves up under them.
-    const now = t / 2.4;
-    const width = (k: number) => 28 + Math.round(hash(k, 3) * 22);
-    const top = (k: number) => -24 + (k - now) * 9;
-    const carets: [number, number, number][] = [];
-    inside(p, -35, -44, 70, 43, () => {
-      for (let k = Math.max(0, Math.floor(now) - 5); k <= now; k++) {
-        const done = Math.min(1, (now - k) / 1.4) * width(k);
-        // Words, with a gap after each.
-        let x = 0;
-        while (x < done) {
-          const w = 4 + Math.floor(hash(k, x, 7) * 8);
-          const c = k % 2 ? '#7aa4d0' : '#d888a8';
-          p.rect(-29 + x, top(k), Math.min(w, done - x), 4, c);
-          x += w + 2;
-        }
-      }
-      for (const who of [0, 1]) {
-        const k = Math.floor((now - who) / 2) * 2 + who;
-        const u = now - k;
-        // To the start of the next line, once this one is full.
-        const go = ease((u - 1.4) / 0.6);
-        const x = -28 + Math.min(1, u / 1.4) * width(k) * (1 - go);
-        const y = top(k) + go * 18;
-        carets.push([who, x, y]);
-        // A caret where the letters come out; it blinks when it rests.
-        if (u < 1.4 || Math.floor(t * 5) % 2) drawCaret(p, who, x, y - 2);
-      }
-    });
-    for (const [who, x, y] of carets) drawPointer(p, who, x + 2, y + 4);
-  },
-  // Mound: chunks of a file go from burrow to burrow.
-  'mound-hack-the-hill-2'(p, t) {
-    const nodes = [
-      [-38, -4],
-      [0, -4],
-      [38, -4],
-      [-19, -36],
-      [19, -36],
-    ] as const;
-    const links = [
-      [0, 3],
-      [3, 1],
-      [1, 4],
-      [4, 2],
-      [3, 4],
-      [0, 1],
-      [1, 2],
-    ] as const;
-    // Every now and then one goes dark, and nothing is sent there.
-    const turn = t / 2.5;
-    const awake = nodes.map((_, i) => {
-      const at = i === Math.floor(turn) % 5 ? turn % 1 : 0;
-      return 1 - span(at, 0.05, 0.2) + span(at, 0.8, 0.95);
-    });
-    for (const [a, b] of links)
-      p.line(nodes[a][0], nodes[a][1], nodes[b][0], nodes[b][1], '#c89a6a');
-    links.forEach(([a, b], i) => {
-      const u = (t * 0.6 + i * 0.29) % 1;
-      const x = nodes[a][0] + (nodes[b][0] - nodes[a][0]) * u;
-      const y = nodes[a][1] + (nodes[b][1] - nodes[a][1]) * u;
-      const c = i % 2 ? '#ffd050' : '#8ff0a8';
-      p.g.save();
-      p.g.globalAlpha = Math.min(awake[a], awake[b]);
-      p.box(x - 3, y - 3, 7, 7, c, K, '#ffffff');
-      p.g.restore();
-    });
-    nodes.forEach(([x, y], i) => {
-      burrow(p, x, y + 5);
-      p.g.save();
-      p.g.globalAlpha = awake[i];
-      p.disc(x, y + 2, 3, '#ffb84a');
-      p.rect(x - 3, y + 2, 6, 3, '#ffb84a');
-      p.rect(x - 1, y + 1, 2, 4, '#fff0a8');
-      p.g.restore();
-    });
-  },
-  // Wonderbyte: a camera looks at a plate and the recipe comes out.
-  'wonderbyte-alicehacks'(p, t) {
-    const u = (t * 0.4) % 1;
-    // One stand carries the camera and the printer.
-    p.box(23, -48, 5, 46, '#5a5468', K, '#8d93a6');
-    p.box(-20, -71, 48, 5, '#5a5468', K, '#8d93a6');
-    p.box(23, -71, 5, 25, '#5a5468', K, '#8d93a6');
-    p.ellipse(-16, -3, 23, 4, K);
-    p.ellipse(-16, -4, 22, 3, '#c8b89a');
-    p.ellipse(-16, -5, 22, 3, CREAM);
-    burger(p, -16, -4);
-    const flash = Math.max(0, 1 - u / 0.14);
-    if (flash) {
-      p.g.save();
-      p.g.globalAlpha = flash * 0.6;
-      p.poly(
-        [
-          [-24, -36],
-          [-8, -36],
-          [6, -3],
-          [-38, -3],
-        ],
-        '#ffffff'
-      );
-      p.g.restore();
-    }
-    camera(p, -14, -70 + (flash > 0.7 ? 1 : 0));
-    // The recipe comes down line by line, and drops into the tray.
-    const out = Math.min(1, Math.max(0, (u - 0.16) / 0.44));
-    const off = Math.max(0, (u - 0.82) / 0.16);
-    inside(p, 12, -45, 27, 42, () =>
-      p.at(0, -82 + out * 37 + off * off * 42, () => {
-        p.box(12, 0, 27, 36, CREAM, K, '#ffffff', '#c8b89a');
-        p.rect(16, 4, 17, 2, '#e07a30');
-        for (let i = 0; i < 5; i++) {
-          p.rect(16, 9 + i * 5, 2, 2, '#8ac07a');
-          p.rect(20, 9 + i * 5, i % 2 ? 9 : 14, 2, '#9a8a7a');
-        }
-      })
-    );
-    p.box(9, -53, 33, 10, '#8d93a6', K, '#d7dbe6', '#5a5468');
-    p.rect(13, -46, 25, 2, K);
-    p.rect(35, -50, 3, 2, out > 0 && out < 1 ? '#8ff0a8' : '#5a5468');
-    p.box(8, -7, 35, 7, '#8d93a6', K, '#d7dbe6', '#5a5468');
-  },
-  // Moonqwake: the moon turns, and rings spread from where it shook.
-  'moonqwake-space-apps'(p, t) {
-    const turn = t * 0.06;
-    moonBall(p, 0, -25, 25, turn);
-    // It shakes where somebody looks at it, and that place turns along.
-    for (const k of [0, 1]) {
-      const at = t * 0.4 + k / 2;
-      const n = Math.floor(at);
-      const place = hash(n, k, 5) * 0.2 - 0.02;
-      const from = ((n - k / 2) / 0.4) * 0.06;
-      const lat = hash(n, k, 6) - 0.5;
-      moonQuake(p, 0, -25, 25, [from + place, lat], turn, at - n);
-    }
-  },
-  // LocalEyes: a map pin that looks around.
-  'localeyes-maphacks-2'(p, t) {
-    p.poly(
-      [
-        [-44, 0],
-        [-30, -16],
-        [32, -16],
-        [44, 0],
-      ],
-      K
-    );
-    p.poly(
-      [
-        [-41, -1],
-        [-29, -15],
-        [31, -15],
-        [41, -1],
-      ],
-      '#8fc48a'
-    );
-    p.line(-34, -8, 38, -5, CREAM, 2);
-    p.line(4, -15, -8, -1, CREAM, 2);
-    p.poly(
-      [
-        [16, -14],
-        [28, -14],
-        [32, -9],
-        [18, -9],
-      ],
-      '#7ac0e8'
-    );
-    const hop = Math.abs(Math.sin(t * 2)) * 7;
-    p.ellipse(0, -6, 9 - hop * 0.5, 2, 'rgba(23,17,31,0.4)');
-    const y = -hop;
-    for (const [grow, c] of [
-      [1.5, K],
-      [0, '#f04a44'],
-    ] as const) {
-      p.disc(0, -36 + y, 15 + grow, c);
-      p.poly(
-        [
-          [-13 - grow, -31 + y],
-          [13 + grow, -31 + y],
-          [0, -6 + y + grow],
-        ],
-        c
-      );
-    }
-    p.disc(0, -36 + y, 10, '#ffffff');
-    const a = Math.sin(t * 0.9) * 4;
-    p.disc(a, -36 + y + Math.cos(t * 1.4) * 2, 5, '#3f8ae0');
-    p.disc(a, -36 + y + Math.cos(t * 1.4) * 2, 2.5, K);
-    // Lids that meet in the middle.
-    const shut = Math.max(0, 1 - Math.abs((t % 3) - 0.12) / 0.12) * 10;
-    inside(p, -11, -46 + y, 22, shut, () => p.disc(0, -36 + y, 10, '#c83048'));
-    inside(p, -11, -26 + y - shut, 22, shut, () =>
-      p.disc(0, -36 + y, 10, '#c83048')
-    );
-    for (const [a, b] of [
-      [-9, -46],
-      [-11, -44],
-      [-12, -42],
-    ])
-      p.rect(a, b + y, 3, 2, '#ff9a8a');
-  },
-  // DataDefender: a magnifying glass goes over a page and finds the trackers.
-  'datadefender-all-in'(p, t) {
-    p.box(-38, -48, 76, 48, CREAM, K, '#ffffff', '#c8b89a');
-    p.rect(-37, -47, 74, 8, '#5a5468');
-    for (let i = 0; i < 3; i++)
-      p.disc(-32 + i * 6, -43, 2, ['#ff6a5a', '#ffd050', '#8ff0a8'][i]);
-    const gx = Math.sin(t * 0.9) * 24;
-    const gy = -22 + Math.sin(t * 1.8) * 8;
-    /** Only what is behind the glass, row by row. */
-    const seen = (x: number, y: number, w: number, h: number, c: string) => {
-      for (let j = 0; j < h; j++) {
-        const dy = y + j + 0.5 - gy;
-        const half = Math.sqrt(Math.max(0, 100 - dy * dy));
-        const from = Math.max(x, gx - half);
-        const to = Math.min(x + w, gx + half);
-        if (to > from) p.rect(from, y + j, to - from, 1, c);
-      }
-    };
-    for (let i = 0; i < 12; i++) {
-      const x = -31 + (i % 4) * 17;
-      const y = -34 + Math.floor(i / 4) * 11;
-      p.rect(x, y, 12, 5, '#c8bca8');
-      // Trackers show themselves there: two eyes in a red face.
-      if (![0, 2, 5, 7, 11].includes(i)) continue;
-      seen(x - 1, y - 2, 14, 9, '#e23d3d');
-      seen(x + 2, y, 3, 3, '#ffffff');
-      seen(x + 7, y, 3, 3, '#ffffff');
-      seen(x + 3, y + 1, 1, 2, K);
-      seen(x + 8, y + 1, 1, 2, K);
-      seen(x + 3, y + 5, 6, 1, K);
-    }
-    p.g.save();
-    p.g.translate(gx, gy);
-    lens(p, 0, 0);
-    p.g.restore();
-  },
-  // HackTheFeed: a dish pulls in the headlines and they get locked away.
-  'hackthefeed-hack-the-hill'(p, t) {
-    // It comes in from up there, and that is where the dish looks.
-    for (let k = 0; k < 3; k++) {
-      const u = (t * 0.55 + k / 3) % 1;
-      p.g.globalAlpha = Math.sin(u * Math.PI);
-      ring(
-        p,
-        -26,
-        -20,
-        44 - u * 30,
-        3,
-        '#ff9a3c',
-        (x, y) => x > 0 && y < 0 && Math.abs(x + y) < Math.hypot(x, y) * 0.62
-      );
-    }
-    p.g.globalAlpha = 1;
-    p.poly(
-      [
-        [-29, -14],
-        [-23, -14],
-        [-17, 0],
-        [-35, 0],
-      ],
-      K
-    );
-    p.poly(
-      [
-        [-28, -13],
-        [-24, -13],
-        [-19, -1],
-        [-33, -1],
-      ],
-      '#5a5468'
-    );
-    // What it hears flies over as a story, and into the box.
-    let landed = 0;
-    for (let i = 0; i < 2; i++) {
-      const u = (t * 0.45 + i / 2) % 1;
-      const v = Math.min(1, u / 0.8);
-      if (v < 1)
-        letter(p, -26 + v * 51, -19 - 128 * v * (1 - v) + v * 6, v * TURN);
-      landed = Math.max(landed, Math.sin(span(u, 0.76, 0.96) * Math.PI));
-    }
-    dish(p, -26, -20, Math.sin(t * 0.8) * 0.1);
-    p.g.save();
-    p.g.translate(0, Math.round(landed * 2));
-    p.box(6, -22, 38, 22, '#3f8a5a', K, '#8ff0a8', '#1f5a38');
-    p.disc(25, -13, 4, '#ffd050');
-    p.rect(24, -13, 2, 6, K);
-    for (const x of [9, 38]) p.rect(x, -20, 3, 17, '#2c6a44');
-    p.g.restore();
-    p.rect(6, -1, 38, 1, K);
-  },
-};
 
 /** A stone with the sign of its hall over it; `out` is the way back. */
 const stone = (kind: HallKind) => {
