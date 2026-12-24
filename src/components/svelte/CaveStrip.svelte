@@ -1,4 +1,5 @@
 <script lang="ts">
+  import rockPicture from '../../assets/site/rock.png?url';
   import { onMount } from 'svelte';
 
   /* The cave of the home page as a strip across the top; docs/game.md. */
@@ -27,7 +28,11 @@
   });
 </script>
 
-<div class="cave-strip" aria-hidden="true">
+<div
+  class="cave-strip"
+  style={`--pic-rock:url(${rockPicture});`}
+  aria-hidden="true"
+>
   <canvas bind:this={canvas}></canvas>
 </div>
 
@@ -39,7 +44,7 @@
     height: 230px;
     overflow: clip;
     pointer-events: none;
-    background: url('../../assets/site/rock.png') 0 0 / 432px 384px;
+    background: var(--pic-rock) 0 0 / 432px 384px;
   }
   .cave-strip:has(:global(.ready)) {
     background: none;

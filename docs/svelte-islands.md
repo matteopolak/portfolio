@@ -48,3 +48,5 @@ Islands remount on `ClientRouter` navigations, so converted code does not use `a
 `svelte.config.js` compiles client-side Svelte components with `css: 'injected'` for `astro build` (dev keeps external CSS for HMR). Pages still link each island's CSS from Astro's server build, so the first paint is styled; the client copy is injected on hydration and is identical.
 
 Why: Astro deletes client-build CSS files that its server build already covers, but a lazily imported island (the blog Playground embed, `lib/playground-embed.ts`) still preloaded those client CSS names. They 404'd, Vite's preload rejected, and the embed showed "Couldn't start". With injected CSS the client build emits no CSS files, so nothing can go missing. If you revert this, check that no `dist/_astro/*.js` references a `.css` file that isn't in `dist/_astro`.
+
+The client copy is not processed any further, so a relative `url(...)` in a component's `<style>` works in development and is broken in a build. Import the picture with `?url` and hand it over as a custom property (`--pic-book` in `LogBook.svelte`). `pnpm check:seo` looks for this.
