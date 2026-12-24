@@ -152,6 +152,29 @@ function drawn(
   return { picture, wide, up };
 }
 
+const words = new Map<string, number | undefined>();
+/** A color the way image data has it, if it is written in a simple way. */
+export function word(color: string) {
+  if (words.has(color)) return words.get(color);
+  const hex = /^#([\da-f]{2})([\da-f]{2})([\da-f]{2})([\da-f]{2})?$/i.exec(
+    color
+  );
+  const [r, g, b, a] = hex
+    ? hex.slice(1).map((v = 'ff') => Number.parseInt(v, 16))
+    : (/^rgb\((\d+), ?(\d+), ?(\d+)\)$/.exec(color)?.slice(1).map(Number) ??
+      []);
+  const value =
+    r === undefined
+      ? undefined
+      : (((a ?? 255) << 24) |
+          (Math.min(b, 255) << 16) |
+          (Math.min(g, 255) << 8) |
+          Math.min(r, 255)) >>>
+        0;
+  words.set(color, value);
+  return value;
+}
+
 export class Pen {
   /** Where it draws; swapped for a while by what paints on a sheet aside. */
   g: CanvasRenderingContext2D;
@@ -162,32 +185,43 @@ export class Pen {
     this.g = g;
   }
 
+  /** The same as `g`, for one thing right now: do not hold on to it. */
+  get now() {
+    return this.g;
+  }
+
   snap(v: number) {
     return Math.round(v * this.fine) / this.fine;
   }
 
   /** Runs `draw` with the origin moved to (x, y). */
   at(x: number, y: number, draw: () => void) {
-    this.g.save();
-    this.g.translate(this.snap(x), this.snap(y));
+    this.now.save();
+    this.now.translate(this.snap(x), this.snap(y));
     draw();
-    this.g.restore();
+    this.now.restore();
   }
 
   rect(x: number, y: number, w: number, h: number, color: string) {
-    this.g.fillStyle = color;
     if (this.fine === 1) {
-      this.g.fillRect(
-        Math.round(x),
-        Math.round(y),
-        Math.round(w),
-        Math.round(h)
-      );
-      return;
+      const { round } = Math;
+      return this.fill(round(x), round(y), round(w), round(h), color);
     }
     const left = this.snap(x);
     const top = this.snap(y);
-    this.g.fillRect(left, top, this.snap(x + w) - left, this.snap(y + h) - top);
+    this.fill(
+      left,
+      top,
+      this.snap(x + w) - left,
+      this.snap(y + h) - top,
+      color
+    );
+  }
+
+  /** All that is made of rectangles ends up here. */
+  protected fill(x: number, y: number, w: number, h: number, color: string) {
+    this.g.fillStyle = color;
+    this.g.fillRect(x, y, w, h);
   }
 
   /** A rectangle with round corners, `r` pixels deep. */
@@ -244,20 +278,19 @@ export class Pen {
     color: string,
     size = 1
   ) {
-    const { g, fine } = this;
+    const { fine } = this;
     const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
     const off = (size - 1) / 2;
     const flat = Math.abs(x1 - x0) >= Math.abs(y1 - y0);
     const thick = Math.round(size * fine) / fine;
-    g.fillStyle = color;
     // What is next to each other in a row, or in a column, is drawn at once.
     let from = 0;
     let to = 0;
     let across = NaN;
     const put = () => {
       if (Number.isNaN(across)) return;
-      if (flat) g.fillRect(from, across, to - from + thick, thick);
-      else g.fillRect(across, from, thick, to - from + thick);
+      if (flat) this.fill(from, across, to - from + thick, thick, color);
+      else this.fill(across, from, thick, to - from + thick, color);
     };
     for (let i = 0; i <= steps; i++) {
       const t = i / steps;
@@ -365,7 +398,7 @@ export class Pen {
       alpha,
     }: { align?: Align; outline?: string; alpha?: number }
   ) {
-    const { g, fine } = this;
+    const { now: g, fine } = this;
     const key = `${text}|${font}|${color}|${outline ?? ''}|${fine}`;
     let label = labels.get(key);
     if (!label) {
@@ -393,7 +426,7 @@ export class Pen {
 
   width(text: string, head = 0) {
     const font = head ? `${HEAD_SIZE * head}px "Dig Head"` : TEXT_FONT;
-    return Math.round(measure(this.g, text, font));
+    return Math.round(measure(this.now, text, font));
   }
 
   /** Draws a sprite with its feet at (x, y), centred on x. */
@@ -403,7 +436,7 @@ export class Pen {
     y: number,
     options: { flip?: boolean; alpha?: number; scale?: number } = {}
   ) {
-    const { g } = this;
+    const { now: g } = this;
     const { flip = false, alpha, scale = 1 } = options;
     const w = sprite.width * scale;
     const h = sprite.height * scale;

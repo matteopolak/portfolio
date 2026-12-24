@@ -3,6 +3,7 @@
  * drill flies past. Things have a height in the world and move slower than
  * it, so they pass by on the way up and again on the way down.
  */
+import { dots } from './mould.ts';
 import { art, K } from './parts.ts';
 import { hash, noise, type Pen } from './pix.ts';
 
@@ -15,22 +16,16 @@ const globe = (
   more?: (p: Pen) => void
 ) =>
   art(r * 2 + 2, r * 2 + 2, r + 1, r + 1, (p) => {
-    for (let y = -r; y < r; y++) {
+    dots(p, 1, 1, r * 2, r * 2, (px, py) => {
+      const [x, y] = [px - r, py - r];
       const half = Math.round(Math.sqrt(r * r - (y + 0.5) ** 2));
-      for (let x = -half; x < half; x++) {
-        const lit =
-          (x * 0.65 + y * 0.75) / r +
-          noise(x / 7 + 50, y / 7 + 50, 3) * 0.22 +
-          ((x + y) & 1 ? 0.04 : -0.04);
-        p.rect(
-          r + 1 + x,
-          r + 1 + y,
-          1,
-          1,
-          paint(x, y)[lit < -0.5 ? 0 : lit < 0.15 ? 1 : lit < 0.6 ? 2 : 3]
-        );
-      }
-    }
+      if (x < -half || x >= half) return;
+      const lit =
+        (x * 0.65 + y * 0.75) / r +
+        noise(x / 7 + 50, y / 7 + 50, 3) * 0.22 +
+        ((x + y) & 1 ? 0.04 : -0.04);
+      return paint(x, y)[lit < -0.5 ? 0 : lit < 0.15 ? 1 : lit < 0.6 ? 2 : 3];
+    });
     more?.(p);
   });
 

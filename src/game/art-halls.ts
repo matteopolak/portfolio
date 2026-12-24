@@ -2,6 +2,7 @@
  * What the halls of fame are made of, and the models of the hackathon wins:
  * each is a small piece of its game, about 110 by 70 pixels, standing on 0.
  */
+import { painted } from './easel.ts';
 import { moonBall } from './machines-more.ts';
 import {
   both,
@@ -1068,8 +1069,7 @@ const kept = new Map<string, HTMLCanvasElement>();
 function keep(key: string, w: number, h: number, draw: (p: Pen) => void) {
   let made = kept.get(key);
   if (!made) {
-    made = makeCanvas(w, h);
-    draw(new Pen(context(made)));
+    made = painted(w, h, draw);
     kept.set(key, made);
   }
   return made;

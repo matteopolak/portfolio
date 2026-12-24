@@ -1,4 +1,5 @@
 /* Draws the back wall of a region once, for the painter to copy from. */
+import { painted } from './easel.ts';
 import { context, makeCanvas, Pen, random, type Rgb } from './pix.ts';
 import { texture, type TextureName } from './textures.ts';
 import type { Region } from './types.ts';
@@ -17,12 +18,12 @@ interface Wall {
 type Scene = NonNullable<Region['scene']>;
 
 function draw(id: string, scene: Scene) {
-  const canvas = makeCanvas(SCENE_W, SCENE_H);
-  const g = context(canvas, true);
   let seed = 7;
   for (const c of id) seed = seed * 31 + c.charCodeAt(0);
-  scene(new Pen(g), random(seed), MIDDLE);
-  return { canvas, g };
+  const rnd = random(seed);
+  const paint = (p: Pen) => scene(p, rnd, MIDDLE);
+  const canvas = painted(SCENE_W, SCENE_H, paint, true);
+  return { canvas, g: context(canvas) };
 }
 
 /** A region's scenery as pixels. */

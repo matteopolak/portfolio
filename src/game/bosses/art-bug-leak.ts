@@ -1,4 +1,5 @@
 /* What the bug and the memory leak are made of. */
+import { painted } from '../easel.ts';
 import { art, K } from '../parts.ts';
 import { context, hash, makeCanvas, Pen } from '../pix.ts';
 
@@ -13,8 +14,7 @@ const lined = (
   draw: (p: Pen) => void
 ) =>
   art(w, h, ox, oy, (p) => {
-    const flat = makeCanvas(w, h);
-    draw(new Pen(context(flat)));
+    const flat = painted(w, h, draw);
     const dark = makeCanvas(w, h);
     const g = context(dark);
     g.drawImage(flat, 0, 0);
