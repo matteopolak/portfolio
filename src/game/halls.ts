@@ -19,6 +19,8 @@ import {
 import { BAYER, context, makeCanvas, Pen, rgb, T } from './pix.ts';
 import { lettering, MARGIN, RISE } from './lettering.ts';
 import { drawLogo, logos } from './logos.ts';
+import { drawMachine } from './machinery.ts';
+import { shows } from './shows.ts';
 import { regionById } from './regions.ts';
 import type { HallKind } from './generate.ts';
 import type { Region } from './types.ts';
@@ -154,7 +156,6 @@ const base = {
   square: true,
   gimmick: 'ledge' as const,
   signs: [],
-  machine: () => {},
   output: { glyphs: [], color: CREAM },
 };
 export const halls: Record<HallKind, Region> = {
@@ -208,11 +209,6 @@ export const halls: Record<HallKind, Region> = {
   },
 };
 for (const hall of Object.values(halls)) regionById.set(hall.id, hall);
-
-/** The room's own back walls, to stand the displays in front of. */
-const shows = new Map<string, CanvasImageSource>();
-export const hangShow = (id: string, picture: CanvasImageSource) =>
-  void shows.set(id, picture);
 
 const plates = new Map<string, HTMLCanvasElement>();
 /** The name in big letters on a cloth in the colours of its room. */
@@ -308,7 +304,7 @@ export function drawExhibit(
     p.fine = fine * e.scale;
     const wall = shows.get(region.id);
     if (wall) g.drawImage(wall, -SHOW_W / 2, -SHOW_H);
-    region.machine(p, { t, run: 1e6, count: 1, beat: t / 0.5, dx, dy: 0 });
+    drawMachine(p, region.id, { t, beat: t / 0.5, dx });
     p.fine = fine;
     g.restore();
   } else {

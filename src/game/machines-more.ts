@@ -1,4 +1,5 @@
 /* The last of the machines, by the same rules as machines.ts. */
+import { limb, mould, outline, slab, type Ramp } from './mould.ts';
 import {
   beacon,
   binOf,
@@ -1244,6 +1245,42 @@ const beam = (p: Pen, a: number, far: number, c: string) => {
   p.poly([[0, -44], end(a), end(a + 0.3)], c);
 };
 
+/** How the last fight is won, on a stone that leans beside the gate. */
+const advice = art(110, 52, 55, 51, (p) => {
+  const ramp: Ramp = [
+    '#d8a08c',
+    '#a8605c',
+    '#7e4048',
+    '#5c2c3a',
+    '#40202e',
+    '#2a1420',
+  ];
+  mould(p, limb([18, 34], [10, 50], 4, 3), ramp, 3, K, -1);
+  mould(p, limb([92, 34], [100, 50], 4, 3), ramp, 3, K, -1);
+  mould(
+    p,
+    outline([
+      [6, 8],
+      [14, 3],
+      [48, 5],
+      [54, 2],
+      [98, 3],
+      [105, 9],
+      [103, 24],
+      [106, 34],
+      [98, 41],
+      [60, 39],
+      [52, 42],
+      [12, 41],
+      [4, 34],
+      [7, 22],
+    ]),
+    ramp,
+    5
+  );
+  mould(p, slab(10, 8, 90, 28, 3), ramp, 2, ramp[4], -1.3);
+});
+
 export function core(p: Pen, s: MachineState) {
   const open = s.count > 0 ? span(s.run, 0.5, 2.9) : 0;
   const beams = Array.from({ length: 8 }, (_, k) => s.t * 0.25 + (k * TAU) / 8);
@@ -1345,4 +1382,12 @@ export function core(p: Pen, s: MachineState) {
   for (const x of [-26, 23]) p.rect(x, -113, 3, 4, K);
   p.box(-32, -130, 64, 19, '#3a1822', K, '#ffb070');
   p.head('main', 0, -126, '#ffc93d', { align: 'center' });
+  advice(p, 134, 0);
+  const said =
+    s.count > 0
+      ? ['Now they are', 'one again']
+      : ['Make them run', 'into each other'];
+  said.forEach((line, i) =>
+    p.text(line, 134, -44 + i * 12, '#ffe0a8', { align: 'center' })
+  );
 }

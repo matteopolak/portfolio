@@ -4,7 +4,6 @@
  */
 import { at, caves, DEEP, MAP_W, type World } from './generate.ts';
 import './caves.ts';
-import { hangShow } from './halls.ts';
 import {
   CHUNK_H,
   CHUNK_W,
@@ -17,6 +16,7 @@ import {
 } from './chunks.ts';
 import { rgb, T } from './pix.ts';
 import { regionById } from './regions.ts';
+import { shows } from './shows.ts';
 import { commission } from './studio.ts';
 import type { Region } from './types.ts';
 import { paintWall } from './wall.ts';
@@ -29,6 +29,7 @@ const grassy: Pick<Region, 'rock' | 'edge' | 'grass'> = {
 
 const paints = (region: Region, ox: number, oy: number): Paints => ({
   id: region.id,
+  known: true,
   cave: region.kind === 'cave',
   rock: region.rock.map(rgb),
   back: region.back.map(rgb),
@@ -54,31 +55,43 @@ interface Pictures {
 export class Terrain {
   private readonly chunks = new Map<number, Pictures>();
   private readonly roughs = new Map<number, Pictures>();
-  private readonly tiles: Uint8Array;
+  private readonly world: World;
   private readonly order: (order: Order) => void;
   private seen = '';
   private flown = '';
 
-  constructor({ tiles, owner, parts, places }: World) {
-    this.tiles = tiles;
-    // The caves first, then one for every part of a room.
-    const looks = caves.map((id) => paints(regionById.get(id)!, 0, TOP));
-    for (const part of parts) {
-      const place = places[part.place];
-      const region = regionById.get(place.id);
-      if (!region) throw new Error(`No region ${place.id}`);
-      looks.push(paints(region, place.machine * T - 304, part.floor * T - 224));
-    }
+  constructor(world: World) {
+    this.world = world;
+    const { tiles, owner } = world;
+    this.order = commission((delivery) => this.take(delivery));
+    this.order({ type: 'world', tiles, owner, looks: this.looks() });
+  }
+
+  private looks() {
+    const { parts, places } = this.world;
     const first = regionById.get('mai-swe')!;
-    looks.push(
+    // The caves first, then one for every part of a room, and the soil on top.
+    return [
+      ...caves.map((id) => paints(regionById.get(id)!, 0, TOP)),
+      ...parts.map((part) => {
+        const place = places[part.place];
+        const region = regionById.get(place.id);
+        const at = [place.machine * T - 304, part.floor * T - 224] as const;
+        return region
+          ? paints(region, ...at)
+          : { ...paints(first, ...at), id: place.id, known: false };
+      }),
       paints(
         { ...first, ...grassy, rockTexture: 'cobble', square: false },
         0,
         0
-      )
-    );
-    this.order = commission((delivery) => this.take(delivery));
-    this.order({ type: 'world', tiles, owner, looks });
+      ),
+    ];
+  }
+
+  /** Call once every region has been loaded. */
+  complete() {
+    this.order({ type: 'looks', looks: this.looks() });
   }
 
   private take(delivery: Delivery) {
@@ -90,7 +103,7 @@ export class Terrain {
     } else if (delivery.type === 'rough')
       this.roughs.set(delivery.key, delivery);
     else if (delivery.type === 'drop') this.chunks.delete(delivery.key);
-    else if (delivery.type === 'show') hangShow(delivery.id, delivery.picture);
+    else if (delivery.type === 'show') shows.set(delivery.id, delivery.picture);
     else {
       const region = regionById.get(delivery.id);
       if (region?.scene)
@@ -174,7 +187,7 @@ export class Terrain {
   forget(tiles: Iterable<number>) {
     const all = Int32Array.from(tiles);
     if (!all.length) return;
-    const to = Uint8Array.from(all, (i) => this.tiles[i]);
+    const to = Uint8Array.from(all, (i) => this.world.tiles[i]);
     this.order({ type: 'reset', at: all, to });
   }
 
@@ -187,7 +200,7 @@ export class Terrain {
     const to = new Uint8Array(w * h);
     for (let row = 0; row < h; row++) {
       const i = at(x, y + row);
-      to.set(this.tiles.subarray(i, i + w), row * w);
+      to.set(this.world.tiles.subarray(i, i + w), row * w);
     }
     this.order({ type: 'dug', x, y, w, h, to });
   }

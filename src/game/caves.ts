@@ -9,7 +9,6 @@ const base = {
   line: '',
   gimmick: 'ledge' as const,
   signs: [],
-  machine: () => {},
   output: { glyphs: [], color: '#ffffff' },
   cloth: ['#6b4a3c', '#fff4dc'] as const,
 };

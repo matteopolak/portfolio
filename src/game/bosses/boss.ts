@@ -5,6 +5,7 @@
  * the bar, the boss drops what it is doing, changes, and gets new attacks.
  */
 import { art, ease, fire, K } from '../parts.ts';
+import { crest, roller } from './art-daemon-conflict.ts';
 import { hash, type Pen } from '../pix.ts';
 import type { Shot } from '../shots.ts';
 import type { Foe } from '../foes.ts';
@@ -111,6 +112,11 @@ export abstract class Boss {
   protected abstract change(a: Arena): Script;
   protected abstract body(): { w: number; h: number };
   protected abstract paint(p: Pen, x: number, y: number, a: number): void;
+  /** Where the stars go round when it is dazed. */
+  protected heads(): { x: number; y: number; w: number }[] {
+    const { w, h } = this.body();
+    return [{ x: this.x, y: this.y - h - 7, w }];
+  }
   /** Ticks to breathe between two attacks. */
   protected rest() {
     return 44 - this.stage * 13;
@@ -315,12 +321,16 @@ export abstract class Boss {
     this.paint(p, 0, 0, t);
     g.restore();
     if (this.dazed > 0) {
-      // Stars go around its head.
-      const { w, h } = this.body();
-      for (let i = 0; i < 5; i++) {
-        const a = t * 5 + (i / 5) * Math.PI * 2;
-        star(p, x + Math.cos(a) * w * 0.42, y - h - 7 + Math.sin(a) * 4);
-      }
+      // Stars go around its head, or around all of them.
+      for (const head of this.heads())
+        for (let i = 0; i < 5; i++) {
+          const a = t * 5 + (i / 5) * Math.PI * 2;
+          star(
+            p,
+            p.snap(head.x - camX) + Math.cos(a) * head.w * 0.42,
+            p.snap(head.y - camY) + Math.sin(a) * 4
+          );
+        }
     }
   }
 
@@ -450,16 +460,20 @@ function drawWave(p: Pen, w: Wave, x: number, y: number, t: number) {
   const { g } = p;
   const u = Math.min(1, w.t / 8, (w.life - w.t) / 10);
   if (w.look === 'shock') {
-    // A crest of broken ground that rolls along.
-    for (let i = -8; i <= 8; i++) {
-      const high =
-        w.h * u * (1 - (Math.abs(i - Math.sign(w.vx) * 3) / 11) ** 2) +
-        Math.sin(i * 1.7 + w.t * 0.8) * 2;
-      if (high < 1) continue;
-      p.rect(x + i, y - high - 1, 1, high + 1, K);
-      p.rect(x + i, y - high, 1, high, '#e8843c');
-      p.rect(x + i, y - high, 1, 3, '#ffe08a');
-      p.rect(x + i, y - high * 0.45, 1, high * 0.45, '#a8482c');
+    // Broken ground that rolls along, with stones thrown up behind it.
+    const way = Math.sign(w.vx) || 1;
+    const high = ((w.h * u) / 13) * (1 + Math.sin(w.t * 0.8) * 0.12);
+    crest(p, x, y + 1, 0, way, high);
+    for (let i = 0; i < 3; i++) {
+      const v = (w.t / 16 + i / 3) % 1;
+      const size = v < 0.5 ? 3 : 2;
+      p.rect(
+        x - way * (7 + v * 16),
+        y - 2 - Math.sin(v * Math.PI) * (9 + i * 4) * u,
+        size,
+        size,
+        i ? '#8a4a34' : '#ffc070'
+      );
     }
   } else if (w.look === 'flame') {
     g.save();
@@ -496,29 +510,30 @@ function drawWave(p: Pen, w: Wave, x: number, y: number, t: number) {
         p.rect(x - w.w / 2 + hash(i, 1) * w.w, y - v * high, 2, 2, '#a8f0ff');
     }
   } else if (w.look === 'bar') {
-    // The line between the two sides of a conflict.
-    const half = w.w / 2;
-    p.round(x - half - 1, y - w.h - 1, w.w + 2, w.h + 2, 3, K);
-    p.round(x - half, y - w.h, w.w, w.h, 2, '#6a4a9c');
-    p.rect(x - half + 2, y - w.h, w.w - 4, 1, '#c8a8ff');
-    for (let i = 4; i < w.w - 8; i += 12) {
-      p.rect(x - half + i, y - w.h + 3, 8, 2, '#ffe08a');
-      p.rect(x - half + i, y - w.h + 7, 8, 2, '#ffe08a');
-    }
+    // The line between the two sides of a conflict, on its spikes.
+    roller(p, x, y + Math.abs(Math.sin(w.t * 0.5)) * -1.5, 0, u, 1);
   } else if (w.look === 'slash') {
+    // A crescent as wide as what it hits, that sweeps down and thins out.
     const v = w.t / w.life;
     const way = Math.sign(w.vx) || 1;
-    for (let k = 0; k < 26; k++) {
-      const a = -1.5 + v * 1.4 + (k / 26) * 2;
-      const wide = Math.sin((k / 26) * Math.PI) * 9 * (1 - v * 0.6);
-      for (let q = 0; q < wide; q++)
-        p.rect(
-          x + Math.cos(a) * (32 - q) * way,
-          y - w.h / 2 + Math.sin(a) * (32 - q),
-          2,
-          2,
-          q < 2 ? '#ffffff' : q < 5 ? '#ffc070' : '#e8503c'
+    const far = Math.max(32, w.w * 0.5);
+    for (let k = 0; k < 40; k++) {
+      const u = k / 39;
+      const a = -1.6 + Math.min(1, v * 2) * 0.7 + u * 2;
+      const wide = Math.sin(u * Math.PI) * 13 * (1 - v * 0.8);
+      for (const [cut, c] of [
+        [1, '#e8503c'],
+        [0.55, '#ffc070'],
+        [0.22, '#ffffff'],
+      ] as const) {
+        const r = far - wide * cut * 0.5;
+        p.disc(
+          x + Math.cos(a) * r * way,
+          y - w.h / 2 + Math.sin(a) * Math.min(r, 34),
+          Math.max(0.6, wide * cut * 0.4),
+          c
         );
+      }
     }
   }
 }

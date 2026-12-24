@@ -4,6 +4,7 @@
  * past them and jumps for commits. Nothing here can be controlled.
  */
 import { Doll } from './hero.ts';
+import { drawMachine } from './machinery.ts';
 import { SHOW_H as HIGH, SHOW_W as WIDE, paintShow } from './wall.ts';
 import { walls } from './walls.ts';
 import { K } from './parts.ts';
@@ -112,7 +113,7 @@ export function runStrip(canvas: HTMLCanvasElement, still: boolean) {
       g.fillRect(back + WIDE - 1, ROOF, WALL + 2, HIGH);
       g.drawImage(backdrop(region), back, ROOF);
       pen.at(x + WIDE / 2, FLOOR, () =>
-        region.machine(pen, {
+        drawMachine(pen, region.id, {
           t: clock,
           run: 1e6,
           count: 1,

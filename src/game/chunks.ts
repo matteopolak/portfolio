@@ -14,6 +14,8 @@ export const keyOf = (cx: number, cy: number) => cy * 64 + cx;
 /** What the painter has to know of a region. */
 export interface Paints {
   id: string;
+  /** False while the page has not loaded what it is like. */
+  known: boolean;
   cave: boolean;
   rock: readonly Rgb[];
   back: readonly Rgb[];
@@ -37,6 +39,8 @@ export type Order =
       /** The caves, all parts of the rooms, and the soil on top. */
       looks: Paints[];
     }
+  /** All of them again, now that more is known. */
+  | { type: 'looks'; looks: Paints[] }
   /** What to paint next: all around this point. */
   | { type: 'view'; x: number; y: number }
   /** Tiles that have changed, and what they are now. */

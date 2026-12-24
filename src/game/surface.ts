@@ -127,6 +127,9 @@ const UP = 52;
 const STAR = [255, 244, 220];
 
 export class Surface {
+  /** How much of every colour is seen up here in the evening. */
+  readonly dusk: [number, number, number] = [0.8, 0.75, 0.8];
+
   private sky = makeCanvas(1, 1);
 
   /** The size of the picture without any zoom: the name goes by that. */

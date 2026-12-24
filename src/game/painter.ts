@@ -113,17 +113,21 @@ class Painter {
   /** The same by look, as the painting asks for every pixel. */
   private readonly walls: (Uint8ClampedArray | undefined)[] = [];
   private readonly soil: number;
-  private readonly looks: Look[];
+  private looks: Look[] = [];
   private readonly world: { tiles: Uint8Array; owner: World['owner'] };
 
   constructor({ tiles, owner, looks }: Order & { type: 'world' }) {
     this.world = { tiles, owner };
+    this.soil = looks.length - 1;
+    this.know(looks);
+  }
+
+  know(looks: Paints[]) {
     this.looks = looks.map((look) => ({
       ...look,
       rockAt: texture(look.rockTexture),
       backAt: texture(look.backTexture),
     }));
-    this.soil = looks.length - 1;
   }
 
   /** Whether the last pixel that `lookAt` had is in the soil on top. */
@@ -178,8 +182,8 @@ class Painter {
       ) {
         const part = this.world.owner[at(x, y)];
         if (!part) continue;
-        const { id } = this.looks[part + caves.length - 1];
-        if (!walls[id] && !this.scenes.has(id)) ids.add(id);
+        const { id, known } = this.looks[part + caves.length - 1];
+        if (!known || (!walls[id] && !this.scenes.has(id))) ids.add(id);
       }
     return ids;
   }
@@ -795,7 +799,10 @@ export function startPainter(
       asked.clear();
     }
     if (!painter) return;
-    if (order.type === 'view') view = order;
+    if (order.type === 'looks') {
+      painter.know(order.looks);
+      asked.clear();
+    } else if (order.type === 'view') view = order;
     else if (order.type === 'rough') wanted = order.keys;
     else if (order.type === 'scene') painter.scenes.set(order.id, order.data);
     else if (order.type === 'dug') {

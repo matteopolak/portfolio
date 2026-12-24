@@ -59,6 +59,18 @@ const sections = buildLogBook({
     />
   </head>
   <body>
+    <!-- As big as in the game (`Screen` and `Surface.name`), from the first moment. -->
+    <script is:inline>
+      {
+        const { innerWidth: w, innerHeight: h, devicePixelRatio: ratio, document } = window;
+        const size =
+          Math.max(1, Math.round(Math.sqrt((w * h * ratio * ratio) / (470 * 270)))) / ratio;
+        const { style } = document.documentElement;
+        style.setProperty('--size', `${size}px`);
+        style.setProperty('--scale', w / size >= 340 && h / size >= 250 ? 3 : 2);
+        style.setProperty('--top', h / size > 330 ? 186 : 160);
+      }
+    </script>
     <main>
       <DigGame
         client:load
