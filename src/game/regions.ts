@@ -20,6 +20,7 @@ import {
   moved,
   shelf,
   windowGrid,
+  panel,
 } from './parts.ts';
 import type { Region } from './types.ts';
 
@@ -39,6 +40,31 @@ const basketball = art(18, 18, 9, 9, (p) => {
       const skin = light < -5 ? '#ffb46a' : light > 5 ? '#c85a20' : '#f07f2e';
       p.rect(9 + x, 9 + y, 1, 1, seam ? '#7a3018' : skin);
     }
+});
+
+/** The judge: a screen for a face, brass for a name, and a wig in curls. */
+const judgeHead = art(72, 60, 36, 56, (p) => {
+  panel(p, 10, 8, 52, 48, ['#3c5070', '#5d7699', '#b9cbdc'], false);
+  p.box(17, 15, 38, 22, '#26324a', K);
+  p.box(14, 38, 44, 14, '#d9a040', K, '#ffe08a', '#8a5a1c');
+  const curl = (x: number, y: number, r: number) => {
+    p.disc(x, y, r + 1, K);
+    p.disc(x, y, r, '#c8c4d4');
+    p.disc(x - 0.5, y - 1, r - 1, '#f4f0fa');
+    p.rect(x - 1, y, 2, 1, '#a8a2b8');
+  };
+  for (const side of [-1, 1])
+    for (let i = 3; i >= 0; i--) curl(36 + side * 29, 16 + i * 9, 5);
+  for (const x of [14, 22, 50, 58]) curl(x, 9, 5);
+  for (const x of [30, 42, 36]) curl(x, 7, 6);
+});
+/** A stamp of turned wood; it stands on its rubber. */
+const gavel = art(28, 22, 14, 22, (p) => {
+  p.box(9, 0, 10, 6, '#d9a040', K, '#ffe08a', '#8a5a1c');
+  p.box(3, 5, 22, 12, '#8a5432', K, '#c98a54', '#5a321c');
+  p.rect(5, 9, 18, 1, '#6e4128');
+  p.rect(6, 7, 6, 1, '#e8b080');
+  p.box(4, 16, 20, 6, '#c42a30', K, '#ff8078', '#7a1420');
 });
 
 export const regions: readonly Region[] = [
@@ -148,10 +174,13 @@ export const regions: readonly Region[] = [
       hatch(p, -104, -54, '#5d7699', '#b9cbdc');
       hatch(p, 104, -54, '#5d7699', '#b9cbdc');
       const y = Math.round(drop * 17);
-      p.rect(-4, -72, 8, 12 + y, '#8d93a6');
-      p.rect(-3, -72, 2, 12 + y, '#d7dbe6');
-      p.box(-11, -65 + y, 22, 12, '#7a4c2e', K, '#b07a44');
-      p.box(-10, -54 + y, 20, 6, '#c42a30', K);
+      for (const [w, c] of [
+        [10, K],
+        [8, '#8d93a6'],
+      ] as const)
+        p.rect(-w / 2, -76, w, 16 + y, c);
+      p.rect(-3, -76, 2, 16 + y, '#d7dbe6');
+      gavel(p, 0, -49 + y);
       if (drop === 1)
         for (const [a, b] of [
           [-15, -40],
@@ -160,13 +189,17 @@ export const regions: readonly Region[] = [
           [16, -33],
         ])
           p.rect(a, b, 2, 2, '#fff4dc');
-      p.box(-26, -116, 52, 48, '#5d7699', K, '#b9cbdc', '#44587a');
-      p.rect(-18, -109, 36, 20, '#122030');
+      judgeHead(p, 0, -68);
+      p.rect(-16, -106, 32, 18, '#122030');
+      p.rect(-16, -106, 32, 1, '#0a1420');
       // Looks down at the paper as the stamp falls.
       const eye = Math.min(1, drop * 3) * 3;
-      p.rect(-11, -104 + eye, 6, 7, '#7ad3e8');
-      p.rect(5, -104 + eye, 6, 7, '#7ad3e8');
-      p.text('judge', 0, -85, CREAM, { align: 'center' });
+      const shut = drop > 0.6 || s.t % 4 < 0.12;
+      for (const side of [-11, 5]) {
+        p.rect(side, -103 + eye + (shut ? 3 : 0), 6, shut ? 2 : 7, '#7ad3e8');
+        if (!shut) p.rect(side + 1, -102 + eye, 2, 2, '#e8fbff');
+      }
+      p.text('judge', 0, -85, '#4a2f1e', { align: 'center' });
       monitor(p, 42, -110, 56, 44, '#10243a');
       for (let k = 0; k < 3; k++) p.rect(45, -99 + k * 10, 50, 1, '#1a3450');
       const push = Math.min(1, s.run / 0.5, Math.max(0, 6.5 - s.run) / 0.5);

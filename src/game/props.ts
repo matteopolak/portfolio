@@ -1,5 +1,5 @@
 /* What the minigames stand on, hang from and come out of. */
-import { art, K } from './parts.ts';
+import { art, K, panel } from './parts.ts';
 import type { Pen } from './pix.ts';
 import { PH, PW } from './play.ts';
 
@@ -27,8 +27,11 @@ export function gantry(p: Pen) {
 /** Both ends of a belt, so that things have somewhere to come from. */
 export function housings(p: Pen, y: number) {
   for (const x of [-22, PW + 2]) {
-    p.box(x, y, 20, PH - y, '#4a5064', K, '#8d93a6', '#2c3040');
-    for (let k = 0; k < 3; k++) p.rect(x + 5, y + 6 + k * 4, 10, 2, '#2c3040');
+    panel(p, x, y, 20, PH - y, ['#2c3040', '#4a5064', '#8d93a6'], false);
+    for (let k = 0; k < 3; k++) {
+      p.rect(x + 5, y + 6 + k * 5, 10, 2, '#2c3040');
+      p.rect(x + 5, y + 8 + k * 5, 10, 1, '#8d93a6');
+    }
   }
 }
 
@@ -43,7 +46,7 @@ export function board(
   frame: string
 ) {
   if (y + h < PH - 4) posts(p, [x + 12, x + w - 20], y + h - 4, frame);
-  p.box(x, y, w, h, frame, K, 'rgba(255,255,255,0.35)');
+  p.box(x, y, w, h, frame, K, 'rgba(255,255,255,0.35)', 'rgba(0,0,0,0.3)');
   p.box(x + 3, y + 3, w - 6, h - 6, face, K);
 }
 
@@ -128,4 +131,152 @@ export function grabber(
   }
   head(p, 0, 0);
   g.restore();
+}
+
+const barrel = art(54, 28, 16, 14, (p) => {
+  // Thicker at the back, a collar, a tube and a flared mouth.
+  const tube = (x: number, w: number, r: number) => {
+    p.rect(x - 1, 14 - r - 1, w + 2, r * 2 + 2, K);
+    const bands = [
+      '#d8f4ff',
+      '#8ccaee',
+      '#5a9ac8',
+      '#5a9ac8',
+      '#41789f',
+      '#2c5878',
+    ];
+    for (let i = 0; i < r * 2; i++)
+      p.rect(x, 14 - r + i, w, 1, bands[Math.floor((i / (r * 2)) * 6)]);
+  };
+  tube(16, 26, 7);
+  tube(8, 12, 10);
+  tube(22, 4, 9);
+  tube(42, 9, 10);
+  p.rect(51, 5, 1, 18, K);
+  p.rect(45, 5, 1, 18, '#2c5878');
+  for (const y of [7, 19]) p.rect(12, y, 2, 2, '#ffc93d');
+  p.disc(4, 14, 4, K);
+  p.disc(4, 14, 3, '#ffc93d');
+  p.rect(2, 12, 2, 2, '#fff0a8');
+});
+const wheel = art(23, 23, 11.5, 11.5, (p) => {
+  p.disc(11.5, 11.5, 11.5, K);
+  p.disc(11.5, 11.5, 10.5, '#c08a50');
+  p.disc(11.5, 11.5, 8, K);
+  p.disc(11.5, 11.5, 7, '#5c3823');
+  for (let i = 0; i < 3; i++) {
+    const [x, y] = [Math.cos(i * 1.047) * 9, Math.sin(i * 1.047) * 9];
+    p.line(11.5 - x, 11.5 - y, 11.5 + x, 11.5 + y, '#dba566', 2);
+  }
+  p.disc(11.5, 11.5, 3.5, K);
+  p.disc(11.5, 11.5, 2.5, '#ffc93d');
+});
+const carriage = art(48, 30, 24, 30, (p) => {
+  const side = [
+    [5, 26],
+    [14, 6],
+    [30, 6],
+    [44, 26],
+  ] as const;
+  p.poly(
+    [
+      [2, 29],
+      [12, 3],
+      [32, 3],
+      [47, 29],
+    ],
+    K
+  );
+  p.poly(side, '#8a5a34');
+  p.rect(14, 6, 16, 1, '#dba566');
+  for (let y = 12; y < 26; y += 6)
+    p.rect(12 - (y - 12) / 3, y, 21 + y * 0.6, 1, '#5c3823');
+  p.rect(8, 23, 32, 3, '#5c3823');
+});
+/**
+ * The paint cannon on its wheels, standing at (x, y), aimed along `turn`.
+ * `shot` goes from 0 to 1 after a shot, `load` is the colour in its tank.
+ */
+export function drawCannon(
+  p: Pen,
+  x: number,
+  y: number,
+  turn: number,
+  shot: number,
+  load: string,
+  full = 1
+) {
+  const left = Math.cos(turn) < 0;
+  const way = left ? -1 : 1;
+  const kick =
+    shot < 1
+      ? Math.sin(Math.min(1, shot * 1.6) * Math.PI) * (1 - shot * 0.4)
+      : 0;
+  const back = kick * -3 * way;
+  const { g } = p;
+  // A glass tank with what it is loaded with, behind the barrel.
+  p.box(x + back - way * 17 - 7, y - 47, 14, 20, '#26323e', K, '#d7dbe6');
+  p.rect(x + back - way * 17 - 5, y - 30 - 13 * full, 10, 13 * full, load);
+  p.rect(x + back - way * 17 - 4, y - 44, 1, 12, 'rgba(255,255,255,0.6)');
+  p.box(x + back - way * 17 - 4, y - 50, 8, 4, '#ffc93d', K);
+  carriage(p, x + back, y - 3, 0, way, 1);
+  g.save();
+  g.translate(p.snap(x + back), p.snap(y - 31));
+  g.rotate(turn);
+  if (left) g.scale(1, -1);
+  // Swells as it fires, and the mouth smokes in that colour.
+  barrel(p, -kick * 7, 0, 0, 1 - kick * 0.1, 1 + kick * 0.14);
+  if (shot < 1) {
+    g.globalAlpha = 1 - shot;
+    for (let i = 0; i < 7; i++) {
+      const a = (i - 3) * 0.32;
+      const far = 38 + shot * (14 + (i % 3) * 6);
+      const size = Math.round(4 - shot * 3);
+      p.rect(
+        Math.cos(a) * far,
+        Math.sin(a) * far * 0.8,
+        size,
+        size,
+        i % 2 ? load : '#fff4dc'
+      );
+    }
+  }
+  g.restore();
+  for (const side of [-13, 13])
+    wheel(p, x + side + back, y - 10, (back + x) / 9);
+}
+
+const targets = new Map<string, ReturnType<typeof art>>();
+/** A target to be hit with one colour. */
+export function drawTarget(
+  p: Pen,
+  x: number,
+  y: number,
+  color: string,
+  turn = 0,
+  size = 1
+) {
+  let it = targets.get(color);
+  if (!it) {
+    it = art(31, 31, 15.5, 15.5, (q) => {
+      for (const [r, c] of [
+        [15.5, K],
+        [14.5, color],
+        [11.5, K],
+        [10.5, '#fff4dc'],
+        [7.5, K],
+        [6.5, color],
+        [3.5, K],
+        [2.5, '#fff4dc'],
+      ] as const)
+        q.disc(15.5, 15.5, r, c);
+      // Lit from the top left.
+      for (let i = 0; i < 8; i++) {
+        const a = Math.PI + 0.25 + i * 0.15;
+        q.rect(15 + Math.cos(a) * 13, 15 + Math.sin(a) * 13, 1, 1, '#ffffff');
+      }
+    });
+    targets.set(color, it);
+  }
+  it(p, x, y, turn, size);
 }

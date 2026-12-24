@@ -12,6 +12,8 @@ import {
   monitor,
   moved,
   span,
+  ticker,
+  panel,
 } from './parts.ts';
 import { context, hash, makeCanvas, type Pen } from './pix.ts';
 import { songs } from './songs.ts';
@@ -75,8 +77,9 @@ export function ciena(p: Pen, s: MachineState) {
     u < 0.5 ? -112 + span(u, 0, 0.24) * 131 : 19 - span(u, 0.55, 0.97) * 131;
   p.box(-66, -122, 172, 7, '#4a4468', K, '#9c94b8');
   // Fan of the four ways it can go.
-  for (let i = 0; i < 4; i++) p.line(19, -72, x4(i), -42, K, 12);
-  for (let i = 0; i < 4; i++) p.line(19, -72, x4(i), -42, '#2a2744', 10);
+  for (let i = 0; i < 4; i++) p.line(19, -72, x4(i), -44, K, 14);
+  for (let i = 0; i < 4; i++) p.line(19, -72, x4(i), -44, '#6a6494', 12);
+  for (let i = 0; i < 4; i++) p.line(19, -72, x4(i), -44, '#2a2744', 9);
   p.g.save();
   p.g.globalAlpha = span(u, 0.4, 0.46) - span(u, 0.76, 0.9);
   if (p.g.globalAlpha) p.line(19, -72, target(bin), -42, '#5a5488', 10);
@@ -99,7 +102,7 @@ export function ciena(p: Pen, s: MachineState) {
     );
   });
   // Rack the logs come from.
-  p.box(-114, -112, 48, 112, '#343050', K, '#9c94b8', '#1c1a2e');
+  panel(p, -114, -112, 48, 112, ['#1c1a2e', '#343050', '#9c94b8'], false);
   for (let i = 0; i < 6; i++) {
     p.box(-109, -106 + i * 17, 38, 13, '#1c1a2e', K, '#4a4468');
     for (let k = 0; k < 4; k++)
@@ -123,17 +126,28 @@ export function ciena(p: Pen, s: MachineState) {
   // The slot they leave it by.
   p.box(-70, -106, 5, 20, '#1c1a2e', K, '#9c94b8');
   // The classifier: an eye over the rail and a pointer that picks the way.
-  p.box(3, -126, 32, 14, '#c03a5c', K, '#ff9ab0', '#7a2038');
-  p.disc(19, -110, 6, K);
-  p.disc(19, -110, 4, read > 0.3 ? '#fff4b0' : '#ff9ab0');
-  p.rect(17, -112, 2, 2, '#ffffff');
+  panel(p, -1, -130, 40, 18, ['#7a2038', '#c03a5c', '#ff9ab0']);
+  for (let i = 0; i < 3; i++)
+    p.rect(
+      13 + i * 5,
+      -126,
+      3,
+      2,
+      read > 0.3 && Math.floor(s.t * 12) % 3 === i ? '#fff4b0' : '#5a1830'
+    );
+  p.disc(19, -111, 9, K);
+  p.disc(19, -111, 8, '#8d87a0');
+  p.disc(19, -111, 6, '#241d33');
+  p.disc(19, -111, 5, read > 0.3 ? '#fff4b0' : '#c03a5c');
+  p.disc(19 + read, -110, 2, read > 0.3 ? '#ff9a3c' : '#5a1830');
+  p.rect(16, -114, 2, 2, '#ffffff');
   if (read > 0.05) {
     p.g.save();
     p.g.globalAlpha = read * 0.4;
     p.poly(
       [
-        [16, -104],
-        [22, -104],
+        [16, -102],
+        [22, -102],
         [19 + long / 2, -90],
         [19 - long / 2, -90],
       ],
@@ -154,16 +168,18 @@ export function ciena(p: Pen, s: MachineState) {
     const x = x4(i);
     const mine = i === (bin < 0 ? 0 : bin + 1);
     const bump = mine ? Math.sin(span(u, 0.7, 0.86) * Math.PI) * 2 : 0;
-    p.box(
+    panel(
+      p,
       x - 18,
       -42 + bump,
       36,
       42 - bump,
-      '#4a4468',
-      K,
-      '#9c94b8',
-      '#2c2844'
+      ['#2c2844', '#4a4468', '#9c94b8'],
+      false
     );
+    // A funnel on top, where its way ends.
+    p.box(x - 13, -47 + bump, 26, 6, '#6a6494', K, '#c8c0e0', '#2c2844');
+    p.rect(x - 9, -45 + bump, 18, 2, '#1c1a2e');
     if (i === 0) {
       shredder(p, x, s.t, n, u);
       continue;
@@ -926,7 +942,7 @@ export function baerscript(p: Pen, s: MachineState) {
   }
   p.box(-114, -11, 228, 11, '#a88848', K, '#f0d898', '#5a4420');
   for (let i = 0; i < 14; i++) p.rect(-108 + i * 16, -6, 9, 2, '#6e5628');
-  lever(p, 106, s);
+  lever(p, 119, s);
 }
 
 /* --- name index: a split-flap board tries a word, and stamps the answer. ---- */
@@ -1056,26 +1072,6 @@ const records = DISCS.map((c) =>
     p.disc(20, 20, 1, K);
   })
 );
-/** Text in a window: too long, it waits, goes past like on a radio, repeats. */
-export function ticker(
-  p: Pen,
-  text: string,
-  x: number,
-  y: number,
-  w: number,
-  t: number,
-  c: string
-) {
-  const long = p.width(text);
-  inside(p, x, y, w, 13, () => {
-    if (long <= w) return p.text(text, x + w / 2, y, c, { align: 'center' });
-    const gap = 22;
-    const go = Math.max(0, lap(t, 1.4 + (long + gap) / 26) - 1.4) * 26;
-    p.text(text, x + 1 - go, y, c);
-    p.text(text, x + 1 - go + long + gap, y, c);
-  });
-}
-
 export function jukebox(p: Pen, s: MachineState) {
   const loop = moved(s, 0.075, 6, 1);
   const n = lap(Math.floor(loop), 6);
@@ -1193,14 +1189,14 @@ export function stock(p: Pen, s: MachineState) {
     p.rect(x, top, 1, Math.max(2, Math.abs(a - b)), up ? '#c0ffd0' : '#ffc0b0');
   };
   // The tape of candles runs in from the left.
-  p.box(-116, -108, 70, 64, '#1c2c24', K, '#5a7a68', '#0e1812');
+  panel(p, -116, -108, 70, 64, ['#0e1812', '#1c2c24', '#5a7a68'], false);
   p.rect(-113, -105, 64, 58, '#0c1a14');
   inside(p, -113, -105, 64, 58, () => {
     for (let y = 0; y < 5; y++) p.rect(-113, -100 + y * 12, 64, 1, '#173026');
     for (let i = -1; i < 9; i++)
       candle(-115 + (i + 1 - off) * 8, k0 + i - 8, -76, 5);
   });
-  p.box(-92, -44, 22, 44, '#24583c', K, '#5a9a78', '#12301f');
+  panel(p, -92, -44, 22, 44, ['#12301f', '#24583c', '#5a9a78'], false);
   for (let i = 0; i < 3; i++) p.rect(-87, -36 + i * 9, 12, 3, '#12301f');
   // Three cells; each has a gate that opens as much as it wants to remember.
   p.rect(-46, -81, 88, 12, K);
@@ -1215,20 +1211,21 @@ export function stock(p: Pen, s: MachineState) {
     const x = -30 + i * 28;
     const phase = lap(run * 0.5 - i * 0.28, 1);
     const open = Math.sin(phase * Math.PI) ** 2;
-    p.box(x - 11, -100, 22, 50, '#24583c', K, '#6ab088', '#12301f');
+    panel(p, x - 12, -100, 24, 50, ['#12301f', '#24583c', '#6ab088'], false);
     p.rect(x - 8, -90, 16, 28, '#0c1a14');
     p.rect(x - 8, -76, 16, 2, '#ffe08a');
     p.box(x - 8, -90 - open * 7, 16, 14, '#8a9a90', K, '#d8e8dc');
     p.box(x - 8, -75 + open * 7, 16, 14, '#8a9a90', K, '#d8e8dc');
-    p.box(x - 11, -103, 22, 13, '#3a7a58', K, '#8ad0a8');
-    p.text(['f', 'i', 'o'][i], x, -101, '#eafff0', { align: 'center' });
-    p.box(x - 11, -60, 22, 10, '#3a7a58', K, '#8ad0a8');
+    p.box(x - 13, -104, 26, 14, '#3a7a58', K, '#8ad0a8', '#1c4a34');
+    p.text(['old', 'new', 'out'][i], x, -103, '#eafff0', { align: 'center' });
+    p.box(x - 13, -60, 26, 11, '#3a7a58', K, '#8ad0a8', '#1c4a34');
     p.rect(x - 7, -56, 14 * open, 2, '#ffe08a');
-    p.rect(x - 2, -50, 4, 38, '#24583c');
+    p.box(x - 4, -50, 8, 38, '#3a7a58', K, '#8ad0a8');
+    p.rect(x - 2, -49 + ((s.t * 14 + i * 9) % 32), 3, 3, '#ffe08a');
   }
   // The memory they share goes round below.
-  p.box(-42, -14, 80, 14, '#24583c', K, '#5a9a78', '#12301f');
-  p.text('memory', -2, -13, '#ffe08a', { align: 'center' });
+  panel(p, -46, -16, 88, 16, ['#12301f', '#24583c', '#5a9a78'], false);
+  p.text('memory', -2, -14, '#ffe08a', { align: 'center' });
   // The guess hangs in a ball of glass and settles before every close.
   const [bx, by] = [78, -72];
   p.disc(bx, by, 33, K);

@@ -13,6 +13,7 @@ import {
   PW,
   type Key,
 } from './play.ts';
+import { drawChart } from './chart.ts';
 import { texture } from './textures.ts';
 import { plays } from './plays-b.ts';
 import { Sound } from './audio.ts';
@@ -1303,78 +1304,18 @@ export class Game {
 
   /** Paints the whole cave: what is known in colour, the rest dimmed. */
   drawMap(canvas: HTMLCanvasElement) {
-    const { world } = this;
-    const size = 4;
-    const top = SKY - 6;
-    const rows = this.mapRows;
-    canvas.width = MAP_W * size;
-    canvas.height = rows * size;
-    const pen = new Pen(context(canvas));
-    pen.rect(0, 0, canvas.width, canvas.height, '#17131f');
-    pen.rect(0, 0, canvas.width, 6 * size, '#5a4a8c');
-    pen.rect(0, 3 * size, canvas.width, 3 * size, '#c46c8e');
-    const has = (x: number, y: number) => {
-      const i = (y >> 1) * MW + (x >> 1);
-      return (this.known[i >> 3] >> (i & 7)) & 1;
-    };
-    for (let y = SKY; y < top + rows; y++)
-      for (let x = 0; x < MAP_W; x++) {
-        const i = at(x, y);
-        const tile = world.tiles[i];
-        const part = world.owner[i];
-        const place = part
-          ? world.places[world.parts[part - 1].place]
-          : undefined;
-        const seen = place ? this.save.seen.includes(place.id) : has(x, y);
-        const px = x * size;
-        const py = (y - top) * size;
-        const solid = isSolid(tile);
-        if (!seen) {
-          if (!solid)
-            pen.rect(px, py, size, size, place ? '#4b4757' : '#292433');
-          else if (place) pen.rect(px, py, size, size, '#353141');
-          continue;
-        }
-        const region = this.region(place?.id ?? caveAt(y));
-        if (solid) {
-          pen.rect(
-            px,
-            py,
-            size,
-            size,
-            region.rock[(x * 7 + y * 3) % 5 ? 1 : 2]
-          );
-          if (y > SKY && !isSolid(world.tiles[at(x, y - 1)]))
-            pen.rect(px, py, size, 1, region.edge[0]);
-          if (tile === Tile.ore) pen.rect(px + 1, py + 1, 2, 2, '#5ec26a');
-          continue;
-        }
-        pen.rect(px, py, size, size, region.back[4]);
-        if (tile === Tile.ledge) pen.rect(px, py, size, 2, region.platform[1]);
-        else if (tile === Tile.ladder) {
-          pen.rect(px, py, size, size, '#a9713f');
-          pen.rect(px + 1, py + 1, 2, 2, region.back[2]);
-        } else if (tile === Tile.spikes)
-          pen.rect(px + 1, py + 1, 2, 3, '#d7dbe6');
-        else if (tile === Tile.liquid) pen.rect(px, py + 1, size, 3, '#f0662e');
-      }
-    pen.rect(0, 6 * size, canvas.width, 2, '#6fae4a');
-    for (const run of world.runs)
-      if (this.save.seen.includes(run.region))
-        pen.rect(
-          run.x * size,
-          (run.y - top) * size,
-          run.length * size,
-          2,
-          this.region(run.region).platform[0]
-        );
-    for (const { x, y, region, pad } of this.machines) {
-      if (!this.save.seen.includes(region.id)) continue;
-      const mx = (x / T) * size;
-      const my = (y / T - top) * size;
-      pen.box(mx - 10, my - 22, 20, 22, region.cloth[0], inks.k, region.glow);
-      pen.rect((pad / T) * size - 4, my - 2, 8, 2, '#8fffe0');
-    }
+    drawChart(canvas, {
+      world: this.world,
+      rows: this.mapRows,
+      known: (x, y) => {
+        const i = (y >> 1) * MW + (x >> 1);
+        return ((this.known[i >> 3] >> (i & 7)) & 1) === 1;
+      },
+      seen: (id) => this.save.seen.includes(id),
+      region: (id) => this.region(id),
+      machines: this.machines,
+      tile: T,
+    });
   }
 
   /** Uncovers the cave around the hero. */

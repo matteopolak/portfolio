@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { Game } from '../../game/game.ts';
+  import { drawParchment } from '../../game/chart.ts';
   import { direction } from '../../game/menu.ts';
+  import Pixels from './Pixels.svelte';
 
   const {
     map,
@@ -23,24 +25,44 @@
   } = $props();
 
   const halls = [
-    ['jobs', 'Experience'],
-    ['projects', 'Projects'],
-    ['wins', 'Hackathon wins'],
+    ['jobs', 'Experience', 'briefcase'],
+    ['projects', 'Projects', 'gear'],
+    ['wins', 'Hackathon wins', 'cup'],
   ] as const;
 
   let dialog: HTMLDialogElement;
   let frame: HTMLElement;
+  let sheet: HTMLCanvasElement;
   let asking = $state(false);
+  let closing = $state(false);
+  let mask = $state('');
+
+  /** Rolls it up, then goes on. */
+  function leave(then: () => void) {
+    if (closing) return;
+    closing = true;
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setTimeout(then, still ? 0 : 300);
+  }
   const found = $derived(map.rooms.filter(({ seen }) => seen).length);
   const left = $derived(map.rooms.length - found);
 
   // --- Looking around ------------------------------------------------------
 
   let view = $state({ w: 1, h: 1 });
+  /** Free paper around the drawing: for the torn edge, title and places. */
+  const side = $derived(px * 14);
+  const over = $derived(px * (view.w < px * 300 ? 60 : 36));
+  const under = $derived(px * (view.w < px * 300 ? 74 : 50));
   /** Middle of the view, as a share of the map, and how wide the map is. */
   let look = $state({ x: 0.5, y: 0.5, zoom: 1 });
   /** Width of the map in CSS pixels when all of it just fits. */
-  const fit = $derived(Math.min(view.w, view.h * map.ratio));
+  const fit = $derived(
+    Math.max(
+      1,
+      Math.min(view.w - side * 2, (view.h - over - under) * map.ratio)
+    )
+  );
   const wide = $derived(fit * look.zoom);
   const high = $derived(wide / map.ratio);
 
@@ -52,8 +74,8 @@
     const w = fit * next;
     const h = w / map.ratio;
     look = {
-      x: clamp(x, view.w / 2 / w, 1 - view.w / 2 / w),
-      y: clamp(y, view.h / 2 / h, 1 - view.h / 2 / h),
+      x: clamp(x, (view.w / 2 - side) / w, 1 - (view.w / 2 - side) / w),
+      y: clamp(y, (view.h / 2 - over) / h, 1 - (view.h / 2 - under) / h),
       zoom: next,
     };
   }
@@ -73,8 +95,8 @@
 
   /** Only as far as needed to have all of it in view. */
   function show(x: number, y: number, w = 0, h = 0) {
-    const mw = view.w / 2 / wide - w / 2 - 0.02;
-    const mh = view.h / 2 / high - h / 2 - 0.02;
+    const mw = (view.w / 2 - side) / wide - w / 2;
+    const mh = (view.h / 2 - under) / high - h / 2;
     go(
       clamp(look.x, x - Math.max(0, mw), x + Math.max(0, mw)),
       clamp(look.y, y - Math.max(0, mh), y + Math.max(0, mh))
@@ -137,6 +159,11 @@
     const size = () => {
       view = { w: frame.clientWidth, h: frame.clientHeight };
       go(look.x, look.y);
+      const cover = document.createElement('canvas');
+      const [w, h] = [view.w / px, view.h / px].map(Math.round);
+      if (w < 1 || h < 1) return;
+      drawParchment(sheet, cover, w, h);
+      mask = `url(${cover.toDataURL()})`;
     };
     size();
     // Starts around the hero, wide enough to see the rooms next door.
@@ -153,7 +180,10 @@
 
   function key(event: KeyboardEvent) {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
-    if (event.code === 'KeyM' || event.key === 'Escape') return onclose();
+    if (event.code === 'KeyM' || event.key === 'Escape') {
+      event.preventDefault();
+      return leave(onclose);
+    }
     if (event.key === '+' || event.key === '=') return zoom(1.4);
     if (event.key === '-') return zoom(1 / 1.4);
     if (event.key === '0') return go(0.5, 0.5, 1);
@@ -181,7 +211,7 @@
         .sort((a, b) => a.along + a.aside * 2 - b.along - b.aside * 2)[0];
       if (next) return next.node.focus();
       if (way[1] < 1) return;
-      return dialog.querySelector<HTMLElement>('.halls button')?.focus();
+      return dialog.querySelector<HTMLElement>('.places button')?.focus();
     }
     // Everything else is a plain list.
     const list = [...dialog.querySelectorAll<HTMLElement>('button')].filter(
@@ -197,25 +227,22 @@
 <dialog
   bind:this={dialog}
   aria-labelledby="map-title"
+  class:closing
   style:--px={`${px}px`}
   onkeydown={key}
-  {onclose}
-  onclick={(event) => event.target === dialog && onclose()}
+  oncancel={(event) => {
+    event.preventDefault();
+    leave(onclose);
+  }}
+  onclick={(event) => event.target === dialog && leave(onclose)}
 >
   <div class="sheet">
-    <header>
-      <h2 id="map-title">Map</h2>
-      <p>
-        {left
-          ? `${found} of ${map.rooms.length} rooms found`
-          : 'Every room found'}
-      </p>
-      <button type="button" class="plain" onclick={onclose}>Close</button>
-    </header>
+    <canvas class="paper" bind:this={sheet}></canvas>
     <div
       class="frame"
       bind:this={frame}
       role="presentation"
+      style:mask-image={mask}
       onpointerdown={down}
       onpointermove={drag}
       onpointerup={up}
@@ -237,11 +264,13 @@
           type="button"
           class="surface"
           style:left={`${map.home * 100}%`}
+          style:bottom={`${(1 - map.ground) * 100}%`}
           data-x={map.home}
           data-y="0"
           aria-current={map.y < map.ground ? 'location' : undefined}
           onfocus={() => show(map.home, 0.02)}
-          onclick={() => onwarp()}>Surface</button
+          onclick={() => leave(() => onwarp())}
+          ><Pixels icon="camp" size="var(--px)" />Surface</button
         >
         {#each map.rooms as room (room.id)}
           <button
@@ -263,11 +292,12 @@
             aria-current={room.here ? 'location' : undefined}
             onfocus={() =>
               show(room.x + room.w / 2, room.y + room.h / 2, room.w, room.h)}
-            onclick={() => onwarp(room.id)}
+            onclick={() => leave(() => onwarp(room.id))}
           >
             {#if room.seen}
-              <span>{room.name}</span>
-              {#if room.run}<i title="Machine running"></i>{/if}
+              <span
+                ><i><Pixels icon="pin" size="var(--px)" /></i>{room.name}</span
+              >
             {:else}
               <b>?</b>
             {/if}
@@ -278,111 +308,274 @@
             class="me"
             style:left={`${map.x * 100}%`}
             style:top={`${Math.max(0.005, map.y) * 100}%`}
-          ></div>
+          >
+            <Pixels icon="miner" size="var(--px)" />
+          </div>
         {/if}
       </div>
-      <div class="zoom">
-        <button type="button" onclick={() => zoom(1.5)} aria-label="Zoom in"
-          >+</button
-        >
-        <button
-          type="button"
-          onclick={() => zoom(1 / 1.5)}
-          aria-label="Zoom out">-</button
-        >
-      </div>
     </div>
-    <div class="halls">
-      <span>Halls of fame</span>
-      {#each halls as [kind, label] (kind)}
-        <button
-          type="button"
-          class={['plain', kind]}
-          aria-current={map.hall === kind ? 'location' : undefined}
-          onclick={() => onhall(kind)}>{label}</button
-        >
-      {/each}
+    <header>
+      <h2 id="map-title">Map of the cave</h2>
+      <p>
+        {left
+          ? `${found} of ${map.rooms.length} rooms found`
+          : 'Every room found'}
+      </p>
+    </header>
+    <button
+      type="button"
+      class="mark close"
+      aria-label="Close the map"
+      onclick={() => leave(onclose)}
+      ><Pixels icon="cross" size="var(--px)" /></button
+    >
+    <div class="zoom">
+      <button
+        type="button"
+        class="mark"
+        onclick={() => zoom(1.5)}
+        aria-label="Zoom in"><Pixels icon="plus" size="var(--px)" /></button
+      >
+      <button
+        type="button"
+        class="mark"
+        onclick={() => zoom(1 / 1.5)}
+        aria-label="Zoom out"><Pixels icon="minus" size="var(--px)" /></button
+      >
     </div>
     <footer>
       {#if asking}
-        <p>This clears your map, commits and items.</p>
-        <button type="button" class="plain danger" onclick={onrestart}
-          >Start over</button
+        <p>Start over? This clears your map, commits and items.</p>
+        <button type="button" class="word" onclick={() => leave(onrestart)}
+          >Yes, start over</button
         >
-        <button type="button" class="plain" onclick={() => (asking = false)}
+        <button type="button" class="word" onclick={() => (asking = false)}
           >Keep playing</button
         >
       {:else}
-        <p>Pick a room to teleport there. Drag to look around.</p>
-        <button type="button" class="plain" onclick={() => (asking = true)}
-          >Restart</button
+        <div class="places">
+          {#each halls as [kind, label, icon] (kind)}
+            <button
+              type="button"
+              class="mark"
+              aria-current={map.hall === kind ? 'location' : undefined}
+              onclick={() => leave(() => onhall(kind))}
+              ><Pixels {icon} size="var(--px)" />{label}</button
+            >
+          {/each}
+        </div>
+        <button type="button" class="word" onclick={() => (asking = true)}
+          >Start over</button
         >
       {/if}
     </footer>
   </div>
+  <div class="rod top"></div>
+  <div class="rod low"></div>
 </dialog>
 
 <style>
   dialog {
+    --ink: #4a2a1c;
+    --paper: #eed6a0;
+    --halo:
+      var(--px) 0 0 var(--paper), calc(var(--px) * -1) 0 0 var(--paper),
+      0 var(--px) 0 var(--paper), 0 calc(var(--px) * -1) 0 var(--paper),
+      var(--px) var(--px) 0 var(--paper),
+      calc(var(--px) * -1) var(--px) 0 var(--paper),
+      var(--px) calc(var(--px) * -1) 0 var(--paper),
+      calc(var(--px) * -1) calc(var(--px) * -1) 0 var(--paper);
+    box-sizing: border-box;
     width: min(96vw, calc(var(--px) * 560));
     max-width: none;
-    height: min(96dvh, calc(var(--px) * 520));
+    height: min(96dvh, calc(var(--px) * 440));
     max-height: none;
-    padding: 0;
+    padding: calc(var(--px) * 8) calc(var(--px) * 8);
     margin: auto;
+    overflow: visible;
     font:
       calc(var(--px) * 10) / calc(var(--px) * 12) 'Dig Text',
       monospace;
     font-synthesis: none;
-    color: #3a2016;
-    background: #dba566;
-    border: calc(var(--px) * 1) solid #17111f;
-    box-shadow:
-      inset 0 var(--px) 0 #f0c890,
-      inset 0 calc(var(--px) * -2) 0 #8a5a34;
+    color: var(--ink);
+    background: none;
+    border: 0;
   }
   dialog::backdrop {
     background: rgb(23 17 31 / 0.7);
+    animation: fade 0.3s;
+  }
+  .closing::backdrop {
+    opacity: 0;
+    transition: opacity 0.3s;
   }
   .sheet {
-    display: flex;
-    flex-direction: column;
-    gap: calc(var(--px) * 4);
-    box-sizing: border-box;
+    position: relative;
+    width: 100%;
     height: 100%;
-    padding: calc(var(--px) * 6);
+    animation: unroll 0.5s cubic-bezier(0.3, 0.7, 0.3, 1) both;
   }
-  header,
-  .halls,
-  footer {
-    display: flex;
-    flex-wrap: wrap;
-    gap: calc(var(--px) * 3) calc(var(--px) * 8);
-    align-items: center;
+  .closing .sheet {
+    animation: rollup 0.3s ease-in both;
+  }
+  .paper {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    image-rendering: pixelated;
+  }
+  .frame {
+    position: absolute;
+    inset: 0;
+    overflow: clip;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    mask-size: 100% 100%;
+    image-rendering: pixelated;
+  }
+  .frame:active {
+    cursor: grabbing;
+  }
+  /* Two rods of turned wood that the sheet comes off. */
+  .rod {
+    position: absolute;
+    right: 0;
+    left: 0;
+    height: calc(var(--px) * 12);
+    background: linear-gradient(
+      #17111f 0 8.4%,
+      #e8b878 0 16.7%,
+      #c08a50 0 41.7%,
+      #a06a3a 0 66.7%,
+      #6e4128 0 91.6%,
+      #17111f 0
+    );
+  }
+  .rod::before,
+  .rod::after {
+    position: absolute;
+    top: calc(var(--px) * -2);
+    width: calc(var(--px) * 8);
+    height: calc(var(--px) * 16);
+    content: '';
+    background: linear-gradient(
+      #17111f 0 6.3%,
+      #fff0a8 0 18.8%,
+      #ffc93d 0 56.3%,
+      #c8862c 0 93.7%,
+      #17111f 0
+    );
+    border: solid #17111f;
+    border-width: 0 var(--px);
+    box-sizing: border-box;
+  }
+  .rod::before {
+    left: calc(var(--px) * -4);
+  }
+  .rod::after {
+    right: calc(var(--px) * -4);
+  }
+  .top {
+    top: calc(var(--px) * 3);
+    animation: part-top 0.5s cubic-bezier(0.3, 0.7, 0.3, 1) both;
+  }
+  .low {
+    bottom: calc(var(--px) * 3);
+    animation: part-low 0.5s cubic-bezier(0.3, 0.7, 0.3, 1) both;
+  }
+  .closing .top {
+    animation: meet-top 0.3s ease-in both;
+  }
+  .closing .low {
+    animation: meet-low 0.3s ease-in both;
+  }
+  header {
+    position: absolute;
+    top: calc(var(--px) * 13);
+    left: calc(var(--px) * 18);
+    text-shadow: var(--halo);
+    pointer-events: none;
   }
   h2,
   p {
     margin: 0;
   }
   h2 {
+    font:
+      calc(var(--px) * 18.667) / calc(var(--px) * 20) 'Dig Head',
+      monospace;
+  }
+  footer {
+    position: absolute;
+    right: calc(var(--px) * 18);
+    bottom: calc(var(--px) * 13);
+    left: calc(var(--px) * 18);
+    display: flex;
+    flex-wrap: wrap;
+    gap: calc(var(--px) * 4) calc(var(--px) * 14);
+    align-items: end;
+    text-shadow: var(--halo);
+    pointer-events: none;
+  }
+  .places {
+    display: flex;
+    flex: 1;
+    gap: calc(var(--px) * 12);
+    align-items: end;
+  }
+  button {
+    padding: 0;
     font: inherit;
+    color: inherit;
+    text-shadow: inherit;
+    pointer-events: auto;
+    cursor: pointer;
+    background: none;
+    border: 0;
   }
-  p {
-    flex: 1;
+  /* Everything to press is drawn on the paper, and hops a little. */
+  .mark {
+    display: grid;
+    gap: calc(var(--px) * 1);
+    justify-items: center;
+    padding: calc(var(--px) * 2);
+    transition: translate 0.12s;
   }
-  .frame {
-    position: relative;
-    flex: 1;
-    min-height: 0;
-    overflow: clip;
-    cursor: grab;
-    touch-action: none;
-    user-select: none;
-    background: #17131f;
-    border: var(--px) solid #17111f;
+  .mark:is(:hover, :focus-visible) {
+    color: #a8322a;
+    translate: 0 calc(var(--px) * -2);
   }
-  .frame:active {
-    cursor: grabbing;
+  .word {
+    text-decoration: underline;
+    text-decoration-thickness: var(--px);
+    text-underline-offset: calc(var(--px) * 2);
+    padding: calc(var(--px) * 2);
+  }
+  .word:is(:hover, :focus-visible) {
+    color: #a8322a;
+  }
+  .mark :global(svg),
+  .surface :global(svg),
+  .me :global(svg) {
+    /* A halo of paper, so that the drawings under it do not run into it. */
+    filter: drop-shadow(var(--px) 0 0 var(--paper))
+      drop-shadow(calc(var(--px) * -1) 0 0 var(--paper))
+      drop-shadow(0 var(--px) 0 var(--paper))
+      drop-shadow(0 calc(var(--px) * -1) 0 var(--paper));
+  }
+  .close {
+    position: absolute;
+    top: calc(var(--px) * 82);
+    right: calc(var(--px) * 36);
+  }
+  .zoom {
+    position: absolute;
+    right: calc(var(--px) * 36);
+    top: calc(var(--px) * 104);
+    display: grid;
+    gap: calc(var(--px) * 4);
   }
   .world {
     position: absolute;
@@ -395,157 +588,136 @@
     height: 100%;
     image-rendering: pixelated;
   }
-  .zoom {
-    position: absolute;
-    right: calc(var(--px) * 4);
-    bottom: calc(var(--px) * 4);
-    z-index: 3;
-    display: grid;
-    gap: var(--px);
-  }
-  .zoom button {
-    width: calc(var(--px) * 16);
-    height: calc(var(--px) * 16);
-    padding: 0;
-    background: #fff4dc;
-    border: var(--px) solid #17111f;
-    box-shadow: inset 0 calc(var(--px) * -1) 0 #c8b89a;
-  }
-  .zoom button:hover {
-    background: #ffe08a;
-  }
-  button {
-    font: inherit;
-    color: inherit;
-    cursor: pointer;
-    border: 0;
-  }
-  .plain {
-    padding: calc(var(--px) * 2) calc(var(--px) * 6);
-    background: #fff4dc;
-    border: var(--px) solid #17111f;
-    box-shadow: inset 0 calc(var(--px) * -1) 0 #c8b89a;
-  }
-  .plain:hover {
-    background: #ffe08a;
-  }
-  .plain.jobs {
-    background: #d4ecff;
-    box-shadow: inset 0 calc(var(--px) * -1) 0 #6ab0ff;
-  }
-  .plain.projects {
-    background: #d8ffe0;
-    box-shadow: inset 0 calc(var(--px) * -1) 0 #62d890;
-  }
-  .plain.wins {
-    background: #fff6cc;
-    box-shadow: inset 0 calc(var(--px) * -1) 0 #ffd050;
-  }
-  .danger {
-    color: #fff4dc;
-    background: #9e2440;
-    box-shadow: none;
-  }
-  .danger:hover {
-    background: #c83048;
-  }
   .surface {
     position: absolute;
-    top: 0;
-    padding: 0 calc(var(--px) * 4);
-    color: #fff4dc;
-    background: none;
+    display: grid;
+    justify-items: center;
     translate: -50% 0;
+    text-shadow: var(--halo);
+  }
+  .surface :global(svg) {
+    order: 1;
   }
   .room {
     position: absolute;
     display: grid;
     place-items: center;
-    padding: 0;
-    color: #fff4dc;
-    background: none;
+    text-shadow: var(--halo);
   }
   .room:disabled {
-    color: #9a96a6;
+    color: #a8814f;
     cursor: inherit;
   }
   .room b {
     font:
-      calc(var(--px) * 20) / 1 'Dig Head',
+      calc(var(--px) * 18.667) / 1 'Dig Head',
       monospace;
-  }
-  .room.seen:is(:hover, :focus-visible) {
-    background: rgb(255 244 220 / 0.16);
-  }
-  .surface,
-  .room span {
-    text-shadow:
-      var(--px) 0 0 #17111f,
-      calc(var(--px) * -1) 0 0 #17111f,
-      0 var(--px) 0 #17111f,
-      0 calc(var(--px) * -1) 0 #17111f,
-      var(--px) var(--px) 0 #17111f,
-      calc(var(--px) * -1) var(--px) 0 #17111f,
-      var(--px) calc(var(--px) * -1) 0 #17111f,
-      calc(var(--px) * -1) calc(var(--px) * -1) 0 #17111f;
   }
   .room span {
     position: relative;
   }
+  /* A pin drops onto the room that is chosen. */
+  .room i {
+    position: absolute;
+    bottom: 100%;
+    left: 50%;
+    visibility: hidden;
+    translate: -50% 0;
+  }
+  .room:is(:hover, :focus-visible) i {
+    visibility: visible;
+    animation: drop 0.35s cubic-bezier(0.4, 0, 0.6, 1);
+  }
+  .surface:is(:hover, :focus-visible),
+  .room.seen:is(:hover, :focus-visible) {
+    z-index: 3;
+    color: #a8322a;
+  }
   /* Zoomed out there is only room for one name at a time. */
   .small span {
     visibility: hidden;
-  }
-  .small:is(:hover, :focus-visible) {
-    z-index: 2;
+    white-space: nowrap;
   }
   .small:is(:hover, :focus-visible) span {
     visibility: visible;
   }
   .small b {
-    font-size: calc(var(--px) * 10);
-  }
-  .small i {
-    display: none;
-  }
-  /* Lit once the machine has been run. */
-  .room i {
-    position: absolute;
-    top: calc(var(--px) * 3);
-    right: calc(var(--px) * 3);
-    width: calc(var(--px) * 4);
-    height: calc(var(--px) * 4);
-    background: #ffc93d;
-    outline: var(--px) solid #17111f;
-  }
-  .surface:hover,
-  .room.seen:hover {
-    color: #ffc93d;
+    font-size: calc(var(--px) * 9.333);
   }
   button:focus-visible {
-    z-index: 1;
-    outline: calc(var(--px) * 2) solid #ffc93d;
-    outline-offset: calc(var(--px) * -1);
+    outline: none;
+  }
+  .mark:focus-visible,
+  .word:focus-visible {
+    outline: var(--px) dashed #a8322a;
   }
   .me {
     position: absolute;
-    width: calc(var(--px) * 5);
-    height: calc(var(--px) * 5);
-    margin: calc(var(--px) * -2.5);
-    background: #f04a44;
     z-index: 2;
     pointer-events: none;
-    outline: var(--px) solid #fff4dc;
-    animation: blink 1s steps(2) infinite;
+    translate: -50% -70%;
+    animation: bob 0.9s ease-in-out infinite;
   }
-  @keyframes blink {
+  @keyframes unroll {
+    from {
+      clip-path: inset(50% -2% 50% -2%);
+    }
+    to {
+      clip-path: inset(0 -2% 0 -2%);
+    }
+  }
+  @keyframes rollup {
+    from {
+      clip-path: inset(0 -2% 0 -2%);
+    }
+    to {
+      clip-path: inset(50% -2% 50% -2%);
+    }
+  }
+  @keyframes part-top {
+    from {
+      top: calc(50% - var(--px) * 12);
+    }
+  }
+  @keyframes part-low {
+    from {
+      bottom: calc(50% - var(--px) * 12);
+    }
+  }
+  @keyframes meet-top {
+    to {
+      top: calc(50% - var(--px) * 12);
+      opacity: 0;
+    }
+  }
+  @keyframes meet-low {
+    to {
+      bottom: calc(50% - var(--px) * 12);
+      opacity: 0;
+    }
+  }
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes drop {
+    from {
+      translate: -50% calc(var(--px) * -16);
+    }
+    70% {
+      translate: -50% calc(var(--px) * 1);
+    }
+  }
+  @keyframes bob {
     50% {
-      background: #fff4dc;
+      translate: -50% calc(-70% - var(--px) * 2);
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .me {
-      animation: none;
+    dialog *,
+    dialog::backdrop {
+      animation: none !important;
     }
   }
 </style>

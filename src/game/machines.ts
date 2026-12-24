@@ -17,6 +17,7 @@ import {
   lever,
   moved,
   span,
+  panel,
 } from './parts.ts';
 import { flames } from './machines-projects.ts';
 import { hash, type Pen } from './pix.ts';
@@ -959,7 +960,7 @@ export function wary(p: Pen, s: MachineState) {
   const open = next && !next.ok ? span(u, 0.41, 0.46) - span(u, 0.8, 0.95) : 0;
 
   for (const x of [-104, 104]) {
-    p.box(x - 12, -70, 24, 54, '#54585e', K, '#8b9094');
+    panel(p, x - 13, -74, 26, 58, ['#33373c', '#5c6168', '#a0a6ac'], false);
     p.rect(x - 8, -62, 16, 46, '#1e2124');
   }
   p.rect(38, deck, 36, 18, '#0e0f12');
@@ -1030,11 +1031,27 @@ export function wary(p: Pen, s: MachineState) {
     p.rect(-20, bar + 2, 46, 3, 'rgba(255,90,90,0.3)');
   }
   for (const x of [-33, 27]) {
-    p.box(x, -96, 12, 80, '#3c4148', K, '#8b9094');
-    p.rect(x + 5, -90, 2, 70, '#1e2124');
+    panel(p, x - 1, -98, 14, 82, ['#24282e', '#4a5058', '#9aa0a8'], false);
+    p.rect(x + 4, -90, 4, 70, K);
+    p.rect(x + 5, -90, 1, 70, '#6b7076');
     p.box(x + 1, bar - 3, 10, 8, lit ? '#ff6a5a' : '#8b9094', K, '#ffffff');
   }
-  p.box(-38, -112, 82, 20, '#ffc93d', K, '#fff0a8', '#c8a23c');
+  // Tape on both ends of the sign.
+  panel(p, -42, -114, 90, 23, ['#a87a1c', '#ffc93d', '#fff0a8'], false);
+  for (const from of [-39, 24])
+    inside(p, from, -111, 20, 16, () => {
+      p.rect(from, -111, 20, 16, '#2a2a30');
+      for (let k = -2; k < 4; k++)
+        p.poly(
+          [
+            [from + k * 9, -95],
+            [from + k * 9 + 5, -95],
+            [from + k * 9 + 15, -111],
+            [from + k * 9 + 10, -111],
+          ],
+          '#ffc93d'
+        );
+    });
   p.text('wary', 3, -108, K, { align: 'center' });
   const verdict = known && judged ? judged.ok : undefined;
   for (const [x, on, c] of [
@@ -1216,7 +1233,7 @@ export function axum(p: Pen, s: MachineState) {
   for (const x of [-116, 104]) p.box(x, -30, 12, 26, '#26407a', K, '#5080c0');
   for (const x of [-115, 105]) p.box(x, -5, 10, 5, '#1a2348', K);
   // Cabinet.
-  p.box(-42, -104, 84, 104, '#2c4a8c', K, '#7aa4e0', '#16285a');
+  panel(p, -44, -106, 88, 106, ['#16285a', '#2c4a8c', '#7aa4e0']);
   p.box(-36, -12, 72, 8, '#1a2348', K);
   for (let i = 0; i < 5; i++)
     p.rect(

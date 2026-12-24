@@ -1,7 +1,25 @@
 /* Minigames for the jobs and half of the projects. */
-import { art, CREAM, ease, figure, inside, K } from './parts.ts';
+import {
+  art,
+  CREAM,
+  ease,
+  figure,
+  inside,
+  K,
+  panel,
+  span,
+  ticker,
+} from './parts.ts';
 import { hash, type Pen } from './pix.ts';
-import { board, gantry, grabber, housings, posts } from './props.ts';
+import {
+  board,
+  drawCannon,
+  drawTarget,
+  gantry,
+  grabber,
+  housings,
+  posts,
+} from './props.ts';
 import { PH, PW, type Key, type Rules, type View } from './play.ts';
 import { songs } from './songs.ts';
 
@@ -95,6 +113,12 @@ export const judge: Rules = {
         const out = ease((gone - 16) / 14);
         const x = -80 + ease(slide) * (PW / 2 + 80) + out * (said || 1) * 190;
         paper(p, x - 60, 38, 120, 60);
+        // A corner folded over, and lines to write on.
+        for (let i = 0; i < 9; i++) {
+          p.rect(x + 50 + i, 38, 1, 9 - i, '#c8b89a');
+          p.rect(x + 50, 38 + i, 9 - i, 1, i ? '#e8d8b8' : K);
+        }
+        p.rect(x - 50, 74, 100, 1, '#c8d8e8');
         p.text('answer', x - 54, 40, '#a89a90');
         p.head(sum.text, x, 58, '#3a2a3a', { align: 'center' });
         const cs = (way: number) => (way < 0 ? '#c83a34' : '#2f9a4a');
@@ -112,13 +136,30 @@ export const judge: Rules = {
             gone && said === way ? ease(gone / 7) - ease((gone - 11) / 8) : 0;
           const sx = PW / 2 + way * (96 - down * (96 - MARK));
           const sy = 26 + down * 47;
-          p.rect(sx - 4, 2, 8, sy - 2, K);
-          p.rect(sx - 3, 2, 6, sy - 2, '#8d93a6');
-          p.rect(sx - 3, 2, 2, sy - 2, '#d7dbe6');
-          p.box(sx - 11, -3, 22, 8, '#4a5064', K, '#8d93a6');
-          p.disc(sx, sy, 9, K);
-          p.disc(sx, sy, 8, cs(way));
-          p.box(sx - 19, sy + 5, 38, 16, cs(way), K, '#ffffff');
+          p.box(sx - 4, 2, 8, sy, '#8d93a6', K);
+          p.rect(sx - 2, 3, 1, sy - 4, '#d7dbe6');
+          panel(
+            p,
+            sx - 12,
+            -4,
+            24,
+            10,
+            ['#2c3040', '#4a5064', '#8d93a6'],
+            false
+          );
+          p.box(sx - 7, sy - 9, 14, 5, '#d9a040', K, '#ffe08a');
+          p.box(sx - 15, sy - 5, 30, 11, '#8a5432', K, '#c98a54', '#5a321c');
+          p.rect(sx - 12, sy - 3, 8, 1, '#e8b080');
+          p.box(
+            sx - 19,
+            sy + 5,
+            38,
+            16,
+            cs(way),
+            K,
+            way < 0 ? '#ff9a90' : '#9af0a0',
+            way < 0 ? '#7a1c20' : '#1c5a30'
+          );
           p.text(way < 0 ? '← fail' : 'pass →', sx, sy + 7, CREAM, {
             align: 'center',
           });
@@ -610,8 +651,10 @@ export const pipes: Rules = {
           p.g.translate(x + size / 2 - 0.5, y + size / 2 - 0.5);
           p.g.rotate(((turns - spin) * Math.PI) / 2);
           for (const [w, c] of [
-            [10, K],
-            [8, '#4a9090'],
+            [12, K],
+            [10, '#2f7078'],
+            [8, '#5aa8a4'],
+            [6, '#2f7078'],
             [4, lit.has(i) ? '#8fffe0' : '#0f3038'],
           ] as const) {
             for (const [dx, dy, a] of SIDES)
@@ -626,6 +669,19 @@ export const pipes: Rules = {
                 );
               }
           }
+          for (const [dx, dy, a] of SIDES)
+            if (mask & a) {
+              const [cx, cy] = [dx * 12, dy * 12];
+              const [w, h] = dx ? [3, 14] : [14, 3];
+              p.rect(cx - w / 2, cy - h / 2, w, h, K);
+              p.rect(
+                cx - w / 2 + (dx ? 0 : 1),
+                cy - h / 2 + (dx ? 1 : 0),
+                dx ? w : w - 2,
+                dx ? h - 2 : h,
+                lit.has(i) ? '#8fdcd0' : '#4a9a98'
+              );
+            }
           p.g.restore();
         });
         // Around the tile, which is a pixel smaller than its place.
@@ -1491,6 +1547,22 @@ export const hoops: Rules = {
   },
 };
 
+const cogwheel = art(23, 23, 11.5, 11.5, (p) => {
+  for (const [r, c] of [
+    [0, K],
+    [1, '#a8adbe'],
+  ] as const)
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * TAU;
+      const [x, y] = [11.5 + Math.cos(a) * 9, 11.5 + Math.sin(a) * 9];
+      p.rect(x - 2.5 + r, y - 2.5 + r, 5 - r * 2, 5 - r * 2, c);
+    }
+  p.disc(11.5, 11.5, 8.5, K);
+  p.disc(11.5, 11.5, 7.5, '#a8adbe');
+  p.disc(10.5, 10.5, 5, '#d7dbe6');
+  p.disc(11.5, 11.5, 3.5, K);
+  p.disc(11.5, 11.5, 2, '#d98a1f');
+});
 /* Owl: smash the code that does nothing. */
 export const dead: Rules = {
   title: 'Dead code',
@@ -1578,7 +1650,7 @@ export const dead: Rules = {
             p.box(x - 32, 91, 64, 5, nothingThere ? '#8fe06a' : '#ff7a6a', K);
             continue;
           }
-          p.box(x - 27, 72, 54, 24, '#5a3448', K, '#a06a72', '#3a1f33');
+          panel(p, x - 28, 71, 56, 25, ['#3a1f33', '#6a3c54', '#b87a86']);
           p.text(text, x, 77, '#ffe9c4', { align: 'center' });
         }
         const deep = press
@@ -1587,11 +1659,33 @@ export const dead: Rules = {
             : 1 - ease((press - FALL - 3) / 14)
           : 0;
         const y = 14 + deep * 42;
-        p.rect(112, -10, 5, y + 10, '#8d93a6');
-        p.rect(123, -10, 5, y + 10, '#8d93a6');
-        p.box(88, y, 64, 20 + deep * 2, '#d98a1f', K, '#ffe08a', '#8a4a10');
+        for (const side of [-22, 0, 22]) {
+          // Two guides and a ram that slides out of its sleeve.
+          const thick = side ? 6 : 12;
+          p.box(120 + side - thick / 2, -10, thick, y + 14, '#8d93a6', K);
+          p.rect(120 + side - thick / 2 + 2, -10, 1, y + 12, '#d7dbe6');
+          p.box(
+            120 + side - thick / 2 - 2,
+            -2,
+            thick + 4,
+            12,
+            '#4a5064',
+            K,
+            '#8d93a6',
+            '#2c3040'
+          );
+        }
+        const spin = y / 7;
+        for (const side of [-1, 1])
+          cogwheel(p, 120 + side * 25, y + 5, side * spin);
+        panel(p, 86, y + 1, 68, 19, ['#8a4a10', '#d98a1f', '#ffe08a']);
         p.text('-O2', 120, y + 3, K, { align: 'center' });
-        for (let i = 0; i < 8; i++) p.rect(90 + i * 8, y + 18, 4, 4, '#8a4a10');
+        // Teeth, blunt and lit from the left.
+        p.box(84, y + 18, 72, 5 + deep, '#6a6f82', K, '#d7dbe6');
+        for (let i = 0; i < 9; i++) {
+          p.rect(86 + i * 8, y + 22 + deep, 5, 3, K);
+          p.rect(87 + i * 8, y + 21 + deep, 3, 3, '#a8adbe');
+        }
         housings(p, 58);
       },
     };
@@ -1650,50 +1744,63 @@ export const sorter: Rules = {
       },
       bot: () => (fuse > 16 ? [keys[queue[0].type]] : []),
       draw(p) {
-        const slip = (x: number, y: number, text: string, big: boolean) => {
-          const w = Math.max(30, p.width(text) + 14);
-          paper(p, x - w / 2, y - 9, w, 18);
-          p.text(text, x, y - 7, big ? '#2a2632' : '#8a8290', {
-            align: 'center',
-          });
+        // The values have faces here as well, and hurry along.
+        const value = (x: number, y: number, text: string, run = 0) => {
+          const w = Math.max(24, p.width(text) + 10);
+          for (const side of [-1, 1]) {
+            const kick = Math.sin(run * 14) * 2 * side;
+            p.rect(x + side * 5 - 1 + kick, y + 8, 2, 4, K);
+            p.rect(x + side * 5 - 1 + kick, y + 11, 3, 2, K);
+          }
+          paper(p, x - w / 2, y - 10, w, 19);
+          p.text(text, x, y - 3, '#2a2632', { align: 'center' });
+          const shut = (s.t + text.length * 40) % 150 < 6;
+          for (const side of [-1, 1])
+            p.rect(x + side * 4 - 1, y - 7, 2, shut ? 1 : 3, K);
         };
-        p.rect(117, -60, 7, 50, '#5a6070');
-        p.box(92, -10, 56, 14, '#3a3e48', K, '#f0c030', '#1c1e24');
-        queue.slice(1).forEach(({ text }, i) => {
-          p.g.save();
-          p.g.globalAlpha = 0.8 - i * 0.22;
-          slip(
-            120,
-            44 - (i + 1) * 0 + (i + 1) * -14 + Math.max(0, 8 - fuse),
-            text,
-            false
-          );
-          p.g.restore();
+        const next = Math.max(0, 1 - fuse / 9);
+        const down = next * next * 22;
+        // The tube they wait in.
+        p.box(94, -60, 52, 104, '#22282e', K);
+        inside(p, 95, -60, 50, 103, () => {
+          queue
+            .slice(1)
+            .forEach(({ text }, i) => value(120, 31 - i * 24 - down, text));
+          p.rect(98, -60, 3, 103, 'rgba(220,240,255,0.28)');
+          p.rect(103, -60, 1, 103, 'rgba(220,240,255,0.2)');
+          p.rect(140, -60, 2, 103, 'rgba(220,240,255,0.12)');
         });
-        slip(120, 56, queue[0].text, true);
-        bar(p, 1 - fuse / limit(), 70, 90, 60);
-        ['string', 'number', 'boolean'].forEach((name, i) => {
+        for (const y of [-12, 40])
+          panel(p, 89, y, 62, 8, ['#a87a1c', '#ffc93d', '#fff0a8'], false);
+        value(120, 58 - down, queue[0].text);
+        // Stands on a flap; the time runs out on its edge.
+        p.box(90, 70, 60, 5, '#4a5058', K, '#9aa0a8');
+        bar(p, 1 - fuse / limit(), 74, 90, 60);
+        const bins = ['string', 'number', 'boolean'].map((name, i) => {
           const c = ['#ff9a6a', '#6ac8ff', '#8fe06a'][i];
-          const hot = out.some(({ to, t }) => to === i && t > 10);
-          p.box(
-            8 + i * 78,
-            98 + (hot ? 2 : 0),
-            68,
-            42,
-            '#3a3e48',
-            K,
-            c,
-            '#1c1e24'
-          );
-          p.rect(16 + i * 78, 103, 52, 5, K);
-          p.text(name, 42 + i * 78, 110, c, { align: 'center' });
-          p.text('←↓→'[i], 42 + i * 78, 84, c, { align: 'center' });
+          const here = out.find(({ to }) => to === i);
+          const gulp = here ? span(here.t, 9, 13) - span(here.t, 13, 19) : 0;
+          return { name, c, gulp, x: 42 + i * 78 };
         });
+        for (const { x, c } of bins) p.box(x - 27, 94, 54, 8, '#101216', K, c);
         for (const { text, to, t } of out) {
-          const u = ease(t / 14);
-          if (u < 1)
-            slip(120 + (to * 78 + 42 - 120) * u, 56 + 46 * u * u, text, true);
+          const u = t / 14;
+          if (u >= 1) continue;
+          const x = 120 + (to * 78 + 42 - 120) * ease(u * 1.15);
+          const y = 58 + u * 58 - Math.sin(u * Math.PI) * 26;
+          inside(p, 0, -20, PW, 118, () => value(x, y, text, s.t));
         }
+        bins.forEach(({ name, c, gulp, x }, i) => {
+          const y = 98 + gulp * 3;
+          panel(p, x - 34, y, 68, PH - y, ['#24282e', '#4a5058', '#9aa0a8']);
+          p.rect(x - 32, y + 2, 64, 3, c);
+          p.box(x - 25, y + 10, 50, 16, '#1c1e24', K, '#6b7076');
+          p.text(name, x, y + 11, c, { align: 'center' });
+          p.text('←↓→'[i], x, 77 + Math.sin(s.t / 12) * 1.5, c, {
+            align: 'center',
+            outline: K,
+          });
+        });
       },
     };
   },
@@ -1702,13 +1809,16 @@ export const sorter: Rules = {
 /* splat: hit the spots that are still wrong. */
 export const cannon: Rules = {
   title: 'Paint it',
-  stand: -4,
-  how: ['Hit every ring with paint.', '↑ ↓ aims, space fires'],
+  stand: -16,
+  how: ['Hit every target with paint.', '↑ ↓ aims, space fires'],
   goal: 8,
   lives: 6,
   start: (s) => {
     const [V, G] = [4.6, 0.075];
-    const from = { x: 24, y: 112 };
+    const from = { x: 28, y: 109 };
+    /** Ticks since the last shot, and since the target came up. */
+    let shot = 99;
+    let fresh = 0;
     const cs = ['#d0608a', '#5a9ac8', '#e0a848', '#7ab87a', '#9a78c0'];
     let angle = 0.7;
     const spots: { x: number; y: number; r: number; c: string }[] = [];
@@ -1725,8 +1835,8 @@ export const cannon: Rules = {
     place();
     const goal = () => target as { x: number; y: number; c: string };
     const muzzle = (a: number) => ({
-      x: from.x + Math.cos(a) * 22,
-      y: from.y - Math.sin(a) * 22,
+      x: from.x + Math.cos(a) * 32,
+      y: from.y - Math.sin(a) * 32,
     });
     const off = (a: number) => {
       const m = muzzle(a);
@@ -1740,6 +1850,7 @@ export const cannon: Rules = {
         vy: -Math.sin(angle) * V,
         c: goal().c,
       };
+      shot = 0;
       s.sound.bounce();
     };
     let aimed = 0.7;
@@ -1751,6 +1862,8 @@ export const cannon: Rules = {
     plan();
     return {
       step({ held, hit, click, mouse }) {
+        shot++;
+        fresh++;
         angle = clamp(
           angle + (held.has('up') ? 0.017 : 0) - (held.has('down') ? 0.017 : 0),
           0,
@@ -1783,6 +1896,7 @@ export const cannon: Rules = {
           s.good(x, y);
           place();
           plan();
+          fresh = 0;
         } else if (blob.x > PW + 8 || blob.y > 138) {
           spots.push({ x: Math.min(222, blob.x), y: 137, r: 7, c: blob.c });
           blob = undefined;
@@ -1824,18 +1938,12 @@ export const cannon: Rules = {
           }
         });
         const { x, y, c } = goal();
-        const pulse = 11 + Math.sin(s.t / 8) * 1.5;
-        for (let i = 0; i < 16; i++) {
-          const a = (i / 16) * TAU + s.t / 60;
-          p.rect(
-            x + Math.cos(a) * pulse - 1,
-            y + Math.sin(a) * pulse - 1,
-            3,
-            3,
-            c
-          );
-        }
-        p.disc(x, y, 2, c);
+        // Pops up with a little too much swing.
+        const grow =
+          1 -
+          Math.exp(-fresh / 5) * Math.cos(fresh / 4) +
+          Math.sin(s.t / 12) * 0.03;
+        drawTarget(p, x, y, c, Math.sin(s.t / 20) * 0.08, grow);
         if (!blob) {
           const m = muzzle(angle);
           for (let t = 4; t < 22; t += 4)
@@ -1847,19 +1955,16 @@ export const cannon: Rules = {
               '#8a6a7a'
             );
         }
-        p.g.save();
-        p.g.translate(from.x, from.y);
-        p.g.rotate(-angle);
-        p.box(-6, -7, 30, 14, '#5a9ac8', K, '#a8dcf8', '#34648c');
-        p.box(20, -9, 6, 18, '#34648c', K, '#7ab4d8');
-        p.g.restore();
-        p.disc(from.x, from.y, 9, K);
-        p.disc(from.x, from.y, 8, '#4a86b4');
-        p.disc(from.x - 2, from.y - 3, 3, '#a8dcf8');
-        p.box(from.x - 14, 118, 28, 22, '#7a5634', K, '#c08a50', '#5c3823');
-        p.rect(from.x - 13, 128, 26, 1, '#5c3823');
-        // Says which colour is loaded.
-        p.box(from.x - 5, 124, 10, 10, blob ? '#3b2a20' : c, K, '#ffffff');
+        // Fills up with the next colour once the last shot has landed.
+        drawCannon(
+          p,
+          from.x,
+          PH,
+          -angle,
+          shot / 24,
+          blob ? blob.c : c,
+          blob ? 0.25 : Math.min(1, 0.25 + fresh / 20)
+        );
         if (blob) {
           p.disc(blob.x, blob.y, 6, K);
           p.disc(blob.x, blob.y, 5, blob.c);
@@ -2187,6 +2292,41 @@ const needle = art(13, 64, 6.5, 53.5, (p) => {
   p.disc(5, 52, 2, '#fff0a8');
 });
 
+const ARROW = [
+  '.........k.........',
+  '........kwk........',
+  '.......kwck........',
+  '......kwcck........',
+  '.....kwccckkkkkkk..',
+  '....kwccccwwwwwwwk.',
+  '...kwcccccccccccck.',
+  '..kwccccccccccccck.',
+  '.kwcccccccccccccck.',
+  '..kdccccccccccccck.',
+  '...kdcccccccccccck.',
+  '....kdccccdddddddk.',
+  '.....kdccckkkkkkk..',
+  '......kdcck........',
+  '.......kdck........',
+  '........kdk........',
+  '.........k.........',
+];
+/** Left, down, up and right, in any colour. */
+const arrows = [0, -Math.PI / 2, Math.PI / 2, Math.PI].map((turn) => {
+  const made = new Map<string, () => HTMLCanvasElement>();
+  return (p: Pen, x: number, y: number, c: string) => {
+    let it = made.get(c);
+    if (!it) {
+      it = figure(ARROW, { k: K, w: '#ffffff', c, d: '#5a3a7a' });
+      made.set(c, it);
+    }
+    const sprite = it();
+    p.at(x, y, () => {
+      p.g.rotate(turn);
+      p.g.drawImage(sprite, -sprite.width / 2, -sprite.height / 2);
+    });
+  };
+});
 /* The music room: a tune, four lanes. */
 export const names = [
   'C',
@@ -2361,41 +2501,26 @@ export const rhythm: Rules = {
         }
         p.rect(54, LINE - 1, 112, 2, 'rgba(255,255,255,0.35)');
         for (let i = 0; i < 4; i++) {
-          p.box(
-            X(i) - 12,
-            LINE - 8,
-            24,
-            18,
-            glow[i] > 0.2 ? cs[i] : '#3a2450',
-            K,
-            cs[i]
+          const press = glow[i] > 0.6 ? 1 : 0;
+          panel(
+            p,
+            X(i) - 13,
+            LINE - 10 + press,
+            26,
+            21 - press,
+            ['#241236', glow[i] > 0.2 ? '#6a4a8a' : '#3a2450', cs[i]],
+            false
           );
-          p.text('←↓↑→'[i], X(i), LINE - 7, cs[i], { align: 'center' });
+          arrows[i](p, X(i), LINE + press, glow[i] > 0.2 ? cs[i] : '#5a3a7a');
         }
         for (const { at, lane: n, state } of chart) {
           const y = LINE - (at - s.t) * 1.35;
           if (state === 'hit' || y < -4 || y > PH - 5) continue;
-          p.box(
-            X(n) - 11,
-            y - 5,
-            22,
-            10,
-            state ? '#5a4a6a' : cs[n],
-            K,
-            '#ffffff',
-            'rgba(0,0,0,0.3)'
-          );
+          arrows[n](p, X(n), y, state ? '#5a4a6a' : cs[n]);
         }
         const title = song.title;
-        const w = p.width(title);
         board(p, 181, -10, 64, 120, '#241236', '#8a2f5a');
-        p.text(
-          w < 60 ? title : `${title.split(' ').slice(-2).join(' ')}`,
-          213,
-          -3,
-          CREAM,
-          { align: 'center' }
-        );
+        ticker(p, title, 185, -3, 56, s.t / 60, CREAM);
         p.text(song.by.split(' ')[0], 213, 10, '#c8a8e8', { align: 'center' });
         p.rect(192, 27, 42, 1, '#5a3a7a');
         p.head(String(combo), 213, 36, combo > 9 ? '#ffc93d' : CREAM, {

@@ -59,6 +59,31 @@ export function inside(
   draw();
   p.g.restore();
 }
+export type Tone = readonly [dark: string, mid: string, light: string];
+/** Sheet metal: round corners, a lit edge, a shaded foot and four rivets. */
+export function panel(
+  p: Pen,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  [dark, mid, light]: Tone,
+  rivets = true
+) {
+  p.rect(x + 1, y, w - 2, h, K);
+  p.rect(x, y + 1, w, h - 2, K);
+  p.rect(x + 1, y + 1, w - 2, h - 2, mid);
+  p.rect(x + w - 3, y + 2, 2, h - 3, dark);
+  p.rect(x + 1, y + h - 4, w - 2, 3, dark);
+  p.rect(x + 1, y + 1, w - 3, 1, light);
+  p.rect(x + 1, y + 1, 1, h - 5, light);
+  if (!rivets) return;
+  for (const rx of [x + 4, x + w - 6])
+    for (const ry of [y + 4, y + h - 8]) {
+      p.rect(rx, ry + 1, 2, 1, dark);
+      p.rect(rx, ry, 2, 1, light);
+    }
+}
 /** The box a belt comes out of or runs into. */
 export function hatch(
   p: Pen,
@@ -67,28 +92,55 @@ export function hatch(
   c: string,
   light: string
 ) {
-  p.box(x - 9, top, 18, -top, c, K, light);
-  p.rect(x - 5, top + 5, 10, 2, K);
-  p.rect(x - 5, top + 9, 10, 2, K);
-  p.rect(x - 8, -5, 16, 4, 'rgba(23,17,31,0.35)');
+  panel(p, x - 10, top, 20, -top, ['#33456a', c, light], false);
+  for (let k = 0; k < 3; k++) {
+    p.rect(x - 5, top + 5 + k * 4, 10, 2, '#26324a');
+    p.rect(x - 5, top + 7 + k * 4, 10, 1, light);
+  }
+  p.box(x - 12, -5, 24, 5, '#33456a', K, c);
 }
 /** The lever that shows a machine can be hit. */
 export function lever(p: Pen, x: number, s: MachineState) {
-  p.box(x - 5, -8, 10, 8, '#5a5468', K, '#8d93a6');
-  const down = s.run < 0.5;
-  p.line(x, -8, x + (down ? 9 : -5), down ? -14 : -21, '#d7dbe6', 2);
-  p.disc(x + (down ? 10 : -5), down ? -15 : -23, 3, '#e23d3d');
+  // Down at once, back up with a little bounce.
+  const back = Math.max(0, s.run - 0.5);
+  const u =
+    s.run < 0.5
+      ? Math.min(1, s.run / 0.12)
+      : Math.max(0, 1 - back / 0.3) -
+        Math.sin(back * 22) * Math.exp(-back * 7) * 0.2;
+  leverArm(p, x, -7, -0.42 + u * 1.3);
+  panel(p, x - 8, -8, 16, 8, ['#3a3548', '#6a6480', '#a8a2bc'], false);
+  p.rect(x - 4, -6, 8, 2, K);
 }
 export function belt(p: Pen, x: number, y: number, w: number, t: number) {
-  p.box(x, y, w, 8, '#3a3248', K, '#8d93a6');
-  for (let i = 0; i < w - 8; i += 8)
-    p.rect(x + 2 + ((i + t * 24) % (w - 6)), y + 3, 3, 2, '#8d93a6');
-  for (let i = 6; i < w; i += 24) {
-    p.disc(x + i, y + 10, 3, '#8d93a6');
-    p.disc(x + i, y + 10, 1, K);
+  p.box(x, y, w, 9, '#3a3248', K, '#8d93a6', '#241d33');
+  for (let i = 0; i < w - 8; i += 12) {
+    const at = x + 2 + ((i + t * 24) % (w - 8));
+    p.rect(at, y + 2, 5, 1, '#6a6480');
+    p.rect(at, y + 3, 5, 1, '#241d33');
   }
-  p.rect(x + 6, y + 13, 4, -y - 13, '#241d33');
-  p.rect(x + w - 10, y + 13, 4, -y - 13, '#241d33');
+  for (let i = 8; i < w; i += 24) {
+    p.rect(x + i - 2, y + 9, 4, -y - 9, '#241d33');
+    roller(p, x + i, y + 9, t * 5 + i);
+  }
+  for (const side of [x + 4, x + w - 11]) {
+    p.box(side, y + 9, 7, -y - 9, '#4a4458', K, '#8d87a0', '#2c2838');
+    p.box(side - 2, -4, 11, 4, '#4a4458', K, '#8d87a0');
+  }
+}
+/** Under a belt; its two marks show that it turns. */
+export function roller(p: Pen, x: number, y: number, a: number) {
+  p.disc(x, y, 4, K);
+  p.disc(x, y, 3, '#8d93a6');
+  p.rect(x - 2, y - 2, 2, 1, '#d7dbe6');
+  for (const side of [0, Math.PI])
+    p.rect(
+      x + Math.cos(a + side) * 1.6 - 0.5,
+      y + Math.sin(a + side) * 1.6 - 0.5,
+      1,
+      1,
+      K
+    );
 }
 export function shelf(
   p: Pen,
@@ -131,8 +183,24 @@ export function monitor(
   h: number,
   screen = '#1f3a3f'
 ) {
-  p.box(x, y, w, h, '#3a3248', K, '#5a5468');
+  panel(p, x, y, w, h, ['#241d33', '#3a3248', '#6a6480'], false);
   p.rect(x + 3, y + 3, w - 6, h - 6, screen);
+  // Light on the glass, and one that says it is on.
+  inside(p, x + 3, y + 3, w - 6, h - 6, () => {
+    p.g.save();
+    p.g.globalAlpha = 0.07;
+    p.poly(
+      [
+        [x + w - 26, y + 3],
+        [x + w - 12, y + 3],
+        [x + w - 12 - h, y + h],
+        [x + w - 26 - h, y + h],
+      ],
+      '#ffffff'
+    );
+    p.g.restore();
+  });
+  p.rect(x + w - 6, y + h - 2, 2, 1, '#5ec26a');
 }
 
 export const ease = (u: number) => {
@@ -191,6 +259,15 @@ export function art(
     g.restore();
   };
 }
+
+const leverArm = art(9, 24, 4.5, 22, (p) => {
+  p.rect(3, 6, 3, 18, K);
+  p.rect(4, 7, 1, 16, '#d7dbe6');
+  p.disc(4.5, 4.5, 4.5, K);
+  p.disc(4.5, 4.5, 3.5, '#d8343c');
+  p.rect(3, 7, 4, 1, '#8a1c2c');
+  p.rect(2, 2, 2, 2, '#ff9a90');
+});
 
 const shade = (hex: string, by: number) =>
   `#${[1, 3, 5]
@@ -253,4 +330,24 @@ export function spinner(
       p.snap(y - sprite.height / 2)
     );
   };
+}
+
+/** Text in a window: too long, it waits, goes past like on a radio, repeats. */
+export function ticker(
+  p: Pen,
+  text: string,
+  x: number,
+  y: number,
+  w: number,
+  t: number,
+  c: string
+) {
+  const long = p.width(text);
+  inside(p, x, y, w, 13, () => {
+    if (long <= w) return p.text(text, x + w / 2, y, c, { align: 'center' });
+    const gap = 22;
+    const go = Math.max(0, (t % (1.4 + (long + gap) / 26)) - 1.4) * 26;
+    p.text(text, x + 1 - go, y, c);
+    p.text(text, x + 1 - go + long + gap, y, c);
+  });
 }

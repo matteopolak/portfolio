@@ -104,11 +104,14 @@ export function drawSky(
   p: Pen,
   camX: number,
   w: number,
-  /** Where the ground is in the picture. */
+  h: number,
+  /** Where the ground is in the picture: moves with every jump. */
   base: number,
   t: number
 ) {
   const { g } = p;
+  // Room over the ground while standing on it.
+  const room = h * 0.62;
   // Some of the stars twinkle, and the big ones have rays.
   for (let i = 0; i < 46; i++) {
     const x = (hash(i, 1) * 720 - camX * 0.02 + 7200) % 720;
@@ -125,14 +128,14 @@ export function drawSky(
     p.rect(x - 2, y, 5, 1, c);
     p.rect(x, y - 2, 1, 5, c);
   }
-  moon(p, w * 0.91, base - (base > 260 ? 236 : 146));
+  moon(p, w * 0.91, base - (room > 260 ? 236 : 146));
 
   // Shooting stars; now and then a whole shower of them.
   for (let i = 0; i < 6; i++) {
     const { n, u } = now(t, 7 + i * 11, 0.9, 2 + i * 3.1);
     if (u > 1) continue;
     const x0 = (0.1 + hash(n, i, 5) * 0.9) * w;
-    const y0 = base - 145 - hash(n, i, 6) * Math.max(40, base - 190);
+    const y0 = base - 145 - hash(n, i, 6) * Math.max(40, room - 190);
     const long = 90 + hash(n, i, 7) * 80;
     for (let k = 0; k < 26; k++) {
       const at = u * 1.25 - k * 0.011;
@@ -180,32 +183,35 @@ export function drawSky(
   }
   g.globalAlpha = 1;
 
-  // A rocket goes up behind the hills, once in a while.
-  const up = now(t, 73, 9, 31);
-  if (up.u < 1) {
-    const { u } = up;
-    const x0 = (0.12 + hash(up.n, 8) * 0.2) * w;
+  // A rocket goes up behind the hills, once in a while. Its smoke stays where
+  // it came out, spreads and thins out, also long after the rocket is gone.
+  const { n: launch, u: flown } = now(t, 73, 9, 31);
+  if (flown < 1.7) {
+    const x0 = (0.12 + hash(launch, 8) * 0.2) * w;
     const way = (v: number) => ({
       x: x0 + v * v * 90,
-      y: base - 6 - v ** 1.7 * (base + 40),
+      y: base - 6 - v ** 1.7 * (room + 150),
     });
-    for (let k = 1; k < 34; k++) {
-      const v = u - k * 0.012;
-      if (v < 0) break;
-      const { x, y } = way(v);
-      g.globalAlpha = Math.max(0, 0.8 - k / 42);
+    for (let k = 0; k < 72; k++) {
+      const age = (flown - k / 72) / 0.7;
+      if (age < 0.015 || age > 1) continue;
+      const { x, y } = way(k / 72);
+      if (y < -12) continue;
+      g.globalAlpha = 0.8 * (1 - age) ** 1.3;
       p.disc(
-        x + Math.sin(k * 2 + up.n) * (k / 9),
-        y + 4,
-        1 + k / 8,
-        k < 4 ? '#ffc870' : '#ecd0d8'
+        x + Math.sin(k * 2.4 + launch) * (1 + age * 6) + age * 9,
+        y + 4 - age * 5,
+        1 + Math.sqrt(age) * 7,
+        age < 0.06 ? '#ffc870' : '#ecd0d8'
       );
     }
     g.globalAlpha = 1;
-    const { x, y } = way(u);
-    const next = way(u + 0.02);
-    p.rect(x - 1, y, 3, 3 + (Math.floor(t * 20) % 3), '#ffe08a');
-    rocket(p, x, y, Math.atan2(next.x - x, y - next.y));
+    if (flown < 1) {
+      const { x, y } = way(flown);
+      const next = way(flown + 0.02);
+      p.rect(x - 1, y, 3, 3 + (Math.floor(t * 20) % 3), '#ffe08a');
+      rocket(p, x, y, Math.atan2(next.x - x, y - next.y));
+    }
   }
 
   // A balloon that takes its time.

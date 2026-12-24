@@ -126,8 +126,12 @@ export class Pen {
   ) {
     this.rect(x, y, w, h, line);
     this.rect(x + 1, y + 1, w - 2, h - 2, fill);
-    if (light) this.rect(x + 1, y + 1, w - 2, 1, light);
+    // Big ones are bevelled all the way round.
+    const big = light && dark && w > 17 && h > 9;
     if (dark) this.rect(x + 1, y + h - 2, w - 2, 1, dark);
+    if (big) this.rect(x + w - 2, y + 2, 1, h - 3, dark);
+    if (light) this.rect(x + 1, y + 1, w - 2, 1, light);
+    if (big) this.rect(x + 1, y + 2, 1, h - 4, light);
   }
 
   ellipse(cx: number, cy: number, rx: number, ry: number, color: string) {
