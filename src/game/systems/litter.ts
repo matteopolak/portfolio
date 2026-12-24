@@ -92,7 +92,9 @@ export class Litter extends System {
       // Looks where it flies, and at him when it has nowhere to go.
       const look = Math.abs(bot.vx) > 0.35 ? bot.vx : me.x - bot.x;
       if (Math.abs(look) > (Math.abs(bot.vx) > 0.35 ? 0 : 12))
-        bot.turn += (Math.sign(look) - bot.turn) * 0.16;
+        bot.spin += (Math.sign(look) - bot.turn) * 0.018;
+      bot.spin *= 0.78;
+      bot.turn = Math.max(-1.1, Math.min(1.1, bot.turn + bot.spin));
     }
     for (const b of this.bits) {
       b.life--;

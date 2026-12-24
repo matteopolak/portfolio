@@ -16,6 +16,8 @@ export interface Voice {
   /** In seconds. */
   long: number;
   after?: number;
+  /** Without the coarse steps in its volume, for what only rustles. */
+  soft?: boolean;
 }
 
 /** A sound that goes on, and the parts of it that change meanwhile. */
@@ -174,7 +176,7 @@ export class Chip {
   protected play(...voices: Voice[]) {
     const { ctx, out } = this;
     if (!ctx || !out || this.off || ctx.state !== 'running') return;
-    for (const { wave, hz, loud, long, after = 0 } of voices) {
+    for (const { wave, hz, loud, long, after = 0, soft } of voices) {
       const start = ctx.currentTime + after;
       const gain = ctx.createGain();
       // It would be all the way up before the first frame, and click.
@@ -201,17 +203,21 @@ export class Chip {
       }
       source.connect(gain);
       const fades = typeof loud === 'number' ? [loud, 0] : loud;
+      // Fifteen steps up to its own peak, so that quiet ones fade out too.
+      const step = Math.max(...fades) / 15;
       const frames = Math.max(1, Math.round(long / FRAME));
       for (let i = 0; i < frames; i++) {
         const at = start + i * FRAME;
         pitch.setValueAtTime(along(hz, i / frames, true) * per, at);
-        const level = Math.ceil(along(fades, i / frames, false) * 30) / 30;
+        const level = along(fades, i / frames, false);
         // Not quite at once, which would click.
-        gain.gain.setTargetAtTime(level, at, 0.0015);
+        if (soft) gain.gain.setTargetAtTime(level, at, 0.012);
+        else
+          gain.gain.setTargetAtTime(Math.ceil(level / step) * step, at, 0.0015);
       }
       const end = start + frames * FRAME;
-      gain.gain.setTargetAtTime(0, end, 0.003);
-      source.stop(end + 0.03);
+      gain.gain.setTargetAtTime(0, end, soft ? 0.02 : 0.003);
+      source.stop(end + (soft ? 0.12 : 0.03));
       source.onended = () => gain.disconnect();
     }
   }

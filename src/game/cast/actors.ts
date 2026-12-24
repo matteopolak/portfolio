@@ -1,8 +1,8 @@
-/* The drone that follows him, the book he reads, and how he comes apart. */
+/* The book he reads, and how he comes apart. */
 import type { Doll } from '../art/hero.ts';
 import { ease } from '../engine/parts.ts';
 import type { Pen } from '../engine/pix.ts';
-import { inks, type Sprites } from '../art/sprites.ts';
+import { inks } from '../art/sprites.ts';
 
 export interface Jump {
   t: number;
@@ -53,34 +53,6 @@ export function along(far: number, u: number) {
 
 /** On the way, so that nothing at either end takes any notice yet. */
 export const away = (jump?: Jump) => !!jump?.path && jump.gone < jump.trip;
-
-/** The drone that carries his light, at (x, y). */
-export function drawBot(
-  pen: Pen,
-  art: Sprites,
-  bot: { vx: number; turn: number },
-  x: number,
-  y: number,
-  t: number
-) {
-  const { g } = pen;
-  pen.at(x, y, () => {
-    g.rotate(Math.max(-0.35, Math.min(0.35, bot.vx * 0.13)));
-    // Two blades on a mast, seen from the side.
-    const blade = Math.round(Math.abs(Math.cos(t * 26)) * 6) + 1;
-    pen.rect(-1, -9, 2, 4, inks.k);
-    pen.rect(-blade - 1, -10, blade * 2 + 2, 3, inks.k);
-    pen.rect(-blade, -9, blade * 2, 1, '#d7dbe6');
-    pen.rect(-1, -9, 2, 1, '#ffc93d');
-    // Turns around like a sprite does, by getting narrow for a moment.
-    const wide = Math.max(0.25, Math.abs(bot.turn));
-    g.scale(bot.turn < 0 ? -wide : wide, 1);
-    const { width, height } = art.bot;
-    g.drawImage(art.bot, -width / 2, -height / 2);
-    const flame = 1 + (Math.floor(t * 14) % 3);
-    pen.rect(-1, 5, 2, flame, '#8fffe0');
-  });
-}
 
 /** Every pixel of him falls into one point, or comes back out of it. */
 export function drawJump(
