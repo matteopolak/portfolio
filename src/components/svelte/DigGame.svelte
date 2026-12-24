@@ -128,7 +128,7 @@
     const { x, y } = game.title;
     sky = !game.shopping && y > -0.1 && y < 1.1 && x > -0.3 && x < 1.3;
     if (sky)
-      title.style.transform = `translate(calc(${x * canvas.clientWidth}px - 50%), ${y * canvas.clientHeight}px)`;
+      title.style.transform = `translate(calc(${x * game.box.w}px - 50%), ${y * game.box.h}px)`;
   }
 
   /** Keys go to the game again, also after a button that is gone now. */
@@ -291,7 +291,7 @@
   }
 
   /** Set once the game's code is here: a new cave, from what was saved. */
-  let begin: ((stored?: Partial<Save>) => void) | undefined;
+  let begin: ((stored?: Partial<Save>) => Promise<void>) | undefined;
 
   onMount(() => {
     let gone = false;
@@ -307,9 +307,9 @@
         document.fonts.load('20px "Dig Head"'),
       ]);
       if (gone) return;
-      begin = (stored) => {
+      begin = async (stored) => {
         game?.stop();
-        game = new Game(
+        const next = new Game(
           canvas,
           name,
           {
@@ -339,11 +339,14 @@
           },
           stored
         );
-        game.touch = touch;
-        game.sound.muted = muted;
-        save = game.save;
-        game.start();
-        if (import.meta.env.DEV) Object.assign(window, { dig: game });
+        game = next;
+        next.touch = touch;
+        next.sound.muted = muted;
+        save = next.save;
+        await next.prepare();
+        if (gone || game !== next) return;
+        next.start();
+        if (import.meta.env.DEV) Object.assign(window, { dig: next });
       };
       sketch = sketches.drawSketch;
       const resize = () => {
@@ -354,7 +357,8 @@
         const ratio = window.devicePixelRatio || 1;
         px = Math.max(1, Math.round(Math.min(size, 2) * ratio)) / ratio;
       };
-      begin(read());
+      await begin(read());
+      if (gone) return;
       resize();
       window.addEventListener('resize', resize, { signal });
       ready = true;
@@ -924,7 +928,7 @@
         // Nothing was kept.
       }
       fold();
-      begin?.();
+      void begin?.();
     }}
   />
 {/if}
@@ -1042,9 +1046,15 @@
   }
   /* Beside the drill, or over it. */
   .ending.flying {
-    inset: 26% 3% auto 44%;
+    inset: 22% 3% auto 44%;
+  }
+  .ending.flying ul {
+    display: grid;
   }
   @media (max-aspect-ratio: 1.15) {
+    .ending ul {
+      display: grid;
+    }
     .ending.flying {
       inset: 7% 0 auto;
     }

@@ -17,12 +17,13 @@ The home page is a platformer: a cave with a region for every job and nearly eve
 | `regions.ts`, `types.ts`                                              | Every region: colours, signs, scenery, machine                                                    |
 | `scenes.ts`, `scenery.ts`                                             | The back wall of every room, and the pieces they share                                            |
 | `terrain.ts`, `textures.ts`                                           | Paints walls and ground per chunk; region borders are looked up with noise so they blend          |
+| `extras.ts`                                                           | Loads the minigames and the bosses once the cave runs                                             |
 | `light.ts`                                                            | Dithered darkness, multiplied over the picture                                                    |
 | `hero.ts`                                                             | The robot, put together from pixel parts, in every pose                                           |
 | `machines.ts`, `machines-projects.ts`, `machines-more.ts`, `parts.ts` | The machine of every region, and the shared pieces they are made of                               |
 | `play.ts`, `plays-a.ts`, `plays-b.ts`, `plays-wins.ts`, `songs.ts`    | The minigames' frame, those of the rooms, those of the hackathon wins, and tunes for the jukebox  |
 | `wreck.ts`                                                            | A machine that whirls apart into its game, and how every lost game breaks down                    |
-| `escape.ts`                                                           | The way out: the hangar, the big drill and the ride into the sky                                  |
+| `escape.ts`                                                           | The way out: the hangar, the big drill and the ride into space (`ship.ts`, `space.ts`)            |
 | `props.ts`, `buttons.ts`                                              | What minigames stand on; mouse and controller in hints                                            |
 | `halls.ts`, `lettering.ts`                                            | Shrines and exhibits; every name in letters of its own                                            |
 | `strip.ts`                                                            | The walk through the cave on top of the other pages (`CaveStrip.svelte`)                          |
@@ -60,7 +61,7 @@ In development `dig.visit('bug')`, `'leak'` and `'daemon'` go to the lairs.
 
 ### The way out
 
-Behind the merge conflict a door leads to the bay, a room beside the hall of the jobs (`bay` in `generate.ts`), where the big drill stands. `Ride` in `escape.ts` is all of it, one phase after the other: he climbs in, it starts, it digs up wherever it is steered, overheats and steers itself to the surface next to the camp, spins until it falls apart, and throws him into the sky. There (`ending` in `game.ts`) the page shows the contact links, until he is sent back down on a parachute. The ride takes tiles out of the real map and keeps them in `cut`; `restore` puts them back when he lands, and nothing of it is saved. Whatever stands on a tile in `cut` is not drawn meanwhile. For a look at it in development set `dig.save.merged = true` and use `dig.warp('core')`.
+Behind the merge conflict a door leads to the bay, a room beside the hall of the jobs (`bay` in `generate.ts`), where the big drill stands. `Ride` in `escape.ts` is all of it, one phase after the other: he climbs in, it starts, digs up wherever it is steered, overheats, steers itself to the surface next to the camp and flies on into space (`up`, `cruise`). There (`flying` and `ending` in `game.ts`) the page shows the contact links beside it, until a booster tears off, it tumbles (`spin`) and blows up, and he drifts on in his suit until he is sent back down on a parachute. `ship.ts` draws the drill and its pieces, `space.ts` what it flies past; that has a height in the world, so it stays behind on the way down. Once the merge conflict is beaten another drill stands on a pad on the surface (`camp.pad`), and `begin(from, true)` starts it from there without any digging. The ride takes tiles out of the real map and keeps them in `cut`; `restore` puts them back when he lands, and nothing of it is saved. Whatever stands on a tile in `cut` is not drawn meanwhile. For a look at it in development set `dig.save.merged = true` and use `dig.warp('core')`.
 
 ### Minigames
 
@@ -102,3 +103,11 @@ No packages. Two pixel fonts are in `src/assets/fonts/`, both under the SIL Open
 
 - `dig-text.woff2`: a pixel redraw of Bitcount, sharp at multiples of 10px. It has only Latin letters and the symbols the game uses.
 - `dig-head.woff2`: a subset of Jersey 10, sharp at multiples of 18.667px.
+
+## Slow devices and connections
+
+- `src/lib/preload-islands.ts` adds a `modulepreload` for every module that a `client:load` island needs, its own first imports included, so the page, the island and the game are not fetched one after the other. A new dynamic import at the start of an island has to be added to `NEXT` there.
+- `extras.ts` leaves the minigames and the bosses out of the first load. Use them through `extras`: they may not be there yet.
+- `Terrain` paints a chunk tile by tile, only the parts that can be seen, and in small steps. `Game.prepare` paints the first picture like that before anything starts, so that the page still answers.
+- `Game.watch` looks at the time between pictures. Under 28 a second it draws at two pixels per art pixel, then at one; the browser stretches the rest. Screens faster than 60 Hz only draw when the game has moved.
+- The font of the other pages is not preloaded here (`textFont` in `Head.astro`), and speculation rules fetch a page as soon as its link is pointed at.

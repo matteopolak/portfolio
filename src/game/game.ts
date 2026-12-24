@@ -27,8 +27,6 @@ import {
 } from './wreck.ts';
 import { drawChart } from './chart.ts';
 import { texture } from './textures.ts';
-import { plays } from './plays-b.ts';
-import { winPlays } from './plays-wins.ts';
 import { Sound } from './audio.ts';
 import {
   APART,
@@ -43,7 +41,8 @@ import {
   type Book,
   type Jump,
 } from './actors.ts';
-import { Conflict, makeBoss, type Arena, type Boss } from './bosses/index.ts';
+import type { Arena, Boss } from './bosses/index.ts';
+import { extras, loadExtras } from './extras.ts';
 import { BANNER, drawBanner, type Banner } from './banner.ts';
 import { drawBossBar, redEdge, skull } from './hud.ts';
 import { isTool, items, pause, tools, wares, type Tool } from './items.ts';
@@ -208,6 +207,13 @@ const isLair = (kind: string): kind is Lair =>
   lairs.some((lair) => lair === kind);
 const GROUND = SKY * T;
 const CAN_JUMP = 6;
+
+/** Where else a sign could go, the closest first. */
+const NEARBY = Array.from({ length: 89 * 81 }, (_, i) => {
+  const dx = (i % 81) * 4 - 160;
+  const dy = Math.floor(i / 81) * 2 - 48;
+  return [dx, dy, Math.abs(dx) * 1.2 + Math.abs(dy)] as const;
+}).sort((a, b) => a[2] - b[2]);
 
 export class Game {
   readonly save: Save;
@@ -387,7 +393,7 @@ export class Game {
     this.name = name;
     this.save = { ...newSave(), ...save };
     this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    this.g = context(canvas);
+    this.g = context(canvas, false, false);
     this.pen = new Pen(this.g);
     this.art = loadSprites();
     if (seed !== undefined) this.save.seed = seed;
@@ -623,38 +629,34 @@ export class Game {
     const wantY = Math.round(y - height / 2);
     // The edge of the rock is ragged, so stay well off the roof, and clear of
     // walls, ladders and platforms: take the nearest spot where it all fits.
-    let left = wantX;
-    let top = wantY;
-    let best = Infinity;
+    let spot: { x: number; y: number } | undefined;
     for (const [roof, side] of [
       [12, 6],
       [6, 1],
     ]) {
-      for (let dy = -48; dy <= 128; dy += 2)
-        for (let dx = -160; dx <= 160; dx += 4) {
-          const far = Math.abs(dx) * 1.2 + Math.abs(dy);
-          if (far >= best) continue;
-          const l = wantX + dx;
-          const t = wantY + dy;
-          const box = [
-            l - side,
-            t + board - roof,
-            l + width + side,
-            t + height + 2,
-          ] as const;
-          if (
-            !this.clear(...box, region.gimmick) ||
-            (aside && this.taken(...box))
-          )
-            continue;
-          best = far;
-          left = l;
-          top = t;
-        }
-      if (best < Infinity) break;
+      // From near to far, so the first that fits is it.
+      for (const [dx, dy] of NEARBY) {
+        const l = wantX + dx;
+        const t = wantY + dy;
+        const box = [
+          l - side,
+          t + board - roof,
+          l + width + side,
+          t + height + 2,
+        ] as const;
+        if (
+          !this.clear(...box, region.gimmick) ||
+          (aside && this.taken(...box))
+        )
+          continue;
+        spot = { x: l, y: t };
+        break;
+      }
+      if (spot) break;
     }
     // A cramped room goes without rather than with half a sign.
-    if (best === Infinity) return;
+    if (!spot) return;
+    const { x: left, y: top } = spot;
     const ropes: Wall['ropes'] = [];
     if (sign.medium === 'wood' || sign.medium === 'screen')
       for (const rx of sign.medium === 'wood'
@@ -714,6 +716,14 @@ export class Game {
 
   // --- The page's side ---------------------------------------------------
 
+  /** Paints the first picture, in bits so that the page can answer meanwhile. */
+  async prepare() {
+    this.snap();
+    const { x, y } = this.cam;
+    while (!this.terrain.ready(x, y, this.w, this.h, 12))
+      await new Promise((done) => setTimeout(done));
+  }
+
   start() {
     this.last = performance.now();
     // One picture right away: a link to the log book pauses the game at once.
@@ -721,9 +731,11 @@ export class Game {
     this.draw();
     const loop = (now: number) => {
       this.frame = requestAnimationFrame(loop);
-      const dt = Math.min(0.1, (now - this.last) / 1000);
+      const gap = (now - this.last) / 1000;
+      const dt = Math.min(0.1, gap);
       this.last = now;
       if (this.paused) return;
+      this.watch(gap);
       this.clock += dt;
       let steps = 0;
       while (this.clock >= 1 / 60 && steps++ < 6) {
@@ -731,6 +743,8 @@ export class Game {
         this.clock -= 1 / 60;
       }
       if (steps >= 6) this.clock = 0;
+      // Fast screens ask more often than anything changes.
+      if (!steps) return;
       this.refocus();
       this.draw();
       // On a trip, what is at the other end; what flies past is only rough.
@@ -764,6 +778,8 @@ export class Game {
       if (idle && this.ticks % 8 === 0 && !this.play) this.warming.next();
     };
     this.frame = requestAnimationFrame(loop);
+    // The first pictures come first.
+    setTimeout(() => void loadExtras(), 400);
   }
 
   stop() {
@@ -776,9 +792,38 @@ export class Game {
   private readonly view = { w: 1, h: 1 };
   private readonly near = { want: 1, now: 1, size: 0, rest: 1 };
 
+  /** How much of the screen's pixels are really drawn, from 0 to 1. */
+  private sharp = 1;
+  /**
+   * How fast this device is: pictures drawn since the last look, the time that
+   * took, and how many pixels a pixel of the art may be wide at the most.
+   */
+  private readonly pace = { n: 0, time: 0, slow: 0, finest: 99 };
+
+  /** Draws fewer pixels where they take too long. Never goes back up. */
+  private watch(dt: number) {
+    const { pace } = this;
+    // A single long one is something else: another tab, or a new room,
+    // so it does not count for more than this.
+    pace.time += Math.min(0.2, dt);
+    pace.n++;
+    if (pace.n < 40 && (pace.time < 1.2 || pace.n < 6)) return;
+    // Under 28 pictures in a second, twice in a row. Phones that save power
+    // only ask for 30, and are not slow.
+    pace.slow = pace.time / pace.n > 1 / 28 ? pace.slow + 1 : 0;
+    pace.n = pace.time = 0;
+    if (pace.slow < 2 || pace.finest === 1) return;
+    pace.slow = 0;
+    pace.finest = this.pen.fine > 2 ? 2 : 1;
+    this.resize();
+  }
+
+  /** Of the canvas on the page. Asking the page every time makes it lay out. */
+  readonly box = { w: 1, h: 1 };
+
   /** How many screen pixels wide the art is without any zoom. */
   private get size() {
-    const { clientWidth: w, clientHeight: h } = this.canvas;
+    const { w, h } = this.box;
     const ratio = window.devicePixelRatio || 1;
     return Math.max(
       1,
@@ -821,18 +866,25 @@ export class Game {
 
   resize() {
     const ratio = window.devicePixelRatio || 1;
-    const w = Math.max(1, Math.round(this.canvas.clientWidth * ratio));
-    const h = Math.max(1, Math.round(this.canvas.clientHeight * ratio));
+    const { box, canvas } = this;
+    [box.w, box.h] = [canvas.clientWidth, canvas.clientHeight];
+    const w = Math.max(1, Math.round(box.w * ratio));
+    const h = Math.max(1, Math.round(box.h * ratio));
     const scale = Math.max(1, Math.floor(this.near.now * this.size + 0.001));
+    // Zoomed, the text over it would not be readable with only one.
+    const least = scale === this.size ? 1 : 2;
+    const fine = Math.min(scale, Math.max(least, this.pace.finest));
     this.near.size = scale;
+    this.sharp = fine / scale;
     this.w = Math.ceil(w / scale);
     this.h = Math.ceil(h / scale);
     // As many screen pixels as there are; the art is `scale` of them wide.
-    this.canvas.width = this.w * scale;
-    this.canvas.height = this.h * scale;
-    this.g.setTransform(scale, 0, 0, scale, 0, 0);
+    // Slow devices draw fewer, and the page stretches them.
+    this.canvas.width = this.w * fine;
+    this.canvas.height = this.h * fine;
+    this.g.setTransform(fine, 0, 0, fine, 0, 0);
     this.g.imageSmoothingEnabled = false;
-    this.pen.fine = scale;
+    this.pen.fine = fine;
     // Hearts, signs and the shop stay as they are: `view` is their picture.
     this.view.w = Math.ceil(w / this.size);
     this.view.h = Math.ceil(h / this.size);
@@ -1698,6 +1750,10 @@ export class Game {
   }
 
   private enter(place?: Place) {
+    const guarded =
+      place && (place.lair || (place.id === 'core' && !this.save.merged));
+    // Whoever lives there is not here yet: asks again with the next tick.
+    if (guarded && !extras.bosses) return void loadExtras();
     if (this.place) this.left = { place: this.place, at: this.ticks };
     this.place = place;
     this.fight = undefined;
@@ -1708,9 +1764,8 @@ export class Game {
       top: (place.floor - 12) * T,
       floor: place.floor * T,
     };
-    if (place.lair) this.fight = makeBoss(place.lair, ring);
-    else if (place.id === 'core' && !this.save.merged)
-      this.fight = new Conflict(ring);
+    if (guarded)
+      this.fight = extras.bosses?.makeBoss(place.lair ?? 'core', ring);
     if (this.fight) {
       // It brings its name along itself.
       this.fight.wake();
@@ -2414,7 +2469,7 @@ export class Game {
     this.shots = [];
     for (const f of this.foes) if (Math.abs(f.y - me.y) < 300) f.dead = true;
     this.sound.find();
-    if (fight instanceof Conflict) {
+    if (extras.bosses && fight instanceof extras.bosses.Conflict) {
       save.merged = true;
       const machine = this.machines.find(
         (m) => m.region.id === 'core'
@@ -2728,6 +2783,7 @@ export class Game {
   private gameOf(entry: string) {
     // This win is a project as well, with a room and a game.
     const id = entry === 'moonqwake-space-apps' ? 'moonqwake' : entry;
+    const { plays, winPlays } = extras;
     const own = winPlays[id];
     if (own) return { id, look: 'hall-wins', rules: own };
     const rules = plays[id];
@@ -2773,7 +2829,10 @@ export class Game {
   private rulesOf(play: Play) {
     const text = play.rules.how.join(' ');
     return this.touch
-      ? text.replace('Hold space', 'Hold').replace(/\bspace\b/, 'a tap')
+      ? text
+          .replace('↑ ↓ or the pointer aims', 'Drag to aim')
+          .replace('Hold space', 'Hold')
+          .replace(/\bspace\b/, 'a tap')
       : this.pad
         ? text.replace(/\bspace\b/, 'A')
         : text;
@@ -2901,7 +2960,7 @@ export class Game {
     );
     if (prize.first)
       this.say(
-        `${this.save.won.length} of ${Object.keys({ ...plays, ...winPlays }).length} games won`
+        `${this.save.won.length} of ${Object.keys({ ...extras.plays, ...extras.winPlays }).length} games won`
       );
   }
 
@@ -3246,7 +3305,7 @@ export class Game {
     this.knock();
     this.sound.clink();
     // Lets go of the lever, then the game comes up.
-    if (plays[region.id])
+    if (extras.plays[region.id])
       this.soon = {
         id: region.id,
         at: { x: machine.x, y: machine.y },
@@ -4713,7 +4772,8 @@ export class Game {
 
   /** Banner, hearts and speech: not touched by the dark. */
   private drawAbove(x: number, y: number) {
-    const { g, pen, canvas, near, view, size } = this;
+    const { g, pen, canvas, near, view, size: whole } = this;
+    const size = whole * this.sharp;
     const world = { w: this.w, h: this.h, fine: pen.fine };
     // Goes by the page, however near the world is.
     const by = size / near.rest;

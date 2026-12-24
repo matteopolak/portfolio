@@ -192,6 +192,33 @@ test('every boss goes through its stages, and can be beaten', () => {
     }
 });
 
+test('from the pad the drill goes to space without a scratch', () => {
+  const sound = new Proxy({}, { get: () => () => {} }) as Sound;
+  const { tiles, places, entrance } = generate(3);
+  const before = tiles.slice();
+  const bay = places.find((place) => place.bay)!;
+  const camp = (entrance + 1) * 16;
+  const ride = new Ride(bay.machine * 16, bay.floor * 16, camp - 400);
+  ride.begin({ x: camp - 440, y: SKY * 16 }, true);
+  const phases = new Set<string>();
+  for (let t = 0; ride.phase !== 'over' && t < 6000; t++) {
+    ride.step({
+      tiles,
+      sound,
+      calm: false,
+      steer: { x: 0, y: 0 },
+      go: true,
+      opened: () => {},
+      shake: () => {},
+      camp,
+    });
+    phases.add(ride.phase);
+  }
+  assert.equal(ride.phase, 'over');
+  assert.ok(phases.has('cruise') && phases.has('spin') && !phases.has('dig'));
+  assert.deepEqual(tiles, before);
+});
+
 test('the drill always gets out, and all of the cave is put back', () => {
   const sound = new Proxy({}, { get: () => () => {} }) as Sound;
   for (const seed of seeds.slice(0, 12)) {

@@ -27,38 +27,49 @@ export type TextureName =
 
 const mod = (a: number, n: number) => ((a % n) + n) % n;
 
+/** Where the stones around lie, so that it is worked out once for each. */
+const SLOTS = 64;
 /** Stones lit from the top left. */
-function stones(
-  x: number,
-  y: number,
-  cell: number,
-  stretch: number,
-  seed: number
-) {
-  const gx = x / (cell * stretch);
-  const gy = y / cell;
-  const cx = Math.floor(gx);
-  const cy = Math.floor(gy);
-  let best = 9;
-  let next = 9;
-  let bx = 0;
-  let by = 0;
-  let tone = 0;
-  for (let j = -1; j <= 1; j++)
-    for (let i = -1; i <= 1; i++) {
-      const px = cx + i + 0.15 + hash(cx + i, cy + j, seed) * 0.7;
-      const py = cy + j + 0.15 + hash(cx + i, cy + j, seed + 1) * 0.7;
-      const d = Math.hypot(gx - px, gy - py);
-      if (d < best) {
-        next = best;
-        best = d;
-        bx = gx - px;
-        by = gy - py;
-        tone = hash(cx + i, cy + j, seed + 2) - 0.5;
-      } else if (d < next) next = d;
+function stones(cell: number, stretch: number, seed: number) {
+  const size = SLOTS * SLOTS;
+  const xs = new Float64Array(size);
+  const ys = new Float64Array(size);
+  const tones = new Float64Array(size);
+  const whose = new Float64Array(size).fill(-1e9);
+  const slot = (cx: number, cy: number) => {
+    const i = (cy & (SLOTS - 1)) * SLOTS + (cx & (SLOTS - 1));
+    const id = cy * 65536 + cx;
+    if (whose[i] !== id) {
+      whose[i] = id;
+      xs[i] = cx + 0.15 + hash(cx, cy, seed) * 0.7;
+      ys[i] = cy + 0.15 + hash(cx, cy, seed + 1) * 0.7;
+      tones[i] = hash(cx, cy, seed + 2) - 0.5;
     }
-  if (next - best < 1.1 / cell) return 0;
-  return 1.95 + tone * 1.1 + (-bx - by * 1.3) * 1.5;
+    return i;
+  };
+  return (x: number, y: number) => {
+    const gx = x / (cell * stretch);
+    const gy = y / cell;
+    const cx = Math.floor(gx);
+    const cy = Math.floor(gy);
+    let best = 81;
+    let next = 81;
+    let at = 0;
+    for (let j = -1; j <= 1; j++)
+      for (let i = -1; i <= 1; i++) {
+        const k = slot(cx + i, cy + j);
+        const dx = gx - xs[k];
+        const dy = gy - ys[k];
+        const d = dx * dx + dy * dy;
+        if (d < best) {
+          next = best;
+          best = d;
+          at = k;
+        } else if (d < next) next = d;
+      }
+    if (Math.sqrt(next) - Math.sqrt(best) < 1.1 / cell) return 0;
+    return 1.95 + tones[at] * 1.1 + (xs[at] - gx + (ys[at] - gy) * 1.3) * 1.5;
+  };
 }
 
 function bricks(x: number, y: number, w: number, h: number, seed: number) {
@@ -84,8 +95,8 @@ function bevel(x: number, y: number, w: number, h: number) {
 }
 
 const makers: Record<TextureName, (x: number, y: number) => number> = {
-  cobble: (x, y) => stones(x, y, 11, 1.35, 2),
-  moon: (x, y) => stones(x, y, 16, 1.3, 14),
+  cobble: stones(11, 1.35, 2),
+  moon: stones(16, 1.3, 14),
   brick: (x, y) => bricks(x, y, 18, 8, 5),
   blocks: (x, y) =>
     1.2 +

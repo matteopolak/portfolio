@@ -1,7 +1,7 @@
 /* The campsite above ground: sky, hills, tent, shop, mailbox and trophies. */
 import { fire, mailbox, shop, tent } from './camp.ts';
 import { drawButton, drawMouse, drawPad } from './buttons.ts';
-import { SKY } from './generate.ts';
+import { MAP_W, SKY } from './generate.ts';
 import { art, inside } from './parts.ts';
 import { BAYER, context, hash, makeCanvas, noise, Pen, rgb, T } from './pix.ts';
 import { drawSky } from './sky.ts';
@@ -122,28 +122,75 @@ function cup(
   p.rect(x + 3, top + 2 - glint, 1, glint * 2 + 1, '#ffffff');
 }
 
+/** How high the hills reach. */
+const UP = 52;
+const STAR = [255, 244, 220];
+
 export class Surface {
   private sky = makeCanvas(1, 1);
 
   /** The size of the picture without any zoom: the name goes by that. */
   private room = { w: 480, h: 270 };
 
+  /** Hills and trees, each as wide as it can be seen, and how fast they move. */
+  private hills?: { picture: HTMLCanvasElement; k: number }[];
+
+  private paintHills(w: number) {
+    const layer = (k: number, paint: (p: Pen, wide: number) => void) => {
+      const wide = Math.ceil(MAP_W * T * k + w);
+      const picture = makeCanvas(wide, UP + 48);
+      const g = context(picture);
+      g.translate(0, UP);
+      paint(new Pen(g), wide);
+      return { picture, k };
+    };
+    return [
+      layer(0.15, (p, wide) => {
+        for (let x = 0; x < wide; x++)
+          p.rect(x, -32 - 17 * noise(x / 74, 3, 1), 1, 70, '#a8567f');
+      }),
+      layer(0.4, (p, wide) => {
+        for (let x = 0; x < wide; x++)
+          p.rect(x, -18 - 11 * noise(x / 46, 9, 2), 1, 60, '#6f3f70');
+      }),
+      layer(0.6, (p, wide) => {
+        for (let i = -1; i < wide / 11 + 1; i++) {
+          const x = i * 11;
+          const tall = 13 + Math.floor(hash(i, 4, 6) * 15);
+          for (let k = 0; k < tall; k++) {
+            const half = Math.floor((k % 6) / 2) + Math.floor(k / 5);
+            p.rect(x - half, 3 - tall + k, half * 2 + 1, 1, '#4a2d58');
+          }
+          p.rect(x - 1, -1, 2, 6, '#4a2d58');
+        }
+      }),
+    ];
+  }
+
   resize(w: number, room: { w: number; h: number }) {
+    if (w !== this.sky.width) this.hills = undefined;
     this.room = room;
     this.sky = makeCanvas(w, GROUND + 24);
     const g = context(this.sky);
     const image = g.createImageData(w, GROUND + 24);
+    const { data } = image;
     const colors = bands.map(([y, c]) => [y + 150, rgb(c)] as const);
-    for (let y = 0; y < image.height; y++)
+    for (let y = 0; y < image.height; y++) {
+      // The dither repeats every four pixels.
+      const row = [0, 1, 2, 3].map((x) => {
+        const t = y + BAYER[((y & 3) << 2) | x] * 9;
+        return (colors.findLast(([from]) => t >= from) ?? colors[0])[1];
+      });
       for (let x = 0; x < w; x++) {
-        const t = y + BAYER[((y & 3) << 2) | (x & 3)] * 9;
-        let c = colors[0][1];
-        for (const [from, color] of colors) if (t >= from) c = color;
-        const o = (y * w + x) * 4;
         const star = y < 270 && hash(x, y, 77) > 0.9984;
-        image.data.set(star ? [255, 244, 220] : c, o);
-        image.data[o + 3] = 255;
+        const c = star ? STAR : row[x & 3];
+        const o = (y * w + x) * 4;
+        data[o] = c[0];
+        data[o + 1] = c[1];
+        data[o + 2] = c[2];
+        data[o + 3] = 255;
       }
+    }
     g.putImageData(image, 0, 0);
   }
 
@@ -164,38 +211,13 @@ export class Surface {
     if (camY < 0) p.rect(0, 0, w, 1 - camY, bands[0][1]);
     g.drawImage(this.sky, 0, -camY);
     const base = GROUND - camY;
-    const far = p.snap(camX * 0.15);
-    const near = p.snap(camX * 0.4);
     drawSky(p, camX - (ex + camp.start - w / 2), w, this.room.h, base, t);
     const sun = Math.round(w * 0.37);
     p.disc(sun, base - 62, 24, '#ffe9a8');
     p.disc(sun, base - 62, 20, '#fff6d6');
-    for (let x = 0; x < w; x++) {
-      p.rect(
-        x,
-        base - 22 - 17 * noise((x + far) / 74, 3, 1) - 10,
-        1,
-        70,
-        '#a8567f'
-      );
-      p.rect(
-        x,
-        base - 14 - 11 * noise((x + near) / 46, 9, 2) - 4,
-        1,
-        60,
-        '#6f3f70'
-      );
-    }
-    const from = Math.floor((camX * 0.6) / 11) - 1;
-    for (let i = from; i < from + w / 11 + 3; i++) {
-      const x = i * 11 - camX * 0.6;
-      const tall = 13 + Math.floor(hash(i, 4, 6) * 15);
-      for (let k = 0; k < tall; k++) {
-        const half = Math.floor((k % 6) / 2) + Math.floor(k / 5);
-        p.rect(x - half, base + 3 - tall + k, half * 2 + 1, 1, '#4a2d58');
-      }
-      p.rect(x - 1, base - 1, 2, 6, '#4a2d58');
-    }
+    const hills = (this.hills ??= this.paintHills(w));
+    for (const { picture, k } of hills)
+      g.drawImage(picture, -p.snap(camX * k), base - UP);
     const tx = ex - camX + camp.start;
     const { scale, top } = this.name();
     const ty = base - top;

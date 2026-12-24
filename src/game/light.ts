@@ -13,7 +13,11 @@ export interface Light {
   power: number;
 }
 
-const STEPS = 6;
+const TONES = 12;
+const TONE = Uint8ClampedArray.from(
+  { length: TONES },
+  (_, i) => (i / TONES) * 255
+);
 
 export class Darkness {
   private canvas = makeCanvas(1, 1);
@@ -57,23 +61,20 @@ export class Darkness {
       const r = (light.color[0] / 255) * light.power;
       const gr = (light.color[1] / 255) * light.power;
       const b = (light.color[2] / 255) * light.power;
-      for (
-        let y = Math.max(0, Math.floor(ly - lr));
-        y < Math.min(h, ly + lr);
-        y++
-      )
-        for (
-          let x = Math.max(0, Math.floor(lx - lr));
-          x < Math.min(w, lx + lr);
-          x++
-        ) {
-          const d = 1 - Math.sqrt((x - lx) ** 2 + (y - ly) ** 2) / lr;
-          if (d <= 0) continue;
-          const i = (y * w + x) * 3;
+      const last = Math.min(h - 1, Math.ceil(ly + lr) - 1);
+      for (let y = Math.max(0, Math.floor(ly - lr)); y <= last; y++) {
+        const dy = (y - ly) * (y - ly);
+        // Only as wide as the circle is here.
+        const half = Math.sqrt(Math.max(0, lr * lr - dy));
+        const end = Math.min(w - 1, Math.floor(lx + half));
+        let x = Math.max(0, Math.ceil(lx - half));
+        for (let i = (y * w + x) * 3; x <= end; x++, i += 3) {
+          const d = 1 - Math.sqrt((x - lx) * (x - lx) + dy) / lr;
           levels[i] += d * r;
           levels[i + 1] += d * gr;
           levels[i + 2] += d * b;
         }
+      }
     }
     const { data } = this.image;
     const ox = (x0 / 2) & 3;
@@ -81,11 +82,12 @@ export class Darkness {
     for (let y = 0, i = 0, o = 0; y < h; y++)
       for (let x = 0; x < w; x++, i += 3, o += 4) {
         const t = BAYER[(((y + oy) & 3) << 2) | ((x + ox) & 3)];
-        for (let c = 0; c < 3; c++) {
-          const v = levels[i + c];
-          data[o + c] =
-            v >= 1 ? 255 : (Math.floor(v * STEPS * 2 + t) / (STEPS * 2)) * 255;
-        }
+        const r = levels[i] * TONES + t;
+        const gr = levels[i + 1] * TONES + t;
+        const b = levels[i + 2] * TONES + t;
+        data[o] = r >= TONES ? 255 : TONE[r | 0];
+        data[o + 1] = gr >= TONES ? 255 : TONE[gr | 0];
+        data[o + 2] = b >= TONES ? 255 : TONE[b | 0];
         data[o + 3] = 255;
       }
     this.g.putImageData(this.image, 0, 0);

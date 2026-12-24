@@ -67,7 +67,18 @@ interface Chunk {
   /** Rock colours before shading, and the look of every pixel. */
   rock: Uint8Array;
   looks: Uint8Array;
+  /** What each of its tiles has already: `BACK`, `ROCK`. */
+  done: Uint8Array;
 }
+/** Tiles of a chunk. */
+const COLS = CHUNK_W / T;
+const LINES = CHUNK_H / T;
+const BACK = 1;
+const ROCK = 2;
+/** What is around a tile. */
+const MIXED = 0;
+const OPEN = 1;
+const SOLID = 2;
 
 const grassy: Pick<Region, 'rock' | 'edge' | 'grass'> = {
   rock: ['#3a2230', '#6b3f3c', '#8f5846', '#b37652', '#d19a66'],
@@ -122,6 +133,8 @@ export class Terrain {
   private readonly world: World;
   private readonly looks: Look[];
   private readonly scenes = new Map<string, Uint8ClampedArray>();
+  /** The same by look, as the painting asks for every pixel. */
+  private readonly walls: (Uint8ClampedArray | undefined)[] = [];
   private readonly soil: number;
   private readonly chunks = new Map<number, Chunk>();
   private readonly roughs = new Map<
@@ -129,6 +142,7 @@ export class Terrain {
     Record<'back' | 'front', HTMLCanvasElement>
   >();
   private sketched = 0;
+  private scrap?: ImageData;
   private job?: { key: number; steps: Generator<void, Chunk> };
 
   constructor(world: World) {
@@ -172,7 +186,18 @@ export class Terrain {
   private topsoil = false;
 
   /** The region behind a pixel; ragged near borders. */
-  private lookAt(px: number, py: number) {
+  private lookAt(px: number, py: number, cave = false) {
+    if (cave) this.topsoil = false;
+    const part = cave ? 0 : this.partAt(px, py);
+    if (part) return part + caves.length - 1;
+    const deep = (py - TOP) / T + noise(px / 90, py / 50, 12) * 7;
+    return Math.max(
+      0,
+      Math.min(2, Math.floor(deep / ((ROWS * REGION_H) / caves.length)))
+    );
+  }
+
+  private partAt(px: number, py: number) {
     const wx =
       px + noise(px / 21, py / 17, 31) * 26 + (hash(px, py, 5) - 0.5) * 9;
     const wy =
@@ -180,13 +205,7 @@ export class Terrain {
     this.topsoil = wy < TOP + 22;
     const tx = Math.max(0, Math.min(MAP_W - 1, Math.floor(wx / T)));
     const ty = Math.max(SKY, Math.min(MAP_H - 1, Math.floor(wy / T)));
-    const part = this.world.owner[at(tx, ty)];
-    if (part) return part + caves.length - 1;
-    const deep = (py - TOP) / T + noise(px / 90, py / 50, 12) * 7;
-    return Math.max(
-      0,
-      Math.min(2, Math.floor(deep / ((ROWS * REGION_H) / caves.length)))
-    );
+    return this.world.owner[at(tx, ty)];
   }
 
   private sceneOf({ region }: Look) {
@@ -211,58 +230,127 @@ export class Terrain {
     return scene;
   }
 
-  private *build(cx: number, cy: number): Generator<void, Chunk> {
-    const back = makeCanvas(CHUNK_W, CHUNK_H);
-    const front = makeCanvas(CHUNK_W, CHUNK_H);
-    const rock = new Uint8Array(CHUNK_W * CHUNK_H * 3);
-    const looks = new Uint8Array(CHUNK_W * CHUNK_H);
-    const g = context(back, true);
-    const image = g.createImageData(CHUNK_W, CHUNK_H);
-    const { data } = image;
-    const x0 = cx * CHUNK_W;
-    const y0 = TOP + (cy - 1) * CHUNK_H;
-    for (let y = 0; y < CHUNK_H; y++) {
-      if (y % 6 === 0) yield;
-      const py = y0 + y;
-      if (py < TOP - 24 || py >= MAP_H * T) continue;
-      for (let x = 0; x < CHUNK_W; x++) {
-        const px = x0 + x;
-        const i = y * CHUNK_W + x;
-        const behind = this.lookAt(px, py);
+  /** Whether all nine tiles around are rock, or all of them open. */
+  private around(tx: number, ty: number) {
+    let solid = 0;
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++)
+        if (isSolid(this.tile(tx + dx, ty + dy))) solid++;
+    return solid === 9 ? SOLID : solid ? MIXED : OPEN;
+  }
+
+  /**
+   * The part that owns a tile and all that its ragged border could reach.
+   * -1 where there are several, or the soil on top is near.
+   */
+  private owned(tx: number, ty: number) {
+    if (ty < SKY + 3) return -1;
+    const { owner } = this.world;
+    const part = owner[at(tx, ty)];
+    for (let y = ty - 2; y <= ty + 2; y++)
+      for (let x = tx - 2; x <= tx + 2; x++)
+        if (
+          owner[
+            at(
+              Math.max(0, Math.min(MAP_W - 1, x)),
+              Math.max(SKY, Math.min(MAP_H - 1, y))
+            )
+          ] !== part
+        )
+          return -1;
+    return part;
+  }
+
+  /**
+   * The wall behind a tile and the rock it could be made of. Nobody sees the
+   * wall inside of solid rock, nor the rock in the open: those have to wait
+   * until something is dug there.
+   */
+  private paintTile(chunk: Chunk, n: number, wall: ImageData, first: boolean) {
+    const col = n % COLS;
+    const line = Math.floor(n / COLS);
+    const tx = chunk.cx * COLS + col;
+    const ty = SKY + (chunk.cy - 1) * LINES + line;
+    const { data } = wall;
+    const around = this.around(tx, ty);
+    let todo = 0;
+    if (around !== SOLID && ty >= SKY) todo |= BACK;
+    if (around !== OPEN) todo |= ROCK;
+    todo &= ~chunk.done[n];
+    if (!first && !todo) return false;
+    chunk.done[n] |= todo;
+    const part = this.owned(tx, ty);
+    const { rock, looks } = chunk;
+    for (let y = 0; y < T; y++)
+      for (let x = 0; x < T; x++) {
+        const px = tx * T + x;
+        const py = ty * T + y;
+        if (py < TOP - 24) continue;
+        let behind = part + caves.length - 1;
+        if (part > 0) this.topsoil = false;
+        else behind = this.lookAt(px, py, part === 0);
         const f = this.topsoil ? this.soil : behind;
-        const front = this.looks[f];
+        const i = (line * T + y) * CHUNK_W + col * T + x;
         looks[i] = f;
-        const step = Math.max(0, Math.min(4, Math.round(front.rockAt(px, py))));
-        rock.set(front.rock[step], i * 3);
-        if (py < TOP) continue;
+        if (todo & ROCK) {
+          const look = this.looks[f];
+          const step = Math.round(look.rockAt(px, py));
+          const c = look.rock[step < 0 ? 0 : step > 4 ? 4 : step];
+          rock[i * 3] = c[0];
+          rock[i * 3 + 1] = c[1];
+          rock[i * 3 + 2] = c[2];
+        }
+        if (!(todo & BACK)) continue;
         const b = this.looks[behind];
-        const c =
-          b.back[Math.max(0, Math.min(4, Math.round(b.backAt(px, py))))];
-        let [cr, cg, cb] = c;
-        const sx = (((px - b.ox) % SCENE_W) + SCENE_W) % SCENE_W;
-        // The caves have no ground of their own, so theirs repeats downwards.
-        const sy = b.region.kind === 'cave' ? (py - b.oy) % SCENE_H : py - b.oy;
-        const scene = this.sceneOf(b);
-        if (scene && sy >= 0 && sy < SCENE_H) {
+        const step = Math.round(b.backAt(px, py));
+        const c = b.back[step < 0 ? 0 : step > 4 ? 4 : step];
+        let cr = c[0];
+        let cg = c[1];
+        let cb = c[2];
+        const scene = (this.walls[behind] ??= this.sceneOf(b));
+        if (scene) {
+          const sx = (((px - b.ox) % SCENE_W) + SCENE_W) % SCENE_W;
+          // The caves have no ground of their own: theirs repeats downwards.
+          const sy = behind < caves.length ? (py - b.oy) % SCENE_H : py - b.oy;
           const j = (sy * SCENE_W + sx) * 4;
-          const a = scene[j + 3] / 255;
-          if (a > 0) {
+          if (sy >= 0 && sy < SCENE_H && scene[j + 3]) {
+            const a = scene[j + 3] / 255;
             cr = cr * (1 - a) + scene[j] * a;
             cg = cg * (1 - a) + scene[j + 1] * a;
             cb = cb * (1 - a) + scene[j + 2] * a;
           }
         }
-        data[i * 4] = cr;
-        data[i * 4 + 1] = cg;
-        data[i * 4 + 2] = cb;
-        data[i * 4 + 3] = 255;
+        const o = first ? i * 4 : (y * T + x) * 4;
+        data[o] = cr;
+        data[o + 1] = cg;
+        data[o + 2] = cb;
+        data[o + 3] = 255;
       }
+    return (todo & BACK) > 0;
+  }
+
+  private *build(cx: number, cy: number): Generator<void, Chunk> {
+    const chunk: Chunk = {
+      cx,
+      cy,
+      back: makeCanvas(CHUNK_W, CHUNK_H),
+      front: makeCanvas(CHUNK_W, CHUNK_H),
+      rock: new Uint8Array(CHUNK_W * CHUNK_H * 3),
+      looks: new Uint8Array(CHUNK_W * CHUNK_H),
+      done: new Uint8Array(COLS * LINES),
+    };
+    const g = context(chunk.back, true);
+    const image = g.createImageData(CHUNK_W, CHUNK_H);
+    // The sky has nothing but the top of the grass.
+    const from = cy ? 0 : LINES - 2;
+    for (let n = from * COLS; n < COLS * LINES; n++) {
+      if (n % 5 === 0) yield;
+      this.paintTile(chunk, n, image, true);
     }
     g.putImageData(image, 0, 0);
-    const chunk: Chunk = { cx, cy, back, front, rock, looks };
-    for (let row = 0; row < 4; row++) {
+    for (let row = 0; row < LINES; row += 2) {
       yield;
-      this.paintFront(chunk, 0, row * 64, CHUNK_W, 64);
+      this.paintFront(chunk, 0, row * T, CHUNK_W, T * 2);
     }
     return chunk;
   }
@@ -310,36 +398,72 @@ export class Terrain {
     const mw = w + pad * 2;
     const mh = h + pad * 2;
     const mask = new Uint8Array(mw * mh);
-    for (let y = 0; y < mh; y++)
-      for (let x = 0; x < mw; x++) {
-        const px = ox + x0 + x - pad;
-        const py = oy + y0 + y - pad;
-        const inside =
-          chunk.looks[
-            Math.max(0, Math.min(CHUNK_H - 1, y0 + y - pad)) * CHUNK_W +
-              Math.max(0, Math.min(CHUNK_W - 1, x0 + x - pad))
-          ];
-        let dx = 0;
-        let dy = 0;
-        if (!this.looks[inside].region.square || inside === this.soil) {
-          dx = noise(px / 5, py / 6, 3) * 2.4;
-          dy = noise(px / 7, py / 5, 4) * 1.1;
+    // The box starts and ends between tiles, wherever it is.
+    const left = (ox + x0) / T;
+    const up = (oy + y0) / T;
+    const cols = w / T;
+    const lines = h / T;
+    const kinds = new Uint8Array((cols + 2) * (lines + 2));
+    for (let j = -1; j <= lines; j++)
+      for (let i = -1; i <= cols; i++) {
+        const [tx, ty] = [left + i, up + j];
+        const kind = this.around(tx, ty);
+        kinds[(j + 1) * (cols + 2) + i + 1] = kind;
+        const xa = Math.max(0, i * T + pad);
+        const xb = Math.min(mw, (i + 1) * T + pad);
+        const ya = Math.max(0, j * T + pad);
+        const yb = Math.min(mh, (j + 1) * T + pad);
+        if (kind !== MIXED) {
+          if (kind === SOLID)
+            for (let y = ya; y < yb; y++)
+              mask.fill(1, y * mw + xa, y * mw + xb);
+          continue;
         }
-        const t = this.tile(
-          Math.floor((px + dx) / T),
-          Math.floor((py + dy) / T)
-        );
-        mask[y * mw + x] = isSolid(t) ? 1 : 0;
+        const solid = isSolid(this.tile(tx, ty)) ? 1 : 0;
+        for (let y = ya; y < yb; y++)
+          for (let x = xa; x < xb; x++) {
+            // Its edges are ragged, but not by more than this.
+            const u = (x - pad) & (T - 1);
+            const v = (y - pad) & (T - 1);
+            let on = solid;
+            if (u < 3 || u > 12 || v < 2 || v > 13) {
+              const inside =
+                chunk.looks[
+                  Math.max(0, Math.min(CHUNK_H - 1, y0 + y - pad)) * CHUNK_W +
+                    Math.max(0, Math.min(CHUNK_W - 1, x0 + x - pad))
+                ];
+              if (!this.looks[inside].region.square || inside === this.soil) {
+                const px = ox + x0 + x - pad;
+                const py = oy + y0 + y - pad;
+                const dx = noise(px / 5, py / 6, 3) * 2.4;
+                const dy = noise(px / 7, py / 5, 4) * 1.1;
+                on = isSolid(
+                  this.tile(
+                    Math.floor((px + dx) / T),
+                    Math.floor((py + dy) / T)
+                  )
+                )
+                  ? 1
+                  : 0;
+              }
+            }
+            mask[y * mw + x] = on;
+          }
       }
-    const depths = new Map<number, number>();
-    const depthAt = (tx: number, ty: number) => {
-      const key = ty * 4096 + tx;
-      let d = depths.get(key);
-      if (d === undefined) depths.set(key, (d = this.depth(tx, ty)));
-      return d;
-    };
+    // How deep in the rock, at the middle of every tile.
+    const depths = new Float64Array((cols + 2) * (lines + 2));
+    for (let j = 0; j < lines + 2; j++)
+      for (let i = 0; i < cols + 2; i++)
+        if (kinds[j * (cols + 2) + i] !== OPEN)
+          depths[j * (cols + 2) + i] = this.depth(left + i - 1, up + j - 1);
+        else depths[j * (cols + 2) + i] = 1;
     for (let y = 0; y < h; y++)
       for (let x = 0; x < w; x++) {
+        const kind = kinds[((y >> 4) + 1) * (cols + 2) + (x >> 4) + 1];
+        if (kind === OPEN) {
+          x |= T - 1;
+          continue;
+        }
         const m = (y + pad) * mw + x + pad;
         const o = (y * w + x) * 4;
         const i = (y0 + y) * CHUNK_W + x0 + x;
@@ -357,40 +481,40 @@ export class Terrain {
           }
           continue;
         }
-        let r: number;
-        let gr: number;
-        let b: number;
-        if (!mask[m - mw]) [r, gr, b] = look.edge[0];
-        else if (
-          !mask[m - mw * 2] ||
-          (!mask[m - mw * 3] && hash(px, 2, 8) > 0.4)
-        )
-          [r, gr, b] = look.edge[1];
-        else if (!mask[m - 1] || !mask[m + 1] || !mask[m + mw]) {
-          [r, gr, b] = look.rock[0];
-          r *= 0.7;
-          gr *= 0.7;
-          b *= 0.7;
-        } else {
-          const fx = px / T - 0.5;
-          const fy = py / T - 0.5;
-          const tx = Math.floor(fx);
-          const ty = Math.floor(fy);
-          const u = fx - tx;
-          const v = fy - ty;
-          const d =
-            (depthAt(tx, ty) * (1 - u) + depthAt(tx + 1, ty) * u) * (1 - v) +
-            (depthAt(tx, ty + 1) * (1 - u) + depthAt(tx + 1, ty + 1) * u) * v;
-          // A few flat steps with a ragged edge, like the rest of the art.
-          const s = Math.round((d + (hash(px, py, 2) - 0.5) * 0.05) * 9) / 9;
-          r = chunk.rock[i * 3] * s;
-          gr = chunk.rock[i * 3 + 1] * s;
-          b = chunk.rock[i * 3 + 2] * s;
+        let c: Rgb | undefined;
+        let s = 1;
+        if (kind === MIXED) {
+          if (!mask[m - mw]) c = look.edge[0];
+          else if (
+            !mask[m - mw * 2] ||
+            (!mask[m - mw * 3] && hash(px, 2, 8) > 0.4)
+          )
+            c = look.edge[1];
+          else if (!mask[m - 1] || !mask[m + 1] || !mask[m + mw]) {
+            c = look.rock[0];
+            s = 0.7;
+          }
         }
-        data[o] = r;
-        data[o + 1] = gr;
-        data[o + 2] = b;
         data[o + 3] = 255;
+        if (c) {
+          data[o] = c[0] * s;
+          data[o + 1] = c[1] * s;
+          data[o + 2] = c[2] * s;
+          continue;
+        }
+        const fx = x / T + 0.5;
+        const fy = y / T + 0.5;
+        const u = fx % 1;
+        const v = fy % 1;
+        const k = (fy | 0) * (cols + 2) + (fx | 0);
+        const d =
+          (depths[k] * (1 - u) + depths[k + 1] * u) * (1 - v) +
+          (depths[k + cols + 2] * (1 - u) + depths[k + cols + 3] * u) * v;
+        // A few flat steps with a ragged edge, like the rest of the art.
+        s = Math.round((d + (hash(px, py, 2) - 0.5) * 0.05) * 9) / 9;
+        data[o] = chunk.rock[i * 3] * s;
+        data[o + 1] = chunk.rock[i * 3 + 1] * s;
+        data[o + 2] = chunk.rock[i * 3 + 2] * s;
       }
     g.putImageData(image, x0, y0);
 
@@ -519,6 +643,41 @@ export class Terrain {
     return false;
   }
 
+  /** Whether all that this view needs is painted; if not, does a bit of it. */
+  ready(x: number, y: number, w: number, h: number, ms: number) {
+    const end = performance.now() + ms;
+    for (const [cx, cy] of this.inView(x, y, w, h)) {
+      const key = this.key(cx, cy);
+      while (!this.chunks.has(key)) {
+        if (performance.now() > end) return false;
+        if (this.job?.key !== key)
+          this.job = { key, steps: this.build(cx, cy) };
+        const step = this.job.steps.next();
+        if (!step.done) continue;
+        this.chunks.set(key, step.value);
+        this.job = undefined;
+      }
+    }
+    return true;
+  }
+
+  private *inView(
+    x: number,
+    y: number,
+    w: number,
+    h: number
+  ): Generator<[number, number]> {
+    const last = Math.min(DEEP, Math.floor((y + h - TOP) / CHUNK_H) + 1);
+    const right = Math.min(WIDE - 1, Math.floor((x + w) / CHUNK_W));
+    for (
+      let cy = Math.max(0, Math.floor((y - TOP) / CHUNK_H) + 1);
+      cy <= last;
+      cy++
+    )
+      for (let cx = Math.max(0, Math.floor(x / CHUNK_W)); cx <= right; cx++)
+        yield [cx, cy];
+  }
+
   /** Rough pictures of all that a view of w by h flies past, until `end`. */
   sketch(
     from: { x: number; y: number },
@@ -609,26 +768,16 @@ export class Terrain {
     /** On the way past: what is not painted yet stays rough. */
     fast = false
   ) {
-    const last = Math.floor((y + h - TOP) / CHUNK_H) + 1;
-    for (
-      let cy = Math.max(0, Math.floor((y - TOP) / CHUNK_H) + 1);
-      cy <= Math.min(DEEP, last);
-      cy++
-    )
-      for (
-        let cx = Math.max(0, Math.floor(x / CHUNK_W));
-        cx <= Math.min(MAP_W / 20 - 1, Math.floor((x + w) / CHUNK_W));
-        cx++
-      )
-        g.drawImage(
-          (fast && !this.chunks.has(this.key(cx, cy))
-            ? this.rough(cx, cy)
-            : this.get(cx, cy))[layer],
-          cx * CHUNK_W - x,
-          TOP + (cy - 1) * CHUNK_H - y,
-          CHUNK_W,
-          CHUNK_H
-        );
+    for (const [cx, cy] of this.inView(x, y, w, h))
+      g.drawImage(
+        (fast && !this.chunks.has(this.key(cx, cy))
+          ? this.rough(cx, cy)
+          : this.get(cx, cy))[layer],
+        cx * CHUNK_W - x,
+        TOP + (cy - 1) * CHUNK_H - y,
+        CHUNK_W,
+        CHUNK_H
+      );
   }
 
   /** The chunks that a box of tiles is in. */
@@ -663,8 +812,16 @@ export class Terrain {
       const top = Math.max(0, y0 - oy);
       const right = Math.min(CHUNK_W, (tx1 + 4) * T - ox);
       const bottom = Math.min(CHUNK_H, (ty1 + 4) * T - oy);
-      if (right > left && bottom > top)
-        this.paintFront(chunk, left, top, right - left, bottom - top);
+      if (right <= left || bottom <= top) continue;
+      // What comes to light there.
+      const g = context(chunk.back, true);
+      for (let y = top; y < bottom; y += T)
+        for (let x = left; x < right; x += T) {
+          const image = (this.scrap ??= g.createImageData(T, T));
+          if (this.paintTile(chunk, (y / T) * COLS + x / T, image, false))
+            g.putImageData(image, x, y);
+        }
+      this.paintFront(chunk, left, top, right - left, bottom - top);
     }
     // One that is half painted starts over, if this is in it.
     for (const key of this.over(tx - 3, ty - 3, tx1 + 3, ty1 + 3))
