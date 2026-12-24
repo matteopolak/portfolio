@@ -2,7 +2,7 @@
 import { camp } from '../art/surface.ts';
 import { PH, PW } from '../games/play.ts';
 import { aside, drawWreck, tidy, WRECKED } from '../games/wreck.ts';
-import { Ride } from '../cast/escape.ts';
+import { PAD, Ride } from '../cast/escape.ts';
 import { BEAT } from '../world/platforms.ts';
 import { drawMachine } from '../machines/machinery.ts';
 import { type Action, type Machine } from '../state.ts';
@@ -64,6 +64,8 @@ export class Voyage extends System {
       shake: (n) =>
         (this.camera.shake = this.calm ? 0 : Math.max(this.camera.shake, n)),
       camp: this.cave.ex,
+      matter: (x, y) => this.cave.matter(x, y),
+      view: { w: this.w, h: this.h },
     });
     const { x, y } = ride.aboard ? ride : ride.hero;
     Object.assign(me, { x, y, vx: 0, vy: 0, hurt: 0, on: undefined });
@@ -144,6 +146,7 @@ export class Voyage extends System {
     const { pen } = this;
     if (this.save.merged && seen(this.cave.ex + camp.pad, GROUND - 80, 200))
       this.ride.drawPad(pen, x, y, t);
+    this.ride.drawSilk(pen, x, y);
     if (this.riding || seen(this.ride.x, this.ride.y, 120)) {
       this.ride.draw(pen, x, y, t, this.hero.doll);
       lights.push(...this.ride.lights());
@@ -152,6 +155,13 @@ export class Voyage extends System {
 
   drawSky({ x, y, w, h, t }: Frame) {
     if (this.riding) this.ride.drawSky(this.pen, x, y, w, h, t);
+  }
+
+  /** How high the pad at the camp is there, which is 0 beside it. */
+  padAt(x: number) {
+    if (!this.save.merged) return 0;
+    const far = Math.abs(x - this.cave.ex - camp.pad);
+    return Math.max(0, Math.min(PAD.high, (PAD.wide / 2 - far) / 2));
   }
 
   /** The big drill has been here. */
@@ -166,6 +176,12 @@ export class Voyage extends System {
   }
 
   tick() {
-    if (!this.riding) this.ride.land();
+    if (this.riding) return;
+    this.ride.land();
+    // The next one comes down on its engines, louder the closer he is.
+    const { landing } = this.ride;
+    const far = Math.abs(this.me.x - this.cave.ex - camp.pad);
+    if (landing && far < 600 && this.me.y < GROUND + 60)
+      this.sound.engine(0.5 * landing * (1 - far / 600));
   }
 }

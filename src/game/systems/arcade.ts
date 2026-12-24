@@ -22,13 +22,24 @@ import {
   stands,
   tidy,
 } from '../games/wreck.ts';
-import { drawCover, drawShift } from '../games/shifts.ts';
+import {
+  BLOWS,
+  drawCover,
+  drawShift,
+  drawWave,
+  DRY,
+  pressed,
+  waters,
+  type Bed,
+  type Water,
+} from '../games/shifts.ts';
 import { rockOf } from '../world/textures.ts';
 import { extras } from '../games/extras.ts';
 import { bangs, drawParty } from '../games/party.ts';
 import { BANNER } from '../art/banner.ts';
 import { type Light } from '../engine/light.ts';
-import { hash, noise, rgb } from '../engine/pix.ts';
+import { at, isSolid } from '../world/generate.ts';
+import { hash, noise, rgb, T } from '../engine/pix.ts';
 import { ease, inside } from '../engine/parts.ts';
 import { inks } from '../art/sprites.ts';
 import { drawDesk } from '../art/props.ts';
@@ -116,7 +127,7 @@ export class Arcade extends System {
         this.play?.match.stage.thud(26);
         return this.sound.boom();
       }
-      this.sound.find();
+      this.sound.win();
       const first = !this.save.won.includes(game.id);
       if (first) this.save.won.push(game.id);
       this.prize = { first: first || !!this.prize?.first };
@@ -135,7 +146,8 @@ export class Arcade extends System {
     const text = play.rules.how.join(' ');
     return this.controls.touch
       ? text
-          .replace('↑ ↓ or the pointer aims', 'Drag to aim')
+          .replace('The arrows or the pointer aim', 'Drag to aim')
+          .replace('The arrows move the magnet', 'Drag the magnet')
           .replace('Hold space', 'Hold')
           .replace(/\bspace\b/, 'a tap')
       : this.controls.pad
@@ -164,7 +176,7 @@ export class Arcade extends System {
       !play.rules.chamber &&
       !this.cave.blocked(me.x, play.at.y)
     )
-      this.entry = { x: me.x, y: me.y, facing: me.facing };
+      this.entry = { x: me.x, y: play.at.y, facing: me.facing };
     if (play.phase !== was) {
       if (play.phase === 'ready') this.sound.banner();
       else if (play.phase === 'close') this.sound.fold();
@@ -186,13 +198,22 @@ export class Arcade extends System {
     const stand = play.rules.stand ?? 12;
     const own = round.hero?.();
     const actor: Actor = own ?? { x: stand, y: PH, flip: stand > PW / 2 };
-    const drop = own && !this.calm ? fallOf(play.rules.title, play.broken) : 0;
+    if (play.caught) {
+      // The lift is there in time and brings him down.
+      actor.y = PH - (PH - actor.y) * play.held;
+      if (play.held < 1) actor.pose = 'stand';
+    }
+    const drop =
+      own && !play.caught && !this.calm
+        ? fallOf(play.rules.title, play.broken)
+        : 0;
     if (drop && actor.y < PH) {
       // What he stood on is gone.
       const y = Math.min(PH, actor.y + drop);
       Object.assign(actor, { y, pose: y < PH ? 'fall' : 'crouch' });
     }
     this.actor = actor;
+    play.grounded = actor.y > PH - 6;
     // Without a part in it, he works the thing from a desk.
     if (own) this.desk = undefined;
     else {
@@ -212,7 +233,12 @@ export class Arcade extends System {
         x: play.at.x - PW / 2 + actor.x,
         y: play.at.y - PH + actor.y,
       };
-      go = u;
+      go = play.turn;
+      // On foot as far as the lift, and the rest of the way with it.
+      if (play.rise)
+        to.y =
+          play.at.y +
+          (actor.y - PH) * (play.rules.lift ? 1 : go < 1 ? 0 : play.up);
     }
     // From where the last go left him to where the next one starts.
     if (play.phase !== 'again') this.redo = undefined;
@@ -220,17 +246,18 @@ export class Arcade extends System {
       this.redo ??= { x: me.x, y: me.y };
       const v = Math.min(1, play.t / AGAIN);
       to.x = this.redo.x + (to.x - this.redo.x) * v;
-      to.y = this.redo.y + (to.y - this.redo.y) * v;
+      if (!play.jack) to.y = this.redo.y + (to.y - this.redo.y) * v;
     }
     const x = entry.x + (to.x - entry.x) * go;
     const moving =
-      Math.abs(x - me.x) > 0.3 && (u < 1 || play.phase === 'again');
+      Math.abs(x - me.x) > 0.3 && (go < 1 || play.phase === 'again');
     if (moving) {
       me.facing = Math.sign(x - me.x);
       me.step += Math.abs(x - me.x) * 0.09;
     }
     me.x = x;
     me.y = entry.y + (to.y - entry.y) * go;
+    if (play.jack > 0 && play.up < 1 && this.ticks % 9 === 0) this.sound.rung();
     const there = u >= 1 || play.inside;
     if (there) me.facing = actor.flip ? -1 : 1;
     this.acting = {
@@ -241,13 +268,19 @@ export class Arcade extends System {
       // Jumps for joy, or gets knocked back.
       const won = play.match.over === 'won';
       if (won && bangs(play.rules.title, play.cheer) && !this.calm)
-        this.sound.bounce();
+        this.sound.pop();
       if (won && play.t < 130) {
         const hop = Math.abs(Math.sin(play.t / 11));
-        me.y -= hop * 13;
+        this.hop = hop * 13;
+        me.y -= this.hop;
         if (hop > 0.15) this.acting.pose = 'jump';
       } else if (!won && play.t < 80)
         this.acting.pose = play.t < 34 ? 'hurt' : 'crouch';
+    }
+    if (play.phase !== 'end' && this.hop) {
+      // Lands first if he was in the air.
+      this.hop = Math.max(0, this.hop - 2);
+      me.y -= this.hop;
     }
     if (there && actor.pose === 'climb') me.climbing = true;
     if (!play.done) return;
@@ -291,9 +324,11 @@ export class Arcade extends System {
     if (!play || play.rules.chamber) return 0;
     if (Math.abs(y - play.at.y) > 20) return 0;
     if (Math.abs(x - play.at.x) > PW / 2 + half) return 0;
-    return play.shown;
+    return play.turn;
   }
 
+  /** How high he is in a jump for joy. */
+  private hop = 0;
   /** What stood here, on its way to become a game or back. */
   private before?: HTMLCanvasElement;
   /** Draws something that makes way for a game, piece by piece. */
@@ -303,6 +338,16 @@ export class Arcade extends System {
     else draw();
   }
 
+  /** How far to the right of a game its things can be seen. */
+  private edgeOf({ rules, at, phase }: Play) {
+    if (!rules.wide || phase === 'open' || phase === 'close') return 23;
+    // Up to the first rock that is in the way of something large.
+    let far = 24;
+    const free = (high: number) =>
+      !this.cave.blocked(at.x + PW / 2 + far, at.y - high);
+    while (far < 200 && free(8) && free(28) && free(48)) far += 8;
+    return far + 6;
+  }
   /** The game as it is, or what is left of it. */
   private drawMatch(play: Play, view: View, match = play.match) {
     const { pen } = this;
@@ -310,7 +355,7 @@ export class Arcade extends System {
     const { chamber, title } = rules;
     // What is in front of him comes later, unless all of it moves or breaks.
     const all =
-      !this.fronted(play) || (!chamber && (play.shown < 1 || !!play.old));
+      !this.fronted(play) || (!chamber && (play.turn < 1 || !!play.old));
     const whole = () => {
       match.draw(pen, view);
       if (all) match.round.front?.(pen);
@@ -319,7 +364,7 @@ export class Arcade extends System {
       chamber
         ? whole()
         : // Belts end in housings 22 wide, and nothing is seen beyond them.
-          inside(pen, -23, -80, PW + 46, PH + 80, whole);
+          inside(pen, -23, -80, PW + 23 + this.edgeOf(play), PH + 80, whole);
     if (match.over !== 'lost' || !broken || this.calm) return paint();
     drawWreck(
       pen,
@@ -409,6 +454,55 @@ export class Arcade extends System {
     });
   }
 
+  /** How far the folded lift is out of the floor. */
+  private flat?: number;
+  /** A lift on crossed bars that folds away into the floor. */
+  private drawJack(play: Play, at: { x: number; y: number }) {
+    const { pen, actor } = this;
+    if (!actor || !play.rise || (play.rules.lift && !play.caught)) return;
+    // Slides out of the floor right before he gets there.
+    const { jack } = play;
+    const out =
+      jack > 0
+        ? 1
+        : play.phase === 'open'
+          ? (play.turn - 0.7) / 0.2
+          : play.phase === 'again'
+            ? play.t / AGAIN
+            : (this.flat ?? 0) - 0.1;
+    this.flat = Math.max(0, Math.min(1, out));
+    const flat = 7 * this.flat;
+    // On its way down he comes along.
+    const high = (PH - actor.y) * (play.held < 1 ? 1 : jack);
+    if (flat <= 0) return;
+    const x = pen.snap(at.x - PW / 2 + actor.x);
+    const top = pen.snap(at.y - Math.max(high, jack ? 3 : flat - 4));
+    inside(pen, x - 24, top - 2, 48, at.y - top + 2, () => {
+      const room = at.y - top - 6;
+      const n = Math.max(1, Math.round((PH - actor.y) / 26));
+      if (room > 2)
+        for (const [size, c] of [
+          [5, inks.k],
+          [3, '#7d879c'],
+          [1, '#d7dbe6'],
+        ] as const)
+          for (let i = 0; i < n; i++) {
+            const [a, b] = [i, i + 1].map((k) => at.y - 3 - (room * k) / n);
+            // The flatter they are, the further apart their ends.
+            const half = Math.sqrt(Math.max(16, 15 ** 2 - (room / n / 2) ** 2));
+            pen.line(x - half, a, x + half, b, c, size);
+            pen.line(x + half, a, x - half, b, c, size);
+          }
+      pen.rect(x - 21, at.y - 4, 42, 4, inks.k);
+      pen.rect(x - 20, at.y - 3, 40, 2, '#5a6078');
+      pen.rect(x - 19, top - 1, 38, 7, inks.k);
+      pen.rect(x - 18, top, 36, 5, '#ffc93d');
+      pen.rect(x - 18, top, 36, 1, '#fff0a8');
+      for (let k = 0; k < 6; k++)
+        pen.rect(x - 16 + k * 6, top + 2, 3, 3, '#3a3248');
+    });
+  }
+
   /** The game's things in the room, or the door to its chamber. */
   drawPlay(play: Play, x: number, y: number, lights: Light[]) {
     const { pen } = this;
@@ -445,20 +539,21 @@ export class Arcade extends System {
       const after = aside(pen, 'after', () => game());
       shift(before, after, play.t / AGAIN);
       desk();
-    } else if (play.shown === 1) {
+    } else if (play.turn === 1) {
       game();
       desk();
-    } else if (play.shown > 0) {
+    } else if (play.turn > 0) {
       const after = aside(pen, 'after', () => {
         game();
         desk();
       });
       const cave = this.before ?? after;
       if (play.phase === 'close' && !play.early)
-        shift(after, cave, 1 - play.shown, true);
-      else shift(cave, after, play.shown);
+        shift(after, cave, 1 - play.turn, true);
+      else shift(cave, after, play.turn);
       this.before = undefined;
     }
+    this.drawJack(play, at);
     for (const [dx, r] of [
       [0, 200],
       [-90, 130],
@@ -469,7 +564,7 @@ export class Arcade extends System {
         y: play.at.y - 70,
         r,
         color: [255, 248, 236],
-        power: play.shown,
+        power: play.turn,
       });
   }
 
@@ -514,6 +609,7 @@ export class Arcade extends System {
     if (actor && !actor.hide)
       doll.draw(pen, x + actor.x, y + actor.y, {
         flip: actor.flip,
+        spin: actor.spin,
         back: actor.pose === 'climb',
         spaced: play.id === 'moonqwake',
         blink: this.ticks % 210 < 8,
@@ -643,17 +739,90 @@ export class Arcade extends System {
   }
 
   /** What a game has in front of him. */
+  /** A wave that brought a game or took it away, and rolls on after that. */
+  private wave?: {
+    x: number;
+    y: number;
+    u: number;
+    water: Water;
+    bed: Bed;
+  };
+
+  /** Starts one when there is one due, and keeps up with the game. */
+  private stepWave() {
+    const { play, wave } = this;
+    this.stepPress();
+    const due = play && waters[play.rules.title];
+    const opens = play?.phase === 'open';
+    const water =
+      opens || (play?.phase === 'close' && !play.early)
+        ? due?.[opens ? 'in' : 'out']
+        : undefined;
+    if (play && water && !this.calm) {
+      const u = opens ? play.turn : 1 - play.turn;
+      if (wave) wave.u = u;
+      else {
+        this.wave = { ...play.at, u, water, bed: this.bedAt(play.at) };
+        this.sound.rumble(1.8);
+      }
+      // Where it breaks on the rock.
+      if (wave && u > 0.8 && u - 1 / OPEN <= 0.8) this.sound.splash();
+    } else if (wave && (wave.u += 1 / OPEN) > DRY) this.wave = undefined;
+  }
+
+  /** Every blow of a press is heard and felt. */
+  private stepPress() {
+    const { play } = this;
+    const way = play && !play.early && pressed[play.rules.title];
+    if (!play || !way || this.calm) return;
+    if (play.phase !== (way === 'in' ? 'open' : 'close')) return;
+    const u = way === 'in' ? play.turn : 1 - play.turn;
+    const before = u - 1 / (way === 'in' ? play.walk : OPEN);
+    if (!BLOWS.some((at) => before < at && u >= at)) return;
+    this.sound.boom();
+    this.camera.shake = Math.max(this.camera.shake, 9);
+  }
+
+  /** How the water can run from there: along the floor, and down holes. */
+  private bedAt({ x, y }: { x: number; y: number }): Bed {
+    const solid = (tx: number, ty: number) =>
+      isSolid(this.cave.world.tiles[at(tx, ty)]);
+    const [mid, base] = [Math.floor(x / T), Math.floor((y - 1) / T)];
+    const cols = new Map<number, { floor: number; roof: number }>();
+    for (const way of [-1, 1]) {
+      let row = base;
+      for (let i = 0; i < 34; i++) {
+        const tx = mid + i * way;
+        // Up a step of two at the most.
+        for (let up = 0; up < 2 && solid(tx, row); up++) row--;
+        if (solid(tx, row)) break;
+        let low = row;
+        while (low < row + 14 && !solid(tx, low + 1)) low++;
+        let high = row;
+        while (high > base - 15 && !solid(tx, high - 1)) high--;
+        cols.set(tx, { floor: (low + 1) * T - y, roof: high * T - y });
+        // Beyond a hole it goes on where it was.
+        if (low - row < 3) row = low;
+      }
+    }
+    return (dx) => cols.get(Math.floor((x + dx) / T));
+  }
+
   drawFront({ x, y }: Frame) {
-    const { pen } = this;
+    const { pen, wave } = this;
     if (
       this.play &&
       !this.play.rules.chamber &&
-      this.play.shown === 1 &&
+      this.play.turn === 1 &&
       this.fronted(this.play) &&
       !this.play.old
     )
       pen.at(this.play.at.x - PW / 2 - x, this.play.at.y - PH - y, () =>
         this.play?.match.round.front?.(pen)
+      );
+    if (wave)
+      pen.at(wave.x - x, wave.y - y, () =>
+        drawWave(pen, wave.water, wave.u, wave.bed)
       );
   }
 
@@ -669,6 +838,7 @@ export class Arcade extends System {
 
   /** A machine that was started makes way for its game a moment later. */
   tick() {
+    this.stepWave();
     const { soon } = this;
     if (!soon || --soon.left > 0) return;
     this.soon = undefined;

@@ -3,6 +3,7 @@
  * with their bottom middle at (0, 0), in about 220 by 130 pixels. Whatever
  * moves starts and ends behind something, and loops without a jump.
  */
+import { drawMouth, drawStrips, pushed, type Mouth } from '../art/strips.ts';
 import {
   awning,
   beacon,
@@ -45,7 +46,6 @@ import {
   blink,
   CREAM,
   crate,
-  curtain,
   figure,
   inside,
   K,
@@ -887,7 +887,27 @@ export function wary(p: Pen, s: MachineState) {
   const falling = next && !next.ok ? Math.max(0, u - 0.46) : 0;
   const open = next && !next.ok ? span(u, 0.41, 0.46) - span(u, 0.8, 0.95) : 0;
 
-  for (const x of [-104, 104]) booth(p, x, deck + 2);
+  // Whoever walks through pushes the strips along.
+  const doors = ([-1, 1] as const).map((side) => {
+    const door: Mouth = {
+      x: side * 88,
+      y: deck,
+      high: 46,
+      way: side < 0 ? 1 : -1,
+      colors: ['#8a2f3c', '#c04a50', '#e88878'],
+    };
+    const lean = pushed(
+      door,
+      queue
+        .filter(({ x, ok }) => ok || x < 57)
+        .map(({ v, x }) => {
+          const half = Math.max(20, p.width(v) + 8) / 2;
+          return [x - half, x + half];
+        })
+    );
+    return { door, lean };
+  });
+  for (const { door, lean } of doors) drawMouth(p, door, lean, s.t);
   p.rect(38, deck, 36, 18, '#0e0f12');
   inside(p, -103, -90, 206, 90, () => {
     for (const { v, ok, i, x } of queue) {
@@ -938,6 +958,9 @@ export function wary(p: Pen, s: MachineState) {
         p.rect(x + side * 4 - 1, top + 3 + look, 2, shut ? 1 : fall ? 3 : 2, K);
     }
   });
+
+  for (const { door, lean } of doors) drawStrips(p, door, lean, s.t);
+  for (const x of [-104, 104]) booth(p, x, deck + 2);
 
   // The arch. Its bar goes down with the beam, then back up without it.
   const bar = deck - 30 + (known ? 1 - rearm : scan) * 28;
@@ -1001,22 +1024,6 @@ export function wary(p: Pen, s: MachineState) {
     p.g.rotate(-side * open * 1.45);
     trapdoor(p, 0, 0, 0, -side, 1);
     p.g.restore();
-  }
-  // Whoever walks through pushes the curtains along; then they swing, each
-  // time a bit less, until the next one comes.
-  const after = Math.exp(-0.6 * 5.5);
-  const swing =
-    u < 0.4
-      ? after + (1 - after) * span(u, 0, 0.3)
-      : Math.exp(-(u - 0.4) * 5.5);
-  for (const x of [-104, 104]) {
-    const lean =
-      Math.sin(go * Math.PI) * 5 + Math.sin(s.t * 6.5 + x) * swing * 3.5;
-    curtain(p, x, -64, 20, 43, lean, s.t * 1.5 + x, [
-      '#8a2f3c',
-      '#c04a50',
-      '#e88878',
-    ]);
   }
   lever(p, -64, s);
 }

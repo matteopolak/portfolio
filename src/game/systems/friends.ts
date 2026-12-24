@@ -95,7 +95,7 @@ export class Friends extends System {
       Object.assign(pet, { work: 1500, joy: 60, idle: 0 });
       this.litter.burst(pet.x, pet.y, 10, ['#8a5a34', '#5c3823'], 2);
       this.litter.drop(pet.x, pet.y - 6, 2);
-      this.sound.dig();
+      this.sound.dig('grass');
     }
   }
 
@@ -106,7 +106,7 @@ export class Friends extends System {
     if (!stroke(pet)) return;
     save.pets.push(pet.kind);
     this.hud.say(friends[pet.kind]);
-    this.sound.find();
+    this.sound.heart();
     this.events.save(save);
   }
 

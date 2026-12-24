@@ -1,4 +1,6 @@
 /* More machines, by the same rules as machines.ts. */
+import { basketBall } from '../art/basketball.ts';
+import { drawMouth, drawStrips, pushed, type Mouth } from '../art/strips.ts';
 import {
   answer,
   backboard,
@@ -65,7 +67,7 @@ import {
   roller,
 } from '../engine/parts.ts';
 import { hash, type Pen } from '../engine/pix.ts';
-import { drawCannon, grabber } from '../art/props.ts';
+import { drawCannon } from '../art/props.ts';
 import type { MachineState } from '../world/types.ts';
 
 const TAU = Math.PI * 2;
@@ -1343,6 +1345,40 @@ const chalk = art(12, 14, 1.5, 12.5, (p) => {
   for (let i = 0; i < 10; i++) p.rect(3 + (i >> 1), 11 - i, 1, 2, '#d0c4a8');
 });
 
+/** Runs down the right edge of a course that starts at (0, 0), 24 high. */
+const clampJaw = art(12, 36, 5, 9, (p) => {
+  // The arm, and a lip that goes under the course.
+  p.rect(5, 1, 6, 35, K);
+  p.rect(1, 31, 10, 5, K);
+  p.rect(6, 1, 4, 33, '#8d93a6');
+  p.rect(6, 1, 1, 32, '#eef2fa');
+  p.rect(9, 3, 1, 31, '#5a6078');
+  p.rect(2, 32, 8, 3, '#8d93a6');
+  p.rect(2, 32, 7, 1, '#eef2fa');
+  // Rubber where it touches.
+  p.rect(4, 13, 3, 16, K);
+  p.rect(5, 14, 2, 14, '#d8564a');
+  p.rect(5, 14, 1, 14, '#ff9a8a');
+  for (let y = 16; y < 28; y += 3) p.rect(5, y, 2, 1, '#7a1c24');
+});
+/** The beam they slide in, over the top of the course. */
+const clampHead = art(48, 13, 24, 14, (p) => {
+  p.round(0, 1, 48, 11, 4, K);
+  p.round(1, 2, 46, 9, 3, '#a83034');
+  p.rect(4, 2, 40, 2, '#f0866c');
+  p.rect(3, 9, 42, 2, '#7a1c24');
+  // The slot, with the screw that drives them.
+  p.rect(5, 5, 38, 4, K);
+  for (let x = 6; x < 42; x++)
+    p.rect(x, 6, 1, 2, x % 3 ? '#b0b6d0' : '#5a6078');
+  p.round(17, 0, 14, 12, 3, K);
+  p.round(18, 1, 12, 10, 2, '#d8564a');
+  p.rect(19, 1, 10, 1, '#ffc8ac');
+  p.disc(24, 6, 3, K);
+  p.disc(24, 6, 2, '#ffc93d');
+  p.rect(23, 5, 1, 1, '#ffffff');
+});
+
 export function uoplan(p: Pen, s: MachineState) {
   const u = moved(s, 0.12, 1, 1) % 1;
   slate(p, 0, 0);
@@ -1423,7 +1459,7 @@ export function uoplan(p: Pen, s: MachineState) {
     }
   });
   rail(p, 0, -122);
-  // The arm: a carriage on the top rail with a claw on two bars.
+  // The arm: a carriage on the top rail, with a clamp just as wide as a course.
   let [ax, ay] = [70, -104];
   let grab = 1;
   MOVES.forEach(([i], k) => {
@@ -1432,20 +1468,28 @@ export function uoplan(p: Pen, s: MachineState) {
       span(u, from - 0.1, from - 0.01) - span(u, from + 0.22, from + 0.32);
     const { x, y, held } = spot(i);
     ax += (x + 14 - held / 2 - ax) * near;
-    ay += (y + 2 - held - ay) * near;
+    ay += (y - held - ay) * near;
     grab -=
       span(u, from - 0.03, from - 0.01) - span(u, from + 0.21, from + 0.23);
   });
-  // It holds a course by its sides and leaves the name to be read.
-  for (const side of [-1, 1])
-    p.line(
-      ax + side,
-      -122,
-      ax + side,
-      ay - 14,
-      side < 0 ? '#d7dbe6' : '#6a6478'
-    );
-  grabber(p, ax, ay - 16, 0.12 + grab * 0.4);
+  // A mast in three parts that slide into each other.
+  const reach = ay - 12 + 122;
+  for (const [n, wide] of [3, 5, 7].entries()) {
+    const low = -122 + reach * (1 - n * 0.33);
+    p.rect(ax - wide / 2 - 1, -122, wide + 2, low + 122, K);
+    p.rect(ax - wide / 2, -122, wide, low + 121, '#8d93a6');
+    p.rect(ax - wide / 2, -122, 1, low + 121, '#eef2fa');
+    p.rect(ax + wide / 2 - 1, -122, 1, low + 121, '#5a6078');
+  }
+  // Its jaws slide in until they touch the edges, with a lip underneath.
+  for (const side of [-1, 1]) {
+    p.g.save();
+    p.g.translate(p.snap(ax + side * (14 + grab * 5)), p.snap(ay));
+    p.g.scale(side, 1);
+    clampJaw(p, 0, 0);
+    p.g.restore();
+  }
+  clampHead(p, ax, ay);
   trolley(p, ax, -122);
   const lamp = grab < 0.5 ? '#8fe06a' : '#ffd35c';
   p.rect(ax - 4, -128, 8, 2, lamp);
@@ -1605,8 +1649,12 @@ export function solace(p: Pen, s: MachineState) {
   // Post box that everything goes into.
   // It gives a little when something goes in.
   const gulp = Math.exp(-(loop % 1) * 7) * Math.sin((loop % 1) * 26) * 0.04;
-  postbox(p, -101, 0, 0, 1 + gulp, 1 - gulp);
-  p.text('pub', -101, -53, '#7a2a24', { align: 'center' });
+  p.g.save();
+  p.g.translate(-101, 0);
+  p.g.scale(1 + gulp, 1 - gulp);
+  postbox(p, 0, 0);
+  p.text('pub', 0, -53, '#7a2a24', { align: 'center' });
+  p.g.restore();
   // Everybody has one topic, and a flag that goes up for it.
   inboxPole(p, 101, 0);
   rows.forEach((y, i) => {
@@ -1623,21 +1671,7 @@ export function solace(p: Pen, s: MachineState) {
 
 /* --- bronify: a hoop between two speakers, with karaoke on its backboard. --- */
 
-const basketball = art(18, 18, 9, 9, (p) => {
-  p.disc(9, 9, 9, K);
-  for (let y = -8; y < 8; y++)
-    for (let x = -8; x < 8; x++) {
-      const [a, b] = [x + 0.5, y + 0.5];
-      if (a * a + b * b > 62) continue;
-      const seam =
-        x === 0 ||
-        y === 0 ||
-        Math.abs(Math.hypot(Math.abs(a) - 10.5, b) - 6.4) < 0.55;
-      const light = a + b;
-      const skin = light < -5 ? '#ffb46a' : light > 5 ? '#c85a20' : '#f07f2e';
-      p.rect(9 + x, 9 + y, 1, 1, seam ? '#7a3018' : skin);
-    }
-});
+const basketball = basketBall(8);
 
 export function bronify(p: Pen, s: MachineState) {
   const thump = Math.max(0, 1 - (s.beat % 1) * 3);
@@ -1700,11 +1734,7 @@ export function bronify(p: Pen, s: MachineState) {
   const ball = () => {
     // Squashed a little where it touches the ground.
     const flat = shot < 0 ? Math.max(0, 1 - bounce * 5) * 0.16 : 0;
-    p.g.save();
-    p.g.translate(x, p.snap(y + flat * 9));
-    p.g.scale(1 + flat, 1 - flat);
-    basketball(p, 0, 0, x / 9 + s.beat * 1.4);
-    p.g.restore();
+    basketball(p, x, y + flat * 9, x / 9 + s.beat * 1.4, 1 + flat, 1 - flat);
   };
   if (x < -34)
     p.ellipse(
@@ -1813,6 +1843,22 @@ export function judge(p: Pen, s: MachineState) {
   for (let i = 0; i < 17; i++)
     p.rect(-100 + ((i * 12 + gone) % 200), -28, 6, 1, '#5a5470');
   for (let i = 0; i < 8; i++) roller(p, -87 + i * 25, -21, gone / 4 + i);
+  // The papers come and go through curtains at both ends.
+  const papers = Array.from({ length: 6 }, (_, i) => {
+    const x = Math.round(-108 + ((i * 36 + gone) % 216));
+    return [x - 13, x + 13] as const;
+  });
+  const doors = ([-1, 1] as const).map((side) => {
+    const door: Mouth = {
+      x: side * 88,
+      y: -27,
+      high: 26,
+      way: side < 0 ? 1 : -1,
+      colors: ['#1c3f7a', '#2f6fc0', '#8ec6ff'],
+    };
+    return { door, lean: pushed(door, papers) };
+  });
+  for (const { door, lean } of doors) drawMouth(p, door, lean, s.t);
   inside(p, -100, -60, 200, 60, () => {
     for (let i = 0; i < 6; i++) {
       const far = i * 36 + gone;
@@ -1828,6 +1874,7 @@ export function judge(p: Pen, s: MachineState) {
   });
   // Everything hangs from a beam between the two hatches.
   portal(p, 0, 0);
+  for (const { door, lean } of doors) drawStrips(p, door, lean, s.t);
   for (const x of [-104, 104]) tunnel(p, x, 0);
   const y = Math.round(drop * 17);
   for (const [w, c] of [

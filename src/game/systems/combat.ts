@@ -129,7 +129,7 @@ export class Combat extends System {
     const { me, save } = this;
     this.shots = [];
     for (const f of this.foes) if (Math.abs(f.y - me.y) < 300) f.dead = true;
-    this.sound.find();
+    this.sound.win();
     if (extras.bosses && fight instanceof extras.bosses.Conflict) {
       save.merged = true;
       const machine = this.hands.machines.find(
@@ -310,7 +310,7 @@ export class Combat extends System {
         f.facing = Math.sign(f.x - me.x) || 1;
         me.vx = -f.facing * 2.4;
         me.vy = Math.min(me.vy, -1.6);
-        this.sound.bounce();
+        this.sound.bump();
       }
     }
     this.foes = this.foes.filter((f) => !f.dead);

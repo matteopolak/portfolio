@@ -113,7 +113,7 @@ export class Game implements Scene {
   /** Waits until the first picture is painted. */
   async prepare() {
     const { x, y } = this.camera.cam;
-    this.cave.terrain.look(x + this.w / 2, y + this.h / 2);
+    this.cave.terrain.look({ x: x + this.w / 2, y: y + this.h / 2 });
     while (!this.cave.terrain.ready(x, y, this.w, this.h))
       await new Promise((done) => setTimeout(done, 5));
   }
@@ -149,7 +149,10 @@ export class Game implements Scene {
       ] as const;
       this.cave.terrain.sketch(ends, this.w, this.h);
     }
-    this.cave.terrain.look(at.x, at.y);
+    // Where he still is stays as sharp as it was.
+    const { cam } = this.camera;
+    const stay = jump && { x: cam.x + this.w / 2, y: cam.y + this.h / 2 };
+    this.cave.terrain.look(at, stay);
     this.builder.chores.go(() => this.trips.jump?.to ?? this.me);
   }
 

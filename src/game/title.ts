@@ -67,7 +67,7 @@ export class Title implements Scene {
   async prepare() {
     const { x, y } = this.cam;
     const { w, h } = this.screen;
-    this.terrain.look(x + w / 2, y + h / 2);
+    this.terrain.look({ x: x + w / 2, y: y + h / 2 });
     while (!this.terrain.ready(x, y, w, h))
       await new Promise((done) => setTimeout(done, 5));
   }
@@ -76,7 +76,10 @@ export class Title implements Scene {
     this.surface.resize(this.screen.w, this.screen.view);
     this.darkness.resize(this.screen.w, this.screen.h);
     const { x, y } = this.cam;
-    this.terrain.look(x + this.screen.w / 2, y + this.screen.h / 2);
+    this.terrain.look({
+      x: x + this.screen.w / 2,
+      y: y + this.screen.h / 2,
+    });
   }
 
   step() {

@@ -82,7 +82,6 @@ export class Trips extends System {
       vy: 0,
       stays: true,
     };
-    this.sound.find();
   }
 
   /** Back to the camp. */
@@ -131,7 +130,6 @@ export class Trips extends System {
     if (this.jump || this.voyage.riding) return;
     this.camera.tour = undefined;
     this.stall.market = undefined;
-    this.sound.find();
     this.jump = {
       // Nobody is there yet to be taken apart.
       t: this.waiting ? APART - 1 : 0,

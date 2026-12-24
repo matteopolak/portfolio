@@ -364,7 +364,7 @@
     muted = !muted;
     heard = true;
     sound.muted = muted;
-    if (!muted) sound.find();
+    if (!muted) sound.commit();
   }
 
   /** Set once the game's code is here: a new cave, and nothing in the bag. */
@@ -1016,7 +1016,14 @@
         >
           {#if brand}<PadKey name="A" {brand} />{:else if !touch}<kbd>space</kbd
             >{/if}Back down to earth
-        </button>{/if}
+        </button>
+        <p class="fly">
+          {brand
+            ? 'The stick flies'
+            : touch
+              ? 'Drag to fly'
+              : 'Arrows or WASD fly'} around
+        </p>{/if}
     </section>
   {/if}
   {#if ready && !open && !map && !shopping && !riding}
@@ -1286,6 +1293,11 @@
     margin: 0 0 calc(var(--px) * 3);
     color: #ffc93d;
     animation-delay: 0.2s;
+  }
+  .ending .fly {
+    margin: 0;
+    font-size: 0.8em;
+    color: #b8b0d8;
   }
   .ending ul {
     display: flex;

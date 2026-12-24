@@ -1,8 +1,10 @@
 /* Minigames for the jobs and half of the projects. */
+import { drawNearWing, drawOwl, owlSpots, type OwlPose } from '../art/owl.ts';
 import {
   bigStamp,
   inkMark,
   sheet,
+  crumpled,
   paperBall,
   modelHead,
   desktop,
@@ -50,8 +52,6 @@ import {
   fans,
   boarding,
   powerTube,
-  owlBody,
-  owlWing,
   miceArt,
   mouseFoot,
   codeSign,
@@ -102,7 +102,8 @@ import {
 } from '../engine/parts.ts';
 import { blend, hash, type Pen } from '../engine/pix.ts';
 import { drawCannon, drawTarget, magnet, posts } from '../art/props.ts';
-import { SALVOS, salvoAngle } from './party.ts';
+import { drawMouth, drawStrips, pushed, type Mouth } from '../art/strips.ts';
+import { drawLetter, SALVOS, salvoAngle, type Loose } from './party.ts';
 import { PH, PW, type Key, type Rules, type View } from './play.ts';
 import { songs } from './songs.ts';
 
@@ -111,8 +112,8 @@ const TAU = Math.PI * 2;
 
 /* Microsoft AI: of all that a model answers, one is right. */
 /** The sheets on the desk, and where the stamp waits behind them. */
-const SHEET = { x: 36, step: 56, y: 117 };
-const REST = 99;
+const SHEET = { x: 36, step: 56, y: 107 };
+const REST = 92;
 /** Things that models like to get wrong. */
 const COUNTS = [
   ['r', 'strawberry', 3],
@@ -186,7 +187,7 @@ export const judge: Rules = {
       let [y, tall] = [REST, 1 + Math.sin(s.t / 13) * 0.015];
       if (hop < HOP) {
         const u = hop / HOP;
-        y -= Math.sin(u * Math.PI) * 13;
+        y -= Math.sin(u * Math.PI) * 9;
         tall += Math.sin(u * Math.PI * 2) * 0.1;
       } else if (hop < HOP + 9)
         tall -= Math.sin(((hop - HOP) / 9) * Math.PI) * 0.16;
@@ -195,7 +196,7 @@ export const judge: Rules = {
         const up = span(gone, 4, 10) - (Math.max(0, gone - 9) / 6) ** 2;
         if (gone <= 4) tall = 1 - (gone / 4) * 0.2;
         else if (gone < DOWN) {
-          y = REST - Math.max(0, up) * 17;
+          y = REST - Math.max(0, up) * 12;
           if (gone > 9) y += ((gone - 9) / 6) ** 2 * (SHEET.y + 9 - REST);
           tall = 1.14;
         } else if (gone < 34) {
@@ -344,12 +345,26 @@ export const judge: Rules = {
             turn = Math.sin(v * 3.1) * 0.5;
             if (done > 22) return;
           } else if (done > 0) {
-            // Crumples, and bounces off the desk.
+            // Crumples in a few jerks, then bounces off the desk as a ball.
             const way = i < 2 ? -1 : 1;
-            const pop = 1 + Math.max(0, 1 - done / 7) * 0.9;
-            const fly = Math.max(0, done - 5);
-            const jump = Math.abs(Math.sin(fly / 7)) * 14 * Math.exp(-fly / 40);
-            paperBall(p, px + way * fly * 5.4, py - jump, (way * fly) / 6, pop);
+            const stage = Math.floor(done / 4);
+            const jerk = Math.exp(-(done % 4) * 0.8);
+            if (stage < crumpled.length) {
+              crumpled[stage](
+                p,
+                px + Math.sin(done * 2.3) * 1.5,
+                py - stage * 2,
+                turn + way * stage * 0.12,
+                1 + jerk * 0.08,
+                1 - jerk * 0.1
+              );
+              return;
+            }
+            const fly = done - crumpled.length * 4;
+            const jump =
+              6 * Math.exp(-fly / 6) +
+              Math.abs(Math.sin(fly / 7)) * 14 * Math.exp(-fly / 40);
+            paperBall(p, px + way * fly * 5.4, py - jump, (way * fly) / 6, 1);
             return;
           }
           // The one he stands behind is up a bit.
@@ -410,10 +425,25 @@ export const judge: Rules = {
   },
 };
 
+/** The doors of the two scanners, over the belt. */
+const SCANNERS = [
+  [10, 1],
+  [148, -1],
+].map(([x, way]): Mouth => ({
+  x,
+  y: 121,
+  high: 41,
+  way: way as Mouth['way'],
+  colors: ['#1c4248', '#2f7f86', '#7ac0b8'],
+}));
 /* Shopify: a crane with a magnet that loads what was ordered. */
 export const claw: Rules = {
   title: 'Pick and pack',
-  how: ['Load what the driver wants.', '← → moves, space grabs and drops'],
+  wide: true,
+  how: [
+    'Load what the driver wants.',
+    'The arrows move the magnet, space turns it on or off',
+  ],
   goal: 6,
   lives: 3,
   start: (s) => {
@@ -431,10 +461,39 @@ export const claw: Rules = {
     for (let i = 0; i < 4; i++)
       belt.push({ x: 122 - i * 44, kind: s.pick(goodsKinds), bounce: 0 });
     /** The trolley, and the magnet on its cable; `on` is its current. */
-    const arm = { x: 90, vx: 0, y: HIGH, turn: 0, spin: 0, on: 0 };
-    let state: 'move' | 'down' | 'shut' | 'up' = 'move';
-    let wait = 0;
-    let got: { kind: Good; dx: number } | undefined;
+    const arm = { x: 90, vx: 0, y: 30, vy: 0, turn: 0, spin: 0, on: 0 };
+    let power = false;
+    /** What hangs on it, and how far that still is from its place there. */
+    let got: { kind: Good; dx: number; dy: number } | undefined;
+    /** How far down it can go: over the scanner, and into the truck. */
+    const deepest = (x: number) => {
+      const over = got ? 26 : 44;
+      if (x < 145) return LOW + (over - LOW) * clamp((x - 104) / 30, 0, 1);
+      return over + ((got ? 56 : 74) - over) * clamp((x - 178) / 20, 0, 1);
+    };
+    /** Takes what is right under it, on the belt or on its way down. */
+    const pull = () => {
+      const mx = arm.x - Math.sin(arm.turn) * 26;
+      const bottom = arm.y + HANG;
+      const near = (x: number, y: number) =>
+        Math.abs(x - mx) < 15 && y - bottom > -8 && y - bottom < 22;
+      const take = (kind: Good, x: number, y: number) => {
+        got = { kind, dx: x - mx, dy: y - bottom };
+        s.sound.dig();
+        s.thud(5);
+      };
+      if (loose && !loose.off && loose.vy >= 0 && near(loose.x, loose.y)) {
+        take(loose.kind, loose.x, loose.y);
+        loose = undefined;
+        return;
+      }
+      const under = belt.findIndex(
+        ({ x }) => x < END && x > 22 && near(x, BELT)
+      );
+      if (under < 0) return;
+      const [it] = belt.splice(under, 1);
+      take(it.kind, it.x, BELT);
+    };
     interface Loose {
       x: number;
       y: number;
@@ -446,18 +505,17 @@ export const claw: Rules = {
     /** Let go of: on its way into the truck, or back to the belt. */
     let loose: Loose | undefined;
     /** The truck: ticks since it came, since it was loaded, and its springs. */
-    const car = { came: 40, left: 0, paint: s.int(0, 3), press: 0, v: 0 };
+    const car = { came: 60, left: 0, paint: s.int(0, 3), press: 0, v: 0 };
     let load: Good | undefined;
     /** The wrong one is thrown out again. */
     let anger = 0;
-    let aim: number | undefined;
-    let seen: number | undefined;
+    let aim: { x: number; y: number } | undefined;
+    let seen = { x: -1, y: -1 };
     const speed = () => 0.6 + s.score * 0.06;
-    const FALL = 22;
     const COME = 44;
     const carX = () =>
       PACK +
-      (1 - ease(car.came / COME)) * 120 +
+      (1 - ease(car.came / COME)) * 230 +
       (car.left > 14 ? ((car.left - 14) / 6) ** 2 * 3.4 : 0);
     const ready = () => car.came >= COME && !car.left;
     const packed = (it: Loose) => {
@@ -543,98 +601,84 @@ export const claw: Rules = {
         }
         if (loose) land(loose);
 
-        // The trolley goes by keys, or to where the pointer moves.
+        // It goes by keys, or to where the pointer moves.
         const way = Number(held.has('right')) - Number(held.has('left'));
-        if (way) aim = undefined;
-        else if (mouse && mouse.x !== seen) aim = mouse.x;
-        seen = mouse?.x;
+        const down = Number(held.has('down')) - Number(held.has('up'));
+        if (way || down) aim = undefined;
+        else if (mouse && (mouse.x !== seen.x || mouse.y !== seen.y))
+          aim = { x: mouse.x, y: mouse.y - 14 };
+        if (mouse) seen = { x: mouse.x, y: mouse.y };
         const was = arm.vx;
-        let push = way * 0.24;
-        if (!way && aim !== undefined)
-          push = clamp((aim - arm.x) * 0.02 - arm.vx * 0.2, -0.24, 0.24);
-        if (state !== 'move') push = 0;
-        arm.vx = clamp(arm.vx + push, -2.7, 2.7);
-        if (!push || state !== 'move') arm.vx *= state === 'move' ? 0.84 : 0.6;
-        const x = clamp(arm.x + arm.vx, 16, PACK + 6);
+        const to = (at: number, v: number, far: number) =>
+          clamp((far - at) * 0.02 - v * 0.2, -0.24, 0.24);
+        const push = aim ? to(arm.x, arm.vx, aim.x) : way * 0.24;
+        const reel = aim ? to(arm.y, arm.vy, aim.y) : down * 0.22;
+        arm.vx = clamp(arm.vx + push, -2.7, 2.7) * (push ? 1 : 0.84);
+        arm.vy = clamp(arm.vy + reel, -2.4, 2.4) * (reel ? 1 : 0.8);
+        const x = clamp(arm.x + arm.vx, 30, PACK + 6);
         if (x !== arm.x + arm.vx) arm.vx = 0;
         arm.x = x;
+        // Lifted over whatever is in its way.
+        const y = clamp(arm.y + arm.vy, HIGH, deepest(x));
+        if (y !== arm.y + arm.vy) arm.vy = 0;
+        arm.y += clamp(y - arm.y, -5, 3);
         // It hangs, so it swings: against every push, and longer when low.
-        arm.spin += (arm.vx - was) * 0.034 - arm.turn * 0.022;
-        arm.spin *= state === 'move' ? 0.95 : 0.86;
+        arm.spin += (arm.vx - was) * 0.02 - arm.turn * 0.022;
+        arm.spin *= 0.95;
         arm.turn = clamp(arm.turn + arm.spin, -0.32, 0.32);
 
-        const go = hit.has('go') || hit.has('down') || click;
-        if (state === 'move' && go) {
-          if (got) {
-            // Lets go of it, right where it hangs.
+        if (hit.has('go') || click) {
+          power = !power;
+          s.sound.press();
+          if (!power && got) {
+            // Lets go of it, right where it hangs and as fast as it is.
             loose = {
               x: arm.x - Math.sin(arm.turn) * 26 + got.dx,
-              y: arm.y + HANG,
-              vx: arm.vx * 0.5,
-              vy: 0,
+              y: arm.y + HANG + got.dy,
+              vx: arm.vx * 0.6,
+              vy: Math.max(0, arm.vy * 0.6),
               kind: got.kind,
               off: 0,
             };
             got = undefined;
-            wait = 14;
             s.sound.clink();
-          } else if (!wait && !loose) {
-            state = 'down';
-            wait = 0;
-            s.sound.swing();
-          }
-        } else if (state === 'down') {
-          wait++;
-          arm.y = HIGH + (wait / FALL) ** 2 * (LOW - HIGH);
-          if (wait >= FALL) {
-            state = 'shut';
-            wait = 0;
-            const under = belt.findIndex((it) => Math.abs(it.x - arm.x) < 16);
-            if (under >= 0 && arm.x < END) {
-              const [it] = belt.splice(under, 1);
-              got = { kind: it.kind, dx: it.x - arm.x };
-              s.sound.dig();
-              s.thud(5);
-            }
-          }
-        } else if (state === 'shut') {
-          arm.y = LOW + Math.sin((wait / 9) * Math.PI) * (got ? -2 : 2);
-          if (++wait > 9) {
-            state = 'up';
-            wait = 0;
-            if (!got) s.pop(arm.x, 66, 'missed', CREAM);
-          }
-        } else if (state === 'up') {
-          wait++;
-          arm.y = LOW - ease(wait / 22) * (LOW - HIGH);
-          if (wait >= 22) {
-            state = 'move';
-            wait = 0;
           }
         }
-        if (state === 'move' && wait) wait--;
-        const on = got || state === 'down' || state === 'shut' ? 1 : 0;
-        arm.on += (on - arm.on) * 0.3;
-        if (got) got.dx *= 0.8;
+        if (power && !got) pull();
+        arm.on += (Number(power) - arm.on) * 0.3;
+        if (got) {
+          got.dx *= 0.8;
+          got.dy *= 0.72;
+        }
       },
       bot() {
-        if (state !== 'move' || wait || loose) return [];
-        const to = (x: number): Key[] =>
-          arm.x < x - 2 ? ['right'] : arm.x > x + 2 ? ['left'] : [];
+        const keys: Key[] = [];
+        const go = (x: number, y: number, near = 2) => {
+          if (Math.abs(arm.x - x) > near)
+            keys.push(arm.x < x ? 'right' : 'left');
+          if (Math.abs(arm.y - y) > 3) keys.push(arm.y < y ? 'down' : 'up');
+        };
+        const flip = s.t % 2 ? (['go'] as const) : [];
         const still = Math.abs(arm.vx) < 0.4;
         if (got) {
-          if (got.kind === want)
-            return arm.x < PACK - 5 ? ['right'] : ready() ? ['go'] : [];
-          return arm.x > 130 ? ['left'] : still ? ['go'] : [];
+          const right = got.kind === want;
+          go(right ? PACK - 2 : 70, right ? 40 : 60, 4);
+          const there = right
+            ? Math.abs(arm.x - PACK) < 8 && ready()
+            : arm.x < 110;
+          return there && still ? [...flip] : keys;
         }
-        // Where the next good one will be once the magnet is down.
-        const spot = belt
-          .filter(({ kind }) => kind === want)
-          .map(({ x }) => x + speed() * FALL)
-          .filter((x) => x > 22 && x < END - 8)
-          .toSorted((a, b) => Math.abs(a - arm.x) - Math.abs(b - arm.x))[0];
-        if (spot === undefined) return to(70);
-        return Math.abs(spot - arm.x) < 7 && still ? ['go'] : to(spot + 4);
+        const next = belt
+          .filter(({ kind, x }) => kind === want && x > 26 && x < END - 30)
+          .toSorted((a, b) => Math.abs(a.x - arm.x) - Math.abs(b.x - arm.x))[0];
+        if (!next || loose) {
+          go(70, 44, 4);
+          return power ? [...flip] : keys;
+        }
+        const close = Math.abs(next.x - arm.x) < 9;
+        if (close && arm.y > 60 && !power) return [...flip];
+        go(next.x + 6, close ? LOW : 46);
+        return keys;
       },
       hero: () => ({ x: arm.x - 1, y: -5, flip: arm.vx < -0.3 }),
       front: (p) => craneFront(p, arm.x, 3),
@@ -648,15 +692,29 @@ export const claw: Rules = {
           beltWheel(p, x, BELT + 7, ran / 4.5);
         for (let i = 0; i < 12; i++)
           p.rect(-24 + ((ran + i * 16) % 184), BELT + 1, 7, 1, '#6f6884');
-        for (const { x, kind, bounce } of belt)
-          crates[kind](
-            p,
-            x,
-            BELT - Math.abs(Math.sin((bounce / 9) * 6.28)) * bounce * 0.7,
-            0,
-            1 + (bounce > 6 ? 0.08 : 0),
-            1 - (bounce > 6 ? 0.1 : 0)
-          );
+        const mouths = SCANNERS.map((mouth) => ({
+          mouth,
+          lean: pushed(
+            mouth,
+            belt.map(({ x }) => [x - 15, x + 15])
+          ),
+        }));
+        for (const { mouth, lean } of mouths)
+          drawMouth(p, mouth, lean, s.t / 60);
+        // Only between the two scanners: they come out of one and stay in the other.
+        inside(p, -6, 0, 170, PH, () => {
+          for (const { x, kind, bounce } of belt)
+            crates[kind](
+              p,
+              x,
+              BELT - Math.abs(Math.sin((bounce / 9) * 6.28)) * bounce * 0.7,
+              0,
+              1 + (bounce > 6 ? 0.08 : 0),
+              1 - (bounce > 6 ? 0.1 : 0)
+            );
+        });
+        for (const { mouth, lean } of mouths)
+          drawStrips(p, mouth, lean, s.t / 60);
         tunnel(p, 164, PH);
         tunnel(p, -6, PH);
 
@@ -665,10 +723,14 @@ export const claw: Rules = {
         const rumble = car.left > 14 || car.came < COME ? s.t % 4 < 2 : false;
         const fallsIn =
           loose && !loose.off && Math.abs(loose.x - PACK) < 20 && ready();
+        // Out of the dark, if there is no rock to come from.
+        p.g.save();
+        p.g.globalAlpha = clamp((400 - cx) / 50, 0, 1);
         truck(p, cx, PH, car.paint, car.press - (rumble ? 1 : 0), () => {
           if (load) crates[load](p, cx, BED);
           if (fallsIn && loose) crates[loose.kind](p, loose.x, loose.y);
         });
+        p.g.restore();
         if (rumble)
           for (let i = 0; i < 4; i++) {
             const u = ((s.t + i * 5) % 20) / 20;
@@ -720,8 +782,21 @@ export const claw: Rules = {
           arm.on,
           s.t / 60,
           arm.turn,
-          it && (() => crates[it.kind](p, it.dx, HANG))
+          it && (() => crates[it.kind](p, it.dx, HANG + it.dy))
         );
+        // Its pull, for as long as nothing hangs on it.
+        if (arm.on > 0.3 && !it)
+          for (let i = 0; i < 3; i++) {
+            const u = (s.t / 34 + i / 3) % 1;
+            const wide = 5 + (1 - u) * 5;
+            const py = gy + 14 + (1 - u) * 17;
+            p.g.save();
+            p.g.globalAlpha = Math.sin(u * Math.PI) * 0.8;
+            p.rect(gx - wide + 2, py + 1, wide * 2 - 4, 1, '#7ad3e8');
+            for (const side of [-1, 1])
+              p.rect(gx + side * wide - 1, py, 2, 1, '#d8f6ff');
+            p.g.restore();
+          }
         if (loose && !fallsIn) {
           const it2 = loose;
           p.at(it2.x, it2.y - 13, () => {
@@ -829,9 +904,12 @@ export const pipes: Rules = {
       cell.turns++;
       cell.spin = 1;
       s.sound.clink();
-      for (const it of mail)
-        if (!it.lost && it.i === at[1] * C + at[0] && it.u > 0.1 && it.u < 0.9)
-          Object.assign(it, { lost: 1, vx: s.random() - 0.5, vy: -1.8 });
+      mail = mail.filter((it) => {
+        if (it.i !== at[1] * C + at[0] || it.u <= 0.1 || it.u >= 0.9)
+          return true;
+        lose(it, s.random() - 0.5, -1.8);
+        return false;
+      });
       flow();
     };
     let wait = 0;
@@ -844,12 +922,19 @@ export const pipes: Rules = {
       u: number;
       x: number;
       y: number;
-      vx: number;
-      vy: number;
-      /** Ticks since it fell out of an open end. */
-      lost: number;
     }
     let mail: Mail[] = [];
+    /** Those that fell out of an open end, and when. */
+    let loose: (Loose & { at: number })[] = [];
+    let last = 0;
+    /** Goes on as before when the game is won and slows down. */
+    const clock = () => (s.won ? last + s.won : (last = s.t));
+    const LIE = 760;
+    const lose = ({ x, y }: Mail, vx: number, vy: number) => {
+      loose = loose.filter((it) => clock() - it.at < LIE);
+      loose.push({ x, y, vx, vy, n: s.int(0, 999), at: clock() });
+      return false;
+    };
     /** Ticks since each box got one, and since each was connected. */
     const fed = [99, 99, 99];
     const joined = [0, 0, 0];
@@ -862,23 +947,12 @@ export const pipes: Rules = {
         u: 0,
         x: ox - 2,
         y: oy + (from + 0.5) * size,
-        vx: 0,
-        vy: 0,
-        lost: 0,
       });
     };
     const travel = (it: Mail) => {
-      if (it.lost) {
-        it.lost++;
-        it.vy += 0.16;
-        it.x += it.vx;
-        it.y += it.vy;
-        return it.lost < 60;
-      }
       const drop = () => {
         const [dx, dy] = SIDES[it.way];
-        Object.assign(it, { lost: 1, vx: dx * 1.2, vy: dy * 1.2 - 0.8 });
-        return true;
+        return lose(it, dx * 1.6, dy * 1.2 - 0.8);
       };
       const [cx, cy] = [it.i % C, Math.floor(it.i / C)];
       const was = it.u;
@@ -967,6 +1041,17 @@ export const pipes: Rules = {
         if (y !== at[1]) return [y > at[1] ? 'down' : 'up'];
         return ['go'];
       },
+      front(p) {
+        const now = clock();
+        for (const it of loose) {
+          const left = (LIE - now + it.at) / 40;
+          if (left <= 0) continue;
+          p.g.save();
+          p.g.globalAlpha = Math.min(1, left);
+          drawLetter(p, it, now - it.at);
+          p.g.restore();
+        }
+      },
       draw(p) {
         pipeWall(p, ox + (C * size) / 2, -2);
         cells.forEach((cell, i) => {
@@ -990,11 +1075,8 @@ export const pipes: Rules = {
             p.g.restore();
           }
         });
-        for (const it of mail) {
-          const u = it.lost / 60;
-          if (it.lost) letter(p, it.x, it.y, it.lost / 5, 1 - u * 0.4);
-          else letter(p, it.x, it.y, Math.sin(s.t / 5) * 0.12, 0.85);
-        }
+        for (const it of mail)
+          letter(p, it.x, it.y, Math.sin(s.t / 5) * 0.12, 0.85);
         // Around the tile, which is a pixel smaller than its place.
         const beat = Math.sin(s.t / 9) > 0 ? 1 : 0;
         const [cx, cy] = [ox + mark[0] * size, oy + mark[1] * size];
@@ -1074,6 +1156,7 @@ const face = (
 /* Ciena: build logs, as logs. One that broke the build must not get by. */
 export const logs: Rules = {
   title: 'Who broke the build?',
+  lift: true,
   how: ['Saw up what broke the build.', '↑ ↓ picks a log, space saws'],
   goal: 10,
   lives: 3,
@@ -1157,6 +1240,8 @@ export const logs: Rules = {
       return true;
     };
     let wants = false;
+    /** Where the lift is: on the floor until he has got on. */
+    const level = () => PH - 12 + (lift + 12 - PH) * s.up;
     return {
       mark: () => ({ x: X, y: 60 }),
       step({ hit, click, mouse }) {
@@ -1214,7 +1299,7 @@ export const logs: Rules = {
       },
       hero: () => ({
         x: 2,
-        y: lift + 12,
+        y: level() + 12,
         pose: shot < 8 ? 'dash' : 'stand',
       }),
       draw(p) {
@@ -1297,16 +1382,17 @@ export const logs: Rules = {
               `rgba(70,60,84,${u * 0.8})`
             );
           }
-        sawLift(p, 4, lift + 12);
+        const high = level();
+        sawLift(p, 4, high + 12);
         // The saw goes off along the log; the next one is put on.
         const spin = s.t * 0.5;
-        if (shot < 16) sawBlade(p, SAW + (shot / CUT) * 204, lift, spin * 2.2);
+        if (shot < 16) sawBlade(p, SAW + (shot / CUT) * 204, high, spin * 2.2);
         const grow = ease((shot - 9) / 10);
         if (shot > 9)
           sawBlade(
             p,
             SAW - 14 + grow * 12,
-            lift,
+            high,
             spin * 0.4,
             0.4 + grow * 0.45
           );
@@ -1900,7 +1986,7 @@ export const week: Rules = {
 /* Bronify: free throws. */
 export const hoops: Rules = {
   title: 'Crunch time',
-  how: ['↑ ↓ or the pointer aims.', 'Hold for power, let go to shoot.'],
+  how: ['The arrows or the pointer aim.', 'Hold for power, let go to shoot.'],
   goal: 6,
   lives: 4,
   start: (s) => {
@@ -1923,6 +2009,8 @@ export const hoops: Rules = {
       spin: number;
       /** Through the ring, and whether it has counted yet. */
       in: boolean;
+      /** Has been higher than the ring. */
+      over: boolean;
       done: boolean;
       /** Touched the ring or the board on its way. */
       hit: boolean;
@@ -2032,6 +2120,9 @@ export const hoops: Rules = {
       ball.t++;
       ball.vy += G;
       const above = ball.y < hoop.y;
+      if (ball.y < hoop.y - R - 3) ball.over = true;
+      // Beside it, it falls in front of it.
+      else if (!above && !ball.in) ball.over = false;
       ball.x += ball.vx;
       ball.y += ball.vy;
       if (!ball.in && !ball.done) {
@@ -2052,11 +2143,11 @@ export const hoops: Rules = {
             ball.hit = true;
             shake = 12;
             spark(board, ball.y);
-            s.sound.bounce();
+            s.sound.ball();
           }
         } else if (knock(ball, board + 2, hoop.y - 32) > 0.15) {
           shake = 8;
-          s.sound.bounce();
+          s.sound.ball();
         }
         if (
           above &&
@@ -2070,6 +2161,10 @@ export const hoops: Rules = {
       }
       if (ball.in && ball.y < hoop.y + 24) {
         // The net slows it down and keeps it in the middle.
+        // The further down, the narrower it is.
+        const room = 6 - clamp((ball.y - hoop.y) / 24, 0, 1) * 3;
+        const off = ball.x - hoop.x;
+        ball.x += (clamp(off, -room, room) - off) * 0.55;
         ball.vx += (hoop.x - ball.x) * 0.06;
         ball.vx *= 0.8;
         ball.vy = Math.min(ball.vy, 1.7);
@@ -2080,7 +2175,7 @@ export const hoops: Rules = {
         ball.vy *= -0.55;
         ball.vx *= 0.8;
         ball.spin = ball.vx / R;
-        if (ball.vy < -0.4) s.sound.bounce();
+        if (ball.vy < -0.4) s.sound.ball();
       }
       const out = ball.x > PW + 30 || ball.x < -30;
       if (ball.done || !(out || (ball.t > 20 && ball.y >= 134))) return;
@@ -2118,8 +2213,11 @@ export const hoops: Rules = {
         back++;
         aimed++;
         const was = angle;
-        if (held.has('up')) angle += 0.014;
-        if (held.has('down')) angle -= 0.014;
+        // Left and right move where it goes, so right is flatter.
+        const steeper =
+          Number(held.has('up') || held.has('left')) -
+          Number(held.has('down') || held.has('right'));
+        angle += steeper * 0.014;
         if (mouse && Math.hypot(mouse.x - pointed.x, mouse.y - pointed.y) > 1) {
           pointed = { x: mouse.x, y: mouse.y };
           angle = Math.atan2(from.y - mouse.y, mouse.x - from.x);
@@ -2165,6 +2263,7 @@ export const hoops: Rules = {
             vy: -v * Math.sin(angle) - G / 2,
             spin: 0.14,
             in: false,
+            over: false,
             done: false,
             hit: false,
             t: 0,
@@ -2172,7 +2271,7 @@ export const hoops: Rules = {
           fresh = false;
           s.sound.swing();
         }
-        if (dribble > 0.9 && s.t % 28 === 13) s.sound.bounce();
+        if (dribble > 0.9 && s.t % 28 === 13) s.sound.ball();
         if (power > 2) power = 0.01;
       },
       bot: () => (!live() && fresh && power < need() - 0.004 ? ['go'] : []),
@@ -2282,12 +2381,14 @@ export const hoops: Rules = {
           basketball(p, bx, by + flat * 5, spin * t, 1 + flat, 1 - flat);
           g.restore();
         };
-        for (const ball of balls) if (!ball.in) drawBall(ball);
+        // The back of the net is behind every ball, its front only before those
+        // that come from above.
         ring(false);
         threads(true);
-        for (const ball of balls) if (ball.in) drawBall(ball);
+        for (const ball of balls) if (ball.over) drawBall(ball);
         threads(false);
         ring(true);
+        for (const ball of balls) if (!ball.over) drawBall(ball);
         if (!live()) {
           const drop = Math.abs(Math.cos(((s.t % 28) / 28) * Math.PI)) - 1;
           const low = drop * -11 * dribble;
@@ -2350,7 +2451,7 @@ export const dead: Rules = {
     const [DOWN, UP] = [20, 46];
     let mice: Mouse[] = [];
     let same = 0;
-    const owl = { x: 90, y: HIGH, vx: 0, turn: 0, flap: 0 };
+    const owl = { x: 90, y: HIGH, vx: 0, flap: 0 };
     let dive = 0;
     let gulp = 99;
     let feathers = 99;
@@ -2358,8 +2459,51 @@ export const dead: Rules = {
     let seen: number | undefined;
     let wants = 0;
     let way = 1;
-    /** The same, but it takes a moment to turn around. */
-    let side = 1;
+    /** How it holds itself; everything in it takes a moment. */
+    const look: OwlPose = {
+      side: 1,
+      pitch: -0.15,
+      roll: 0,
+      beat: 0,
+      power: 0.6,
+      fold: 0,
+      reach: 0,
+      grip: 0,
+      nod: 0.3,
+      open: 1,
+      full: 0,
+    };
+    const poise = () => {
+      const eats = mice.some((m) => m.held > 10);
+      const fast = Math.abs(owl.vx);
+      const want = {
+        pitch: -0.15 + fast * 0.08,
+        power: 0.55 + fast * 0.06,
+        fold: 0,
+        reach: 0,
+        grip: 0,
+        nod: 0.3,
+      };
+      // Rears up, drops with its wings folded, brakes, and climbs again.
+      if (dive && dive < 6)
+        Object.assign(want, { pitch: -0.6, power: 1.1, nod: 0.5 });
+      else if (dive && dive < DOWN - 5)
+        Object.assign(want, { pitch: 1, power: 0.1, fold: 1, nod: -0.1 });
+      else if (dive && dive < DOWN + 7)
+        Object.assign(want, { pitch: -0.8, power: 0.9, reach: 1, nod: 0.6 });
+      else if (dive)
+        Object.assign(want, { pitch: -0.5, power: 1, reach: 0.45, nod: 0.3 });
+      if (mice.some((m) => m.held)) want.grip = 1;
+      if (eats) want.nod = 0.75;
+      for (const key of Object.keys(want) as (keyof typeof want)[])
+        look[key] += (want[key] - look[key]) * 0.3;
+      look.side += (way - look.side) * 0.16;
+      look.roll += (clamp(owl.vx * 0.07, -0.2, 0.2) - look.roll) * 0.2;
+      look.beat = owl.flap;
+      look.full = gulp < 24 ? Math.sin((gulp / 24) * Math.PI) : 0;
+      const shut = gulp < 26 || (!dive && s.t % 140 < 6);
+      look.open += (Number(!shut) - look.open) * 0.5;
+    };
     const speed = () => 0.8 + s.score * 0.05;
     const running = (m: Mouse) => !m.held && !m.free;
     const add = () => {
@@ -2455,8 +2599,6 @@ export const dead: Rules = {
         owl.vx = clamp((owl.vx + push) * (push ? 0.97 : 0.9), -2.8, 2.8);
         owl.x = clamp(owl.x + owl.vx, 8, 232);
         if (Math.abs(owl.vx) > 0.5) way = Math.sign(owl.vx);
-        side += (way - side) * 0.22;
-        owl.turn += (owl.vx * 0.05 - owl.turn) * 0.2;
         if (hit.has('go') || hit.has('down')) wants = 12;
         else if (click) wants = 60;
         else if (wants) wants--;
@@ -2482,7 +2624,8 @@ export const dead: Rules = {
           }
         }
         // Beats its wings harder on the way up, and folds them going down.
-        owl.flap += dive > DOWN ? 0.55 : 0.16 + Math.abs(owl.vx) * 0.05;
+        owl.flap += dive > DOWN ? 0.42 : 0.15 + Math.abs(owl.vx) * 0.05;
+        poise();
       },
       bot() {
         if (dive) return [];
@@ -2493,12 +2636,17 @@ export const dead: Rules = {
         if (Math.abs(off) < 7) return ['go'];
         return [off > 0 ? 'right' : 'left'];
       },
-      hero: () => ({
-        x: owl.x - side * 5,
-        y: owl.y - 7 + (dive > DOWN && dive < DOWN + 8 ? 2 : 0),
-        flip: way < 0,
-        pose: dive && dive < DOWN ? 'crouch' : 'stand',
-      }),
+      hero: () => {
+        const { seat } = owlSpots(look);
+        return {
+          x: owl.x + seat.x,
+          y: owl.y + seat.y + 7 + Math.cos(look.beat) * look.power * 0.8,
+          flip: look.side < 0,
+          pose: 'ride',
+          spin: clamp((look.pitch + 0.15) * 0.62, -0.4, 0.6),
+        };
+      },
+      front: (p) => drawNearWing(p, owl.x, owl.y, look),
       draw(p) {
         stump(p, HOME + 8, PH);
         p.g.save();
@@ -2551,50 +2699,20 @@ export const dead: Rules = {
 
         const { x, y } = owl;
         const load = mice.find((m) => m.held);
-        const beat = Math.sin(owl.flap);
-        const fold = dive > 5 && dive < DOWN ? 1 : 0;
-        const wing = (behind: boolean) => {
-          const a = fold ? 0.75 : -0.25 + beat * 0.75;
-          p.g.save();
-          p.g.translate(p.snap(x - side * (behind ? -1 : 5)), p.snap(y - 1));
-          p.g.scale(-side * (behind ? 0.85 : 1), 1);
-          owlWing(p, 0, 0, a, 1, fold ? 0.8 : 0.75 + Math.abs(beat) * 0.35);
-          p.g.restore();
-        };
-        const stretch =
-          dive > 5 && dive < DOWN
-            ? 0.12
-            : dive >= DOWN && dive < DOWN + 8
-              ? -0.2 * (1 - (dive - DOWN) / 8)
-              : 0;
-        const full = gulp < 16 ? Math.sin((gulp / 16) * Math.PI) * 0.16 : 0;
-        wing(true);
         if (load) {
           // From its claws up to its beak.
+          const { claws, beak } = owlSpots(look);
           const up = ease((load.held - 12) / 12);
           p.g.save();
-          p.g.translate(p.snap(x + way * 8 * up), p.snap(y + 40 - up * 38));
+          p.g.translate(
+            p.snap(x + claws.x + (beak.x - claws.x) * up),
+            p.snap(y + claws.y + 15 + (beak.y - claws.y - 11) * up)
+          );
           p.g.scale(1 - up * 0.8, 1 - up * 0.8);
           signed(load, 0, 0);
           p.g.restore();
         }
-        p.g.save();
-        p.g.translate(p.snap(x), p.snap(y));
-        p.g.scale(side, 1);
-        p.g.rotate(Math.abs(owl.turn) * 0.5 + (fold ? 0.35 : 0));
-        owlBody(p, 0, 0, 0, 1 - stretch + full, 1 + stretch + full);
-        // Eyes on what runs below.
-        const wide = fold || gulp < 30 ? 0 : 1;
-        const shut = gulp < 30 || (!fold && s.t % 140 < 6);
-        for (const ex of [6.5, 15.5]) {
-          if (shut) p.rect(ex - 3, -8, 6, 2, '#8e5424');
-          else {
-            p.disc(ex, -7 + wide, 2.6, K);
-            p.rect(ex - 1.5, -9 + wide, 1, 1, '#ffffff');
-          }
-        }
-        p.g.restore();
-        wing(false);
+        drawOwl(p, x, y, look);
         // Feathers and dust where it was down.
         if (feathers < 34)
           for (let i = 0; i < 10; i++) {
@@ -2693,7 +2811,7 @@ export const sorter: Rules = {
         else if (mouse && (click || (seen !== undefined && mouse.x !== seen)))
           to = clamp(Math.floor(mouse.x / 80), 0, 2);
         seen = mouse?.x;
-        if (to !== was) s.sound.clink();
+        if (to !== was) s.sound.press();
         // It swings over with a spring, a bit too far.
         spin = (spin + ((1 - to) * 0.98 - turn) * 0.2) * 0.72;
         turn += spin;
@@ -3235,7 +3353,7 @@ export const plate: Rules = {
         const way = Number(hit.has('right')) - Number(hit.has('left'));
         if (way) {
           at += way;
-          s.sound.clink();
+          s.sound.press();
         }
         if (phase !== 'make') {
           wants = false;

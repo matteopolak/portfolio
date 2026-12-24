@@ -5,7 +5,8 @@
  */
 import { dots } from '../engine/mould.ts';
 import { art, K } from '../engine/parts.ts';
-import { hash, type Pen } from '../engine/pix.ts';
+import { hash, noise, type Pen } from '../engine/pix.ts';
+import { basketBall } from './basketball.ts';
 
 type Ramp = readonly string[];
 const WOOD: Ramp = [
@@ -313,6 +314,48 @@ export const sheet = art(52, 32, 26, 16, (p) => {
   // A dog-ear.
   for (let i = 0; i < 6; i++) p.rect(45 - i, 1 + i, 1 + i, 1, '#e4d0b0');
 });
+/** On its way to a ball: folds that go deeper, and edges that curl in. */
+export const crumpled = [
+  [22, 13, 0.16, 5],
+  [17, 11.5, 0.24, 8],
+  [12, 9.5, 0.2, 9],
+].map(([rx, ry, rough, folds], n) =>
+  art(54, 34, 27, 17, (p) => {
+    /** How far out a point is: 1 at the edge, which has corners. */
+    const out = (x: number, y: number) => {
+      const [u, v] = [(x - 27) / rx, (y - 17) / ry];
+      const a = Math.atan2(v, u);
+      const box = Math.max(Math.abs(u), Math.abs(v));
+      const far = box * (0.8 - n * 0.2) + Math.hypot(u, v) * (0.2 + n * 0.2);
+      return (
+        far + Math.sin(a * 5 + n * 2) * rough * 0.4 + noise(a * 3, n) * rough
+      );
+    };
+    /** Every fold is a plane with a light of its own. */
+    const plane = (x: number, y: number) => {
+      let [best, light] = [99, 0];
+      for (let i = 0; i < folds; i++) {
+        const d = Math.hypot(
+          x - 27 - (hash(i, n, 1) - 0.5) * rx * 2,
+          (y - 17 - (hash(i, n, 2) - 0.5) * ry * 2) * 1.3
+        );
+        if (d < best) [best, light] = [d, i];
+      }
+      return light;
+    };
+    for (let y = 0; y < 34; y++)
+      for (let x = 0; x < 54; x++) {
+        const far = out(x + 0.5, y + 0.5);
+        if (far > 1.08) continue;
+        const i = plane(x, y);
+        const crease = plane(x + 1, y) !== i || plane(x, y + 1) !== i;
+        const c = ['#ffffff', '#fff4dc', '#ecd8b8', '#d8c4a4'][
+          Math.floor(hash(i, n, 3) * 3.99)
+        ];
+        p.rect(x, y, 1, 1, far > 0.94 ? K : crease ? '#b8a080' : c);
+      }
+  })
+);
 /** The same, for one that was no good. */
 export const paperBall = art(17, 16, 8.5, 8, (p) => {
   lump(p, 8.5, 8, 7, 6.5, CLOTH);
@@ -507,25 +550,36 @@ export function truck(
   truckFronts[paint % truckFronts.length](p, x, y - 3 + press);
   for (const dx of [-11, 45]) tyre(p, x + dx, y - 9, x / 9);
 }
-/** A tunnel at the end of a belt, with rubber strips in it. */
-export const tunnel = art(34, 78, 17, 77, (p) => {
-  block(p, 1, 1, 32, 76, ramp('#3f8a86'), { r: 6, soft: 4 });
-  block(p, 5, 6, 24, 9, GOLD, { r: 2 });
-  for (let i = 0; i < 4; i++)
-    for (let k = 0; k < 6; k++) p.rect(7 + i * 6 - k + 4, 8 + k, 3, 1, K);
-  for (let i = 0; i < 5; i++) {
-    p.rect(5, 52 + i * 4, 24, 2, '#1c4248');
-    p.rect(5, 54 + i * 4, 24, 1, '#7ac0b8');
-  }
-  for (const [x, y] of [
-    [6, 21],
-    [27, 21],
-    [6, 45],
-    [27, 45],
+/** The front of a scanner that a belt goes through from the side. */
+export const tunnel = art(38, 70, 19, 69, (p) => {
+  block(p, 3, 6, 32, 58, ramp('#3f8a86'), { r: 3, soft: 4 });
+  // A roof that stands out, with a lamp on it.
+  block(p, 14, 0, 10, 6, RED, { r: 3 });
+  block(p, 0, 4, 38, 8, GOLD, { r: 3, soft: 2 });
+  // What it reads: a label, under a red beam.
+  block(p, 7, 17, 24, 22, DARK, { r: 3 });
+  p.rect(10, 20, 18, 16, '#12262c');
+  p.rect(12, 22, 14, 12, '#fff4dc');
+  for (const [x, w] of [
+    [13, 1],
+    [15, 2],
+    [18, 1],
+    [20, 1],
+    [22, 2],
   ])
-    rivet(p, x, y);
-  lump(p, 17, 32, 7, 7, DARK);
-  lump(p, 17, 32, 5, 5, GREEN);
+    p.rect(x, 23, w, 10, K);
+  p.rect(9, 28, 20, 1, '#ff5a4a');
+  p.rect(9, 29, 20, 1, '#ff9a8a');
+  for (let i = 0; i < 3; i++) {
+    p.rect(9, 45 + i * 4, 20, 2, '#1c4248');
+    p.rect(9, 47 + i * 4, 20, 1, '#7ac0b8');
+  }
+  for (const x of [5, 30]) for (const y of [15, 42]) rivet(p, x, y);
+  // Tape along its foot.
+  block(p, 1, 59, 36, 11, IRON, { r: 2 });
+  for (let x = 3; x < 35; x++)
+    for (let y = 62; y < 67; y++)
+      p.rect(x, y, 1, 1, (x + y) % 8 < 4 ? '#ffc93d' : '#2a2434');
 });
 /** One piece of a belt on rollers, 24 wide, that can be put in a row. */
 export const beltPart = art(24, 16, 0, 0, (p) => {
@@ -989,20 +1043,7 @@ export const bookBox = art(46, 26, 23, 25, (p) => {
 });
 
 /* Crunch time */
-const LEATHER = ramp('#e87a2c');
-export const basketball = art(14, 14, 7, 7, (p) => {
-  lump(p, 7, 7, 6, 6, LEATHER);
-  const c = '#6e2c1c';
-  for (let i = 0; i < 14; i++) {
-    const inside = (x: number, y: number) =>
-      (x - 6.5) ** 2 + (y - 6.5) ** 2 < 31 && p.rect(x, y, 1, 1, c);
-    inside(i, 7);
-    inside(7, i);
-    inside(Math.round(3.4 - Math.sin((i / 13) * 3.14) * -1.4), i);
-    inside(Math.round(10.6 - Math.sin((i / 13) * 3.14) * 1.4), i);
-  }
-  p.rect(4, 3, 2, 1, '#ffffff');
-});
+export const basketball = basketBall(6);
 /** The stand of a hoop on wheels: its foot, and one piece of its pole. */
 export const hoopFoot = art(46, 40, 20, 39, (p) => {
   block(p, 4, 27, 40, 9, IRON, { r: 3, soft: 3 });
@@ -1082,44 +1123,6 @@ export const powerTube = art(22, 100, 11, 99, (p) => {
 });
 
 /* Dead code */
-const PLUME = ramp('#c87838');
-const DOWN = ramp('#f0cc98');
-/** An owl, big enough to ride on; its wings are apart. */
-export const owlBody = art(46, 42, 23, 22, (p) => {
-  // A tail, a round belly with a bib of feathers, and a head turned to us.
-  limb(p, [12, 26, 6], [3, 32, 3], PLUME);
-  lump(p, 20, 24, 15, 11, PLUME);
-  lump(p, 24, 27, 9, 7, DOWN, null);
-  for (const [x, y] of [
-    [19, 25],
-    [24, 24],
-    [29, 25],
-    [21, 28],
-    [26, 28],
-    [24, 31],
-  ])
-    p.rect(x, y, 3, 1, PLUME[3]);
-  for (const x of [28, 40])
-    limb(p, [x, 9, 4], [x + (x < 34 ? -3 : 3), 1, 1], PLUME);
-  lump(p, 34, 14, 11, 10, PLUME);
-  for (const x of [29.5, 38.5]) {
-    lump(p, x, 14, 5.6, 5.8, DOWN);
-    p.disc(x, 14, 4, '#ffd75c');
-  }
-  limb(p, [34, 17, 2.4], [34, 21, 1], GOLD);
-  for (const x of [18, 25]) {
-    limb(p, [x, 34, 1.6], [x + 1, 38, 1.6], GOLD);
-    p.rect(x - 1, 38, 6, 2, K);
-    p.rect(x, 38, 4, 1, GOLD[1]);
-  }
-});
-export const owlWing = art(40, 26, 6, 6, (p) => {
-  // Long feathers under short ones.
-  for (let i = 0; i < 5; i++)
-    limb(p, [9 + i * 4, 7, 3.4], [16 + i * 5, 21 - i * 2.4, 2.4], PLUME);
-  limb(p, [6, 6, 5], [26, 6, 3.6], PLUME);
-  for (let i = 0; i < 4; i++) p.rect(8 + i * 5, 7, 3, 1, PLUME[0]);
-});
 /** Whoever carries a line of code about: a mouse, running to the left. */
 export const miceArt = ['#8f8aa6', '#a87a68', '#c8b8a0'].map((c) =>
   art(30, 22, 17, 21, (p) => {

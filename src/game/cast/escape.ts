@@ -5,7 +5,7 @@
  * details are. Afterwards the cave is put back tile by tile.
  */
 import type { Brand } from '../art/buttons.ts';
-import type { Sound } from '../engine/audio.ts';
+import type { Matter, Sound } from '../engine/audio.ts';
 import { at, isSolid, MAP_H, MAP_W, SKY, Tile } from '../world/generate.ts';
 import type { Doll, Pose } from '../art/hero.ts';
 import type { Light } from '../engine/light.ts';
@@ -115,36 +115,77 @@ export const backDoor = art(46, 60, 23, 59, (p) => {
 
 /* --- Small things ----------------------------------------------------- */
 
-const canopy = art(64, 34, 32, 33, (p) => {
-  for (let y = 0; y < 26; y++) {
-    const half = Math.round(31 * Math.sqrt(1 - ((26 - y) / 27) ** 2));
-    const low = y > 21;
-    for (let x = -half; x < half; x++) {
-      const u =
-        Math.asin(Math.max(-1, Math.min(1, (x + 0.5) / 31))) / Math.PI + 0.5;
-      const gore = Math.floor(u * 6);
-      // Scalloped at the bottom.
-      if (low && y - 21 > Math.sin(((u * 6) % 1) * Math.PI) * -4 + 4.6)
-        continue;
-      const lit = u < 0.4;
-      p.rect(
-        32 + x,
-        y + 1,
-        1,
-        1,
-        x === -half || x === half - 1 || y === 0
-          ? K
-          : gore % 2
-            ? lit
-              ? '#fff4dc'
-              : '#dcc4b4'
-            : lit
-              ? '#f0644a'
-              : '#c03c40'
-      );
-    }
-  }
+/** Half of the canopy, and how high it stands over its hem. */
+const [SPAN, DOME] = [46, 36];
+const GORES = 8;
+/** Where the lines are tied on: x, and how far the hem curves down there. */
+const ties = Array.from({ length: GORES + 1 }, (_, i) => {
+  const a = (i / GORES) * Math.PI;
+  return { x: -Math.cos(a) * SPAN, y: Math.sin(a) * 7 };
 });
+/** A round canopy of eight gores, seen a little from below. */
+const canopy = art(SPAN * 2 + 4, 56, SPAN + 2, DOME + 3, (p) => {
+  const mid = SPAN + 2;
+  const base = DOME + 3;
+  const at = (x: number, y: number) => {
+    const u = (x - mid) / SPAN;
+    if (Math.abs(u) >= 1) return;
+    const across = (Math.acos(-u) / Math.PI) * GORES;
+    const seam = Math.abs((across % 1) - 0.5) * 2;
+    // Each gore bulges between its seams, above and at the hem.
+    const top = base - DOME * Math.sqrt(1 - u * u) - (1 - seam ** 3) * 1.5;
+    const hem = base + Math.sqrt(1 - u * u) * 7 - (1 - seam ** 2) * 4.5;
+    return { u, across, seam, top, hem, in: y >= top && y < hem };
+  };
+  // The inside, in the shade behind the hem.
+  for (let x = mid - SPAN + 3; x < mid + SPAN - 3; x++) {
+    const u = (x + 0.5 - mid) / SPAN;
+    const low = base + Math.sqrt(1 - u * u) * 7;
+    const high = base - Math.sqrt(1 - u * u) * 5;
+    for (let y = Math.floor(high); y < low - 1; y++)
+      p.rect(x, y, 1, 1, y > low - 3 ? '#5c2230' : '#3c1826');
+  }
+  for (let y = 0; y < 56; y++)
+    for (let x = 0; x < SPAN * 2 + 4; x++) {
+      const it = at(x + 0.5, y + 0.5);
+      if (!it?.in) continue;
+      const edge = [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ].some(([a, b]) => !at(x + 0.5 + a, y + 0.5 + b)?.in);
+      const down = (y - it.top) / (it.hem - it.top);
+      // Lit from the upper left; darker toward the seams and the hem.
+      const light =
+        0.75 -
+        it.u * 0.55 -
+        down * 0.75 +
+        (1 - it.seam) * 0.35 +
+        (((x + y) % 2) - 0.5) * 0.08;
+      const n = light > 0.95 ? 0 : light > 0.55 ? 1 : light > 0.1 ? 2 : 3;
+      const red = Math.floor(it.across) % 2 === 0;
+      const band = down > 0.74 && down < 0.86;
+      const ramp = band
+        ? ['#ffe89a', '#ffc93d', '#d8942c', '#a0641c']
+        : red
+          ? ['#ff9a7c', '#f0644a', '#c83c3c', '#8c2838']
+          : ['#ffffff', '#fff4dc', '#e4ccb4', '#b0948c'];
+      p.rect(x, y, 1, 1, edge ? K : it.seam > 0.93 ? ramp[3] : ramp[n]);
+    }
+  // The vent at the top, with its cap.
+  p.rect(mid - 5, 1, 10, 3, K);
+  p.rect(mid - 4, 1, 8, 2, '#ffc93d');
+  p.rect(mid - 4, 1, 4, 1, '#ffe89a');
+});
+
+/** Goes a little past 1 and comes back. */
+const back = (u: number) => {
+  const v = Math.max(0, Math.min(1, u)) - 1;
+  return 1 + 2.2 * v ** 3 + 1.2 * v ** 2;
+};
+/** How much the air burns around something that falls that fast. */
+const heatOf = (vy: number) => Math.max(0, Math.min(1, (vy - 10) / 26));
 
 /** What a stone that was in the way looks like. */
 const stones = [0, 1, 2, 3].map((n) =>
@@ -170,14 +211,24 @@ const stones = [0, 1, 2, 3].map((n) =>
   })
 );
 
-const plate = art(170, 10, 85, 5, (p) => {
-  p.round(0, 0, 170, 10, 3, K);
-  p.round(1, 1, 168, 8, 2, '#5c6478');
-  p.rect(3, 1, 164, 1, '#b4bccc');
-  for (let x = 4; x < 166; x++)
-    for (let y = 3; y < 6; y++)
-      p.rect(x, y, 1, 1, (x + y) % 14 < 7 ? '#ffc93d' : '#2a2430');
-  for (let x = 8; x < 166; x += 22) p.rect(x, 7, 2, 1, '#8e98ac');
+/** It stands on the ground, with a ramp at both ends. */
+export const PAD = { wide: 192, high: 5 };
+const plate = art(PAD.wide, 8, PAD.wide / 2, PAD.high, (p) => {
+  const { wide, high } = PAD;
+  /** The first row of a column that is part of it. */
+  const top = (x: number) =>
+    Math.max(0, high - Math.floor(Math.min(x, wide - 1 - x) / 2));
+  for (let x = 0; x < wide; x++) {
+    const y = top(x);
+    p.rect(x, y, 1, high + 2 - y, K);
+    if (y < high) p.rect(x, y + 1, 1, high - y, '#5c6478');
+    if (y < high) p.rect(x, y + 1, 1, 1, '#c4ccda');
+    if (y === 0)
+      for (let row = 2; row < 5; row++)
+        p.rect(x, row, 1, 1, (x + row) % 14 < 7 ? '#ffc93d' : '#2a2430');
+  }
+  // Feet that hold it, sunk into the grass.
+  for (let x = 18; x < wide - 18; x += 26) p.rect(x, high + 1, 8, 2, K);
 });
 /** Holds the drill's cables, with a lamp on top. */
 const tower = art(56, 152, 14, 151, (p) => {
@@ -221,6 +272,10 @@ export interface Yard {
   shake(ticks: number): void;
   /** The middle of the camp. */
   camp: number;
+  /** What the rock at a pixel is made of. */
+  matter(x: number, y: number): Matter;
+  /** How much of the world is in the picture. */
+  view: { w: number; h: number };
 }
 
 type Phase =
@@ -273,6 +328,9 @@ const CLEAR = 14;
 const HANG = 46;
 /** How long the view stays with the explosion. */
 const WATCH = 64;
+/** How far down he floats at first, and how much the view goes with him. */
+const DRIFT = 0.26;
+const ALONG = 0.25;
 /** Ticks until it runs hot. */
 const HOT = 60 * 13;
 
@@ -292,10 +350,16 @@ export class Ride {
   private heat = 0;
   private turn = 0;
   /** Of the hero, his feet. */
-  hero = { x: 0, y: 0, vy: 0, spin: 0, facing: 1 };
+  hero = { x: 0, y: 0, vx: 0, vy: 0, spin: 0, facing: 1 };
+  /** How hard the rockets in his boots push, from 0 to 1. */
+  private boots = 0;
+  /** What the drill bites into, for a few ticks after it did. */
+  private bite = { matter: 'stone' as Matter, t: 0 };
   private from = { x: 0, y: 0 };
   /** Ticks since the new one stands on its pad, for its ladder: 40 to 0. */
   private settle = 0;
+  /** The parachute after he has landed, until it has blown away. */
+  private silk?: { x: number; t: number };
   /** How far the parachute is open. */
   private chute = 0;
   /** What was in the way, to put back. */
@@ -368,7 +432,16 @@ export class Ride {
         down: 0.5 - 0.24 * ease(this.t / FLY),
       };
     }
-    return { ...hero, down: this.phase === 'drift' ? 0.26 : 0.55 };
+    if (this.phase === 'drift') {
+      // It goes along with him only a little, so that he gets around.
+      const { from } = this;
+      return {
+        x: from.x + (hero.x - from.x) * ALONG,
+        y: from.y + (hero.y - from.y) * ALONG,
+        down: DRIFT,
+      };
+    }
+    return { x: hero.x, y: hero.y, down: 0.55 };
   }
   /** How closely the view follows, from 0 to 1: softly after a change. */
   get grip() {
@@ -417,8 +490,8 @@ export class Ride {
             ? 'jump'
             : 'stand';
     if (this.phase === 'fly') return 'dash';
-    if (this.phase === 'drift') return 'fall';
-    if (this.phase === 'fall') return this.chute > 0.5 ? 'jump' : 'dive';
+    if (this.phase === 'drift') return this.boots > 0.3 ? 'stand' : 'fall';
+    if (this.phase === 'fall') return this.chute > 0.15 ? 'jump' : 'dive';
     return 'stand';
   }
 
@@ -428,7 +501,7 @@ export class Ride {
     // Takes the helmet and puts it on, then the levers.
     if (this.phase === 'climb' && this.t > SUIT)
       return this.t < SEAT - 10 ? 2.7 : 1.05;
-    return this.phase === 'fall' && this.chute > 0.5 ? 2.9 : undefined;
+    return this.phase === 'fall' && this.chute > 0.15 ? 2.9 : undefined;
   }
 
   private set(phase: Phase) {
@@ -459,6 +532,8 @@ export class Ride {
     const { sound, calm } = yard;
     this.t++;
     const { t } = this;
+    const { thrust } = this;
+    if (thrust > 0) sound.engine(thrust);
     this.glow += ((this.alarm ? 0.6 : 0) - this.glow) * 0.04;
     if (this.phase === 'climb') {
       const sill = this.y + SILL;
@@ -468,9 +543,9 @@ export class Ride {
       const hop = Math.max(0, Math.min(1, (t - TOP) / (OVER - TOP)));
       hero.x = from.x + (this.x - from.x) * walk;
       hero.y = from.y + (sill - from.y) * up - Math.sin(hop * Math.PI) * 6;
-      if (t > WALK && t < TOP && t % 11 === 0) sound.clink();
+      if (t > WALK && t < TOP && t % 11 === 0) sound.rung();
       if (t === 40 || t === SHUT) sound.swing();
-      if (t === OVER || t === SEAT) sound.land();
+      if (t === OVER || t === SEAT) sound.land('metal');
       if (t === SUIT + 34) {
         sound.clink();
         this.spark(this.x, this.y + 22, 1, 1);
@@ -481,18 +556,16 @@ export class Ride {
       }
       if (t >= CLIMB) this.set('start');
     } else if (this.phase === 'start') {
-      if (t === 6 || t === 40 || t === 74) sound.warn();
       if (t > LIT) {
         const u = Math.min(1, (t - LIT) / 70);
         this.turn += u * 0.9;
-        if (t % 6 === 0) sound.dig();
-        if (t === LIT + 1 || t === LIT + 45) sound.boom();
+        if (t === LIT + 1) sound.boom();
         if (!calm) yard.shake(2 + Math.round(u * 5));
       }
       if (t >= START) {
         this.set(this.launch ? 'up' : 'dig');
         this.from = { x: this.x, y: this.y };
-        sound.boom();
+        sound.rumble(1.6);
       }
     } else if (this.phase === 'dig' || this.phase === 'mad') this.drill(yard);
     else if (this.phase === 'up' || this.phase === 'cruise') this.rise(yard);
@@ -504,12 +577,17 @@ export class Ride {
       hero.spin += calm ? 0 : 0.34 * (1 - ease(t / FLY)) + 0.015;
       if (t < FLY * 0.6) this.fume(hero.x, hero.y - 6, t < 40 ? 7 : 5, 34, 0.3);
       this.burn(yard);
-      if (t >= FLY) this.set('drift');
+      if (t >= FLY) {
+        this.set('drift');
+        this.from = { x: hero.x, y: hero.y };
+        Object.assign(hero, { vx: 0, vy: 0 });
+      }
     } else if (this.phase === 'drift') {
-      const { hero } = this;
-      hero.spin += calm ? 0 : 0.012;
-      hero.y += Math.sin(t / 40) * 0.12;
+      this.swim(yard);
       if (yard.go && t > 40) {
+        this.boots = 0;
+        const { spin } = this.hero;
+        this.hero.spin = Math.atan2(Math.sin(spin), Math.cos(spin));
         this.set('fall');
         sound.swing();
       }
@@ -570,11 +648,88 @@ export class Ride {
     this.smoke = this.smoke.filter((s) => s.t < s.life).slice(-230);
   }
 
+  /** Around in space, on the rockets in his boots. */
+  private swim({ steer, calm, view, sound }: Yard) {
+    const { hero, from, t } = this;
+    const push = Math.min(1, Math.hypot(steer.x, steer.y));
+    this.boots += (push - this.boots) * 0.2;
+    // Not past the edges of the picture: they push back softly.
+    const room = view.w / 2 - 16;
+    const [dx, dy] = [
+      (hero.x - from.x) * (1 - ALONG),
+      (hero.y - from.y) * (1 - ALONG),
+    ];
+    const back = (at: number, low: number, high: number) =>
+      at < low ? (low - at) * 0.03 : at > high ? (high - at) * 0.03 : 0;
+    hero.vx += back(dx, -room, room);
+    hero.vy += back(dy, 26 - view.h * DRIFT, view.h * (1 - DRIFT) - 14);
+    if (push > 0.1) {
+      const [ax, ay] = [steer.x / push, steer.y / push];
+      hero.vx += ax * push * 0.085;
+      hero.vy += ay * push * 0.085;
+      if (Math.abs(ax) > 0.3 && Math.sign(ax) !== hero.facing) {
+        // The same way up as before, only mirrored.
+        hero.facing = Math.sign(ax);
+        hero.spin = -hero.spin;
+      }
+      // Head first, around the shorter way.
+      const want = Math.atan2(ax, -ay) * hero.facing;
+      const off = Math.atan2(
+        Math.sin(want - hero.spin),
+        Math.cos(want - hero.spin)
+      );
+      hero.spin += off * 0.12;
+      if (t % 5 === 0) {
+        const a = hero.spin * hero.facing;
+        this.fume(
+          hero.x - Math.sin(a) * 15,
+          hero.y - 8 + Math.cos(a) * 15,
+          2.6,
+          26,
+          0.25
+        );
+      }
+      sound.engine(0.22 * push);
+    } else if (!calm) hero.spin += 0.012;
+    hero.vx *= 0.975;
+    hero.vy *= 0.975;
+    hero.x += hero.vx;
+    hero.y += hero.vy + Math.sin(t / 40) * 0.12;
+  }
+
   /** The ground that it took off from. */
   private get base() {
     return this.launch
       ? { x: this.pad.x, y: GROUND - 4 }
       : { x: this.home.x, y: this.home.y + TALL };
+  }
+  /** How loud its engines burn, or the air as he falls through it. */
+  private get thrust() {
+    const { t } = this;
+    switch (this.phase) {
+      // First the pumps, then the fire.
+      case 'start':
+        return t < LIT
+          ? (0.16 * t) / LIT
+          : 0.4 + 0.6 * Math.min(1, (t - LIT) / 40);
+      case 'dig':
+        return 0.5;
+      case 'mad':
+        return 0.75;
+      case 'up':
+        // The air gets thin.
+        return (
+          0.55 + 0.45 * Math.max(0, Math.min(1, 1 - (GROUND - this.y) / 2600))
+        );
+      case 'cruise':
+        return this.alarm ? 0.36 + 0.12 * Math.sin(t / 3) : 0.42;
+      case 'spin':
+        return this.dead ? 0.35 * Math.max(0, 1 - this.dead / 50) : 0.7;
+      case 'fall':
+        return this.chute ? 0.12 : Math.min(0.8, Math.abs(this.hero.vy) / 40);
+      default:
+        return 0;
+    }
   }
   /** How far under its middle that is, as long as the fire reaches it. */
   private get below() {
@@ -676,9 +831,11 @@ export class Ride {
     this.x += Math.sin(this.a) * this.v;
     this.y -= Math.cos(this.a) * this.v;
     this.carve(yard);
+    // Nothing to bite into in an open cave: then it only spins.
+    const { bite } = this;
+    if (bite.t) bite.t--;
+    sound.drill(mad ? 1 : 0.6, bite.t ? bite.matter : undefined);
     this.puff(mad ? 2 : 1);
-    if (t % (mad ? 5 : 8) === 0) sound.dig();
-    if (mad && t % 30 === 0) sound.warn();
     if (!calm) yard.shake(mad ? 5 : 3);
     if (this.y < GROUND - 40) {
       this.set('up');
@@ -703,12 +860,13 @@ export class Ride {
   }
 
   /** Everything inside its outline is gone. */
-  private carve({ tiles, opened, sound }: Yard) {
+  private carve({ tiles, opened, sound, matter }: Yard) {
     const [c, s] = [Math.cos(this.a), Math.sin(this.a)];
     const tx = Math.floor(this.x / T);
     const ty = Math.floor(this.y / T);
     const box = [MAP_W, MAP_H, -1, -1];
     let rocks = 0;
+    let planks = 0;
     for (let y = ty - 7; y <= ty + 7; y++)
       for (let x = tx - 7; x <= tx + 7; x++) {
         if (x < 1 || x >= MAP_W - 1 || y < SKY || y >= MAP_H) continue;
@@ -730,9 +888,18 @@ export class Ride {
         box[3] = Math.max(box[3], y);
         if (!isSolid(was)) continue;
         rocks++;
+        if (was === Tile.plank) planks++;
         if (rocks % 2)
           this.stones.push(this.stone((x + 0.5) * T, (y + 0.5) * T, 3.4));
       }
+    if (rocks)
+      this.bite = {
+        matter:
+          planks * 2 > rocks
+            ? 'wood'
+            : matter(this.x + s * TALL, this.y - c * TALL),
+        t: 12,
+      };
     if (box[2] < 0) return;
     opened(box[0], box[1], box[2], box[3]);
     if (rocks > 5) sound.stomp();
@@ -761,12 +928,11 @@ export class Ride {
       yard.shake(this.below === undefined ? 4 : 7);
     if (!cruise && this.y < SPACE) {
       this.set('cruise');
-      sound.find();
     }
     if (!cruise) return;
     if (alarm) {
-      if (t % 26 === 0) sound.warn();
       if (t % 9 === 0) {
+        sound.cough();
         const { x, y } = this.spot(-38, Math.random() * 60);
         this.fume(x, y, 8, 26, 0.7);
         this.spark(x, y, 3, 3);
@@ -781,8 +947,52 @@ export class Ride {
 
   /** Another one comes down on the pad, for when he is back. */
   land() {
+    if (this.silk && ++this.silk.t > 130) this.silk = undefined;
     if (this.next && --this.next === 0) this.settle = 40;
     else if (this.settle) this.settle--;
+  }
+
+  /** How near the ground the next one is, while it comes down. */
+  get landing() {
+    return this.next ? 1 - this.next / LAND : 0;
+  }
+
+  /** Sinks down beside him without any air in it, and the wind takes it. */
+  drawSilk(p: Pen, x: number, y: number) {
+    const { silk } = this;
+    if (!silk) return;
+    const { t } = silk;
+    const down = Math.min(1, t / 52);
+    const gone = Math.max(0, Math.min(1, (t - 78) / 52));
+    const hem = -58 + (58 - 6) * down ** 1.6;
+    const at = ease(down) * 58 + gone ** 2 * 190;
+    const ripple = Math.sin(t * 0.32) * 0.04 * (1 - down * 0.5);
+    const wide = (1 + 0.12 * down) * (1 - gone ** 2);
+    const high = (1 - 0.8 * ease(down) + ripple) * (1 - gone ** 2);
+    if (wide < 0.05 || high < 0.03) return;
+    p.g.save();
+    p.g.translate(p.snap(silk.x - x), p.snap(GROUND - y));
+    const loose = Math.min(1, t / 18);
+    for (let n = 0; n <= GORES && loose < 1; n += 2) {
+      const [ax, ay] = [at + ties[n].x * wide, hem + ties[n].y * high];
+      p.line(
+        ax + (4 - ax) * (1 - loose),
+        ay + (-14 - ay) * (1 - loose),
+        ax,
+        ay,
+        '#fff4dc'
+      );
+    }
+    const lift = gone * (1 - gone) * -90;
+    canopy(
+      p,
+      at,
+      hem + lift,
+      Math.sin(down * Math.PI) * 0.35 + gone * 0.5,
+      wide,
+      high
+    );
+    p.g.restore();
   }
 
   /** The one at the camp. */
@@ -882,7 +1092,7 @@ export class Ride {
         );
         this.fume(x, y, 13, 26, 0.8);
         this.spark(x, y, 5, 4);
-        sound.dig();
+        sound.boom();
         if (!calm) yard.shake(3);
       }
       if (left >= 1) this.explode(yard);
@@ -891,7 +1101,6 @@ export class Ride {
       this.vy = -Math.cos(this.a) * this.v;
       this.turn += 1.4;
       this.puff(2);
-      if (t % 14 === 0) sound.warn();
     }
     this.x += this.vx;
     this.y += this.vy;
@@ -925,8 +1134,7 @@ export class Ride {
 
   private explode(yard: Yard) {
     const { sound } = yard;
-    sound.boom();
-    sound.find();
+    sound.blast();
     yard.shake(20);
     this.blast = { x: this.x, y: this.y };
     // One core, then arms of fire that shoot out of it and lose their speed.
@@ -1029,30 +1237,34 @@ export class Ride {
   private fall(yard: Yard) {
     const { hero } = this;
     // From that high up it takes a lot of speed to be back soon.
-    const top = Math.max(10, Math.min(80, (GROUND - 250 - hero.y) * 0.025));
+    const top = Math.max(10, Math.min(80, (GROUND - 420 - hero.y) * 0.025));
     // The faster, the more of it, so that there are never gaps between.
-    if (hero.vy > 10)
-      for (let up = 0; up < hero.vy; up += 9)
+    const heat = heatOf(hero.vy);
+    if (heat > 0.25)
+      for (let up = 0; up < hero.vy; up += 3 + 6 * heat)
         this.fume(
           hero.x + (Math.random() - 0.5) * 8,
           hero.y - 14 - up,
-          9 + Math.min(5, hero.vy / 14),
-          13,
-          0.85
+          // Thinner and shorter as he slows down, until there is none.
+          (9 + Math.min(5, hero.vy / 14)) * (heat - 0.15),
+          6 + 7 * heat,
+          0.95
         );
-    const open = hero.y > GROUND - 250;
-    if (open && !this.chute) yard.sound.bounce();
-    if (open) this.chute = Math.min(1, this.chute + 0.05);
-    hero.vy += ((open ? 1.9 : top) - hero.vy) * (open ? 0.12 : 0.06);
+    const open = hero.y > GROUND - 420;
+    if (open && !this.chute) yard.sound.flap();
+    if (open) this.chute = Math.min(1, this.chute + 1 / 46);
+    hero.vy +=
+      ((open ? 2.4 : top) - hero.vy) * (open ? 0.02 + this.chute * 0.1 : 0.06);
     hero.y += hero.vy;
     const left = Math.max(1, (GROUND - hero.y) / Math.max(1, hero.vy));
     hero.x += (yard.camp + 46 - hero.x) / Math.max(1, left * 0.6);
     const upright = Math.round(hero.spin / (Math.PI * 2)) * Math.PI * 2;
-    hero.spin += (upright - hero.spin) * 0.08;
+    hero.spin += (upright - hero.spin) * (open ? 0.16 : 0.08);
     if (hero.y < GROUND) return;
     hero.y = GROUND;
     this.set('over');
-    yard.sound.land();
+    this.silk = { x: hero.x, t: 0 };
+    yard.sound.land('grass', 1);
   }
 
   lights(): Light[] {
@@ -1210,8 +1422,8 @@ export class Ride {
   /** The air in front of him glows, and streams past him as one long fire. */
   private drawBurn(p: Pen, x: number, y: number, t: number) {
     const { hero } = this;
-    const hot = Math.max(0, Math.min(1, (hero.vy - 8) / 26));
-    if (!hot) return;
+    const hot = heatOf(hero.vy);
+    if (hot < 0.04) return;
     const { g } = p;
     g.save();
     g.translate(p.snap(hero.x - x), p.snap(hero.y - y - 6));
@@ -1223,12 +1435,12 @@ export class Ride {
       [9, 7, 0.62],
       [0, 15, 1],
     ])
-      flame(p, dx * hot, -8, wide * (0.5 + hot * 0.5), long * far, t, dx);
+      flame(p, dx * hot, -8, wide * (0.25 + hot * 0.75), long * far, t, dx);
     // The bow of it, under him.
     for (const [r, c] of [
-      [15, '#ff8a30'],
-      [12.5, '#ffc848'],
-      [10, '#fffbe0'],
+      [15 * hot, '#ff8a30'],
+      [15 * hot - 2.5, '#ffc848'],
+      [15 * hot - 5, '#fffbe0'],
     ] as const)
       for (let i = -r; i <= r; i++) {
         const deep = Math.sqrt(r * r - i * i) * 0.72 * hot;
@@ -1248,10 +1460,42 @@ export class Ride {
       g.translate(0, -60);
       g.rotate(sway);
       g.translate(0, 60);
-      const top = -30 * chute - 8;
-      for (const s of [-26, -9, 9, 26])
-        p.line(0, -4, s * chute, top - 6, '#fff4dc');
-      canopy(p, 0, top, 0, 0.25 + chute * 0.75, chute);
+      // A long thin streamer at first; then the air gets in, and it swells.
+      const long = back(chute / 0.35);
+      const wide = 0.14 + 0.86 * back((chute - 0.3) / 0.7);
+      const breath = chute === 1 ? Math.sin(t * 5) * 0.015 : 0;
+      const high = (1.35 - 0.35 * wide) * Math.min(1, long);
+      const hem = -14 - 44 * long;
+      // Those at the back first, all to the two straps on his shoulders.
+      const tie = (n: number, c: string) => {
+        const { x: tx, y: ty } = ties[n];
+        p.line(n * 2 < GORES ? -4 : 4, -6, tx * wide, hem + ty * high, c);
+      };
+      for (let n = 1; n < GORES; n += 2) tie(n, '#8a7a80');
+      canopy(p, 0, hem, 0, wide + breath, high - breath);
+      for (let n = 0; n <= GORES; n += 2) tie(n, '#fff4dc');
+    }
+    if (this.boots > 0.05) {
+      // Two flames under his feet.
+      g.save();
+      g.scale(hero.facing, 1);
+      g.rotate(hero.spin);
+      for (const side of [-2.5, 1.5]) {
+        const long =
+          this.boots *
+          (6 + Math.sin(t * 55 + side) * 2 + Math.sin(t * 31) * 1.5);
+        for (let i = 0; i < long; i++) {
+          const wide = 4 * (1 - i / long);
+          const c =
+            i < long * 0.35
+              ? '#fffbe0'
+              : i < long * 0.7
+                ? '#ffc848'
+                : '#f07f2e';
+          p.rect(side + 0.5 - wide / 2, 8 + i, Math.max(1, wide), 1.2, c);
+        }
+      }
+      g.restore();
     }
     doll.draw(p, 0, 8, {
       flip: hero.facing < 0,
@@ -1316,7 +1560,7 @@ export class Ride {
       launch: false,
       sparks: [],
     });
-    this.hero = { x: 0, y: 0, vy: 0, spin: 0, facing: 1 };
+    this.hero = { x: 0, y: 0, vx: 0, vy: 0, spin: 0, facing: 1 };
     this.set('rest');
   }
 }

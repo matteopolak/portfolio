@@ -22,8 +22,23 @@ import {
 import { regionById } from '../world/regions.ts';
 import { Terrain } from '../world/terrain.ts';
 import type { Region } from '../world/types.ts';
+import type { TextureName } from '../world/textures.ts';
+import type { Matter } from '../engine/audio.ts';
 import { HALF, TALL } from '../world/measures.ts';
 import { System, type Frame } from './system.ts';
+
+/** The rest is stone. */
+const matters: Partial<Record<TextureName, Matter>> = {
+  planks: 'wood',
+  crates: 'wood',
+  drawers: 'wood',
+  wicker: 'wood',
+  panels: 'metal',
+  wire: 'metal',
+  cake: 'soft',
+  moon: 'soft',
+  paint: 'soft',
+};
 
 export class Cave extends System {
   world!: World;
@@ -41,6 +56,15 @@ export class Cave extends System {
   /** The room at a tile, or the plain cave there. */
   regionAt(tx: number, ty: number) {
     return this.region(placeAt(this.world, tx, ty)?.id ?? caveAt(ty));
+  }
+
+  /** What the rock there is made of. */
+  matter(x: number, y: number): Matter {
+    const { rockTexture, grass } = this.regionAt(
+      Math.floor(x / T),
+      Math.floor(y / T)
+    );
+    return grass ? 'grass' : (matters[rockTexture] ?? 'stone');
   }
 
   /** Middle of the hole in the ground. */
@@ -86,7 +110,7 @@ export class Cave extends System {
     const hits =
       (this.cracks.get(key) ?? 0) + power + (this.hero.has('drill') ? 1 : 0);
     this.litter.burst(cx, cy, 5, region.rock.slice(1));
-    this.sound.dig();
+    this.sound.dig(ty === SKY ? 'grass' : this.matter(cx, cy));
     if (hits < (tile === Tile.plank ? 1 : 2)) {
       this.cracks.set(key, hits);
       return true;

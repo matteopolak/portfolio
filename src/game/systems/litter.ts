@@ -118,7 +118,7 @@ export class Litter extends System {
       ) {
         b.life = 0;
         me.hp = Math.min(this.hero.hearts, me.hp + 1);
-        this.sound.find();
+        this.sound.heart();
         this.burst(b.x, b.y, 8, ['#ff6a88', '#fff4dc']);
         continue;
       }
@@ -174,7 +174,7 @@ export class Litter extends System {
         this.sound.commit();
         this.burst(prop.x, prop.y - 7, 4, ['#5ec26a']);
       } else if (prop.kind === 'chest') {
-        this.sound.find();
+        this.sound.chest();
         this.drop(prop.x, prop.y - 8, 6);
         if (me.hp < this.hero.hearts) me.hp++;
       } else if (prop.kind === 'item') this.stall.take(prop.what as Fixture);

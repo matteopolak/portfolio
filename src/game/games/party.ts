@@ -3,7 +3,7 @@
  * throws something of its own about. All of it follows from the ticks since
  * the win, so there is nothing to step.
  */
-import { ease, inside, K } from '../engine/parts.ts';
+import { art, ease, inside, K } from '../engine/parts.ts';
 import { PH, type View } from './play.ts';
 import { hash, makeSprite, type Pen, type Sprite } from '../engine/pix.ts';
 
@@ -98,7 +98,6 @@ const bag = '.w.w./ggggg/ggWgg/gWggg/ggggG';
 const tag = 'bbbb./bWbbb/bbbb.';
 const tagPink = 'pppp./pWppp/pppp.';
 const tagGold = 'yyyy./yWyyy/yyyy.';
-const mail = 'wwwwwww/wrwwwrw/wwrrrww/wwwwwww/wwwwwww';
 const grass = 'ggggg/gGgGg/nnnnn/nNnnn/nnnNn';
 const stone = 'sssss/sSsss/ssssS/sSsss/sssSs';
 const cap = '...D.../.DDDDD./DDDDDDD/..DDD.y/..DDD.y';
@@ -143,8 +142,6 @@ const stamp =
   '...nnnn.../..nynnnN../..nnnnnN../...nnnN.../....nN..../...nnnN.../.nnnnnnnN./nnnnnnnnnN/rrrrrrrrrr';
 const crate =
   'nnnnnnnnnnnn/nyyyyyyyyyyN/nyNnnnnnnNyN/nynNnnnnNnyN/nynnNnnNnnyN/nynnnNNnnnyN/nynnNnnNnnyN/nynNnnnnNnyN/nyNnnnnnnNyN/nyyyyyyyyyyN/NNNNNNNNNNNN';
-const pipe =
-  '..sssssS../..sWsssS../..sWsssS../.GGGGGGGG./.GgGGGGGG./..sWsssS../..sWsssS../GGGGGGGGGG/GgGGGGGGGG/DDDDDDDDDD';
 const server =
   'DDDDDDDDDDDD/DSSSSSSSSSSD/DSgSbSDDDDSD/DSSSSSSSSSSD/DDDDDDDDDDDD/DSSSSSSSSSSD/DSgSoSDDDDSD/DSSSSSSSSSSD/DDDDDDDDDDDD/DSSSSSSSSSSD/DSgSbSDDDDSD/DSSSSSSSSSSD/DDDDDDDDDDDD';
 const books =
@@ -190,6 +187,74 @@ const drone =
 const rocket = '..r../.rrr./.www./.wbw./.www./.www./rwwwr/r.o.r';
 const bear =
   '.nn...nn./nnnnnnnnn/nnnnnnnnn/nnknnnknn/nnnwwwnnn/nnnwkwnnn/.nnwwwnn./..nnnnn..';
+
+/** An envelope seen from the front, from further and further above, and flat. */
+const envelopes = ['#ff8a6a', '#ffd35c', '#8fe0ff'].map((seal) =>
+  [10, 8, 6, 4].map((h) =>
+    art(16, h, 8, h >> 1, (p) => {
+      const back = h < 6 ? 1 : 0;
+      p.rect(back, 0, 16 - back * 2, 1, K);
+      p.rect(0, 1, 16, h - 1, K);
+      p.rect(1, 1, 14, h - 2, '#fff4dc');
+      p.rect(1, h - 2, 14, 1, '#d8c4a4');
+      p.rect(1, 1, 14, 1, '#ffffff');
+      // The flap comes to a point in the middle, under the seal.
+      const deep = (h - 3) * 0.6;
+      for (let i = 0; i < 7; i++) {
+        const y = 1 + Math.round((i / 6) * deep);
+        p.rect(1 + i, y, 1, 1, '#a89a90');
+        p.rect(14 - i, y, 1, 1, '#a89a90');
+      }
+      p.rect(7, 1 + Math.floor(deep), 2, h > 6 ? 2 : 1, seal);
+    })
+  )
+);
+/** A letter that got loose: from where, and how it was thrown. */
+export interface Loose {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  /** Which one it is. */
+  n: number;
+}
+/** Floats down the way paper does, and ends up flat on the floor. */
+export function drawLetter(p: Pen, { x, y, vx, vy, n }: Loose, age: number) {
+  if (age < 0) return;
+  const floor = PH - 1;
+  const speed = 0.72 + hash(n, 2) * 0.3;
+  const out = (now: number) => (1 - Math.exp(-0.06 * now)) / 0.06;
+  const high = (now: number) => y + vy * out(now) + speed * (now - out(now));
+  // When it lands, which is only looked for on its way down.
+  let [low, up] = [
+    vy < 0 ? Math.max(0, Math.log(1 - vy / speed) / 0.06) : 0,
+    999,
+  ];
+  for (let i = 0; i < 14; i++) {
+    const mid = (low + up) / 2;
+    if (high(mid) < floor) low = mid;
+    else up = mid;
+  }
+  const now = Math.min(age, up);
+  // It slides to one side, tips over, and slides back; less near the floor.
+  const free = Math.min(1, now / 40) * Math.min(1, (up - now) / 26);
+  const swing = now * 0.062 + hash(n, 3) * 6;
+  const at = x + vx * out(now) + Math.sin(swing) * 15 * Math.min(1, now / 40);
+  const lift = Math.cos(swing * 2) * 2.5 * free;
+  // The faster it slides, the more it shows of its face.
+  const face = Math.abs(Math.sin(swing)) * free;
+  const frames = envelopes[n % 3];
+  if (now >= up) {
+    p.rect(at - 7, floor, 14, 1, '#cbb89c');
+    return;
+  }
+  frames[Math.min(3, Math.floor((1 - face) * 3.6))](
+    p,
+    at,
+    high(now) - lift,
+    Math.cos(swing) * 0.55 * free
+  );
+}
 
 // --- How ---------------------------------------------------------------------
 
@@ -315,6 +380,26 @@ const ceiling = (rows: string, bits: readonly string[]): Party => {
       }
     },
   };
+};
+
+/** Letters float down everywhere, and nothing throws them. */
+const post: Party = {
+  bits: [],
+  shots: () => [],
+  props(p, t) {
+    for (let n = 0; n < 54; n++)
+      drawLetter(
+        p,
+        {
+          x: -44 + ((n * 0.618) % 1) * 328,
+          y: -96 - hash(n, 8) * 20,
+          vx: 0,
+          vy: 1,
+          n,
+        },
+        t - 8 - n * 2.3
+      );
+  },
 };
 
 const G = 0.3;
@@ -548,7 +633,7 @@ export const salvoAngle = (t: number) => 1.2 + Math.sin(t / 15) * 0.28;
 const parties: Record<string, Party> = {
   'Be the judge': fall(stamp, [check, star]),
   'Pick and pack': fall(crate, [bag, tagPink, tagGold]),
-  'Connect everyone': ceiling(pipe, [mail]),
+  'Connect everyone': post,
   'Who broke the build?': floor(server, [check]),
   'World height': rockets([grass, stone]),
   'Plan the week': floor(books, [cap]),
@@ -608,6 +693,37 @@ export const bangs = (title: string, t: number) =>
   !!parties[title]?.shots(undefined).some(({ at }) => at === t);
 
 const papers = ['#ffd35c', '#8fe06a', '#7ad3e8', '#ff9ac4', '#fff4dc'];
+/** The same on the floor. */
+const shades = ['#a87c3a', '#5a8e50', '#4f8898', '#a0607c', '#a89a8c'];
+/** What has a body, so that it does not just show its edge on the floor. */
+const thick = new Set([
+  bag,
+  grass,
+  stone,
+  basketball,
+  tomato,
+  egg,
+  apple,
+  carrot,
+  loaf,
+  eye,
+  gem,
+]);
+/** What is seen of something flat that lies on the floor: a line. */
+const edges = new Map<string, string>();
+const edgeOf = (rows: string) => {
+  let color = edges.get(rows);
+  if (color) return color;
+  // In the shade of its most frequent colour.
+  const count = new Map<string, number>();
+  for (const c of rows)
+    if (/[a-z]/.test(c) && c !== 'k') count.set(c, (count.get(c) ?? 0) + 1);
+  const [[most]] = [...count].toSorted((a, b) => b[1] - a[1]);
+  const dark = most.toUpperCase() as keyof typeof inks;
+  color = most === 'w' ? '#cbb89c' : (inks[dark] ?? K);
+  edges.set(rows, color);
+  return color;
+};
 /** How fast the air slows it down. */
 const DRAG = 0.075;
 
@@ -633,9 +749,12 @@ export function drawParty(
     for (let i = 0; i < shot.n; i++) {
       const a = shot.a + (hash(i, k, 1) - 0.5) * 2 * shot.spread;
       const v = shot.v * (0.45 + hash(i, k, 2) * 0.75);
-      const thing = bits.length > 0 && i % 5 < 3;
+      const bit = bits[i % (bits.length || 1)];
+      // Things with a body are few, so that they do not end up in a heap.
+      const solid = thick.has(bit);
+      const thing = bits.length > 0 && (solid ? i % 9 < 1 : i % 5 < 3);
       const heavy = (thing ? 1.7 : 1) + hash(i, k, 3) * 0.7;
-      const rest = PH - 1 - hash(i, k, 4) * 3;
+      const rest = PH - 1;
       const y =
         shot.y + Math.sin(a) * v * out + heavy * light * (age - out * 0.98);
       const lies = y >= rest;
@@ -644,25 +763,37 @@ export function drawParty(
         : Math.sin(age / 12 + i) * 5 * (1 - 1 / (1 + age / 20));
       const x = shot.x + Math.cos(a) * v * out + sway;
       if (x < view.l - 6 || x > view.r + 6) continue;
-      // The things roll out of the way; the paper stays where it falls.
+      // It tips over right before it lands, and then lies on the floor, which
+      // is seen from the side.
+      const air = lies ? 0 : Math.min(1, (rest - y) / 9);
       if (!thing) {
-        const flat = lies ? 0 : Math.abs(Math.cos(age / 7 + i));
-        p.rect(x, lies ? rest : y, 5, 1 + flat * 4, papers[(i + k) % 5]);
+        const c = (i + k) % papers.length;
+        if (lies) p.rect(x, rest, 3, 1, shades[c]);
+        else {
+          const flat = Math.abs(Math.cos(age / 7 + i)) * air;
+          p.rect(x, y, 5, 1 + flat * 4, papers[c]);
+        }
         continue;
       }
-      const picture = sprite(bits[i % bits.length]);
+      const picture = sprite(bit);
+      if (lies && !solid) {
+        p.rect(
+          x - picture.width / 2 + 1,
+          rest,
+          picture.width - 2,
+          1,
+          edgeOf(bit)
+        );
+        continue;
+      }
       g.save();
-      g.translate(p.snap(x), p.snap(lies ? rest - 3 : y));
+      const half = Math.round(picture.height / 2);
+      g.translate(p.snap(x), p.snap(solid ? Math.min(y, PH - half + 1) : y));
       g.rotate(
-        lies
-          ? (hash(i, k, 6) - 0.5) * 0.5
-          : Math.sin(age / 10 + i * 2) * 0.6 + (hash(i, k, 5) - 0.5)
+        (Math.sin(age / 10 + i * 2) * 0.6 + (hash(i, k, 5) - 0.5)) * air
       );
-      g.drawImage(
-        picture,
-        -Math.round(picture.width / 2),
-        -Math.round(picture.height / 2)
-      );
+      if (!solid) g.scale(1, 0.2 + 0.8 * air);
+      g.drawImage(picture, -Math.round(picture.width / 2), -half);
       g.restore();
     }
   }
