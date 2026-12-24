@@ -129,6 +129,8 @@ const gone: Partial<Record<Way, number>> = {
 /** How far he has fallen by then. */
 export const fallOf = (title: string, t: number) =>
   0.13 * Math.max(0, t - (gone[endOf(title)[0]] ?? Infinity)) ** 2;
+/** When whatever he stood on breaks, if it does. */
+export const breaks = (title: string) => gone[endOf(title)[0]];
 /** Whether it still stands, only broken. */
 export const stands = (title: string) => endOf(title)[0] === 'jam';
 

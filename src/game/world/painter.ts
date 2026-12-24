@@ -662,7 +662,10 @@ export function startPainter(
   ms: number
 ) {
   let painter: Painter | undefined;
-  let view = { x: 0, y: 0 };
+  let view: { x: number; y: number; stay?: { x: number; y: number } } = {
+    x: 0,
+    y: 0,
+  };
   let job: { key: number; steps: Generator<void, Chunk> } | undefined;
   let shows: ReturnType<Painter['shows']> | undefined;
   let wanted: number[] = [];
@@ -701,12 +704,17 @@ export function startPainter(
 
   const drop = (on: Painter) => {
     if (there.size <= KEEP) return;
-    const cx = Math.floor(view.x / CHUNK_W);
-    const cy = Math.floor((view.y - TOP) / CHUNK_H) + 1;
+    const spots = [view, view.stay ?? view].map(({ x, y }) => [
+      Math.floor(x / CHUNK_W),
+      Math.floor((y - TOP) / CHUNK_H) + 1,
+    ]);
     for (const key of there)
       if (
-        Math.abs((key % 64) - cx) > FAR ||
-        Math.abs(Math.floor(key / 64) - cy) > FAR
+        spots.every(
+          ([cx, cy]) =>
+            Math.abs((key % 64) - cx) > FAR ||
+            Math.abs(Math.floor(key / 64) - cy) > FAR
+        )
       ) {
         there.delete(key);
         on.chunks.delete(key);

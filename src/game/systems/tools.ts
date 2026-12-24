@@ -29,7 +29,7 @@ export class Tools extends System {
     this.save.tool = now;
     this.me.show = 40;
     this.hud.say(items[now].name);
-    this.sound.clink();
+    this.sound.press();
   }
 
   /** Whether there is something to aim with. */
@@ -171,7 +171,7 @@ export class Tools extends System {
         ghost: false,
         text: 'paint',
       });
-      this.sound.bounce();
+      this.sound.splat();
     } else if (tool === 'boomerang')
       this.combat.shots.push(
         makeShot({
@@ -245,7 +245,7 @@ export class Tools extends System {
         (pool) => pool.x !== tx || pool.y !== ty
       );
       this.cave.setTile(tx, ty, Tile.plank);
-      this.sound.dig();
+      this.sound.land('wood');
       return;
     }
   }

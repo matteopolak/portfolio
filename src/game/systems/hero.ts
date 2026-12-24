@@ -8,6 +8,7 @@ import { T } from '../engine/pix.ts';
 import { BEAT, hot, type Platform } from '../world/platforms.ts';
 import { ease } from '../engine/parts.ts';
 import { inks } from '../art/sprites.ts';
+import type { Matter } from '../engine/audio.ts';
 import { Doll, drawJet, ROOM, type Pose } from '../art/hero.ts';
 import type { Fixture } from '../world/types.ts';
 import {
@@ -179,7 +180,7 @@ export class Hero extends System {
     if (++me.well > 420 && me.hp < this.hearts && !this.cave.danger) {
       me.well = 180;
       me.hp++;
-      this.sound.commit();
+      this.sound.heart();
       this.litter.burst(me.x, me.y - 16, 6, ['#ff6a88', '#fff4dc'], 1.2);
     }
     me.wish = pressed.has('jump') ? CAN_JUMP : me.wish - 1;
@@ -248,7 +249,7 @@ export class Hero extends System {
       me.spin = me.roll = 0;
       me.dive = '';
       if (way) me.facing = way;
-      this.sound.swing();
+      this.sound.dash();
       this.litter.burst(me.x, me.y - 8, 8, ['#8fffe0', '#fff4dc'], 1.4);
     }
     if (me.dash > 0) {
@@ -465,9 +466,20 @@ export class Hero extends System {
     me.y = y;
     me.on = landed;
     if (landed) landed.ridden = true;
+    // The launch pad is a little higher than the ground, with a ramp up to it.
+    const pad = this.voyage.padAt(me.x);
+    if (
+      pad &&
+      me.vy >= 0 &&
+      before <= GROUND + 0.01 &&
+      y >= GROUND - pad - (me.air === 0 ? 3 : 0)
+    ) {
+      me.y = GROUND - pad;
+      down = true;
+    }
     if (down) {
       if (fast > 3 && me.air > 8) {
-        this.sound.land();
+        this.sound.land(this.under(), Math.min(1, fast / 6));
         this.litter.burst(me.x, me.y, 4, ['#d7dbe6'], 1);
         me.land = Math.min(12, Math.round(fast * 2));
       }
@@ -498,16 +510,12 @@ export class Hero extends System {
       )
         this.spawn = { x: me.x, y: me.y };
     } else me.air++;
-    if (down && way) {
-      const last = Math.floor(me.step / Math.PI);
+    if (down && way)
       // Backwards if he looks the other way.
       me.step +=
         0.16 *
         Math.max(1, Math.abs(me.vx) / 1.85) ** 0.7 *
         (me.vx * me.facing < 0 ? -1 : 1);
-      if (Math.floor(me.step / Math.PI) !== last && !me.roll)
-        this.sound.step(me.y > GROUND + 4);
-    }
 
     // Things that hurt.
     const inside = this.cave.tile(me.x, me.y - 3);
@@ -932,6 +940,18 @@ export class Hero extends System {
     return true;
   }
 
+  /** What he stands on. */
+  private under(): Matter {
+    const { me } = this;
+    if (me.on) return 'wood';
+    if (this.voyage.padAt(me.x) && me.y <= GROUND) return 'metal';
+    const tile = this.cave.tile(me.x, me.y + 2);
+    if (tile === Tile.plank || tile === Tile.ledge || tile === Tile.ladder)
+      return 'wood';
+    if (me.y <= GROUND + 1) return 'grass';
+    return this.cave.matter(me.x, me.y + 2);
+  }
+
   /** Whether he was in the water a tick ago. */
   private wet = false;
 
@@ -965,6 +985,14 @@ export class Hero extends System {
                 ? 1.05 + this.arcade.desk.y * 0.12 - this.arcade.desk.go * 0.3
                 : undefined
     );
+    // Heard right when a foot comes down.
+    const { planted } = this.doll;
+    if (
+      planted !== undefined &&
+      !this.voyage.riding &&
+      !this.arcade.play?.inside
+    )
+      this.sound.step(this.under(), planted);
     for (const ghost of this.ghosts) ghost.left--;
     this.ghosts = this.ghosts.filter(({ left }) => left > 0);
   }

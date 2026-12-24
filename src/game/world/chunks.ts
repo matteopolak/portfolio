@@ -41,8 +41,8 @@ export type Order =
     }
   /** All of them again, now that more is known. */
   | { type: 'looks'; looks: Paints[] }
-  /** What to paint next: all around this point. */
-  | { type: 'view'; x: number; y: number }
+  /** What to paint next: all around this point. `stay` is still on view. */
+  | { type: 'view'; x: number; y: number; stay?: { x: number; y: number } }
   /** Tiles that have changed, and what they are now. */
   | { type: 'dug'; x: number; y: number; w: number; h: number; to: Uint8Array }
   | { type: 'reset'; at: Int32Array; to: Uint8Array }

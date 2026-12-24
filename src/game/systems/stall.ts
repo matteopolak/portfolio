@@ -24,7 +24,7 @@ export class Stall extends System {
     // Starts at the first thing he can pay for and does not have.
     const pick = wares.findIndex(({ item }) => !this.hero.has(item));
     this.market = new Market(Math.max(0, pick));
-    this.sound.bounce();
+    this.sound.unfold();
   }
 
   get shopping() {
@@ -60,23 +60,23 @@ export class Stall extends System {
       action === 'down'
     ) {
       market.move(action);
-      this.sound.clink();
+      this.sound.press();
       return;
     }
     if (action === 'run') return;
     if (action === 'read') {
       market.leaving = true;
-      this.sound.swing();
+      this.sound.fold();
       return;
     }
     if (!market.ready) return;
     const { item, price } = wares[market.pick];
     if (this.hero.has(item)) {
       if (isTool(item)) save.tool = item;
-      this.sound.commit();
+      this.sound.press();
       market.answer(true);
     } else if (save.commits < price) {
-      this.sound.clink();
+      this.sound.deny();
       market.answer(false);
     } else {
       save.commits -= price;
@@ -100,7 +100,7 @@ export class Stall extends System {
     else if (at === 'buy' || at === market.pick) this.trade('jump');
     else {
       market.pick = at;
-      this.sound.clink();
+      this.sound.press();
     }
   }
 
@@ -110,7 +110,7 @@ export class Stall extends System {
     if (isTool(item)) this.save.tool = item;
     const { name, does } = items[item];
     if (!this.market) this.hud.say(`${name}: ${does.toLowerCase()}`);
-    this.sound.find();
+    this.sound.buy();
     this.litter.burst(
       this.me.x,
       this.me.y - 16,

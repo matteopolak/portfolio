@@ -1802,13 +1802,24 @@ export const scanHead = art(16, 14, 8, 7, (p) => {
   mould(p, [0, 0, 16, 14], rounded(0, 0, 16, 14, 4), STEEL);
   mould(p, [3, 4, 10, 6], rounded(3, 4, 10, 6, 3), () => '#2a1418');
 });
-/** A booth with a round roof that the values come out of. */
+/** The front of a booth with a round roof; its doorway is at the side. */
 export const booth = art(38, 72, 19, 71, (p) => {
   mould(p, [2, 4, 34, 68], rounded(2, 4, 34, 80, 12), LEAD);
-  mould(p, [6, 16, 26, 60], rounded(6, 16, 26, 70, 5), () => '#111318');
   p.rect(12, 9, 14, 2, LEAD[0]);
   p.rect(12, 11, 14, 1, LEAD[4]);
-  for (const x of [7, 30]) bolt(p, x, 13);
+  // A round window with a lamp behind it, in a frame of brass.
+  mould(p, [9, 15, 20, 20], rounded(9, 15, 20, 20, 10), GOLD);
+  mould(p, [12, 18, 14, 14], rounded(12, 18, 14, 14, 7), () => '#3a2a1c');
+  p.disc(19, 25, 4, '#d8802c');
+  p.disc(18, 24, 2, '#ffd98a');
+  p.rect(14, 20, 3, 1, '#fff0c0');
+  // A plate with vents.
+  mould(p, [7, 39, 24, 18], rounded(7, 39, 24, 18, 3), LEAD);
+  for (let y = 43; y < 54; y += 4) {
+    p.rect(11, y, 16, 2, LEAD[0]);
+    p.rect(11, y + 2, 16, 1, LEAD[4]);
+  }
+  for (const x of [5, 32]) for (const y of [20, 60]) bolt(p, x, y);
 });
 const treads = (w: number) =>
   art(w, 20, 0, 1, (p) => {

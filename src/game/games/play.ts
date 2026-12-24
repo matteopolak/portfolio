@@ -5,6 +5,7 @@
  * The hero is part of it. The games themselves are in plays-*.ts. Each can also
  * play itself, which is how `node --test` knows that all of them can be won.
  */
+import { breaks } from './wreck.ts';
 import type { Sound } from '../engine/audio.ts';
 import type { Pose } from '../art/hero.ts';
 import { ease, K } from '../engine/parts.ts';
@@ -31,7 +32,16 @@ export interface Stage {
   readonly pick: <Item>(list: readonly Item[]) => Item;
   readonly sound: Pick<
     Sound,
-    'clink' | 'commit' | 'dig' | 'bounce' | 'hurt' | 'swing' | 'boom' | 'pitch'
+    | 'clink'
+    | 'commit'
+    | 'dig'
+    | 'bounce'
+    | 'hurt'
+    | 'swing'
+    | 'boom'
+    | 'pitch'
+    | 'press'
+    | 'ball'
   >;
   t: number;
   score: number;
@@ -39,6 +49,8 @@ export interface Stage {
   lives: number;
   /** Ticks since it was won, for whatever celebrates. */
   won: number;
+  /** How far a lift of the game's own has brought him up from the floor. */
+  up: number;
   /** One more point, with a word at (x, y); enough of them win. */
   good: (x: number, y: number, text?: string) => void;
   /** One heart less; none left loses. */
@@ -64,6 +76,8 @@ export interface Actor {
   flip?: boolean;
   pose?: Pose;
   step?: number;
+  /** Around his middle; forward is positive. */
+  spin?: number;
   hide?: boolean;
 }
 
@@ -89,6 +103,10 @@ export interface Rules {
   lives: number;
   /** Where the hero stands if he is not in the game. */
   stand?: number;
+  /** He gets up to his place on a lift that belongs to the game. */
+  lift?: boolean;
+  /** Something comes from the right, from behind the next rock. */
+  wide?: true;
   /** Behind a door, with walls of its own. */
   chamber?: boolean;
   /** Paints the floor of the chamber too. */
@@ -104,6 +122,7 @@ interface Pop {
   t: number;
 }
 
+const clamp = (v: number) => Math.max(0, Math.min(1, v));
 const NONE: ReadonlySet<Key> = new Set();
 const silent = {
   clink() {},
@@ -114,6 +133,8 @@ const silent = {
   swing() {},
   boom() {},
   pitch() {},
+  press() {},
+  ball() {},
 };
 
 /** One go at a game. */
@@ -146,6 +167,7 @@ export class Match {
       goal: rules.goal,
       lives: rules.lives,
       won: 0,
+      up: 1,
       good(x, y, text = '+1') {
         if (over()) return;
         this.score++;
@@ -244,6 +266,16 @@ export class Play {
   /** Ticks in this phase. */
   t = 0;
   done = false;
+  /** How long a lift takes to bring him up to where he starts, if he has to. */
+  rise: number;
+  /** Whether he is down on the floor now, whatever the game was like. */
+  grounded = false;
+  /** Another go starts from there, so the lift has to fetch him again. */
+  private low = false;
+  /** Wants to go as soon as the lift has set him down. */
+  private leaving = false;
+  /** Ticks since it let go of him. */
+  private stood = 0;
   readonly id: string;
   readonly rules: Rules;
   /** Where on the floor of the cave its middle is. */
@@ -268,6 +300,10 @@ export class Play {
     this.sound = sound;
     this.ended = ended;
     this.match = this.fresh();
+    const { round, stage } = this.match;
+    const high = rules.chamber ? 0 : PH - (round.hero?.().y ?? PH);
+    this.rise = high > 14 ? Math.round(20 + high * 0.28) : 0;
+    if (this.rise) stage.up = 0;
   }
 
   private fresh() {
@@ -283,13 +319,62 @@ export class Play {
   walk = OPEN;
 
   private get length() {
-    return this.rules.chamber ? DOOR : this.phase === 'open' ? this.walk : OPEN;
+    if (this.rules.chamber) return DOOR;
+    return this.rise + (this.phase === 'open' ? this.walk : OPEN);
   }
 
   /** From 0, the cave as it was, to 1, ready to play. */
   get shown() {
     const u = Math.min(1, this.t / this.length);
     return this.phase === 'open' ? u : this.phase === 'close' ? 1 - u : 1;
+  }
+
+  /** The same, but only for the things around him: before he is lifted up. */
+  get turn() {
+    const { rise, length, shown } = this;
+    return rise ? Math.min(1, (shown * length) / (length - rise)) : shown;
+  }
+  /** How long before he goes down the lift comes up to fetch him. */
+  private get fetch() {
+    return this.rules.lift ? 0 : this.rise * 0.4;
+  }
+  /** How far up the lift has brought him, from 0 to 1. */
+  get up() {
+    const { rise, length, shown, fetch } = this;
+    if (this.phase === 'again' && this.low)
+      return ease(clamp((this.t - AGAIN) / rise));
+    if (!rise || shown === 1) return 1;
+    const long = this.phase === 'close' ? rise - fetch : rise;
+    return ease(clamp((shown * length - length + rise) / long));
+  }
+  /** When the lift is up to catch him, if what he stands on breaks. */
+  private get rescue() {
+    if (this.phase !== 'end' || !this.rise || this.match.over !== 'lost')
+      return;
+    return breaks(this.rules.title);
+  }
+  /** Whether the lift is there for him after a game that broke down. */
+  get caught() {
+    return this.rescue !== undefined;
+  }
+  /** How far up it still has him then: down on the floor it is 0. */
+  get held() {
+    const { rescue = Infinity, rise, t } = this;
+    return 1 - ease(clamp((t - rescue - 4) / rise));
+  }
+  /** Whether it is on its way with him, and nothing else can happen. */
+  private get busy() {
+    return this.caught && this.held > 0;
+  }
+
+  /** How far up the lift is, with him or without. */
+  get jack() {
+    const { rise, phase, t, fetch, rescue } = this;
+    if (rescue !== undefined) return t < rescue ? ease(t / rescue) : this.held;
+    if (!rise || this.rules.lift) return 0;
+    if (phase === 'close') return t < fetch ? ease(t / fetch) : this.up;
+    if (phase === 'open' || (phase === 'again' && this.low)) return this.up;
+    return 1 - ease(clamp(this.stood / (rise * 0.5)));
   }
 
   /** Whether the hero is through the door. */
@@ -299,22 +384,36 @@ export class Play {
 
   leave() {
     if (this.phase === 'close') return;
+    // Only once he is down.
+    if (this.busy) {
+      this.leaving = true;
+      return;
+    }
+    // He is down already.
+    if (this.phase === 'end' && this.grounded) this.rise = 0;
     // Turns around where it is.
-    const left = 1 - this.shown;
+    const left = 1 - this.turn;
+    const { up } = this;
     this.early = left > 0;
     this.to('close');
-    this.t = Math.round(left * this.length);
+    this.t = Math.round(left * (this.length - this.rise));
+    if (left) this.t += this.rise;
+    // On his way up already: down again from there.
+    else if (up < 1)
+      this.t = Math.round(this.rise - (this.rise - this.fetch) * up);
   }
 
   step(input: Input) {
     this.t++;
     if (this.cheer) this.cheer++;
+    if (this.phase !== 'open') this.stood++;
+    this.match.stage.up = this.up;
     const go = input.hit.size > 0 || input.click;
     if (this.phase === 'open') {
       if (this.t >= this.length) this.to('ready');
     } else if (this.phase === 'ready') {
       if (!go) return;
-      this.sound.clink();
+      this.sound.press();
       this.to('on');
     } else if (this.phase === 'on') {
       this.match.step(input);
@@ -325,18 +424,24 @@ export class Play {
     } else if (this.phase === 'end') {
       this.match.step(input);
       if (this.match.over === 'lost') this.broken++;
+      if (this.busy) return;
+      if (this.leaving) return this.leave();
       if (this.t > 40 && (input.hit.has('go') || input.click)) {
         this.old = this.match;
         this.match = this.fresh();
-        this.sound.clink();
+        this.sound.press();
+        this.low = this.grounded && this.rise > 0;
         this.to('again');
+        this.match.stage.up = this.up;
       } else if (
         this.t > 320 ||
         (this.t > 25 && ['left', 'right'].some((k) => input.hit.has(k as Key)))
       )
         this.leave();
     } else if (this.phase === 'again') {
-      if (this.t < AGAIN) return;
+      if (this.t < AGAIN + (this.low ? this.rise : 0)) return;
+      if (this.low) this.stood = 0;
+      this.low = false;
       this.old = undefined;
       this.broken = this.cheer = 0;
       this.to('ready');

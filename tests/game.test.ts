@@ -211,6 +211,8 @@ test('from the pad the drill goes to space without a scratch', () => {
       opened: () => {},
       shake: () => {},
       camp,
+      matter: () => 'stone' as const,
+      view: { w: 480, h: 270 },
     });
     phases.add(ride.phase);
   }
@@ -242,6 +244,8 @@ test('the drill always gets out, and all of the cave is put back', () => {
         opened: () => {},
         shake: () => {},
         camp,
+        matter: () => 'stone' as const,
+        view: { w: 480, h: 270 },
       });
       most = Math.max(most, ride.cut.size);
       assert.ok(ride.x > 0 && ride.x < MAP_W * 16, `world ${seed}`);

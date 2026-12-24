@@ -292,45 +292,6 @@ export function crate(p: Pen, x: number, y: number, s = 16, kind = 0) {
     }
   } else if (s > 13) text(left + 2, y - (n === 2 ? 7 : 8), 7);
 }
-/** Cloth on a rod: `lean` is how far the hem is pushed, folds go after it. */
-export function curtain(
-  p: Pen,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  lean: number,
-  t: number,
-  [dark, mid, light]: Tone
-) {
-  const folds = Math.round(w / 4);
-  for (let k = 0; k < h; k += 2) {
-    const d = k / h;
-    const wide = w * (0.88 + d * 0.16) + Math.sin(d * 5 + t) * 0.4;
-    const left =
-      x - wide / 2 + lean * d ** 1.6 + Math.sin(d * 4 - t * 1.4) * d * 0.8;
-    const high = Math.min(2, h - k);
-    p.rect(left - 1, y + k, wide + 2, high, K);
-    p.rect(left, y + k, wide, high, mid);
-    for (let i = 0; i < folds; i++) {
-      const at =
-        left + (wide * (i + 0.5)) / folds + Math.sin(d * 3 + i * 2) * 0.7;
-      p.rect(at - 1.5, y + k, 1, high, light);
-      p.rect(at + 0.8, y + k, 1.2, high, dark);
-    }
-    if (h - k <= 5 && h - k > 3) p.rect(left, y + k, wide, 1, light);
-  }
-  // The hem hangs in little waves.
-  const wide = w * 1.04;
-  for (let i = 0; i < folds; i++) {
-    const at = x - wide / 2 + lean + (wide * i) / folds;
-    p.rect(at, y + h, wide / folds - 1, 1, dark);
-    p.rect(at, y + h + 1, wide / folds - 1, 1, K);
-  }
-  p.round(x - w / 2 - 3, y - 2, w + 6, 4, 1, K);
-  p.rect(x - w / 2 - 2, y - 1, w + 4, 1, '#ffe08a');
-  p.rect(x - w / 2 - 2, y, w + 4, 1, '#c8862c');
-}
 export function monitor(
   p: Pen,
   x: number,

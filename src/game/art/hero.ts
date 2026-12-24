@@ -29,7 +29,9 @@ export type Pose =
   | 'dash'
   | 'slam'
   /** Slides down a wall in front of him. */
-  | 'wall';
+  | 'wall'
+  /** Sits on the back of an animal and holds on. */
+  | 'ride';
 
 /** Angles from hanging straight down, forward is positive. */
 interface Joints {
@@ -299,6 +301,19 @@ function target(pose: Pose, step: number, t: number): Joints {
       lean: 0.06,
       lift: 0,
     };
+  if (pose === 'ride')
+    return {
+      ...base,
+      ft: 0.95,
+      fk: 1.25,
+      bt: 0.8,
+      bk: 1.1,
+      fa: 1.15,
+      fe: 0.35,
+      ba: 0.95,
+      be: 0.4,
+      lean: 0.2,
+    };
   if (pose === 'climb') {
     const a = Math.sin(step * Math.PI);
     return {
@@ -429,6 +444,9 @@ export const ROOM = 24;
 
 export class Doll {
   private now?: Joints;
+  private readonly raised = [false, false];
+  /** Which foot came down in this tick, if one did. */
+  planted?: number;
   private pose: Pose = 'stand';
 
   /** How high up the ladder, in pixels. */
@@ -440,6 +458,7 @@ export class Doll {
    * With `reach` both arms go there, whatever the legs are doing.
    */
   step(pose: Pose, step: number, t: number, reach?: number) {
+    this.planted = undefined;
     this.pose = pose;
     if (pose === 'climb') this.rung = -step;
     const want = target(pose, step, t);
@@ -457,6 +476,17 @@ export class Doll {
       const rate = arm || pose === 'hurt' ? 0.7 : quick.has(pose) ? 0.55 : 0.38;
       this.now[key] += (want[key] - this.now[key]) * rate;
     }
+    // A foot that has been in the air comes down again.
+    const { ft, fk, bt, bk, lift } = this.now;
+    [ft - fk, bt - bk].forEach((shin, i) => {
+      const thigh = i ? bt : ft;
+      const high = 7 - 3.4 * Math.cos(thigh) - 3.5 * Math.cos(shin) + lift;
+      if (high > 2.6) this.raised[i] = true;
+      else if (high < 1.4 && this.raised[i]) {
+        this.raised[i] = false;
+        if (pose === 'run') this.planted = i;
+      }
+    });
   }
 
   /** What he looks like now in one colour, to leave behind. */

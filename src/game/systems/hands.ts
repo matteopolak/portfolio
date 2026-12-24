@@ -73,7 +73,7 @@ export class Hands extends System {
         `${this.save.run.length} of ${this.machines.length} machines running`
       );
     }
-    this.sound.find();
+    this.sound.start();
     this.litter.drop(
       machine.x + 60 * Math.sign(me.x - machine.x || 1) * 0.4,
       machine.y - 60,

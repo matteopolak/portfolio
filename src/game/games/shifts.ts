@@ -119,20 +119,88 @@ const down = (y: number) => (y - T) / H;
 
 /* --- One for every game ------------------------------------------------ */
 
-/** A steel press flattens it, and pulls the next one up. */
+/** Where the press is: it comes down in three blows, and goes back up. */
+const blow = (u: number) => {
+  let y = T - 10;
+  for (const [from, to, at] of [
+    [0.02, 0.12, -122],
+    [0.18, 0.26, -76],
+    [0.32, 0.4, -34],
+    [0.46, 0.53, -3],
+  ])
+    y += (at - y) * part(u, from, to) ** 2;
+  return y + (T - 40 - y) * ease(part(u, 0.66, 1));
+};
+/** When it gets down to `y`. */
+const crushed = (y: number) => {
+  let u = 0;
+  while (u < 0.53 && blow(u) < y) u += 0.005;
+  return u;
+};
+/** A steel press breaks it to pieces, blow by blow, and uncovers the new one. */
 const press: Way = ({ p, old, young, u }) => {
-  const s =
-    u < 0.46 ? 1 - part(u, 0.08, 0.42) ** 3 : back(part(u, 0.54, 1) ** 1.3);
-  const high = Math.max(0.02, s);
-  // Wider the flatter it is.
-  (u < 0.5 ? old : young)(L, T, W, H, {
-    y: (H / 2) * (1 - high),
-    high,
-    wide: 1 + (1 - Math.min(1, high)) * 0.06,
-  });
-  const width = 310 * back(part(u, 0, 0.12)) * (1 - ease(part(u, 0.9, 1)));
-  if (width < 4) return;
-  const y = Math.min(-4, -190 * high);
+  const y = Math.min(-3, blow(u));
+  const width = 330;
+  if (u > 0.6) young(L, y - 8, W, 8 - y);
+  else {
+    // What is still under it shakes at every blow.
+    const beat = Math.max(
+      ...BLOWS.slice(0, 3).map((at) =>
+        u < at ? 0 : 1 - part(u, at, at + 0.07)
+      )
+    );
+    old(L, y, W, -y, { x: Math.sin(u * 420) * 2.5 * beat });
+  }
+  // The rest flies off in pieces, which end up on the floor beside it.
+  const size = 13;
+  for (let cy = -13; cy > T; cy -= size) {
+    const from = crushed(cy);
+    const age = (u - from) * 76;
+    if (age <= 0 || age > 60) continue;
+    for (let cx = L; cx < L + W; cx += size) {
+      const n = cx * 7 + cy;
+      const way = Math.sign(cx + size / 2) * (0.7 + hash(n, 1) * 3.4);
+      const up = 1 + hash(n, 2) * 3.2;
+      let fall = up * age - 0.17 * age * age;
+      const floor = cy + size - 4;
+      // Bounces once.
+      if (fall < floor) {
+        const over = (floor - fall) / 9;
+        fall = floor + Math.max(0, Math.sin(Math.min(over, 3.1)) * 7);
+      }
+      const left = 1 - part(age, 34, 60);
+      if (left <= 0) continue;
+      old(cx, cy, size, size, {
+        x: way * age,
+        y: -fall,
+        turn: (hash(n, 3) - 0.5) * 0.3 * Math.min(age, 26),
+        wide: left,
+        high: left,
+      });
+    }
+  }
+  // Dust from under its edge at every blow.
+  for (const [at, high] of [
+    [0.12, -122],
+    [0.26, -76],
+    [0.4, -34],
+    [0.53, -2],
+  ]) {
+    const v = part(u, at, at + 0.16);
+    if (v <= 0 || v >= 1) continue;
+    for (let i = 0; i < 18; i++) {
+      const side = i % 2 ? 1 : -1;
+      const far = hash(i, 5) * 150 + ease(v) * (20 + hash(i, 6) * 46);
+      const r = (3 + hash(i, 7) * 7) * (1 - v);
+      if (r > 0.6)
+        p.disc(
+          side * far,
+          high - v * 16 * hash(i, 8),
+          r,
+          i % 3 ? '#8a7c88' : '#c4b8b4'
+        );
+    }
+  }
   const x = -width / 2;
   p.rect(-15, T, 30, y - T - 20, K);
   p.rect(-13, T, 26, y - T - 20, '#6f7890');
@@ -183,82 +251,143 @@ const hoist: Way = (scene) => {
   }
 };
 
-/** One big wave rolls through and takes it along. */
-const flood =
-  (deep: string, mid: string, light: string): Way =>
-  (scene) => {
-    const { p, u } = scene;
-    const front = L - 20 + u * (W + 250);
-    split(scene, front - 92);
-    /** Up at the crest, and a long slope behind it. */
-    const level = (x: number) => {
-      const d = front - x;
-      if (d < 0) return 0;
-      const rise = d < 34 ? Math.sin((d / 34) * (Math.PI / 2)) ** 0.6 : 1;
-      const tail = d < 110 ? 1 : 1 - ease((d - 110) / 130);
-      return (
-        196 * rise * tail +
-        (Math.sin(x * 0.07 + u * 30) * 4 + Math.sin(x * 0.17 - u * 44) * 2) *
-          tail
-      );
-    };
-    for (
-      let x = Math.max(L, Math.floor(front / 2) * 2 - 240);
-      x < 176;
-      x += 2
-    ) {
-      const h = level(x);
-      if (h <= 1) continue;
-      p.rect(x, -h - 1, 2, h + 1, K);
-      p.rect(x, -h, 2, h, deep);
-      // Light comes through where it is thin.
-      const thin = 14 + Math.max(0, 30 - (front - x)) * 1.6;
-      p.rect(x, -h, 2, Math.min(h, thin + Math.sin(x * 0.1 + u * 20) * 5), mid);
-      p.rect(x, -h, 2, 3, light);
-    }
-    // Streaks that run up in it.
-    for (let i = 0; i < 16; i++) {
-      const x = front - 16 - i * 12 - hash(i, 1) * 8;
-      const y = -((hash(i, 2) + u * 2.4) % 1) * level(x) * 0.8;
-      if (x > L && level(x) > 30)
-        p.rect(x, y - 16, 2, 10 + hash(i, 3) * 14, mid);
-    }
-    // Foam along its front, and spray ahead of it.
-    for (let i = 0; i < 26; i++) {
-      const high = hash(i, 4);
-      const x = front - 34 * high ** 3 + hash(i, 5) * 14 - 8;
-      const beat = (hash(i, 6) + u * 5) % 1;
-      const y = -4 - high * 196 + beat * 12;
-      const size = (3 + hash(i, 7) * 6) * (1 - beat * 0.5);
-      if (x < L || x > 170) continue;
-      p.disc(x, y, size, light);
-      p.disc(x - 1, y - 1, size * 0.6, '#ffffff');
-    }
-    for (let i = 0; i < 14; i++) {
-      const v = (hash(i, 8) + u * 3) % 1;
-      const x = front + v * 46;
-      const y = -120 * hash(i, 9) - Math.sin(v * Math.PI) * 40;
-      if (x > L && x < 170 && y < 0) p.disc(x, y, 2.4 * (1 - v), light);
-    }
-  };
+/** Where the front of a wave is, and how much of it is still standing. */
+const wave = (u: number) => {
+  const front =
+    u < 1 ? -330 + u * 620 : 290 + 210 * (1 - 1 / (1 + (u - 1) * 3));
+  // Swells up, breaks when it is past the stage, and drains away.
+  const crest = ease((front + 330) / 130) * (1 - ease((u - 0.98) / 0.42));
+  const rest = part(u, 0.5, 1.1) * (1 - ease((u - 1.35) / 0.85));
+  return { front, crest, rest };
+};
+/** When there is nothing left of it. */
+export const DRY = 2.2;
+/** One big wave rolls through and takes it along; `drawWave` has the water. */
+const flood: Way = (scene) => split(scene, wave(scene.u).front - 92);
 
-/** Line by line, the way a build prints its log. */
-const feed: Way = (scene) => {
-  const { p, u, glow } = scene;
-  const line = 10;
-  const lines = H / line;
-  // Every line stops for a moment before the next one pushes it up.
-  const at = u * lines;
-  const y = Math.floor(at) + ease(at % 1);
-  const off = y * line;
-  scene.old(L, T + off, W, H - off, { y: -off });
-  scene.young(L, T, W, off, { y: H - off });
-  if (u > 0 && u < 1) {
-    // The cursor writes the lowest one.
-    const x = -150 + (at % 1) * 300;
-    p.rect(x, -line, 150 - x, line, '#14121c');
-    p.rect(x, -line + 1, 6, 8, glow);
-    p.rect(x, -line + 1, 6, 1, '#ffffff');
+/** The floor and the ceiling at some x, from the floor in the middle. */
+export type Bed = (x: number) => { floor: number; roof: number } | undefined;
+export type Water = readonly [deep: string, mid: string, light: string];
+/** The water of a flood; it runs on through the cave for as long as it can. */
+export function drawWave(
+  p: Pen,
+  [deep, mid, light]: Water,
+  u: number,
+  bed: Bed
+) {
+  const { front, crest, rest } = wave(u);
+  /** Up at the crest, a long slope behind it, and shallow water after that. */
+  const level = (x: number) => {
+    const d = front - x;
+    if (d < 0) return 0;
+    const rise = d < 34 ? Math.sin((d / 34) * (Math.PI / 2)) ** 0.6 : 1;
+    const tail = d < 110 ? 1 : 1 - ease((d - 110) / 130);
+    const ripple =
+      Math.sin(x * 0.07 + u * 30) * 4 + Math.sin(x * 0.17 - u * 44) * 2;
+    return Math.max(
+      (196 * rise * tail + ripple * tail) * crest,
+      (15 * Math.min(1, d / 20) + ripple * 0.5) * rest
+    );
+  };
+  for (let x = Math.floor(front / 2) * 2; x > -480; x -= 2) {
+    const h = level(x);
+    const at = h > 1 && bed(x);
+    if (!at) continue;
+    // Under a low ceiling it fills all there is.
+    const top = Math.max(-h, at.roof);
+    const high = at.floor - top;
+    if (high <= 0) continue;
+    const full = top > -h;
+    if (!full) p.rect(x, top - 1, 2, 1, K);
+    p.rect(x, top, 2, high, deep);
+    // Light comes through where it is thin.
+    const thin = 14 + Math.max(0, 30 - (front - x)) * 1.6 * crest;
+    p.rect(
+      x,
+      top,
+      2,
+      Math.min(high, Math.min(h * 0.6, thin) + Math.sin(x * 0.1 + u * 20) * 4),
+      mid
+    );
+    if (!full) p.rect(x, top, 2, Math.min(3, high), light);
+  }
+  const free = (x: number, y: number) => {
+    const at = bed(x);
+    return !!at && y > at.roof + 3 && y < at.floor;
+  };
+  // Streaks that run up in it.
+  for (let i = 0; i < 16; i++) {
+    const x = front - 16 - i * 12 - hash(i, 1) * 8;
+    const y = -((hash(i, 2) + u * 2.4) % 1) * level(x) * 0.8;
+    if (level(x) > 30 && free(x, y - 16))
+      p.rect(x, y - 16, 2, 10 + hash(i, 3) * 14, mid);
+  }
+  // Foam along its front, and spray ahead of it.
+  const force = Math.max(crest, rest * 0.3);
+  for (let i = 0; i < 26; i++) {
+    const high = hash(i, 4);
+    const x = front - 34 * high ** 3 + hash(i, 5) * 14 - 8;
+    const beat = (hash(i, 6) + u * 5) % 1;
+    const y = -4 - high * 196 * crest + beat * 12 * crest;
+    const size = (3 + hash(i, 7) * 6) * (1 - beat * 0.5) * force;
+    if (size < 0.8 || !free(x, y)) continue;
+    p.disc(x, y, size, light);
+    p.disc(x - 1, y - 1, size * 0.6, '#ffffff');
+  }
+  for (let i = 0; i < 14; i++) {
+    const v = (hash(i, 8) + u * 3) % 1;
+    const x = front + v * 46;
+    const y = (-120 * hash(i, 9) - Math.sin(v * Math.PI) * 40) * crest;
+    if (y < -1 && free(x, y)) p.disc(x, y, 2.4 * (1 - v), light);
+  }
+  // Where the rock gets low it bursts, and falls back into the rest.
+  const wall = burstAt(bed);
+  const v = part(u, (wall + 330) / 620, (wall + 330) / 620 + 0.75);
+  if (v > 0 && v < 1)
+    for (let i = 0; i < 46; i++) {
+      const speed = 60 + hash(i, 10) * 190;
+      const x = wall - 6 - hash(i, 11) * 14 - v * hash(i, 12) * 170;
+      const y = -30 - hash(i, 14) * 90 - speed * v * 1.5 + 330 * v * v;
+      const r = (2 + hash(i, 13) * 6) * (1 - v * 0.7);
+      if (!free(x, y)) continue;
+      p.disc(x, y, r + 1, mid);
+      p.disc(x, y, r, i % 3 ? light : '#ffffff');
+    }
+}
+/** The first x to the right of the stage where a wave runs into rock. */
+const burstAt = (bed: Bed) => {
+  let x = 120;
+  while (x < 330 && (bed(x)?.roof ?? 0) < -110) x += 8;
+  return x;
+};
+
+/** Rollers in the floor pull the new one in, a stretch at a time. */
+const feed: Way = ({ p, old, young, u }) => {
+  const pulls = 5;
+  const at = part(u, 0.1, 0.92) * pulls;
+  const off = Math.round(((Math.floor(at) + ease(at % 1)) * H) / pulls);
+  if (off < H) old(L, T + off, W, H - off, { y: -off });
+  if (off) young(L, T, W, off, { y: H - off });
+  const out = back(part(u, 0, 0.1)) * (1 - ease(part(u, 0.92, 1)));
+  if (out <= 0) return;
+  // A housing with a slot; the two rollers turn with what goes through.
+  const y = -20 * out;
+  p.rect(-172, y - 1, 344, 21, K);
+  p.rect(-171, y, 342, 19, '#5c6680');
+  p.rect(-171, y, 342, 2, '#a8b2c8');
+  p.rect(-171, y + 15, 342, 4, '#3a4258');
+  p.rect(-160, y + 4, 320, 9, K);
+  for (let x = -158; x < 158; x += 2) {
+    const turn = (off * 0.9 + x * 0.5) % 16;
+    const lit = turn < 0 ? turn + 16 : turn;
+    p.rect(x, y + 5, 2, 7, '#c0503c');
+    p.rect(x, y + 5, 2, 1, '#f0866c');
+    p.rect(x, y + 11, 2, 1, '#7a2a24');
+    if (lit < 4) p.rect(x, y + 6, 2, 5, '#8c342c');
+  }
+  for (const x of [-167, 163]) {
+    p.rect(x, y + 5, 4, 4, K);
+    p.rect(x, y + 5, 3, 3, '#d8e0ee');
   }
 };
 
@@ -1076,7 +1205,7 @@ const NIGHT = ['#1a2450', '#30408a', '#5a78d0'] as const;
 const ways: Readonly<Record<string, readonly [Way, Way]>> = {
   'Be the judge': [press, drawers],
   'Pick and pack': [hoist, blocks],
-  'Connect everyone': [flood(...SEA), spread],
+  'Connect everyone': [flood, spread],
   'Who broke the build?': [feed, typing],
   'Plan the week': [pages, notes],
   'Crunch time': [ball, curtain(...NIGHT)],
@@ -1086,7 +1215,7 @@ const ways: Readonly<Record<string, readonly [Way, Way]>> = {
   'What was in it?': [smoke(STEAM), cards],
   'Accept: anything': [clock, flaps],
   'Jukebox hero': [beat, tube],
-  'Perfect match': [cards, flood(...SOUP)],
+  'Perfect match': [cards, flood],
   'It is watching': [swallow, gulp('#6a3aa8', '#5a1030')],
   'Play it back': [notes, pages],
   'Claim the name': [flaps, feed],
@@ -1097,6 +1226,17 @@ const ways: Readonly<Record<string, readonly [Way, Way]>> = {
   'Getting warmer': [fold, blocks],
   'Hands off my data': [cipher, scan],
 };
+
+/** When a press hits what is under it, for the noise and the shaking. */
+export const BLOWS = [0.12, 0.26, 0.4, 0.53];
+export const pressed: Readonly<Record<string, 'in' | 'out' | undefined>> = {
+  'Be the judge': 'in',
+  'Fix it together': 'out',
+};
+/** The games that a wave brings in, and those that one takes away. */
+export const waters: Readonly<
+  Record<string, { in?: Water; out?: Water } | undefined>
+> = { 'Connect everyone': { in: SEA }, 'Perfect match': { out: SOUP } };
 
 /**
  * One thing becomes another over (0, 0), a place on the floor. `u` goes from

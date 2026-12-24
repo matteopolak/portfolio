@@ -3,7 +3,7 @@
  * each is a small piece of its game, about 110 by 70 pixels, standing on 0.
  */
 import { painted } from '../engine/easel.ts';
-import { moonBall } from '../machines/machines-more.ts';
+import { greyMoon } from './moon.ts';
 import {
   both,
   dots,
@@ -21,7 +21,7 @@ import {
   type Shape,
 } from '../engine/mould.ts';
 import { art, ease, inside, K, span } from '../engine/parts.ts';
-import { BAYER, context, hash, makeCanvas, Pen } from '../engine/pix.ts';
+import { BAYER, hash, type Pen } from '../engine/pix.ts';
 import { burger, camera } from './props.ts';
 
 type Emblem = (p: Pen, t: number) => void;
@@ -538,34 +538,12 @@ const shaking = (t: number) => {
   const u = t % EVERY;
   return u < 1.6 ? Math.exp(-u * 1.9) * Math.min(1, u * 9) : 0;
 };
-/** The moon turns a pixel at a time; in between it is only copied. */
-const globe = {
-  step: NaN,
-  fine: 0,
-  sheet: undefined as HTMLCanvasElement | undefined,
-};
-function drawGlobe(p: Pen, x: number, t: number) {
-  const step = Math.floor(t * 8);
-  const size = MR * 2 + 4;
-  if (!globe.sheet || globe.step !== step || globe.fine !== p.fine) {
-    if (globe.fine !== p.fine) globe.sheet = undefined;
-    globe.sheet ??= makeCanvas(size * p.fine, size * p.fine);
-    Object.assign(globe, { step, fine: p.fine });
-    const g = context(globe.sheet);
-    g.setTransform(p.fine, 0, 0, p.fine, 0, 0);
-    g.clearRect(0, 0, size, size);
-    const pen = new Pen(g);
-    pen.fine = p.fine;
-    moonBall(pen, size / 2, size / 2, MR, step / 160);
-  }
-  const at = p.snap(x - size / 2);
-  p.g.drawImage(globe.sheet, at, MY - size / 2, size, size);
-}
+const globe = greyMoon(MR);
 const moonqwake: Emblem = (p, t) => {
   const hard = shaking(t);
   const x = MX + Math.sin(t * 46) * hard * 1.6;
   holder(p, 0, 0);
-  drawGlobe(p, x, t);
+  globe.draw(p, x, MY, t / 20);
   // The ground itself goes up and down in a ring: a lit side and a dark one.
   const n = Math.floor(t / EVERY);
   const u = (t % EVERY) / 1.6;

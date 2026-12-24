@@ -115,12 +115,16 @@ export class Terrain {
     }
   }
 
-  /** Paint around this point next. */
-  look(x: number, y: number) {
-    const near = `${Math.floor(x / CHUNK_W)} ${Math.floor((y - TOP) / CHUNK_H)}`;
+  /** Paint around `there` next, and keep what is around `stay` as well. */
+  look(there: Spot, stay?: Spot) {
+    const near = [there, stay ?? there]
+      .map(({ x, y }) =>
+        keyOf(Math.floor(x / CHUNK_W), Math.floor(y / CHUNK_H))
+      )
+      .join();
     if (near === this.seen) return;
     this.seen = near;
-    this.order({ type: 'view', x, y });
+    this.order({ type: 'view', ...there, stay });
   }
 
   /** Whether all that this view needs is painted. */

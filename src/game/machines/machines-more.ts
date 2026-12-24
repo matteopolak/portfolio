@@ -1,4 +1,5 @@
 /* The last of the machines, by the same rules as machines.ts. */
+import { greyMoon } from '../art/moon.ts';
 import { limb, mould, outline, slab, type Ramp } from '../engine/mould.ts';
 import {
   beacon,
@@ -65,7 +66,7 @@ import {
   ticker,
   fire,
 } from '../engine/parts.ts';
-import { blend, context, hash, makeCanvas, type Pen } from '../engine/pix.ts';
+import { blend, hash, type Pen } from '../engine/pix.ts';
 import { songs } from '../games/songs.ts';
 import type { MachineState } from '../world/types.ts';
 
@@ -271,136 +272,50 @@ function shredder(p: Pen, x: number, t: number, n: number, u: number) {
 
 /* --- Moonqwake: a turning moon, and a drum that draws every shake. --------- */
 
-let moonMap: HTMLCanvasElement | undefined;
-const MOON = 256;
-/** A strip of moon, a bit longer than once around. */
-function paintMoon() {
-  const map = makeCanvas(MOON + 72, 80);
-  const g = context(map);
-  g.fillStyle = '#b0b5c0';
-  g.fillRect(0, 0, map.width, 80);
-  const blob = (x: number, y: number, a: number, b: number, c: string) => {
-    g.fillStyle = c;
-    for (let dy = -Math.ceil(b); dy < b; dy++) {
-      const t = (dy + 0.5) / b;
-      if (Math.abs(t) >= 1) continue;
-      const half = Math.round(a * Math.sqrt(1 - t * t));
-      for (const lapped of [-MOON, 0, MOON])
-        g.fillRect(
-          Math.round(x + lapped - half),
-          Math.round(y + dy),
-          half * 2,
-          1
-        );
-    }
-  };
-  // Seas are a few round spots that run into each other.
-  for (const [from, c] of [
-    [1.5, '#9ea4b2'],
-    [0, '#8a90a2'],
-  ] as const)
-    for (let i = 0; i < 8; i++) {
-      const [x, y] = [hash(i, 1) * MOON, 20 + hash(i, 2) * 40];
-      for (let k = 0; k < 5; k++)
-        blob(
-          x + (hash(i, 10 + k) - 0.5) * 34,
-          y + (hash(i, 20 + k) - 0.5) * 18,
-          6 + hash(i, 30 + k) * 7 + from,
-          4 + hash(i, 40 + k) * 5 + from,
-          c
-        );
-    }
-  for (let i = 0; i < 26; i++) {
-    const [x, y] = [hash(i, 5) * MOON, 10 + hash(i, 6) * 60];
-    const a = 4 + hash(i, 7) ** 2 * 4;
-    blob(x, y, a + 1, a, '#dde1ea');
-    blob(x + 1, y + 1, a, a - 1, '#747a8e');
-    if (a > 4) blob(x + 2, y + 2, a - 2, a - 3, '#8a90a2');
-  }
-  return map;
-}
-/** The strip wrapped around a ball row by row; `turn` counts laps. */
-export function moonBall(
-  p: Pen,
-  mx: number,
-  my: number,
-  r: number,
-  turn: number
-) {
-  const strip = (moonMap ??= paintMoon());
-  const { g } = p;
-  p.disc(mx, my, r + 1, K);
-  for (let dy = -r; dy < r; dy++) {
-    const half = Math.sqrt(r * r - (dy + 0.5) ** 2);
-    const v = 40 + (Math.asin((dy + 0.5) / r) / Math.PI) * 79;
-    // Eight columns are enough to see it bulge.
-    for (let k = -4; k < 4; k++) {
-      const a = Math.asin(k / 4);
-      const b = Math.asin((k + 1) / 4);
-      const x = p.snap(mx + (k / 4) * half);
-      const to = p.snap(mx + ((k + 1) / 4) * half);
-      g.drawImage(
-        strip,
-        lap(turn * MOON + (a / Math.PI) * 128, MOON),
-        Math.floor(v),
-        ((b - a) / Math.PI) * 128,
-        1,
-        x,
-        p.snap(my + dy),
-        to - x,
-        1
-      );
-    }
-  }
-  // It gets darker towards the night side in two steps.
-  g.save();
-  g.globalAlpha = 0.34;
-  for (const edge of [0.28, 0.46])
-    for (let dy = -r; dy < r; dy++) {
-      const half = Math.sqrt(r * r - (dy + 0.5) ** 2);
-      const x = Math.round(half * edge);
-      p.rect(mx + x, my + dy, half - x, 1, '#1c1a30');
-    }
-  g.restore();
-}
+const moon = greyMoon(40);
 /** Rings around a place on that moon, `u` from 0 to 1 through the quake. */
 function moonQuake(
   p: Pen,
   mx: number,
   my: number,
-  r: number,
   [long, lat]: readonly [number, number],
   turn: number,
   u: number
 ) {
   const { g } = p;
-  const a = (lap(long - turn + 0.5, 1) - 0.5) * TAU;
+  const wide = Math.cos(lat);
+  const [sin, cos] = [Math.sin(long * TAU), Math.cos(long * TAU)];
+  const up = Math.sin(lat);
+  const at = [sin * wide, up, cos * wide];
+  const [x, y, z] = moon.spot(at[0], at[1], at[2], turn);
   // It goes behind the edge little by little.
-  const seen = Math.min(1, Math.max(0, Math.cos(a) * 4));
-  if (!seen || u >= 1) return;
-  const x = mx + Math.sin(a) * r * Math.cos(lat);
-  const y = my + Math.sin(lat) * r;
-  const flat = 0.35 + Math.cos(a) * 0.65;
+  const seen = Math.min(1, Math.max(0, (z - 5) / 10));
   g.save();
   for (let k = 0; k < 2; k++) {
     const w = lap(u * 2 + k / 2, 1);
     if (u * 2 + k / 2 < 0.5) continue;
-    const m = 2 + w * r * 0.4;
-    g.globalAlpha = Math.min(1, (1 - w) * (1 - u) * 2) * seen;
+    // A ring on the ground: it bends with it, and some of it may be hidden.
+    const [far, on] = [Math.sin(0.06 + w * 0.5), Math.cos(0.06 + w * 0.5)];
+    g.globalAlpha = Math.min(1, (1 - w) * (1 - u) * 2);
     let [px, py] = [NaN, NaN];
-    for (let q = 0; q < 56; q++) {
-      const b = (q / 56) * TAU;
-      const qx = Math.round(Math.cos(b) * m * flat);
-      const qy = Math.round(Math.sin(b) * m);
-      if (qx === px && qy === py) continue;
+    for (let q = 0; q < 72; q++) {
+      const a = Math.cos((q / 72) * TAU) * far;
+      const b = Math.sin((q / 72) * TAU) * far;
+      const [rx, ry, rz] = moon.spot(
+        at[0] * on + cos * a - sin * up * b,
+        at[1] * on + wide * b,
+        at[2] * on - sin * a - cos * up * b,
+        turn
+      );
+      const [qx, qy] = [Math.round(rx), Math.round(ry)];
+      if (rz < 4 || (qx === px && qy === py)) continue;
       [px, py] = [qx, qy];
-      if (Math.hypot(x + qx - mx, y + qy - my) < r - 2)
-        p.rect(x + qx - 1, y + qy - 1, 2, 2, '#ff7a3a');
+      p.rect(mx + qx - 1, my + qy - 1, 2, 2, '#ff7a3a');
     }
   }
   g.globalAlpha = Math.min(1, (1 - u) * 4) * seen;
-  p.disc(x, y, 3, '#ff8a4a');
-  p.disc(x, y, 2, '#fff0a0');
+  p.disc(mx + x, my + y, 3, '#ff8a4a');
+  p.disc(mx + x, my + y, 2, '#fff0a0');
   g.restore();
 }
 const QUAKES = [
@@ -410,16 +325,16 @@ const QUAKES = [
 ];
 export function moonqwake(p: Pen, s: MachineState) {
   // It floats, up and down a little.
-  const [r, mx, my] = [40, -34, -74 + Math.sin(s.t * 0.9) * 1.5];
+  const [mx, my] = [-34, -74 + Math.sin(s.t * 0.9) * 1.5];
   const turn = moved(s, 0.045, 1, 1);
-  moonBall(p, mx, my, r, turn);
+  moon.draw(p, mx, my, turn);
   // A quake lights up where it happens, if that side is in view.
   let shake = s.run < 3 ? 1 - s.run / 3 : 0;
   for (const [long, lat, when] of QUAKES) {
     const u = lap(s.t * 0.16 - when, 1) / 0.4;
     if (u > 1) continue;
     shake = Math.max(shake, (1 - u) ** 2);
-    moonQuake(p, mx, my, r, [long, lat], turn, u);
+    moonQuake(p, mx, my, [long, lat], turn, u);
   }
   // What holds it up is a bowl full of light.
   cradle(p, mx, 0);

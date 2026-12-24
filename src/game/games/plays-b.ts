@@ -2512,7 +2512,7 @@ const echo: Rules = {
         hz[n] * off,
         0.22 + long * 0.16,
         0.32,
-        off === 1 ? 'square' : 'sawtooth'
+        off === 1 ? 'pulse' : 'square'
       );
     };
     const pace = () => 27 - s.score * 1.5;
