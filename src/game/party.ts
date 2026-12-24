@@ -162,7 +162,7 @@ const cart =
 const pot =
   '..bbWbbbbbb.../SSSSSSSSSSSSSS/DsDDDDDDDDDDDD/.DsDDDDDDDDDD./DDsDDDDDDDDDDD/DDDsDDDDDDDDDD/.DDDDDDDDDDDD./..DDDDDDDDDD../..DD......DD..';
 const beast =
-  '..vvvvvvvv../.vvWWvvWWvv./.vWWWvvWWWv./.vWkWvvWkWv./.vvvvvvvvvv./vWkWkWkWkWkv/vkkkkkkkkkkv/vkRRRRRRRRkv/vkWkWkWkWkWv/VvvvvvvvvvvV/.VVVVVVVVVV.';
+  'c...........c/cc..v...v..cc/.cc.vv.vv.cc./..cvvvvvvvc../.vvWWvvvWWvv./.vWWkvvvkWWv./vvvWWvkvWWvvv/vvvvvvkvvvvvv/vVkkkkkkkkkVv/vVkWkkkkkWkVv/vVWWRRRRRWWVv/.VvvvvvvvvvV./.VVvVVVVVvVV./..WVW...WVW..';
 const bell =
   '....yy..../...yyyy.../..yWyyyY../..yWyyyY../..yWyyyY../..yWyyyY../.yWyyyyyY./yyyyyyyyyY/YYYYYYYYYY/....DD....';
 const chest =

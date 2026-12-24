@@ -124,6 +124,7 @@ const gone: Partial<Record<Way, number>> = {
   crumble: 26,
   swallow: 40,
   glitch: 50,
+  melt: 46,
 };
 /** How far he has fallen by then. */
 export const fallOf = (title: string, t: number) =>
@@ -300,6 +301,8 @@ export function drawWreck(
   const shiver = (power: number) => Math.sin(t * 2.7) * power;
   const [mx, my] = [120, 74];
   g.save();
+  // Nothing is behind a game that fills the screen.
+  if (bottom !== FLOOR) p.rect(l, top, r - l, bottom - top, '#0a070e');
 
   if (way === 'blast') {
     const FUSE = 16;
@@ -402,29 +405,30 @@ export function drawWreck(
     p.disc(mx, my, 16 * open, '#2a1c40');
     p.disc(mx, my, 12 * open, '#0a070e');
   } else if (way === 'melt') {
+    const high = bottom - top;
     g.beginPath();
-    g.rect(l, top, r - l, FLOOR - top);
+    g.rect(l, top, r - l, high);
     g.clip();
-    for (let x = -24; x < 264; x += 4) {
+    for (let x = l; x < r; x += 4) {
       const pace = 0.6 + noise(x / 15, 3) * 0.3 + hash(x, 1) * 0.35;
       const down = Math.max(0, t - 4 - hash(x, 2) * 12) ** 1.55 * 0.17 * pace;
-      if (down > 220) continue;
-      cut(x, -76, 4, 216, x + 2, 32 + down);
+      if (down > high) continue;
+      cut(x, top, 4, high, x + 2, (top + bottom) / 2 + down);
     }
     // What has run down lies there, in the colours it had.
     const lies = ease(Math.max(0, (t - 26) / 50));
     if (lies > 0)
-      for (let x = -24; x < 264; x += 4) {
-        const high =
-          lies * (7 + noise(x / 22, 7) * 6) * Math.min(1, (x + 28) / 24);
-        for (let k = 0; k < high; k += 2)
+      for (let x = l; x < r; x += 4) {
+        const pile =
+          lies * (7 + noise(x / 22, 7) * 6) * Math.min(1, (x - l + 4) / 24);
+        for (let k = 0; k < pile; k += 2)
           cut(
             x,
             30 + ((((x * 7 + k * 5) % 90) + 90) % 90),
             4,
             2,
             x + 2,
-            FLOOR - k - 1
+            bottom - k - 1
           );
       }
   } else if (way === 'glitch') {
@@ -434,12 +438,12 @@ export function drawWreck(
       const bad = Math.min(1, t / 30);
       const beat = Math.floor(t / 3);
       const squash = 1 - ease(off);
-      const mid = (FLOOR + top) / 2;
+      const mid = (bottom + top) / 2;
       g.save();
       g.translate(0, mid);
       g.scale(1, Math.max(0.012, squash));
       g.translate(0, -mid);
-      for (let y = top; y < FLOOR; y += 6) {
+      for (let y = top; y < bottom; y += 6) {
         const slip =
           hash(y, beat) < bad * 0.7 ? (hash(y, beat, 2) - 0.5) * 60 * bad : 0;
         cut(l, y, r - l, 6, (l + r) / 2 + Math.round(slip), y + 3);
@@ -447,7 +451,7 @@ export function drawWreck(
       for (let i = 0; i < bad * 16; i++)
         p.rect(
           l + hash(i, beat, 5) * (r - l),
-          top + hash(i, beat, 6) * (FLOOR - top),
+          top + hash(i, beat, 6) * (bottom - top),
           10 + hash(i, beat, 7) * 34,
           4,
           ['#ff4a9a', '#4affd8', '#ffe04a', '#17111f'][i % 4]
@@ -457,11 +461,17 @@ export function drawWreck(
     } else {
       const long = Math.max(0, 1 - (t - 58) / 16) * ((r - l) / 2);
       if (long > 0)
-        p.rect(mx - long, (FLOOR + top) / 2 - 1, long * 2, 2, '#fff');
+        p.rect((l + r) / 2 - long, (bottom + top) / 2 - 1, long * 2, 2, '#fff');
       for (let i = 0; i < 40; i++) {
         const v = hash(i, Math.floor(t / 4));
         if (v > 0.5)
-          p.rect(hash(i, 3) * 240, 10 + hash(i, 4) * 126, 2, 2, '#5a5468');
+          p.rect(
+            l + hash(i, 3) * (r - l),
+            10 + hash(i, 4) * 126,
+            2,
+            2,
+            '#5a5468'
+          );
       }
     }
   } else if (way === 'short' || way === 'jam') {
