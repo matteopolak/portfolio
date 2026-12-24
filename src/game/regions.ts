@@ -175,7 +175,7 @@ export const regions: readonly Region[] = [
   {
     id: 'minecraft',
     kind: 'project',
-    name: 'Lodestone',
+    name: 'lodestone',
     line: 'Minecraft from scratch, in Rust',
     rock: ['#4b3323', '#6f4a30', '#87593a', '#9b6b46', '#b98558'],
     rockTexture: 'blocks',
@@ -385,7 +385,7 @@ export const regions: readonly Region[] = [
     id: 'bronify',
     item: 'dash',
     kind: 'project',
-    name: 'Bronify',
+    name: 'bronify',
     line: 'All the music about LeBron',
     rock: ['#4a2410', '#8a4a20', '#b4672c', '#d08540', '#f0b070'],
     rockTexture: 'planks',
@@ -673,7 +673,7 @@ export const regions: readonly Region[] = [
   {
     id: 'owl',
     kind: 'project',
-    name: 'Owl',
+    name: 'owl',
     line: 'A compiled language on LLVM',
     rock: ['#3a1f33', '#5a3448', '#7c4a5c', '#a06a72', '#c98f86'],
     rockTexture: 'brick',
@@ -1098,7 +1098,7 @@ export const regions: readonly Region[] = [
   {
     id: 'miner',
     kind: 'project',
-    name: 'Bitcoin miner',
+    name: 'bitcoin miner',
     line: 'Hashing on CPU and GPU, in Rust',
     rock: ['#241a16', '#43301f', '#5d442a', '#7a5c38', '#b08a50'],
     rockTexture: 'cobble',
@@ -1532,7 +1532,7 @@ export const regions: readonly Region[] = [
     id: 'moonqwake',
     item: 'jets',
     kind: 'win',
-    name: 'MoonQwake',
+    name: 'moonqwake',
     line: '1st place, NASA Space Apps Ottawa 2023',
     rock: ['#3e4260', '#6a6f8c', '#8c91ab', '#aeb3c6', '#dfe2ea'],
     rockTexture: 'moon',
@@ -1660,7 +1660,7 @@ export const regions: readonly Region[] = [
   {
     id: 'statpixel',
     kind: 'project',
-    name: 'StatPixel',
+    name: 'statpixel',
     line: 'Stats for the Hypixel Minecraft server',
     rock: ['#3a1a10', '#7a3a1c', '#a0522a', '#c4703c', '#f0a868'],
     rockTexture: 'blocks',
@@ -1793,7 +1793,7 @@ export const regions: readonly Region[] = [
   {
     id: 'name-index',
     kind: 'project',
-    name: 'Minecraft name index',
+    name: 'minecraft name index',
     line: '400,000 words checked for free names',
     rock: ['#2c1c14', '#54362a', '#6e4a36', '#8a6246', '#c09a6c'],
     rockTexture: 'drawers',

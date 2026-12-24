@@ -5,8 +5,9 @@
  */
 import { hackathonWins } from '../data/hackathon-wins.ts';
 import { HALL_ROWS, REGION_H, ROWS, SKY, MAP_W, strata } from './generate.ts';
-import { CREAM, K, art, ball, figure, spinner } from './parts.ts';
-import { context, makeCanvas, Pen, random, rgb, T } from './pix.ts';
+import { CREAM, ease, inside, K, art, ball, figure, spinner } from './parts.ts';
+import { context, hash, makeCanvas, Pen, random, rgb, T } from './pix.ts';
+import { lettering, MARGIN, RISE } from './lettering.ts';
 import { regionById } from './regions.ts';
 import { texture } from './textures.ts';
 import type { HallKind } from './generate.ts';
@@ -75,16 +76,6 @@ const shown = (kind: HallKind) =>
     .map((id) => regionById.get(id) as Region)
     .filter((region) => hallOf(region) === kind);
 
-function wrap(text: string, size: number) {
-  const lines = [''];
-  for (const word of text.split(' ')) {
-    const last = lines.length - 1;
-    if (lines[last] && `${lines[last]} ${word}`.length > size) lines.push(word);
-    else lines[last] = `${lines[last]} ${word}`.trim();
-  }
-  return lines;
-}
-
 const machine =
   (row: number, scale: number) => (region: Region, x: number) => ({
     id: region.id,
@@ -111,7 +102,7 @@ export const exhibits: Record<HallKind, readonly Exhibit[]> = {
   ],
   wins: lay(hackathonWins, 150, 34, (win, x) => ({
     id: win.id,
-    title: win.project,
+    title: win.project.toLowerCase(),
     x,
     y: floorOf(HALL_ROWS.wins[0]),
     w: 132,
@@ -231,9 +222,9 @@ for (const hall of Object.values(halls)) regionById.set(hall.id, hall);
 
 /** A piece of the region's own back wall, to stand its machine in front of. */
 const backdrops = new Map<string, HTMLCanvasElement>();
-const WIDE = 236;
-const HIGH = 142;
-function backdrop(region: Region) {
+export const WIDE = 236;
+export const HIGH = 142;
+export function backdrop(region: Region) {
   let canvas = backdrops.get(region.id);
   if (canvas) return canvas;
   canvas = makeCanvas(WIDE, HIGH);
@@ -271,9 +262,8 @@ function nameplate(e: Exhibit, kind: HallKind) {
   let plate = plates.get(key);
   if (plate) return plate;
   const [back, ink] = e.region?.cloth ?? ['#8a2440', '#fff0a8'];
-  const measure = new Pen(context(makeCanvas(1, 1)));
-  const big = measure.width(e.title, 2) <= e.w + 4;
-  const w = Math.max(56, measure.width(e.title, big ? 2 : 1) + 26);
+  const name = lettering(e.id, e.title, ink, 1);
+  const w = Math.max(56, name.width - MARGIN * 2 + 26);
   plate = makeCanvas(w + 8, 26);
   const p = new Pen(context(plate));
   const [r, g, b] = rgb(back);
@@ -293,11 +283,16 @@ function nameplate(e: Exhibit, kind: HallKind) {
   p.box(1, 0, w + 6, 4, '#b98a52', K, '#f0c890');
   p.box(0, 0, 4, 5, '#ffc93d', K);
   p.box(w + 4, 0, 4, 5, '#ffc93d', K);
-  if (big) p.head(e.title, 4 + w / 2, 6, ink, { align: 'center' });
-  else p.text(e.title, 4 + w / 2, 6, ink, { align: 'center' });
+  p.g.drawImage(
+    name,
+    Math.round(4 + w / 2 - name.width / 2),
+    (e.region ? 16 : 17) - RISE
+  );
   plates.set(key, plate);
   return plate;
 }
+
+const AWARD = ['#8ff0a8', '#ffb060', '#8fdcf4', '#ff9ad0'];
 
 export function drawExhibit(
   p: Pen,
@@ -350,20 +345,36 @@ export function drawExhibit(
     p.g.restore();
     p.at(x, top + 80, () => emblems[e.id]?.(p, t));
     const { event = '', awards = [] } = e;
-    const turn = t / 3;
+    const turn = t / 4.5;
     const n = Math.floor(turn) % awards.length;
-    const lines = wrap(awards[n], 24);
-    const high = y - foot - 38 + (lines.length < 2 ? 6 : 0);
-    p.text(event, x, high, light, { align: 'center', outline: K });
+
+    // One line for each award, which runs along if it is too long for it.
+    const within = turn % 1;
+    const color = AWARD[n % AWARD.length];
+    const wide = w - 14;
+    const long = p.width(awards[n]);
+    // The event goes to and fro if it is too long for the curtain.
+    const spare = Math.max(0, p.width(event) + 2 - wide);
+    inside(p, left + 7, y - foot - 38, wide, 15, () =>
+      p.text(
+        event,
+        spare ? left + 8 - spare * ease(0.5 - Math.cos(t * 0.8) * 0.8) : x,
+        y - foot - 36,
+        light,
+        { align: spare ? 'left' : 'center', outline: K }
+      )
+    );
     p.g.save();
     if (awards.length > 1)
-      p.g.globalAlpha = Math.min(1, (turn % 1) * 9, (1 - (turn % 1)) * 9);
-    lines.forEach((line, i) =>
-      p.text(line, x, high + 11 + i * 11, CREAM, {
-        align: 'center',
+      p.g.globalAlpha = Math.min(1, within * 9, (1 - within) * 9);
+    inside(p, left + 7, y - foot - 24, wide, 15, () => {
+      const over = Math.max(0, long + 2 - wide);
+      const go = over * ease((within - 0.25) / 0.5);
+      p.text(awards[n], over ? left + 8 - go : x, y - foot - 22, color, {
+        align: over ? 'left' : 'center',
         outline: K,
-      })
-    );
+      });
+    });
     p.g.restore();
     if (awards.length > 1)
       awards.forEach((_, i) =>
@@ -376,13 +387,10 @@ export function drawExhibit(
         )
       );
   }
-  // Foot, a lamp over the frame, and the name on a cloth over its front.
   p.box(left - 8, y - foot, w + 16, foot, '#4a4452', K, '#a8a2b4', '#2b2436');
   p.box(left - 10, y - foot - 2, w + 20, 4, near ? light : mid, K, light);
   const plate = nameplate(e, kind);
-  p.g.drawImage(plate, p.snap(x - plate.width / 2), p.snap(y - foot + 1));
-  p.rect(x - 1, top - 13, 2, 8, K);
-  p.box(x - 12, top - 9, 24, 5, mid, K, light);
+  p.g.drawImage(plate, p.snap(x - plate.width / 2), p.snap(top - 24));
 }
 
 let velvet: HTMLCanvasElement | undefined;
@@ -409,12 +417,77 @@ function cloth(w: number, h: number) {
 }
 
 type Emblem = (p: Pen, t: number) => void;
-const spin = (p: Pen, angle: number, draw: () => void) => {
-  p.g.save();
-  p.g.rotate(angle);
-  draw();
-  p.g.restore();
-};
+/** A circle, or a part of one, in whole pixels. */
+function ring(
+  p: Pen,
+  cx: number,
+  cy: number,
+  r: number,
+  size: number,
+  color: string,
+  part: (x: number, y: number) => boolean = () => true
+) {
+  const far = Math.ceil(r + size);
+  for (let y = -far; y <= far; y++)
+    for (let x = -far; x <= far; x++)
+      if (Math.abs(Math.hypot(x, y) - r) < size / 2 && part(x, y))
+        p.rect(cx + x, cy + y, 1, 1, color);
+}
+/** A bowl that looks up to the right, with what listens in front of it. */
+const dish = art(30, 30, 11, 19, (p) => {
+  for (let y = 0; y < 30; y++)
+    for (let x = 0; x < 30; x++) {
+      const [dx, dy] = [x - 13, y - 16];
+      const d = Math.hypot(dx, dy);
+      const open = dx - dy;
+      if (d > 12 || open > 3) continue;
+      p.rect(
+        x,
+        y,
+        1,
+        1,
+        d > 11 || open > 1
+          ? K
+          : open > -1
+            ? '#ffffff'
+            : d > 9
+              ? '#8d93a6'
+              : open > -7
+                ? '#d7dbe6'
+                : '#b4bac8'
+      );
+    }
+  p.line(12, 17, 21, 8, K, 3);
+  p.line(12, 17, 21, 8, '#8d93a6');
+  p.box(19, 5, 6, 6, '#ff9a3c', K, '#ffd9a0');
+});
+/** A mouse pointer, whose tip is at 0, for everyone in the document. */
+const pointer = ['#f0508e', '#3f8ae0'].map((c) =>
+  art(11, 15, 1, 1, (p) => {
+    const rows = [1, 2, 3, 4, 5, 6, 7, 8, 9, 5, 5, 2, 2];
+    const from = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 4];
+    for (const [dx, dy] of [
+      [-1, 0],
+      [1, 0],
+      [0, -1],
+      [0, 1],
+    ])
+      rows.forEach((w, y) =>
+        p.rect(1 + from[y] + dx, 1 + y + dy, Math.min(w, 9), 1, K)
+      );
+    rows.forEach((w, y) => p.rect(1 + from[y], 1 + y, w, 1, c));
+    for (let y = 1; y < 8; y++) p.rect(1, 1 + y, 1, 1, '#ffffff');
+  })
+);
+const lens = art(36, 36, 13, 13, (p) => {
+  p.line(21, 21, 32, 32, K, 6);
+  p.line(21, 21, 32, 32, '#a9713f', 4);
+  p.line(21, 20, 31, 30, '#dba566', 1);
+  p.disc(13, 13, 9, 'rgba(143,220,244,0.3)');
+  ring(p, 13, 13, 11, 5, K);
+  ring(p, 13, 13, 11, 3, '#ffd050');
+  p.rect(8, 7, 4, 2, '#ffffff');
+});
 /** One moving thing per win, about 80 by 50 pixels, standing on 0. */
 const emblems: Record<string, Emblem> = {
   // Guard: a shield that lets people through and turns bots away.
@@ -457,22 +530,25 @@ const emblems: Record<string, Emblem> = {
   // uOttaType: two carets write in the same document.
   'uottatype-uottahack-7'(p, t) {
     p.box(-32, -50, 64, 50, CREAM, K, '#ffffff', '#c8b89a');
-    const rows = [44, 52, 36, 48, 28];
-    const at = (t * 34) % 330;
-    let gone = 0;
-    rows.forEach((w, i) => {
-      const done = Math.max(0, Math.min(w, at - gone));
-      p.rect(-26, -43 + i * 8, done, 3, i % 2 ? '#9a94a8' : '#6a6478');
-      if (at >= gone && at < gone + w) {
-        p.rect(-25 + done, -46 + i * 8, 1, 9, '#e0508a');
-        p.box(-25 + done, -52 + i * 8, 14, 7, '#e0508a', K);
+    // They take the lines in turn, and the page moves up under them.
+    const now = t / 2;
+    const width = (k: number) => 26 + Math.round(hash(k, 3) * 24);
+    const top = (k: number) => -20 + (k - now) * 8;
+    inside(p, -31, -49, 62, 48, () => {
+      for (let k = Math.max(0, Math.floor(now) - 5); k <= now; k++) {
+        const done = Math.min(1, (now - k) / 1.4) * width(k);
+        p.rect(-26, top(k), done, 3, k % 2 ? '#8fb4d8' : '#d89ab4');
       }
-      gone += w;
     });
-    const other = 20 + Math.sin(t * 1.3) * 12;
-    const row = Math.floor(t / 3) % 3;
-    p.rect(-26 + other, -46 + row * 8, 1, 9, '#3f8ae0');
-    p.box(-26 + other, -52 + row * 8, 12, 7, '#3f8ae0', K);
+    for (const who of [0, 1]) {
+      const k = Math.floor((now - who) / 2) * 2 + who;
+      const u = now - k;
+      // To the start of the next line, once this one is full.
+      const go = ease((u - 1.4) / 0.6);
+      const x = -25 + Math.min(1, u / 1.4) * width(k) * (1 - go);
+      const y = top(k) + go * 16;
+      pointer[who](p, x + 1, y + 1);
+    }
   },
   // Mound: chunks of a file go from burrow to burrow.
   'mound-hack-the-hill-2'(p, t) {
@@ -534,13 +610,20 @@ const emblems: Record<string, Emblem> = {
     p.disc(-16, -42, 7, K);
     p.disc(-16, -42, 5, u < 0.12 ? '#ffffff' : '#5a9af0');
     p.rect(-19, -45, 2, 2, '#ffffff');
+    // The last one falls out of the slot before the next picture is taken.
     const out = Math.min(1, Math.max(0, (u - 0.15) * 2.2));
-    p.box(12, -46, 26, 40 * out + 2, CREAM, K);
-    for (let i = 0; i < 6 * out - 0.5; i++)
-      p.rect(16, -40 + i * 6, i % 2 ? 12 : 17, 2, i ? '#9a8a7a' : '#e07a30');
+    const off = Math.max(0, (u - 0.85) / 0.15);
+    p.g.save();
+    p.g.globalAlpha = 1 - off;
+    p.at(0, off * off * 26, () => {
+      p.box(12, -46, 26, 40 * out + 2, CREAM, K);
+      for (let i = 0; i < 6 * out - 0.5; i++)
+        p.rect(16, -40 + i * 6, i % 2 ? 12 : 17, 2, i ? '#9a8a7a' : '#e07a30');
+    });
+    p.g.restore();
     p.box(9, -52, 32, 8, '#8d93a6', K, '#d7dbe6');
   },
-  // MoonQwake: the moon turns, and rings spread from where it shook.
+  // Moonqwake: the moon turns, and rings spread from where it shook.
   'moonqwake-space-apps'(p, t) {
     p.disc(0, -25, 26, K);
     p.disc(0, -25, 25, '#8d93a6');
@@ -554,14 +637,10 @@ const emblems: Record<string, Emblem> = {
       p.disc(x, y, 3 + (i % 3) * 2, '#747a90');
       p.disc(x + 1, y + 1, 2 + (i % 3) * 2, '#a4aabc');
     }
-    p.g.strokeStyle = '#ff7a4a';
     for (let k = 0; k < 3; k++) {
       const u = (t * 0.5 + k / 3) % 1;
       p.g.globalAlpha = 1 - u;
-      p.g.lineWidth = 2;
-      p.g.beginPath();
-      p.g.arc(-6, -28, u * 30, 0, 7);
-      p.g.stroke();
+      ring(p, -6, -28, u * 30, 2, '#ff7a4a');
     }
     p.g.globalAlpha = 0.35;
     p.disc(16, -15, 30, 'rgba(20,16,40,0.4)');
@@ -641,48 +720,45 @@ const emblems: Record<string, Emblem> = {
     }
     p.g.save();
     p.g.translate(gx, gy);
-    p.g.lineCap = 'round';
-    for (const [w, c] of [
-      [5, K],
-      [3, '#ffd050'],
-    ] as const) {
-      p.g.strokeStyle = c;
-      p.g.lineWidth = w;
-      p.g.beginPath();
-      p.g.arc(0, 0, 11, 0, 7);
-      p.g.moveTo(8, 8);
-      p.g.lineTo(18, 18);
-      p.g.stroke();
-    }
-    p.g.fillStyle = 'rgba(143,220,244,0.25)';
-    p.g.beginPath();
-    p.g.arc(0, 0, 10, 0, 7);
-    p.g.fill();
+    lens(p, 0, 0);
     p.g.restore();
   },
   // HackTheFeed: a dish pulls in the headlines and they get locked away.
   'hackthefeed-hack-the-hill'(p, t) {
-    p.g.lineCap = 'butt';
+    // It comes in from up there, and that is where the dish looks.
     for (let k = 0; k < 3; k++) {
-      const u = (t * 0.7 + k / 3) % 1;
-      p.g.strokeStyle = '#ff9a3c';
-      p.g.lineWidth = 3;
+      const u = (t * 0.55 + k / 3) % 1;
       p.g.globalAlpha = Math.sin(u * Math.PI);
-      p.g.beginPath();
-      p.g.arc(-26, -18, 34 - u * 26, -Math.PI / 2, 0);
-      p.g.stroke();
+      ring(
+        p,
+        -26,
+        -20,
+        44 - u * 30,
+        3,
+        '#ff9a3c',
+        (x, y) => x > 0 && y < 0 && Math.abs(x + y) < Math.hypot(x, y) * 0.62
+      );
     }
     p.g.globalAlpha = 1;
-    p.g.save();
-    p.g.translate(-26, -18);
-    spin(p, Math.sin(t * 0.8) * 0.12, () => {
-      p.ellipse(0, 0, 8, 12, K);
-      p.ellipse(0, 0, 6, 10, '#d7dbe6');
-      p.rect(0, -1, 9, 2, '#8d93a6');
-      p.disc(10, 0, 2, '#ff9a3c');
-    });
-    p.g.restore();
-    p.rect(-29, -9, 5, 9, '#5a5468');
+    p.poly(
+      [
+        [-29, -14],
+        [-23, -14],
+        [-17, 0],
+        [-35, 0],
+      ],
+      K
+    );
+    p.poly(
+      [
+        [-28, -13],
+        [-24, -13],
+        [-19, -1],
+        [-33, -1],
+      ],
+      '#5a5468'
+    );
+    dish(p, -26, -20, Math.sin(t * 0.8) * 0.1);
     for (let i = 0; i < 3; i++) {
       const u = (t * 0.3 + i / 3) % 1;
       const y = -52 + u * 34;

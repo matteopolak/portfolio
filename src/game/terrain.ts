@@ -453,6 +453,22 @@ export class Terrain {
     }
   }
 
+  /** Whether all that is in this picture has been painted. */
+  ready(x: number, y: number, w: number, h: number) {
+    for (
+      let cy = Math.max(0, Math.floor((y - TOP) / CHUNK_H) + 1);
+      cy <= Math.min(DEEP, Math.floor((y + h - TOP) / CHUNK_H) + 1);
+      cy++
+    )
+      for (
+        let cx = Math.max(0, Math.floor(x / CHUNK_W));
+        cx <= Math.min(MAP_W / 20 - 1, Math.floor((x + w) / CHUNK_W));
+        cx++
+      )
+        if (!this.chunks.has(this.key(cx, cy))) return false;
+    return true;
+  }
+
   draw(
     g: CanvasRenderingContext2D,
     layer: 'back' | 'front',

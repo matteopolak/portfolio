@@ -2,6 +2,7 @@
 import { getCollection } from 'astro:content';
 import digHeadUrl from '../assets/fonts/dig-head.woff2?url';
 import digTextUrl from '../assets/fonts/dig-text.woff2?url';
+import '../styles/dig-fonts.css';
 import Head from '../components/Head.astro';
 import DigGame from '../components/svelte/DigGame.svelte';
 import { hackathonWins } from '../data/hackathon-wins';
@@ -50,17 +51,6 @@ const sections = buildLogBook({
 </html>
 
 <style is:global>
-  @font-face {
-    font-family: 'Dig Text';
-    src: url('../assets/fonts/dig-text.woff2') format('woff2');
-    font-display: swap;
-  }
-  @font-face {
-    font-family: 'Dig Head';
-    src: url('../assets/fonts/dig-head.woff2') format('woff2');
-    font-display: swap;
-  }
-
   *,
   *::before,
   *::after {

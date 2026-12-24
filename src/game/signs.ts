@@ -45,11 +45,9 @@ export function paintSign(sign: Sign, glow: string): Sprite {
     write('#efeaf2', 13);
     write('#2c2634', 12);
   } else {
-    // Stencilled straight onto the wall.
+    // Painted straight onto the wall.
+    write('rgba(10,8,14,0.55)', 11);
     write('#f0ead6', 10);
-    p.g.globalCompositeOperation = 'destination-out';
-    for (let i = 0; i < (w * h) / 26; i++)
-      p.rect((i * 37.7) % w, (i * 17.3) % (h + 6), 1, 1, '#000000');
   }
   return canvas;
 }

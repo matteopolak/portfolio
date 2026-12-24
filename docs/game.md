@@ -18,7 +18,10 @@ The home page is a platformer: a cave with a region for every job and nearly eve
 | `hero.ts`                                                                 | The robot, put together from pixel parts, in every pose                                  |
 | `machines.ts`, `machines-projects.ts`, `machines-more.ts`, `parts.ts`     | The machine of every region, and the shared pieces they are made of                      |
 | `play.ts`, `plays-a.ts`, `plays-b.ts`, `songs.ts`                         | The minigames' frame, the minigames, and tunes for the jukebox                           |
-| `halls.ts`                                                                | Shrines, exhibits and nameplates                                                         |
+| `props.ts`, `buttons.ts`                                                  | What minigames stand on; mouse and controller in hints                                   |
+| `halls.ts`, `lettering.ts`                                                | Shrines and exhibits; every name in letters of its own                                   |
+| `strip.ts`                                                                | The walk through the cave on top of the other pages (`CaveStrip.svelte`)                 |
+| `gamepad.ts`                                                              | Reads a controller, and lets it stand in for keys in menus                               |
 | `menu.ts`                                                                 | Arrows, WASD and hjkl for menus                                                          |
 | `platforms.ts`                                                            | What the `X` tiles do in each region (`Gimmick`)                                         |
 | `foes.ts`                                                                 | Enemies and the merge conflict at the bottom                                             |
@@ -26,13 +29,15 @@ The home page is a platformer: a cave with a region for every job and nearly eve
 
 Everything is pixel art at about 480 by 270 pixels, scaled up by whole device pixels. Sprites may move and turn smoothly, but are never drawn as vectors: bake them with `art`, `figure` or `spinner` from `parts.ts`. The cave's seed, what has been uncovered, commits, items and won games are kept in `localStorage` under `dig-save`.
 
-Controls: arrows or WASD, Shift or a double tap to run, Space to jump and again in the air, X to dig or to start a machine, C to use, M for the map, L for the log book, N to mute. The map (`GameMap.svelte`) can be dragged and zoomed, shows what has been uncovered and dims the rest, with a `?` on rooms not visited yet; visited rooms can be teleported to. Restart, on the map, clears the save and digs a new cave. Scrolling or dragging moves the camera down past the jobs without playing. Paint flies to the mouse cursor, or straight ahead without a mouse. Touch screens get buttons; with paint, holding the use button brings up a stick to aim. `#<entry id>` in the URL opens the log book there, for example `/#owl`.
+Controls: arrows or WASD, Shift or a double tap to run, Space to jump and again in the air, the left mouse button to dig towards the pointer or to start the machine it points at (X does it straight ahead), C to use, M for the map, L for the log book, N to mute. The map (`GameMap.svelte`) can be dragged and zoomed, shows what has been uncovered and dims the rest, with a `?` on rooms not visited yet; visited rooms can be teleported to. Restart, on the map, clears the save and digs a new cave. Scrolling, or dragging with the middle button or a finger, moves the camera down past the jobs without playing. Space on the way down a ladder lets go, up catches it again, and running works on ladders. Teleporting flies the camera from one place to the other. Paint flies to the mouse cursor, or straight ahead without a mouse. Touch screens get buttons, and holding a finger still digs there; with paint, holding the use button brings up a stick to aim. A controller works everywhere, menus included (`gamepad.ts`); hints switch to its buttons once it is used. `#<entry id>` in the URL opens the log book there, for example `/#owl`.
 
 ### Minigames
 
-Hitting a machine opens its game on a 240 by 140 screen over the cave (the last room has the merge conflict instead). `Play` in `play.ts` does the title card, countdown, score and ending, and `Match` is one go without any of that. The cave stands still meanwhile. A game gets directions, one button (Space, Enter, X or a tap) and the pointer.
+Hitting a machine, or its display in a hall, starts its game right there (the last room has the merge conflict instead). `Play` in `play.ts` goes through the phases: the machine sinks into the floor and the game's things rise in its place, the banner waits for a key, one go (`Match`), the result, and back. A game has 240 by 140 pixels to stand in, with the floor at y = 140, and gets directions, one button (Space, Enter, X, a click or a tap) and the pointer. Rules with `chamber` need more room: a hidden door opens next to the machine, and the game paints the whole picture behind it (`View` says how far that goes).
 
-Every game can also play itself (`bot`). That is the demo behind the title card, and how `pnpm test:game` checks that all of them can be won and that doing nothing does not win. The songs are public domain; keep it that way.
+The hero is part of it: `hero` in a `Round` says where he is and what he does; without it he stands at `stand` and swings his pickaxe. Hearts and commits in the corner show the game's lives and score.
+
+Every game can also play itself (`bot`). That is how `pnpm test:game` checks that all of them can be won and that doing nothing does not win. The songs are public domain; keep it that way.
 
 The page has no `ClientRouter`, so leaving it is a full load and always ends the game.
 
@@ -42,7 +47,7 @@ The page has no `ClientRouter`, so leaving it is a full load and always ends the
 
 1. Add its id to a row of `strata` in `generate.ts`; rows go from top to bottom. The id is the job's `id` or the project's file name; if they differ, add it to `regionIds` in `log-book.ts`.
 2. Add a `Region` with that id to `regions.ts`. `scene` paints the 640 by 256 back wall once (the floor is at y = 224). `machine` is drawn every frame, standing on (0, 0), and may use about 200 by 130 pixels; `state.run` is the time since it was last hit. It should loop without a jump, and nothing in it should appear out of nowhere.
-3. Add a game for it to `plays` in `plays-b.ts`.
+3. Add a game for it to `plays` in `plays-b.ts`, and letters for its name to `styles` in `lettering.ts` if you like. Names of projects are lowercase, those of companies are not.
 
 **Add a room.** Add it to `rooms.ts`; the legend and the rules that keep rooms reachable are at the top of the file.
 

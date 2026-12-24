@@ -1,11 +1,13 @@
 /*
- * The minigames' frame: a screen of 240 by 140 pixels with a title card, a
- * score, hearts and an ending. The games themselves are in plays-*.ts. Each can
- * also play itself: that is the demo behind the title card, and how
- * `node --test` knows that all of them can be won.
+ * The minigames' frame. A game happens in the cave itself: its things stand on
+ * the floor where the machine was, in a space of 240 by 140 pixels whose bottom
+ * is the floor, or, if it needs more room, in a chamber behind a hidden door.
+ * The hero is part of it. The games themselves are in plays-*.ts. Each can also
+ * play itself, which is how `node --test` knows that all of them can be won.
  */
 import type { Sound } from './audio.ts';
-import { CREAM, ease, inside, K } from './parts.ts';
+import type { Pose } from './hero.ts';
+import { ease, K } from './parts.ts';
 import { random, type Pen } from './pix.ts';
 
 export const PW = 240;
@@ -17,7 +19,7 @@ export interface Input {
   held: ReadonlySet<Key>;
   /** Went down this tick. */
   hit: ReadonlySet<Key>;
-  /** Where the pointer is on the screen, if there is one. */
+  /** Where the pointer is in the game, if there is one. */
   mouse?: { x: number; y: number };
   click: boolean;
 }
@@ -43,9 +45,32 @@ export interface Stage {
   end: (won: boolean) => void;
 }
 
+/** What can be seen, around the 240 by 140 of the game. */
+export interface View {
+  l: number;
+  t: number;
+  r: number;
+  b: number;
+}
+
+/** Where the hero is and what he does; his feet are at (x, y). */
+export interface Actor {
+  x: number;
+  y: number;
+  flip?: boolean;
+  pose?: Pose;
+  step?: number;
+  hide?: boolean;
+}
+
 export interface Round {
   step: (input: Input) => void;
-  draw: (pen: Pen) => void;
+  /** Without a chamber, only what stands in the room. */
+  draw: (pen: Pen, view: View) => void;
+  /** In front of the hero. */
+  front?: (pen: Pen) => void;
+  /** Left out, he stands at `stand` and hits things. */
+  hero?: () => Actor;
   /** The keys it would hold right now. */
   bot: () => readonly Key[];
 }
@@ -56,6 +81,12 @@ export interface Rules {
   how: readonly string[];
   goal: number;
   lives: number;
+  /** Where the hero stands if he is not in the game. */
+  stand?: number;
+  /** Behind a door, with walls of its own. */
+  chamber?: boolean;
+  /** Paints the floor of the chamber too. */
+  floor?: boolean;
   start: (stage: Stage) => Round;
 }
 
@@ -79,7 +110,7 @@ const silent = {
   pitch() {},
 };
 
-/** One go at a game, without the frame around it. */
+/** One go at a game. */
 export class Match {
   readonly stage: Stage;
   readonly round: Round;
@@ -142,12 +173,15 @@ export class Match {
     this.step({ held, hit, click: false });
   }
 
-  draw(p: Pen) {
+  draw(p: Pen, view: View) {
     p.at(
       this.shake ? Math.sin(this.shake * 2.4) * this.shake * 0.2 : 0,
       0,
-      () => this.round.draw(p)
+      () => this.round.draw(p, view)
     );
+  }
+
+  drawPops(p: Pen) {
     for (const { x, y, text, color, t } of this.pops) {
       p.g.save();
       p.g.globalAlpha = Math.min(1, (45 - t) / 15);
@@ -160,38 +194,47 @@ export class Match {
   }
 }
 
-/** The whole thing: card, countdown, game and ending. */
+/** How long it takes to get in and out, in ticks. */
+export const OPEN = 54;
+export const DOOR = 96;
+/** When the picture is black, on the way through the door. */
+export const DARK = 62;
+
 export class Play {
-  phase: 'card' | 'count' | 'on' | 'end' = 'card';
+  /** On the way in, waiting for a key, playing, over, on the way out. */
+  phase: 'open' | 'ready' | 'on' | 'end' | 'close' = 'open';
   match: Match;
   /** Ticks in this phase. */
   t = 0;
-  /** 0 to 1 while it opens. */
-  shown = 0;
-  closing = false;
+  done = false;
   readonly id: string;
   readonly rules: Rules;
-  private readonly colors: readonly [string, string];
+  /** Where on the floor of the cave its middle is. */
+  readonly at: { x: number; y: number };
+  /** The hidden door, if it has one. */
+  readonly door: number;
   private readonly sound: Stage['sound'];
-  private readonly ended: (won: boolean, score: number) => void;
+  private readonly ended: (won: boolean) => void;
 
   constructor(
     id: string,
     rules: Rules,
-    colors: readonly [string, string],
+    at: { x: number; y: number },
+    door: number,
     sound: Stage['sound'],
-    ended: (won: boolean, score: number) => void
+    ended: (won: boolean) => void
   ) {
     this.id = id;
     this.rules = rules;
-    this.colors = colors;
+    this.at = at;
+    this.door = door;
     this.sound = sound;
     this.ended = ended;
     this.match = this.fresh();
   }
 
-  private fresh(sound?: Stage['sound']) {
-    return new Match(this.rules, Math.floor(Math.random() * 1e9), sound);
+  private fresh() {
+    return new Match(this.rules, Math.floor(Math.random() * 1e9), this.sound);
   }
 
   private to(phase: Play['phase']) {
@@ -199,131 +242,49 @@ export class Play {
     this.t = 0;
   }
 
+  private get length() {
+    return this.rules.chamber ? DOOR : OPEN;
+  }
+
+  /** From 0, the cave as it was, to 1, ready to play. */
+  get shown() {
+    const u = Math.min(1, this.t / this.length);
+    return this.phase === 'open' ? u : this.phase === 'close' ? 1 - u : 1;
+  }
+
+  /** Whether the hero is through the door. */
+  get inside() {
+    return !!this.rules.chamber && this.shown * DOOR > DARK;
+  }
+
+  leave() {
+    if (this.phase === 'close') return;
+    // Turns around where it is.
+    const left = 1 - this.shown;
+    this.to('close');
+    this.t = Math.round(left * this.length);
+  }
+
   step(input: Input) {
     this.t++;
-    this.shown += ((this.closing ? 0 : 1) - this.shown) * 0.2;
-    const go = input.hit.has('go') || input.click;
-    if (this.phase === 'card') {
-      this.match.auto();
-      if (this.match.over) this.match = this.fresh();
-      // Not with the blow that started the machine.
-      if (go && this.t > 20) {
-        this.match = this.fresh(this.sound);
-        this.sound.clink();
-        this.to('count');
-      }
-    } else if (this.phase === 'count') {
-      if (this.t % 26 === 1) this.sound.pitch(440, 0.1, 0.3);
-      if (this.t > 78) {
-        this.sound.pitch(880, 0.2, 0.3);
-        this.to('on');
-      }
+    const go = input.hit.size > 0 || input.click;
+    if (this.phase === 'open') {
+      if (this.t >= this.length) this.to('ready');
+    } else if (this.phase === 'ready') {
+      if (!go) return;
+      this.sound.clink();
+      this.to('on');
     } else if (this.phase === 'on') {
       this.match.step(input);
-      if (this.match.over) {
-        this.ended(this.match.over === 'won', this.match.stage.score);
-        this.to('end');
-      }
-    } else {
+      if (!this.match.over) return;
+      this.ended(this.match.over === 'won');
+      this.to('end');
+    } else if (this.phase === 'end') {
       this.match.step(input);
-      if (go && this.t > 45) this.to('card');
-    }
+      if (this.t > 40 && (input.hit.has('go') || input.click)) {
+        this.match = this.fresh();
+        this.to('ready');
+      } else if (this.t > 260) this.leave();
+    } else if (this.t >= this.length) this.done = true;
   }
-
-  /** The screen with its top left corner at the origin. */
-  draw(p: Pen, touch: boolean) {
-    const { match, phase, rules } = this;
-    const [back, ink] = this.colors;
-    const { score, goal, lives } = match.stage;
-    p.box(-8, -24, PW + 16, PH + 32, '#4a3a4a', K, '#8a7486', '#2a1e2c');
-    p.box(-4, -20, PW + 8, 17, back, K);
-    p.head(rules.title, 2, -16, ink);
-    if (phase !== 'card') {
-      const count = `${score} / ${goal}`;
-      p.text(count, PW - 22, -18, ink, { align: 'right' });
-      const left = PW - 30 - p.width(count);
-      for (let i = 0; i < Math.min(8, rules.lives); i++) {
-        const c = i < lives ? '#f0506c' : '#5a4a5e';
-        const x = left - i * 10;
-        p.rect(x - 7, -16, 9, 5, K);
-        p.rect(x - 6, -11, 7, 1, K);
-        p.rect(x - 5, -10, 5, 1, K);
-        p.rect(x - 4, -9, 3, 1, K);
-        p.rect(x - 6, -15, 3, 3, c);
-        p.rect(x - 2, -15, 3, 3, c);
-        p.rect(x - 6, -13, 7, 2, c);
-        p.rect(x - 5, -11, 5, 1, c);
-        p.rect(x - 4, -10, 3, 1, c);
-      }
-    }
-    p.box(PW - 12, -18, 13, 13, '#c83a34', K, '#ff8a7a');
-    p.line(PW - 8, -14, PW - 4, -10, CREAM, 1);
-    p.line(PW - 4, -14, PW - 8, -10, CREAM, 1);
-    p.rect(-1, -1, PW + 2, PH + 2, K);
-    inside(p, 0, 0, PW, PH, () => {
-      match.draw(p);
-      if (phase === 'on') return;
-      p.g.save();
-      p.g.globalAlpha = phase === 'count' ? 0.25 : 0.62;
-      p.rect(0, 0, PW, PH, K);
-      p.g.restore();
-      if (phase === 'count') {
-        const left = 3 - Math.floor((this.t - 1) / 26);
-        p.head(String(Math.max(1, left)), PW / 2, 48, CREAM, {
-          align: 'center',
-          scale: 3,
-          outline: K,
-        });
-        return;
-      }
-      const won = match.over === 'won';
-      const title =
-        phase === 'card' ? rules.title : won ? 'You did it' : 'So close';
-      p.head(
-        title,
-        PW / 2,
-        26,
-        won || phase === 'card' ? '#ffc93d' : '#ff9a8a',
-        {
-          align: 'center',
-          scale: p.width(title, 2) < PW - 20 ? 2 : 1,
-          outline: K,
-        }
-      );
-      const lines =
-        phase === 'card' ? rules.how : [`${Math.min(score, goal)} of ${goal}`];
-      lines.forEach((line, i) =>
-        p.text(
-          touch
-            ? line.replace('Hold space', 'Hold').replace(/\bspace\b/, 'a tap')
-            : line,
-          PW / 2,
-          60 + i * 13,
-          CREAM,
-          {
-            align: 'center',
-            outline: K,
-          }
-        )
-      );
-      if (this.t % 60 < 42)
-        p.text(
-          phase === 'card'
-            ? touch
-              ? 'tap to start'
-              : 'space to start, esc to leave'
-            : touch
-              ? 'tap to go again'
-              : 'space to go again, esc to leave',
-          PW / 2,
-          112,
-          '#8fffe0',
-          { align: 'center', outline: K }
-        );
-    });
-  }
-
-  /** Whether a click is on the cross. */
-  static cross = ({ x, y }: { x: number; y: number }) =>
-    x > PW - 16 && x < PW + 6 && y < 0 && y > -24;
 }

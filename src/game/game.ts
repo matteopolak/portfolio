@@ -3,7 +3,8 @@
  * low resolution and is scaled up by whole pixels. The page around it (log
  * book, links, touch buttons) talks to it through `Events` and `Game`.
  */
-import { PH, Play, PW, type Key } from './play.ts';
+import { type Actor, DARK, DOOR, PH, Play, PW, type Key } from './play.ts';
+import { texture } from './textures.ts';
 import { plays } from './plays-b.ts';
 import { Sound } from './audio.ts';
 import {
@@ -36,6 +37,7 @@ import {
   context,
   hash,
   makeCanvas,
+  noise,
   Pen,
   rgb,
   T,
@@ -50,7 +52,10 @@ import {
   stepPlatform,
   type Platform,
 } from './platforms.ts';
-import { regionById } from './regions.ts';
+import { drawButton, drawMouse } from './buttons.ts';
+import { ease, inside } from './parts.ts';
+import { lettering, RISE } from './lettering.ts';
+import { regionById, regions } from './regions.ts';
 import { paintSign } from './signs.ts';
 import { inks, loadSprites, type SpriteName, type Sprites } from './sprites.ts';
 import { camp, Surface, wares } from './surface.ts';
@@ -247,10 +252,26 @@ interface Jump {
   facing: number;
   /** The hero's pixels, from his feet, and when each comes loose. */
   dots: { x: number; y: number; color: string; wait: number; spin: number }[];
+  /** The way there: of the view, and from where he stood. */
+  path?: {
+    from: { x: number; y: number };
+    to: { x: number; y: number };
+    x: number;
+    y: number;
+  };
+  /** How many ticks it takes, and how many are over. */
+  trip: number;
+  gone: number;
+  pace: number;
+  light?: { x: number; y: number };
 }
 
 /** Ticks to come apart, and as many to be put together again. */
 const APART = 48;
+/** How long a banner is there, in ticks. */
+const BANNER = 260;
+/** Until the log book is open in his hands. */
+const BOOK = 24;
 
 interface Wall {
   sprite: Sprite;
@@ -314,6 +335,13 @@ export class Game {
   readonly save: Save;
   readonly sound = new Sound();
   touch = false;
+  /** A controller is what was used last. */
+  pad = false;
+  /** A button or a finger is down at `cursor`, or was just now. */
+  private digging = false;
+  private poked = false;
+  /** The tile, or just the direction, of the swing under way. */
+  private mark?: { tx: number; ty: number } | 'air';
   /** The mouse, as a share of the picture, once it has moved. */
   cursor?: { x: number; y: number };
   /** The touch stick, up to 1 long, while it is held. */
@@ -367,6 +395,8 @@ export class Game {
     air: 0,
     wish: 0,
     climbing: false,
+    /** Has let go of a ladder and is falling. */
+    free: false,
     drop: 0,
     swing: 0,
     dir: [1, 0] as [number, number],
@@ -390,6 +420,8 @@ export class Game {
   private blocks = 0;
   private place?: Place;
   private banner?: {
+    /** Whose letters the title has. */
+    id?: string;
     title: string;
     line: string;
     cloth: readonly [string, string];
@@ -703,13 +735,19 @@ export class Game {
       this.clock += dt;
       let steps = 0;
       while (this.clock >= 1 / 60 && steps++ < 6) {
-        if (this.play) this.stepPlay(this.play);
-        else this.step();
+        this.step();
         this.clock -= 1 / 60;
       }
       if (steps >= 6) this.clock = 0;
       this.draw();
-      this.terrain.prepare(this.cam.x + this.w / 2, this.cam.y + this.h / 2, 5);
+      const { jump, cam } = this;
+      // While he is taken apart there is time to paint what lies on the way.
+      const ahead = jump && this.route(jump);
+      this.terrain.prepare(
+        (ahead ?? cam).x + this.w / 2,
+        (ahead ?? cam).y + this.h / 2,
+        jump ? 11 : 5
+      );
     };
     this.frame = requestAnimationFrame(loop);
   }
@@ -773,10 +811,108 @@ export class Game {
     if (action === 'left' || action === 'right') this.me.run = false;
   }
 
+  /** Digs at a place on the picture, in shares of it, until let go. */
+  digAt(x: number, y: number, down: boolean) {
+    this.sound.wake();
+    this.cursor = { x, y };
+    this.digging = down;
+    if (!down) return;
+    this.poked = true;
+    this.tour = undefined;
+  }
+
+  /** The first rock on the way to the pointer, if it is near enough. */
+  private aimed() {
+    const { cursor, me, cam } = this;
+    if (!cursor) return;
+    const from = { x: me.x, y: me.y - 9 };
+    const to = { x: cam.x + cursor.x * this.w, y: cam.y + cursor.y * this.h };
+    const far = Math.hypot(to.x - from.x, to.y - from.y) || 1;
+    const way = { x: (to.x - from.x) / far, y: (to.y - from.y) / far };
+    const reach = this.has('drill') ? 52 : 38;
+    let rock: { tx: number; ty: number } | undefined;
+    for (let d = 4; d <= Math.min(far, reach) && !rock; d += 2) {
+      const [x, y] = [from.x + way.x * d, from.y + way.y * d];
+      if (isSolid(this.tile(x, y)))
+        rock = { tx: Math.floor(x / T), ty: Math.floor(y / T) };
+    }
+    return { to, way, rock };
+  }
+
+  /** The log book in his hands, and how far it is open, in ticks. */
+  private book?: { id: string; t: number; way: number };
+
+  /** Takes out the log book, which then opens on the page, at an entry. */
+  read(id = '') {
+    if (this.book || this.jump || this.play || this.me.dead) return;
+    const { me } = this;
+    if (this.calm || me.climbing || me.air > 3) return this.events.log(id);
+    this.releaseAll();
+    this.tour = undefined;
+    me.vx = me.vy = 0;
+    this.book = { id, t: 0, way: 1 };
+    this.sound.swing();
+  }
+
+  /** The page's book was closed: he closes his, and puts it away. */
+  shut() {
+    if (this.book) Object.assign(this.book, { t: BOOK + 4, way: -1.5 });
+  }
+
+  private stepBook(book: NonNullable<Game['book']>) {
+    const { me } = this;
+    me.vx = me.vy = 0;
+    if (me.swing > 0) me.swing--;
+    if (book.way > 0 && book.t >= BOOK) return;
+    book.t += book.way;
+    if (book.way > 0 && book.t >= BOOK) this.events.log(book.id);
+    else if (book.t <= 0) this.book = undefined;
+  }
+
+  /** Where the book is on the picture, in shares of it. */
+  get bookAt() {
+    const { me, cam } = this;
+    if (!this.book) return;
+    return {
+      x: (me.x + me.facing * 9 - cam.x) / this.w,
+      y: (me.y - 13 - cam.y) / this.h,
+    };
+  }
+
+  /** Comes up from behind his back, closed, and then opens. */
+  private drawBook(book: NonNullable<Game['book']>, px: number, py: number) {
+    const { pen, me } = this;
+    const up = ease(book.t / 10);
+    const open = ease((book.t - 9) / (BOOK - 9));
+    const x = Math.round(px + me.facing * (1 + 8 * up));
+    const y = Math.round(py - 8 - 9 * up);
+    const wide = Math.round(8 * open);
+    // Its back cover, the pages, and the front cover that swings over.
+    pen.box(x - 4 - wide / 2, y, 8 + wide, 10, '#8a2440', inks.k, '#c84a68');
+    if (!wide) {
+      pen.rect(x - 1, y + 3, 3, 2, '#ffd050');
+      pen.rect(x + 2, y + 1, 1, 8, '#fff4dc');
+      return;
+    }
+    pen.rect(x - 2 - wide / 2, y + 1, 4 + wide, 7, '#fff4dc');
+    pen.rect(x, y + 1, 1, 7, '#c8b89a');
+    if (wide > 4)
+      for (const side of [-1, 1])
+        for (let i = 0; i < 2; i++)
+          pen.rect(x + (side < 0 ? -4 : 2), y + 3 + i * 2, 3, 1, '#9a8a7a');
+  }
+
   releaseAll() {
+    this.digging = false;
     this.keys.clear();
     this.finger = false;
     this.held.clear();
+  }
+
+  /** A controller was plugged in, or used again. */
+  welcome() {
+    this.pad = true;
+    this.say('Controller ready');
   }
 
   /** Scrolls the camera away from the hero, in game pixels. */
@@ -873,14 +1009,56 @@ export class Game {
             spin: (hash(x, y, 2) - 0.5) * 5,
           });
       }
-    this.jump = { t: 0, to: { ...this.spawn }, facing, dots };
+    this.jump = {
+      t: 0,
+      to: { ...this.spawn },
+      facing,
+      dots,
+      trip: 0,
+      gone: 0,
+      pace: 1,
+    };
+  }
+
+  /** Where the view will be a little later. */
+  private route({ path, gone, trip }: Jump, ahead = 14) {
+    if (!path) return;
+    const u = ease(Math.min(1, (gone + ahead) / trip));
+    const { from, to } = path;
+    return {
+      x: from.x + (to.x - from.x) * u,
+      y: from.y + (to.y - from.y) * u,
+    };
   }
 
   private stepJump(jump: Jump) {
-    const { me } = this;
+    const { me, cam } = this;
     me.vx = me.vy = 0;
+    if (jump.path && jump.gone < jump.trip) {
+      // The view follows the light that he is now, all the way there.
+      // Slows down where the cave ahead is not painted yet, rather than stop.
+      const next = this.route(jump, 7);
+      const free =
+        !next || this.terrain.ready(next.x, next.y, this.w, this.h) ? 1 : 0.06;
+      jump.pace += (free - jump.pace) * (free < 1 ? 0.35 : 0.1);
+      jump.gone = Math.min(jump.trip, jump.gone + jump.pace);
+      const u = ease(jump.gone / jump.trip);
+      const { from, to, x, y } = jump.path;
+      cam.x = from.x + (to.x - from.x) * u;
+      cam.y = from.y + (to.y - from.y) * u;
+      jump.light = {
+        x: x + (me.x - x) * u,
+        y: y + (me.y - 11 - y) * u - Math.sin(u * Math.PI) * 26,
+      };
+      if (this.ticks % 2)
+        this.burst(jump.light.x, jump.light.y, 1, ['#8fffe0', '#fff4dc'], 1);
+      return;
+    }
+    jump.light = undefined;
     if (++jump.t === APART) {
       this.burst(me.x, me.y - 10, 10, ['#8fffe0', '#fff4dc'], 2);
+      const from = { ...cam };
+      const { x, y } = me;
       Object.assign(me, jump.to, {
         facing: jump.facing,
         dead: 0,
@@ -893,6 +1071,13 @@ export class Game {
       this.place = undefined;
       this.boss.sleep();
       this.snap();
+      if (!this.calm) {
+        const to = { ...cam };
+        const far = Math.hypot(to.x - from.x, to.y - from.y);
+        jump.path = { from, to, x, y: y - 11 };
+        jump.trip = Math.round(Math.min(150, 30 + far / 24));
+        Object.assign(cam, from);
+      }
     }
     if (jump.t < APART * 2) return;
     this.jump = undefined;
@@ -900,9 +1085,23 @@ export class Game {
     this.burst(me.x, me.y - 8, 14, ['#8fffe0', '#fff4dc'], 2);
   }
 
+  /** On the way, so that nothing at either end takes any notice yet. */
+  private get away() {
+    const { jump } = this;
+    return !!jump?.path && jump.gone < jump.trip;
+  }
+
   /** Every pixel of him falls into one point, or comes back out of it. */
   private drawJump(jump: Jump, x: number, y: number) {
     const { me, pen, g } = this;
+    if (this.away) {
+      const { light } = jump;
+      if (!light) return;
+      const beat = Math.sin(this.ticks / 3);
+      pen.disc(light.x - x, light.y - y, 6 + beat, '#8fffe0');
+      pen.disc(light.x - x, light.y - y, 4, '#ffffff');
+      return;
+    }
     const v = jump.t < APART ? jump.t / APART : 2 - jump.t / APART;
     const px = me.x - x;
     const py = me.y - y;
@@ -1199,7 +1398,7 @@ export class Game {
 
   private hurt(from: number) {
     const { me } = this;
-    if (me.hurt > 0 || me.dead || this.jump) return;
+    if (me.hurt > 0 || me.dead || this.jump || this.play || this.book) return;
     me.hurt = 80;
     me.vx = me.x < from ? -2.6 : 2.6;
     me.vy = -2.8;
@@ -1243,13 +1442,16 @@ export class Game {
         y: me.y,
         facing: me.facing,
       });
-    if (this.jump) this.stepJump(this.jump);
+    if (this.play) this.stepPlay(this.play);
+    else if (this.jump) this.stepJump(this.jump);
+    else if (this.book) this.stepBook(this.book);
     else this.stepHero(t);
+    const { acting, book } = this;
     this.doll.step(
-      this.pose(),
-      me.climbing ? me.y : me.step,
+      acting ? acting.pose : book ? 'dig' : this.pose(),
+      acting ? acting.step : me.climbing ? me.y : me.step,
       t,
-      2.6 - this.swinging
+      book ? 1.2 : 2.6 - this.swinging
     );
     this.stepFoes();
     this.stepBits();
@@ -1260,18 +1462,21 @@ export class Game {
       if (machine.cooldown > 0) machine.cooldown--;
     }
     if (this.soon && --this.soon.left <= 0) {
-      const { id } = this.soon;
+      const { id, at } = this.soon;
       this.soon = undefined;
-      if (!me.dead && !this.jump) this.openPlay(id);
+      if (!me.dead && !this.jump) this.openPlay(id, at);
     }
     this.pressed.clear();
     if (this.shake > 0) this.shake--;
     if (this.tint.left > 0) this.tint.left--;
-    if (this.banner && ++this.banner.t > 250) this.banner = undefined;
+    if (this.banner && ++this.banner.t > BANNER) this.banner = undefined;
+    // The rules hang there until the first key.
+    if (this.banner && this.play?.phase === 'ready')
+      this.banner.t = Math.min(60, this.banner.t);
     if (this.note && ++this.note.t > 170) this.note = undefined;
 
     const place = placeAt(this.world, me.x / T, me.y / T - 0.5);
-    if (place !== this.place) this.enter(place);
+    if (place !== this.place && !this.away) this.enter(place);
     if (this.ticks % 12 === 0) this.look();
     if (this.ticks % 600 === 0) this.events.save(this.save);
     const region = this.region(this.place?.id ?? 'mai-swe');
@@ -1290,9 +1495,12 @@ export class Game {
     for (let i = 0; i < 3; i++)
       this.ambient[i] += (dark[i] - this.ambient[i]) * 0.04;
 
+    if (this.away) return;
     const target = this.target();
+    const slow = this.play ? 0.1 : 1;
     // Tight sideways, or it would still drift one way after turning around.
-    this.cam.x += (target.x - this.cam.x) * (this.tour ? 0.18 : 0.25);
+    this.cam.x +=
+      (target.x - this.cam.x) * (this.tour ? 0.18 : 0.25 * Math.max(slow, 0.4));
     this.cam.y += (target.y - this.cam.y) * (this.tour ? 0.18 : 0.12);
   }
 
@@ -1304,14 +1512,18 @@ export class Game {
     // Riding up and down in place should not rock the whole picture.
     const slack = me.on?.kind === 'columns' ? 28 : 8;
     focus.y = Math.max(me.y - slack, Math.min(me.y + slack, focus.y));
-    const x = (tour ? tour.x : focus.x) - w / 2;
+    const { play } = this;
+    const x = (play ? play.at.x : tour ? tour.x : focus.x) - w / 2;
     // On phones the buttons take the bottom, so look a little lower there. The
     // view shifts bit by bit on the way down from the surface.
     const deep = Math.max(0, Math.min(1, (focus.y - GROUND) / 160));
     const share = h > w ? 0.62 : 0.76;
-    const y = tour
-      ? tour.y - h / 2
-      : focus.y - h * (share + (0.56 - share) * deep);
+    const high = this.place?.hall ? (h > w ? 0.6 : 0.8) : 0.56;
+    const y = play
+      ? play.at.y - h * this.low
+      : tour
+        ? tour.y - h / 2
+        : focus.y - h * (share + (high - share) * deep);
     const left = Math.max(0, Math.min(MAP_W * T - w, x));
     // A hall is all there is while in it.
     const hall =
@@ -1345,6 +1557,7 @@ export class Game {
     if (this.left?.place === place && this.ticks - this.left.at < 900) return;
     const region = this.region(place.id);
     this.banner = {
+      id: place.hall ? undefined : region.id,
       title: region.name,
       line: region.line,
       cloth: region.cloth,
@@ -1456,16 +1669,20 @@ export class Game {
       !me.climbing &&
       !stunned &&
       me.off === 0 &&
-      upDown &&
+      // After letting go only `up` catches a rung again.
+      (me.free ? upDown < 0 : upDown) &&
       (this.onLadder() || (upDown > 0 && this.onLadder(me.y + 3)))
     ) {
       me.climbing = true;
       me.on = undefined;
+      if (me.free) this.sound.clink();
+      me.free = false;
     }
+    if (me.air === 0) me.free = false;
     if (me.climbing) {
       if (!this.onLadder() && !this.onLadder(me.y + 3)) me.climbing = false;
       else {
-        me.vy = upDown * 1.45;
+        me.vy = upDown * (run ? 2.6 : 1.45);
         me.vx = 0;
         // Holds on to the middle; left and right only step off.
         me.x += (Math.floor(me.x / T) * T + T / 2 - me.x) * 0.35;
@@ -1489,7 +1706,11 @@ export class Game {
         }
       }
     }
-    if (me.wish > 0 && (me.air < CAN_JUMP || me.climbing || swimming)) {
+    if (me.climbing && me.wish > 0 && upDown > 0) {
+      // Lets go, and drops down the shaft.
+      Object.assign(me, { climbing: false, free: true, wish: 0, vy: 1.6 });
+      me.air = CAN_JUMP;
+    } else if (me.wish > 0 && (me.air < CAN_JUMP || me.climbing || swimming)) {
       if (
         held.has('down') &&
         me.air === 0 &&
@@ -1655,12 +1876,29 @@ export class Game {
       me.swing--;
       if (me.swing === 9) this.strike();
     }
+    if ((this.digging || this.poked) && me.swing === 0 && !stunned) {
+      const aimed = this.aimed();
+      if (aimed) {
+        const { way, rock } = aimed;
+        me.swing = 15;
+        me.dir =
+          Math.abs(way.y) > Math.abs(way.x) * 1.2
+            ? [0, Math.sign(way.y)]
+            : [Math.sign(way.x) || 1, 0];
+        if (!me.climbing && Math.abs(aimed.to.x - me.x) > 3)
+          me.facing = Math.sign(way.x);
+        this.mark = rock ?? 'air';
+        this.sound.swing();
+      }
+    }
+    this.poked = false;
     // A quick tap can be over before this tick.
     if (
       (held.has('dig') || this.pressed.has('dig')) &&
       me.swing === 0 &&
       !stunned
     ) {
+      this.mark = undefined;
       me.swing = 15;
       me.dir = held.has('down')
         ? [0, 1]
@@ -1688,6 +1926,13 @@ export class Game {
         hit = true;
       }
     if (hit) return;
+    const { mark } = this;
+    if (mark && mark !== 'air') {
+      this.dig(mark.tx, mark.ty);
+      if (this.has('drill')) this.dig(mark.tx + dx, mark.ty + dy);
+      return;
+    }
+    if (mark) return this.crank(this.aimed()?.to);
     if (dy) {
       const x = Math.floor(me.x / T);
       const y = Math.floor((dy > 0 ? me.y + 4 : me.y - TALL - 6) / T);
@@ -1710,40 +1955,43 @@ export class Game {
     }
   }
 
-  /** The minigame on the screen, if there is one. */
+  /** The minigame that is on, if there is one. */
   play?: Play;
-  /** Ticks until the machine just started lets the player in. */
-  private soon?: { id: string; left: number };
+  /** Ticks until the machine just started makes way for its game. */
+  private soon?: { id: string; at: { x: number; y: number }; left: number };
   private readonly keys = new Set<Key>();
   private readonly keysHit = new Set<Key>();
   private finger = false;
   private tapped = false;
+  /** Where the hero was when it began, and what the game has him do. */
+  private entry = { x: 0, y: 0, facing: 1 };
+  private acting?: { pose: Pose; step: number };
+  private actor?: Actor;
+  private prize?: { first: boolean };
 
-  /** Where the screen of a minigame is, and how big. */
-  private get screen() {
-    const { fine } = this.pen;
-    const k =
-      Math.floor(
-        Math.max(
-          0.5,
-          Math.min((this.w - 8) / (PW + 20), (this.h - 8) / (PH + 36))
-        ) * fine
-      ) / fine;
+  /** How far down the picture a game's floor is; phones need their buttons. */
+  private get low() {
+    return this.h > this.w ? 0.62 : 0.8;
+  }
+
+  /** The top left corner of a game on the picture. */
+  private corner(play: Play) {
+    if (play.inside)
+      return {
+        x: this.pen.snap((this.w - PW) / 2),
+        y: this.pen.snap(this.h * this.low - PH),
+      };
     return {
-      k,
-      x: this.pen.snap((this.w - PW * k) / 2),
-      // Above the buttons on a phone held upright.
-      y: this.pen.snap(
-        (this.h - (PH - 14) * k) * (this.h > this.w ? 0.3 : 0.5)
-      ),
+      x: play.at.x - PW / 2 - this.cam.x,
+      y: play.at.y - PH - this.cam.y,
     };
   }
 
   private spot() {
-    const { cursor } = this;
-    if (!cursor) return;
-    const { x, y, k } = this.screen;
-    return { x: (cursor.x * this.w - x) / k, y: (cursor.y * this.h - y) / k };
+    const { cursor, play } = this;
+    if (!cursor || !play) return;
+    const { x, y } = this.corner(play);
+    return { x: cursor.x * this.w - x, y: cursor.y * this.h - y };
   }
 
   /** A click or a finger, in shares of the picture. True if a game took it. */
@@ -1751,41 +1999,61 @@ export class Game {
     if (!this.play) return false;
     this.sound.wake();
     this.cursor = { x, y };
-    if (!down) {
-      this.finger = false;
-      return true;
-    }
-    const at = this.spot();
-    if (at && Play.cross(at)) this.quit();
-    else this.finger = this.tapped = true;
+    this.finger = down;
+    if (down) this.tapped = true;
     return true;
   }
 
-  /** Closes the minigame. */
+  /** Ends the minigame, as if walking away. */
   quit() {
-    if (this.play) this.play.closing = true;
+    this.play?.leave();
   }
 
-  private openPlay(id: string) {
-    const rules = plays[id];
-    const machine = this.machines.find(({ region }) => region.id === id);
-    if (!rules || !machine) return;
+  /** The game of a region or of a win, by the id in the log book. */
+  private gameOf(id: string) {
+    const region = regions.find((r) => r.id === id || r.trophy === id);
+    return region && plays[region.id] ? region : undefined;
+  }
+
+  private openPlay(id: string, at: { x: number; y: number }) {
+    const region = this.gameOf(id);
+    if (!region) return;
+    const { me } = this;
     this.releaseAll();
-    this.banner = undefined;
+    this.tour = undefined;
+    this.note = undefined;
+    this.entry = { x: me.x, y: at.y, facing: me.facing };
+    // On whichever side there is floor to walk on.
+    const side = me.x < at.x ? -1 : 1;
+    const door =
+      [at.x + side * 100, at.x - side * 100].find(
+        (x) => !this.blocked(x, at.y)
+      ) ?? me.x;
     this.events.play?.(true);
-    this.play = new Play(id, rules, machine.region.cloth, this.sound, (won) => {
+    const rules = plays[region.id];
+    this.play = new Play(region.id, rules, at, door, this.sound, (won) => {
       if (!won) return this.sound.boom();
       this.sound.find();
-      const first = !this.save.won.includes(id);
-      if (first) this.save.won.push(id);
-      // Falls out of the machine once the screen is gone.
-      this.prize = { id, first };
+      const first = !this.save.won.includes(region.id);
+      if (first) this.save.won.push(region.id);
+      this.prize = { first: first || !!this.prize?.first };
       this.events.save(this.save);
     });
   }
-  private prize?: { id: string; first: boolean };
+
+  private rulesOf(play: Play) {
+    const text = play.rules.how.join(' ');
+    return this.touch
+      ? text.replace('Hold space', 'Hold').replace(/\bspace\b/, 'a tap')
+      : this.pad
+        ? text.replace(/\bspace\b/, 'A')
+        : text;
+  }
 
   private stepPlay(play: Play) {
+    const { me, entry } = this;
+    const was = play.phase;
+    const hit = this.keysHit.size > 0 || this.tapped;
     play.step({
       held: this.finger ? new Set<Key>([...this.keys, 'go']) : this.keys,
       hit: this.keysHit,
@@ -1794,20 +2062,76 @@ export class Game {
     });
     this.keysHit.clear();
     this.tapped = false;
-    if (!play.closing || play.shown > 0.03) return;
-    this.play = undefined;
+    if (play.phase !== was) {
+      if (play.phase === 'ready')
+        this.banner = {
+          title: play.rules.title.toLowerCase(),
+          line: this.rulesOf(play),
+          cloth: this.region(play.id).cloth,
+          t: 0,
+        };
+      else if (this.banner)
+        this.banner.t = Math.max(this.banner.t, BANNER - 40);
+    }
+    me.vx = me.vy = me.hurt = 0;
+    me.climbing = false;
+    if (me.swing > 0) me.swing--;
+
+    const { round } = play.match;
+    const stand = play.rules.stand ?? 12;
+    const own = round.hero?.();
+    const actor: Actor = own ?? { x: stand, y: PH, flip: stand > PW / 2 };
+    this.actor = actor;
+    // Without a part in it, he works the thing with his pickaxe.
+    if (!own && hit && play.phase === 'on' && me.swing === 0) me.swing = 15;
+    const u = play.shown;
+    let to = { x: play.door, y: entry.y };
+    let go = Math.max(0, Math.min(1, (u * DOOR - 18) / 24));
+    if (!play.rules.chamber) {
+      to = {
+        x: play.at.x - PW / 2 + actor.x,
+        y: play.at.y - PH + actor.y,
+      };
+      go = Math.max(0, (u - 0.35) / 0.65);
+    }
+    const x = entry.x + (to.x - entry.x) * go;
+    const moving = Math.abs(x - me.x) > 0.3 && u < 1;
+    if (moving) {
+      me.facing = Math.sign(x - me.x);
+      me.step += Math.abs(x - me.x);
+    }
+    me.x = x;
+    me.y = entry.y + (to.y - entry.y) * go;
+    const there = u >= 1 || play.inside;
+    if (there) me.facing = actor.flip ? -1 : 1;
+    this.acting = {
+      pose: moving
+        ? 'run'
+        : me.swing > 2
+          ? 'dig'
+          : there
+            ? (actor.pose ?? 'stand')
+            : 'stand',
+      step: there ? (actor.step ?? me.step) : me.step,
+    };
+    if (there && actor.pose === 'climb') me.climbing = true;
+    if (!play.done) return;
+
+    Object.assign(me, { x: entry.x, y: entry.y, climbing: false });
+    me.facing = entry.facing;
+    this.focus = { x: me.x, y: me.y };
+    this.play = this.acting = this.actor = undefined;
     this.releaseAll();
     this.pressed.clear();
     this.events.play?.(false);
     const { prize } = this;
     this.prize = undefined;
-    const machine = this.machines.find(({ region }) => region.id === prize?.id);
-    if (!prize || !machine) return;
+    if (!prize) return;
     this.drop(
-      machine.x,
-      machine.y - 60,
+      play.at.x,
+      play.at.y - 60,
       prize.first ? 14 : 4,
-      machine.region.output
+      this.region(play.id).output
     );
     if (prize.first)
       this.say(
@@ -1815,31 +2139,233 @@ export class Game {
       );
   }
 
-  private drawPlay(play: Play) {
-    const { g, pen } = this;
-    const { x, y, k } = this.screen;
-    const { fine } = pen;
+  /** How far what stands here has made way for a game, in pixels. */
+  private sunk(x: number, y: number, half: number) {
+    const { play } = this;
+    if (!play || play.rules.chamber) return 0;
+    if (Math.abs(y - play.at.y) > 20) return 0;
+    if (Math.abs(x - play.at.x) > PW / 2 + half) return 0;
+    return ease(Math.min(1, play.shown * 2)) * 190;
+  }
+
+  /** Draws something that comes up from, or goes down into, the floor. */
+  private lowered(x: number, y: number, by: number, draw: () => void) {
+    if (by > 189) return;
+    const { g } = this;
+    if (!by) return draw();
     g.save();
-    g.globalAlpha = play.shown * 0.72;
-    pen.rect(0, 0, this.w, this.h, '#0c0812');
-    g.globalAlpha = 1;
-    // Comes up from below.
-    const rise = this.calm ? 0 : (1 - play.shown) * this.h;
-    if (this.calm) g.globalAlpha = play.shown;
-    g.translate(x, pen.snap(y + rise));
-    g.scale(k, k);
-    pen.fine = fine * k;
-    play.draw(pen, this.touch);
-    pen.fine = fine;
+    g.beginPath();
+    g.rect(x - 200, y - 400, 400, 400);
+    g.clip();
+    g.translate(0, this.pen.snap(by));
+    draw();
     g.restore();
   }
 
-  private crank() {
+  /** The game's things in the room, or the door to its chamber. */
+  private drawPlay(play: Play, x: number, y: number, lights: Light[]) {
+    const { pen } = this;
+    const at = { x: play.at.x - x, y: play.at.y - y };
+    if (play.rules.chamber) {
+      const wide = 34;
+      const high = Math.round(ease((play.shown * DOOR) / 20) * 44);
+      const left = play.door - x - wide / 2;
+      if (!high) return;
+      pen.rect(left - 4, at.y - high - 4, wide + 8, high + 4, inks.k);
+      pen.rect(left - 3, at.y - high - 3, wide + 6, high + 3, '#8d93a6');
+      pen.rect(left - 3, at.y - high - 3, wide + 6, 1, '#d7dbe6');
+      pen.rect(left - 1, at.y - high - 1, wide + 2, high + 1, inks.k);
+      const { glow } = this.region(play.id);
+      const { g } = this;
+      g.save();
+      for (let i = 0; i < 5; i++) {
+        g.globalAlpha = 0.14;
+        const in2 = i * 3;
+        if (high > in2)
+          pen.rect(
+            left + in2,
+            at.y - high + in2,
+            wide - in2 * 2,
+            high - in2,
+            glow
+          );
+      }
+      g.restore();
+      lights.push({
+        x: play.door,
+        y: play.at.y - 20,
+        r: 80,
+        color: rgb(glow),
+        power: (0.9 * high) / 44,
+      });
+      return;
+    }
+    const by = (1 - ease(Math.max(0, play.shown * 2 - 1))) * 190;
+    this.lowered(at.x, at.y, by, () =>
+      pen.at(at.x - PW / 2, at.y - PH, () =>
+        // Belts end in housings 22 wide, and nothing is seen beyond them.
+        inside(pen, -23, -80, PW + 46, PH + 80, () =>
+          play.match.draw(pen, { l: 0, t: 0, r: PW, b: PH })
+        )
+      )
+    );
+    for (const [dx, r] of [
+      [0, 200],
+      [-90, 130],
+      [90, 130],
+    ])
+      lights.push({
+        x: play.at.x + dx,
+        y: play.at.y - 70,
+        r,
+        color: [255, 248, 236],
+        power: play.shown,
+      });
+  }
+
+  private rocks = new Map<string, HTMLCanvasElement>();
+  private rock(region: Region) {
+    let made = this.rocks.get(region.id);
+    if (made) return made;
+    const size = 160;
+    made = makeCanvas(size, size);
+    const g = context(made);
+    const at = texture(region.rockTexture);
+    for (let y = 0; y < size; y++)
+      for (let x = 0; x < size; x++) {
+        const step = Math.round(at(x, y));
+        g.fillStyle =
+          region.rock[Math.max(0, Math.min(region.rock.length - 1, step))];
+        g.fillRect(x, y, 1, 1);
+      }
+    this.rocks.set(region.id, made);
+    return made;
+  }
+
+  /** The place behind the hidden door; it fills the picture. */
+  private drawChamber(play: Play) {
+    const { pen, g, w, h, doll } = this;
+    const { x, y } = this.corner(play);
+    const { match, rules } = play;
+    const region = this.region(play.id);
+    pen.at(x, y, () => match.draw(pen, { l: -x, t: -y, r: w - x, b: h - y }));
+    if (!rules.floor) {
+      const rock = this.rock(region);
+      const floor = Math.round(y + PH);
+      for (let i = 0; i < w; i += 2) {
+        const high = 10 + noise(i / 19, 3) * 22 + noise(i / 5, 8) * 5;
+        g.drawImage(rock, i % 160, 0, 2, high, i, 0, 2, high);
+        pen.rect(i, high, 2, 2, inks.k);
+        for (let k = floor; k < h; k += 80)
+          g.drawImage(rock, i % 160, (k - floor) % 160, 2, 80, i, k, 2, 80);
+      }
+      pen.rect(0, floor, w, 1, inks.k);
+      pen.rect(0, floor + 1, w, 2, region.edge[0]);
+      pen.rect(0, floor + 3, w, 1, region.edge[1]);
+      const spare = (w - PW) / 2 - 62;
+      if (spare > 4)
+        for (let i = 0; i < floor; i += 2) {
+          const wide = spare + (noise(i / 17, 5) - 0.5) * 22;
+          g.drawImage(rock, 0, i % 160, wide, 2, 0, i, wide, 2);
+          pen.rect(wide, i, 2, 2, inks.k);
+          const other = spare + (noise(i / 17, 9) - 0.5) * 22;
+          g.drawImage(rock, 0, i % 160, other, 2, w - other, i, other, 2);
+          pen.rect(w - other - 2, i, 2, 2, inks.k);
+        }
+    }
+    const { actor } = this;
+    if (actor && !actor.hide)
+      doll.draw(pen, x + actor.x, y + actor.y, {
+        flip: actor.flip,
+        back: actor.pose === 'climb',
+        spaced: play.id === 'moonqwake',
+        blink: this.ticks % 210 < 8,
+      });
+    pen.at(x, y, () => match.round.front?.(pen));
+  }
+
+  /** Black all around a circle that closes and opens again. */
+  private iris(play: Play) {
+    if (!play.rules.chamber) return;
+    const far = Math.abs(play.shown * DOOR - DARK) / 15;
+    if (far >= 1) return;
+    const { pen, w, h, me } = this;
+    let x = me.x - this.cam.x;
+    let y = me.y - this.cam.y - 14;
+    if (play.inside) {
+      const at = this.corner(play);
+      x = at.x + PW / 2;
+      y = at.y + PH - 40;
+    }
+    const r = far ** 1.5 * Math.hypot(w, h) * 0.8;
+    for (let i = 0; i < h; i += 2) {
+      const d = i - y;
+      const half = Math.abs(d) < r ? Math.sqrt(r * r - d * d) : 0;
+      pen.rect(0, i, Math.max(0, x - half), 2, '#0a070e');
+      pen.rect(x + half, i, Math.max(0, w - x - half), 2, '#0a070e');
+    }
+  }
+
+  /** Words that belong to a game, over everything. */
+  private drawWords(play: Play) {
+    const { pen, w, touch } = this;
+    const { x, y } = this.corner(play);
+    const { match, phase } = play;
+    if (phase === 'open' || phase === 'close') return;
+    pen.at(x, y, () => match.drawPops(pen));
+    const say = (line: string, color: string) =>
+      pen.text(line, w / 2, y + PH + 10, color, {
+        align: 'center',
+        outline: inks.k,
+      });
+    if (phase === 'ready' && this.ticks % 60 < 44)
+      say(
+        touch
+          ? 'tap to start'
+          : this.pad
+            ? 'A starts, B leaves'
+            : 'any key starts, esc leaves',
+        '#8fffe0'
+      );
+    if (phase !== 'end') return;
+    const won = match.over === 'won';
+    pen.head(
+      won ? 'you did it!' : 'so close!',
+      w / 2,
+      y + 44,
+      won ? '#ffc93d' : '#ff9a8a',
+      {
+        align: 'center',
+        scale: 2,
+        outline: inks.k,
+      }
+    );
+    say(
+      touch
+        ? 'tap to go again'
+        : this.pad
+          ? 'A to go again, B leaves'
+          : 'space to go again, esc leaves',
+      '#8fffe0'
+    );
+  }
+
+  /** Hits a machine or a display; with a pointer, only what it points at. */
+  private crank(at?: { x: number; y: number }) {
     const { me } = this;
+    const shown = this.exhibit();
+    const meant = (x: number, y: number) =>
+      !at || (Math.abs(at.x - x) < 126 && at.y < y + 6 && at.y > y - 160);
+    if (shown && meant(shown.x, shown.y) && this.gameOf(shown.id)) {
+      this.sound.clink();
+      this.soon ??= { id: shown.id, at: { x: shown.x, y: shown.y }, left: 14 };
+      return;
+    }
     for (const machine of this.machines) {
       if (
         Math.abs(me.x - machine.x) > 112 ||
-        Math.abs(me.y - 40 - machine.y + 40) > 60
+        Math.abs(me.y - machine.y) > 60 ||
+        !meant(machine.x, machine.y)
       )
         continue;
       this.sound.clink();
@@ -1847,6 +2373,7 @@ export class Game {
       if (plays[machine.region.id] && !this.soon)
         this.soon = {
           id: machine.region.id,
+          at: { x: machine.x, y: machine.y },
           left: machine.cooldown > 0 ? 14 : 48,
         };
       if (
@@ -1937,7 +2464,7 @@ export class Game {
       if (Math.abs(at - camp.mail) < 16 || Math.abs(at - camp.trophies) < 34) {
         const mail = at > 0;
         this.hint = mail ? 'Write to me' : 'Hackathon wins';
-        if (use) this.events.log(mail ? 'contact' : 'wins');
+        if (use) this.read(mail ? 'contact' : 'wins');
         return;
       }
     }
@@ -1962,7 +2489,8 @@ export class Game {
     const shown = this.exhibit();
     if (shown) {
       this.hint = 'Read more';
-      if (use) this.events.log(shown.id);
+      this.game = !!this.gameOf(shown.id);
+      if (use) this.read(shown.id);
       return;
     }
     const machine = this.machines.find(
@@ -1972,7 +2500,7 @@ export class Game {
       const { id } = machine.region;
       if (id === 'core' ? this.save.merged : this.save.run.includes(id)) {
         this.hint = id === 'core' ? 'Say hi' : 'Read more';
-        if (use) this.events.log(id === 'core' ? 'contact' : id);
+        if (use) this.read(id === 'core' ? 'contact' : id);
         this.game = id !== 'core';
         if (use || this.blocks === 0) return;
       } else if (id !== 'core') this.hint = 'dig';
@@ -2309,6 +2837,11 @@ export class Game {
   private draw() {
     const { g, pen, w, h, me, art, world } = this;
     const t = this.ticks / 60;
+    if (this.play?.inside) {
+      this.drawChamber(this.play);
+      this.drawAbove(0, 0);
+      return;
+    }
     const wobble = this.shake > 0 ? this.shake : 0;
     const x = pen.snap(
       this.cam.x + (wobble ? (Math.random() - 0.5) * Math.min(5, wobble) : 0)
@@ -2325,7 +2858,10 @@ export class Game {
     const lights: Light[] = [];
 
     for (const wall of this.walls)
-      if (seen(wall.x + wall.sprite.width / 2, wall.y, 120)) {
+      if (
+        !this.inPlay(wall.x + wall.sprite.width / 2, wall.y + 90) &&
+        seen(wall.x + wall.sprite.width / 2, wall.y, 120)
+      ) {
         const wood = wall.medium === 'wood';
         for (const rope of wall.ropes)
           pen.rect(
@@ -2341,15 +2877,17 @@ export class Game {
       if (seen(m.pad, m.y)) this.drawPad(m, x, y, t, lights);
       if (!seen(m.x, m.y - 60, 130)) continue;
       const jolt = m.since < 0.4 && !this.calm ? Math.sin(m.since * 60) : 0;
-      pen.at(m.x - x + jolt, m.y - y, () =>
-        m.region.machine(pen, {
-          t,
-          run: m.since,
-          count: m.count,
-          beat: t / BEAT,
-          dx: me.x - m.x,
-          dy: me.y - m.y + 60,
-        })
+      this.lowered(m.x - x, m.y - y, this.sunk(m.x, m.y, 0), () =>
+        pen.at(m.x - x + jolt, m.y - y, () =>
+          m.region.machine(pen, {
+            t,
+            run: m.since,
+            count: m.count,
+            beat: t / BEAT,
+            dx: me.x - m.x,
+            dy: me.y - m.y + 60,
+          })
+        )
       );
       lights.push({
         x: m.x,
@@ -2368,6 +2906,7 @@ export class Game {
           ),
           near: this.near,
           touch: this.touch,
+          pad: this.pad,
         })
       );
     for (const kind of Object.keys(exhibits) as HallKind[])
@@ -2375,7 +2914,9 @@ export class Game {
         if (!seen(e.x, e.y - 60, 140)) continue;
         const near =
           Math.abs(me.x - e.x) < e.w / 2 && Math.abs(me.y - e.y) < 40;
-        drawExhibit(pen, kind, e, e.x - x, e.y - y, t, near, me.x - e.x);
+        this.lowered(e.x - x, e.y - y, this.sunk(e.x, e.y, e.w / 2), () =>
+          drawExhibit(pen, kind, e, e.x - x, e.y - y, t, near, me.x - e.x)
+        );
         lights.push({
           x: e.x,
           y: e.y - 62,
@@ -2384,7 +2925,15 @@ export class Game {
           power: near ? 0.7 : 0.5,
         });
       }
+    if (this.play) this.drawPlay(this.play, x, y, lights);
+    const { light } = this.jump ?? {};
+    if (light)
+      lights.push(
+        { ...light, r: 110, color: [143, 255, 224], power: 0.9 },
+        { ...light, r: 26, color: [255, 255, 255], power: 1 }
+      );
     for (const { kind, x: sx, y: sy, out, near, turn } of this.shrines) {
+      if (this.sunk(sx, sy, -10)) continue;
       if (!seen(sx, sy)) continue;
       drawShrine(pen, kind, sx - x, sy - y, t, near, turn, out);
       lights.push({
@@ -2437,10 +2986,13 @@ export class Game {
       }
     }
     for (const p of this.platforms)
-      if (seen(p.x + p.w / 2, p.y, 90)) drawPlatform(pen, p, x, y, t);
+      if (seen(p.x + p.w / 2, p.y, 90) && !this.inPlay(p.x + p.w / 2, p.y))
+        drawPlatform(pen, p, x, y, t);
     for (const prop of this.props)
-      if (seen(prop.x, prop.y)) this.drawProp(prop, x, y, t, lights);
-    for (const f of this.foes) if (seen(f.x, f.y)) drawFoe(pen, art, f, x, y);
+      if (seen(prop.x, prop.y) && !this.inPlay(prop.x, prop.y))
+        this.drawProp(prop, x, y, t, lights);
+    for (const f of this.foes)
+      if (seen(f.x, f.y) && !this.inPlay(f.x, f.y)) drawFoe(pen, art, f, x, y);
     if (seen(this.boss.halves[0].x, this.boss.halves[0].y, 300)) {
       this.boss.draw(pen, x, y, me.x);
       if (this.boss.state !== 'done')
@@ -2455,6 +3007,10 @@ export class Game {
     }
     if (this.jump) this.drawJump(this.jump, x, y);
     else this.drawHero(x, y);
+    if (this.play && !this.play.rules.chamber && this.play.shown === 1)
+      pen.at(this.play.at.x - PW / 2 - x, this.play.at.y - PH - y, () =>
+        this.play?.match.round.front?.(pen)
+      );
     if (this.has('bot') && seen(this.bot.x, this.bot.y))
       pen.sprite(art.bot, this.bot.x - x, this.bot.y - y, {
         flip: me.facing < 0,
@@ -2479,6 +3035,7 @@ export class Game {
       });
     if (y + h > GROUND) this.darkness.draw(g, x, y, this.ambient, lights);
     if (this.aim && this.aims) this.drawAim(x, y);
+    this.drawMark(x, y);
     this.drawAbove(x, y);
   }
 
@@ -2606,6 +3163,43 @@ export class Game {
   }
 
   /** Where the pick is on its way down, from straight up. */
+  /** Corners around the rock that the mouse would dig. */
+  private drawMark(x: number, y: number) {
+    const { me, pen } = this;
+    if (this.touch || this.pad || this.play || this.jump || me.dead) return;
+    const rock = this.aimed()?.rock;
+    if (!rock) return;
+    const left = rock.tx * T - x;
+    const top = rock.ty * T - y;
+    for (const [cx, cy] of [
+      [0, 0],
+      [1, 0],
+      [0, 1],
+      [1, 1],
+    ])
+      for (const [grow, color] of [
+        [1, inks.k],
+        [0, '#fff4dc'],
+      ] as const) {
+        const px = left + cx * (T - 4);
+        const py = top + cy * (T - 4);
+        pen.rect(
+          px - grow,
+          top + cy * (T - 1) - grow,
+          4 + grow * 2,
+          1 + grow * 2,
+          color
+        );
+        pen.rect(
+          left + cx * (T - 1) - grow,
+          py - grow,
+          1 + grow * 2,
+          4 + grow * 2,
+          color
+        );
+      }
+  }
+
   private get swinging() {
     const { me } = this;
     const u = 1 - (me.swing - 2) / 13;
@@ -2613,9 +3207,36 @@ export class Game {
     return base - 2.2 + Math.min(1, u * 1.8) * 2.2;
   }
 
+  /** In the way of a game that takes place in the room. */
+  private inPlay(x: number, y: number) {
+    const { play } = this;
+    return (
+      !!play &&
+      !play.rules.chamber &&
+      play.shown > 0.4 &&
+      Math.abs(x - play.at.x) < PW / 2 + 12 &&
+      y > play.at.y - PH - 10 &&
+      y < play.at.y + 4
+    );
+  }
+
   private drawHero(x: number, y: number) {
-    const { me, pen, art, g } = this;
+    const { me, pen, art, g, play } = this;
     if (me.dead > 1 || this.jump) return;
+    if (play && play.shown === 1 && this.actor?.hide) return;
+    // Walks into the dark of the door.
+    const gone = play?.rules.chamber
+      ? Math.max(0, Math.min(1, (play.shown * DOOR - 42) / 16))
+      : 0;
+    if (gone === 1) return;
+    if (gone) {
+      const { doll } = this;
+      g.save();
+      g.globalAlpha = 1 - gone;
+      doll.draw(pen, me.x - x, me.y - y, { back: true });
+      g.restore();
+      return;
+    }
     if (me.hurt > 0 && me.hurt < 62 && me.hurt % 8 < 4) return;
     const px = me.x - x;
     const py = me.y - y;
@@ -2634,7 +3255,8 @@ export class Game {
       spaced: this.place?.id === 'moonqwake',
       blink: this.ticks % 210 < 8,
     });
-    if (this.has('shield') && me.shield <= 0)
+    if (this.book) this.drawBook(this.book, px, py);
+    else if (this.has('shield') && me.shield <= 0)
       pen.sprite(art.shield, px + me.facing * 5, py - 2, { flip });
   }
 
@@ -2662,8 +3284,8 @@ export class Game {
   /** Banner, hearts and speech: not touched by the dark. */
   private drawAbove(x: number, y: number) {
     const { pen, art, w, me } = this;
-    if (this.jump) {
-      // The picture goes dark for the moment it changes places.
+    if (this.jump && this.calm) {
+      // Without a journey: dark for the moment it changes places.
       const near = 1 - Math.abs(this.jump.t - APART) / 11;
       if (near > 0) {
         pen.g.save();
@@ -2675,12 +3297,22 @@ export class Game {
     this.drawPain();
     // Hearts and commits, straight on the picture.
     const m = this.touch ? 10 : 8;
-    for (let i = 0; i < this.hearts; i++)
-      pen.sprite(i < me.hp ? art.heart : art.heartEmpty, m + 5 + i * 10, m + 8);
+    const { play } = this;
+    const stage =
+      play && (play.phase === 'on' || play.phase === 'end')
+        ? play.match.stage
+        : undefined;
+    // In a game the hearts and the count are the game's own.
+    const all = stage ? (play?.rules.lives ?? 0) : this.hearts;
+    const left = stage ? stage.lives : me.hp;
+    for (let i = 0; i < all; i++)
+      pen.sprite(i < left ? art.heart : art.heartEmpty, m + 5 + i * 10, m + 8);
     pen.sprite(art.commit, m + 5, m + 21);
-    const score = String(this.save.commits);
+    const score = stage
+      ? `${stage.score} of ${stage.goal}`
+      : String(this.save.commits);
     pen.text(score, m + 12, m + 12, '#fff4dc', { outline: '#17111f' });
-    if (this.blocks > 0) {
+    if (this.blocks > 0 && !stage) {
       const bx = m + 20 + pen.width(score);
       pen.box(bx, m + 14, 7, 7, '#b98a52', inks.k, '#dcb47c');
       pen.text(String(this.blocks), bx + 11, m + 12, '#fff4dc', {
@@ -2702,9 +3334,12 @@ export class Game {
       const play = this.hint === 'dig' || (this.game && !this.note);
       const plain = this.note || this.hint.startsWith('Fossil');
       const parts: [key: string, label: string][] = [];
-      if (play) parts.push(touch ? ['', 'dig to play'] : ['X', 'Play']);
+      if (play) parts.push(touch ? ['', 'Tap it to play'] : ['mouse', 'Play']);
       if (talk && !(play && touch))
         parts.push([touch || plain ? '' : 'C', talk]);
+      if (this.pad)
+        for (const part of parts)
+          part[0] = { mouse: 'X', C: 'B' }[part[0]] ?? part[0];
       const wide = parts.map(
         ([key, label]) => (key ? 13 : 0) + pen.width(label) + 2
       );
@@ -2712,7 +3347,9 @@ export class Game {
       let left = Math.max(4, Math.min(w - all - 6, px - all / 2));
       const press = Math.floor(this.ticks / 24) % 2;
       parts.forEach(([key, label], i) => {
-        if (key) {
+        if (key === 'mouse') drawMouse(pen, left, py - 40, !!press);
+        else if (key && this.pad) drawButton(pen, left, py - 40 + press, key);
+        else if (key) {
           pen.box(
             left,
             py - 40 + press,
@@ -2735,14 +3372,33 @@ export class Game {
     }
 
     if (this.banner) this.drawBanner(this.banner);
-    if (this.play) this.drawPlay(this.play);
+    if (this.play) {
+      this.iris(this.play);
+      this.drawWords(this.play);
+    }
   }
 
   /** A cloth that unrolls from the top of the picture, and rolls up again. */
-  private drawBanner({ title, line, cloth, t }: NonNullable<Game['banner']>) {
+  private drawBanner({
+    id,
+    title,
+    line,
+    cloth,
+    t,
+  }: NonNullable<Game['banner']>) {
     const { pen, w } = this;
-    const ease = (u: number) => 1 - (1 - Math.max(0, Math.min(1, u))) ** 3;
-    const open = Math.min(ease(t / 26), ease((250 - t) / 20));
+    // A knob drops in, the rod slides out of it to both sides, and the cloth
+    // flops down from that. Then all of it backwards, a little faster.
+    const going = (BANNER - t) * 1.4 < t;
+    const q = going ? (BANNER - t) * 1.4 : t;
+    const drop = Math.min(1, q / 12);
+    const slid = ease((q - 11) / 14);
+    const fall = Math.max(0, (q - 23) / 30);
+    const open = this.calm
+      ? Math.min(1, q / 12)
+      : going
+        ? ease(fall * 1.3)
+        : fall && 1 - Math.exp(-5.5 * fall) * Math.cos(fall * 11);
     const scale = pen.width(title, 2) + 44 < w ? 2 : 1;
     // Long lines wrap once on narrow screens.
     const words = line.split(' ');
@@ -2756,47 +3412,73 @@ export class Game {
       Math.max(pen.width(title, scale), ...lines.map((l) => pen.width(l))) + 34;
     const full = 14 + scale * 11 + lines.length * 12 + 6;
     const bh = full * open;
-    if (bh < 4) return;
     const left = Math.round((w - bw) / 2);
-    const top = this.h > this.w ? 58 : 16;
+    const rest = this.h > this.w ? 58 : 16;
+    // Bounces once where it stops.
+    const top = this.calm
+      ? rest
+      : Math.round(
+          going
+            ? rest - (1 - drop) ** 2 * (rest + 14)
+            : drop < 0.7
+              ? rest - (1 - (drop / 0.7) ** 2) * (rest + 14)
+              : rest - Math.sin(((drop - 0.7) / 0.3) * Math.PI) * 5
+        );
+    const rod = this.calm ? 1 : slid;
     const [back, ink] = cloth;
     const wave = (i: number) =>
       this.calm ? 0 : Math.sin(t / 13 + i / 17) * 1.4 * open;
     const { g } = this;
-    for (let i = 0; i < bw; i++) {
-      // Two tails at the bottom.
-      const d = Math.abs(i - bw / 2) / (bw / 2);
-      const tail = 9 * open * (d > 0.5 ? (d - 0.5) * 2 : 0);
-      const length = bh + tail + wave(i);
-      pen.rect(left + i, top, 1, length + 1, inks.k);
-      if (i === 0 || i === bw - 1) continue;
-      pen.rect(left + i, top, 1, length, back);
-      g.globalAlpha = 0.16;
-      if (Math.sin(t / 13 + i / 17) > 0.35 && !this.calm)
-        pen.rect(left + i, top, 1, length, '#000000');
-      g.globalAlpha = 1;
-      if (i > 3 && i < bw - 4) pen.rect(left + i, top + length - 4, 1, 1, ink);
+    if (bh > 3)
+      for (let i = 0; i < bw; i++) {
+        // Two tails at the bottom.
+        const d = Math.abs(i - bw / 2) / (bw / 2);
+        const tail = 9 * open * (d > 0.5 ? (d - 0.5) * 2 : 0);
+        const length = bh + tail + wave(i);
+        pen.rect(left + i, top, 1, length + 1, inks.k);
+        if (i === 0 || i === bw - 1) continue;
+        pen.rect(left + i, top, 1, length, back);
+        g.globalAlpha = 0.16;
+        if (Math.sin(t / 13 + i / 17) > 0.35 && !this.calm)
+          pen.rect(left + i, top, 1, length, '#000000');
+        g.globalAlpha = 1;
+        if (i > 3 && i < bw - 4)
+          pen.rect(left + i, top + length - 4, 1, 1, ink);
+      }
+    if (bh > 3) {
+      pen.rect(left + 4, top, 1, bh, ink);
+      pen.rect(left + bw - 5, top, 1, bh, ink);
     }
-    pen.rect(left + 4, top, 1, bh, ink);
-    pen.rect(left + bw - 5, top, 1, bh, ink);
-    pen.box(
-      left - 6,
-      top - 4,
-      bw + 12,
-      5,
-      '#8a5a34',
-      inks.k,
-      '#dba566',
-      '#5c3823'
-    );
-    for (const e of [left - 8, left + bw + 5])
+    const half = Math.round(((bw + 12) / 2) * rod);
+    const mid = Math.round(w / 2);
+    if (half > 2)
+      pen.box(
+        mid - half,
+        top - 4,
+        half * 2,
+        5,
+        '#8a5a34',
+        inks.k,
+        '#dba566',
+        '#5c3823'
+      );
+    for (const e of [mid - half - 2, mid + half - 2])
       pen.box(e, top - 5, 4, 7, '#ffc93d', inks.k);
+    if (bh < 4) return;
     g.save();
     g.beginPath();
     g.rect(left, top + 1, bw, bh - 2);
     g.clip();
     const slide = (bh - full) * 0.7;
-    pen.head(title, w / 2, top + 8 + slide, ink, { align: 'center', scale });
+    if (id) {
+      const name = lettering(id, title, ink, scale);
+      g.drawImage(
+        name,
+        pen.snap(w / 2 - name.width / 2),
+        pen.snap(top + 8 + slide + (10 - RISE) * scale)
+      );
+    } else
+      pen.head(title, w / 2, top + 8 + slide, ink, { align: 'center', scale });
     lines.forEach((l, i) =>
       pen.text(l, w / 2, top + 13 + scale * 11 + i * 12 + slide, ink, {
         align: 'center',

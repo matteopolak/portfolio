@@ -32,6 +32,8 @@
     trophies: string[];
     /** Real size of one drawn pixel. */
     px: number;
+    /** Where it comes out of and goes back into, on the page. */
+    from?: { x: number; y: number };
     onclose: () => void;
     onpick: (id: string) => void;
     onwarp: (id: string) => void;
@@ -51,6 +53,7 @@
     run,
     trophies,
     px,
+    from,
     onclose,
     onpick,
     onwarp,
@@ -58,6 +61,20 @@
   }: Props = $props();
 
   let book: HTMLElement;
+  /** Still on its way back into the hero's hands. */
+  let closing = $state(false);
+  let was = false;
+  $effect.pre(() => {
+    if (was && !open && from) closing = true;
+    else if (open) closing = false;
+    was = open;
+  });
+  /** How far away that is from the middle, where the book is. */
+  const way = $derived(
+    from
+      ? `--fx:${Math.round(from.x - innerWidth / 2)}px;--fy:${Math.round(from.y - innerHeight / 2)}px;`
+      : ''
+  );
   let page = $state<HTMLElement>();
   const section = $derived(
     sections.find(
@@ -167,8 +184,8 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
 <section
   id="log"
-  class={['log', { game: ready, open }]}
-  style:--px={`${px}px`}
+  class={['log', { game: ready, open, closing, held: !!from }]}
+  style={`${way}--px:${px}px`}
   aria-label="Log book"
   role={ready ? 'dialog' : undefined}
   aria-modal={ready ? 'true' : undefined}
@@ -177,7 +194,14 @@
   onclick={(event) =>
     event.target === event.currentTarget && ready && onclose()}
 >
-  <div class="book" bind:this={book} tabindex="-1">
+  <div
+    class="book"
+    bind:this={book}
+    tabindex="-1"
+    onanimationend={(event) => {
+      if (event.target === book) closing = false;
+    }}
+  >
     <nav class="ribbons" aria-label="Log book sections">
       {#each sections as { id, label }, i (id)}
         <a
@@ -468,6 +492,43 @@
   }
   .game.open .book {
     animation: lift 0.24s steps(5);
+  }
+  .game.closing {
+    visibility: visible;
+    pointer-events: none;
+    background: none;
+  }
+  /* Out of the hero's hands: it opens from its spine while it gets bigger. */
+  .game.open.held .book {
+    animation: unfold 0.42s cubic-bezier(0.2, 0.8, 0.3, 1);
+  }
+  .game.closing .book {
+    animation: fold 0.3s cubic-bezier(0.6, 0, 0.8, 0.4) forwards;
+  }
+  @keyframes unfold {
+    from {
+      transform: translate(var(--fx), var(--fy)) scale(0.03);
+      clip-path: inset(0 32%);
+    }
+    45% {
+      clip-path: inset(0 36%);
+    }
+    to {
+      transform: none;
+      clip-path: inset(0);
+    }
+  }
+  @keyframes fold {
+    from {
+      clip-path: inset(0);
+    }
+    40% {
+      clip-path: inset(0 30%);
+    }
+    to {
+      transform: translate(var(--fx), var(--fy)) scale(0.03);
+      clip-path: inset(0 32%);
+    }
   }
   @keyframes lift {
     from {
