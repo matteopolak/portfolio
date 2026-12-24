@@ -118,14 +118,23 @@ export function quasi(p: Pen, s: MachineState) {
   p.rect(-43, m - 2, 86, low - m + 17, '#2a0f1e');
   p.ellipse(0, low + 11, 26, 5 + open * 0.16, '#a83a58');
   p.rect(-1, low + 7, 2, 6, '#7c2440');
-  // What is being eaten flies in and is gone once the teeth meet.
-  if (eating && u < 0.52) {
-    const v = u / 0.45;
-    const x = v < 1 ? -92 + 92 * ease(v) : 0;
-    const y = v < 1 ? -34 - Math.sin(v * Math.PI) * 34 - 8 * v : -42;
-    p.box(x - 7, y - 7, 14, 14, '#d8d0b8', K, CREAM, '#a89a80');
-    p.text(src[n], x, y - 5, '#5a3a5a', { align: 'center' });
-  }
+  // What is being eaten is tossed up in front of everything, comes down, and
+  // is behind the teeth for the last bit.
+  const v = Math.min(1, u / 0.45);
+  const food = () => {
+    const near = 1 + Math.sin(v * Math.PI) * 0.7;
+    p.g.save();
+    p.g.translate(
+      p.snap(-96 + 96 * v),
+      p.snap(-42 - Math.sin(v * Math.PI) * 78 + 10 * v * v)
+    );
+    p.g.rotate(v * 6.28);
+    p.g.scale(near, near);
+    p.box(-7, -7, 14, 14, '#d8d0b8', K, CREAM, '#a89a80');
+    p.text(src[n], 0, -6, '#5a3a5a', { align: 'center' });
+    p.g.restore();
+  };
+  if (eating && v > 0.9 && u < 0.52) food();
   // Lower teeth are part of the jaw. Each fits into a gap between two upper
   // ones, and with the mouth shut the gums are one tooth apart.
   p.rect(-46, low + 13, 92, 4, '#c2607a');
@@ -190,6 +199,7 @@ export function quasi(p: Pen, s: MachineState) {
     if (i > n || (i === n && u < 0.02) || !eating)
       p.text(c, -106 + (i % 3) * 8, -50 + Math.floor(i / 3) * 13, '#5a3a5a');
   });
+  if (eating && v <= 0.9) food();
   // Swallows, then says what it came to.
   if (n === 5) p.ellipse(0, -22 + ease(u) * 14, 16, 6, '#8a6078');
   if (n >= 6) {
@@ -291,6 +301,18 @@ export function basket(p: Pen, s: MachineState) {
   const busy = t > 0.4 && t < 0.58;
   p.rect(44, -114, 64, 98, '#4b2f33');
   for (let i = 0; i < 7; i++) p.rect(46, -103 + i * 13, 60, 1, '#6b4440');
+  // Corner posts, behind the line and what hangs from it.
+  for (const px of [40, 107]) {
+    p.box(px, -116, 6, 90, '#8a5a34', K, '#c08a50', '#5c3823');
+    p.rect(px + 2, -110, 1, 30, '#6b4128');
+    p.rect(px + 3, -72, 1, 22, '#6b4128');
+    p.rect(px + 2, -44, 1, 12, '#a9713f');
+    const way = px < 60 ? 1 : -1;
+    for (let k = 0; k < 8; k++)
+      p.rect(px + (way > 0 ? 6 : -2) + k * way, -108 + k, 2, 4, '#8a5a34');
+    p.rect(px + 2, -98, 2, 2, '#e8c890');
+    p.rect(px + 2, -58, 2, 2, '#e8c890');
+  }
   p.rect(48, -56, 18, 2, '#a9713f');
   p.disc(53, -60, 3, '#c84a4a');
   p.disc(60, -60, 3, '#f0c860');
@@ -366,8 +388,6 @@ export function basket(p: Pen, s: MachineState) {
   p.box(40, -28, 72, 28, '#a9713f', K, '#dba566', '#6b4128');
   for (let i = 0; i < 5; i++) p.rect(45 + i * 14, -22, 9, 18, '#8a5a34');
   p.box(36, -31, 80, 5, '#ecc88c', K, '#fff0c8');
-  p.rect(40, -114, 4, 84, '#6b4128');
-  p.rect(108, -114, 4, 84, '#6b4128');
   for (let i = 0; i < 8; i++) {
     const c = i % 2 ? '#f8f0dc' : '#c84a4a';
     p.rect(36 + i * 10, -128, 10, 13, c);
@@ -411,8 +431,8 @@ export function shopify(p: Pen, s: MachineState) {
   // The hook goes down into the truck, up, down into the shelf, up.
   const high = -88;
   const deep = carrying
-    ? (span(u, 0, 0.14) - span(u, 0.2, 0.34)) * 62 +
-      (span(u, 0.58, 0.72) - span(u, 0.76, 0.86)) * (floor - 24 - high)
+    ? (span(u, 0, 0.14) - span(u, 0.2, 0.34)) * 53 +
+      (span(u, 0.58, 0.72) - span(u, 0.76, 0.86)) * (floor - 28 - high)
     : 0;
   const y = high + deep;
   const held = carrying && u > 0.17 && u < 0.74;
@@ -422,8 +442,8 @@ export function shopify(p: Pen, s: MachineState) {
   slots.slice(0, 4).forEach(([sx, sy], i) => {
     if (loop > i + 0.74) crate(p, sx - 12, sy - 4, 24, colors[i]);
   });
-  // Truck: the crate comes up from behind its side.
-  if (carrying && !held && u <= 0.17) crate(p, from - 12, -10, 24, colors[n]);
+  // The load waits in the truck, all of it behind the side, and is lifted out.
+  if (carrying && u <= 0.17) crate(p, from - 12, -11, 24, colors[n]);
   if (held) crate(p, x - 12, y + 24, 24, colors[n]);
   // Claw.
   p.rect(x - 1, -106, 1, y + 104, '#8d93a6');
@@ -511,6 +531,38 @@ export function shopify(p: Pen, s: MachineState) {
   p.g.restore();
   lever(p, 8, s);
 }
+
+/** A cog with square teeth, made of pixels and turned as one piece. */
+const cog = (r: number, teeth: number, [dark, mid, light]: readonly string[]) =>
+  art(r * 2 + 5, r * 2 + 5, r + 2.5, r + 2.5, (p) => {
+    const at = (x: number, y: number, grow: number) => {
+      const far = Math.hypot(x, y);
+      const tooth = Math.cos(Math.atan2(y, x) * teeth) > 0;
+      return far < (tooth ? r : r - 2.6) + grow;
+    };
+    const m = r + 2;
+    for (let y = -m; y <= m; y++)
+      for (let x = -m; x <= m; x++) {
+        const far = Math.hypot(x, y);
+        if (!at(x, y, 1)) continue;
+        const hole = far < r * 0.24;
+        const rim = far > r * 0.42 && far < r * 0.52;
+        const c =
+          !at(x, y, 0) || hole
+            ? K
+            : rim
+              ? dark
+              : x + y < -r * 0.5
+                ? light
+                : mid;
+        p.rect(m + x, m + y, 1, 1, c);
+      }
+  });
+const cogs = {
+  large: cog(12, 14, ['#8a4a10', '#d98a1f', '#ffc93d']),
+  small: cog(8, 9, ['#5a5468', '#a8adbe', '#e8ecf4']),
+  tiny: cog(7, 7, ['#7a3a2c', '#c8704c', '#ff9a6a']),
+};
 
 /* Owl: the compiler is one. It swallows source, drops ones and zeroes down the
  * slide, and the optimizer presses them into gold. */
@@ -682,65 +734,77 @@ export function owl(p: Pen, s: MachineState) {
   p.box(8, -92, 50, 92, '#d98a1f', K, '#ffe08a', '#8a4a10');
   p.rect(9, -4, 48, 3, '#8a4a10');
   p.text('-O2', 33, -89, K, { align: 'center' });
-  p.rect(12, -76, 42, 48, K);
-  for (const [y, way] of [
-    [-66, 1],
-    [-38, -1],
-  ] as const) {
-    p.disc(33, y, 9, '#4a4452');
-    p.disc(33, y, 7, '#a8adbe');
-    for (let k = 0; k < 4; k++) {
-      const a = t * 3 * way + (k * Math.PI) / 2;
-      p.rect(33 + Math.cos(a) * 4.6 - 1, y + Math.sin(a) * 4.6 - 1, 2, 2, K);
-    }
-  }
-  // Bits go in white on the left and leave gold on the right.
+  // Behind the glass: cogs that mesh, driven by a piston, and a press.
+  p.box(11, -77, 44, 50, '#2a1826', K, '#17111f', '#5a3a2a');
   inside(p, 12, -76, 42, 48, () => {
-    for (let k = 0; k < 3; k++) {
-      const v = (t * 0.32 * 1.8 + k / 3) % 1;
-      const x = 6 + v * 54;
-      p.text(bit(k + 40), x, -57, x > 33 ? '#ffc93d' : '#e8e4f0', {
-        align: 'center',
-      });
-    }
+    const a = t * 1.5;
+    cogs.large(p, 26, -56, a);
+    cogs.small(p, 43, -64, (-a * 14) / 9 + 0.35);
+    cogs.tiny(p, 44, -49, (a * 14) / 7);
+    const push = Math.sin(a * 2);
+    p.rect(20, -32 - push * 3, 5, 14, '#8d93a6');
+    p.rect(20, -32 - push * 3, 1, 14, '#d7dbe6');
+    p.line(
+      22,
+      -31 - push * 3,
+      26 + Math.cos(a) * 7,
+      -56 + Math.sin(a) * 7,
+      '#d7dbe6',
+      2
+    );
+    p.box(30, -36 + Math.max(0, push) * 4, 22, 5, '#d98a1f', K, '#ffe08a');
+    p.rect(39, -44, 4, 9 + Math.max(0, push) * 4, '#8d93a6');
+    if (push > 0.8)
+      for (let k = 0; k < 4; k++)
+        p.rect(
+          32 + k * 6,
+          -31 + hash(k, Math.floor(s.t * 20)) * 4,
+          2,
+          1,
+          '#fff4b0'
+        );
   });
+  p.line(15, -40, 25, -74, 'rgba(255,255,255,0.18)', 2);
   p.box(14, -24, 38, 18, K, '#8a4a10');
   for (let k = 0; k < 6; k++) {
     const h = 5 + Math.abs(Math.sin(s.t * 9 + k * 2)) * (hot ? 9 : 5);
     p.rect(16 + k * 6, -7 - h, 4, h, k % 2 ? '#ffe08a' : '#f0662e');
   }
-  // Gold hops out and into the chest.
-  p.box(80, -20, 34, 20, '#8a5a34', K, '#c08a50', '#5c3823');
-  p.poly(
-    [
-      [80, -20],
-      [114, -20],
-      [118, -36],
-      [84, -36],
-    ],
-    '#5c3823'
-  );
-  p.rect(82, -19, 30, 3, '#2a1826');
-  for (let k = 0; k < 9; k++)
-    p.disc(85 + k * 3.2, -21 - (k % 3) * 2, 2, k % 2 ? '#ffc93d' : '#ffe08a');
-  for (let k = 0; k < 2; k++) {
-    const q = t * 0.7 + k / 2;
-    const v = q % 1;
-    const x = 54 + v * 42;
-    const y = -54 - Math.sin(v * Math.PI) * 22 + v * v * 36;
-    if (v > 0.06 && v < 0.97) {
-      p.head(bit(Math.floor(q) * 2 + k), x, y - 4, '#ffc93d', {
+  // Gold hops out and stays where it lands. The heap sinks as slowly as it
+  // grows, down into the box.
+  p.rect(80, -40, 36, 34, '#3a2230');
+  const made = t * 1.1;
+  const heap = (n: number) => 87 + ((n * 3) % 4) * 7.4;
+  inside(p, 78, -80, 40, 80, () => {
+    for (let n = Math.floor(made) - 2; n > made - 26; n--) {
+      const y = -30 + (made - n - 2) * 1.7;
+      p.head(bit(n), heap(n), y - 9, n % 3 ? '#ffc93d' : '#ffe08a', {
         align: 'center',
         outline: '#8a4a10',
       });
-      if (blink(s.t + k, 5)) p.rect(x + 5, y - 5, 2, 2, '#ffffff');
     }
+  });
+  for (let k = 0; k < 2; k++) {
+    const n = Math.floor(made) - k;
+    const v = (made - n) / 2;
+    const x = 56 + (heap(n) - 56) * v;
+    const y = -52 + 22 * v - Math.sin(v * Math.PI) * 26;
+    p.head(bit(n), x, y - 9, '#ffc93d', {
+      align: 'center',
+      outline: '#8a4a10',
+    });
   }
   p.box(54, -66, 11, 28, '#5c3010', K, '#ffe08a');
   p.rect(63, -68, 3, 32, '#ffe08a');
-  p.box(80, -17, 34, 17, '#8a5a34', K, '#c08a50', '#5c3823');
-  p.rect(94, -15, 6, 7, '#ffc93d');
-  p.rect(96, -13, 2, 3, K);
+  // Front of the box, planks held by two iron bands.
+  p.box(78, -26, 40, 26, '#a9713f', K, '#e0a868', '#6b4128');
+  for (const y of [-18, -10]) p.rect(79, y, 38, 1, '#6b4128');
+  for (const x of [83, 108]) {
+    p.rect(x, -26, 5, 26, '#5a5468');
+    p.rect(x, -26, 1, 26, '#8d93a6');
+  }
+  p.box(92, -18, 12, 10, '#ffc93d', K, '#fff0a8', '#b8761c');
+  p.rect(96, -15, 4, 3, K);
   lever(p, 70, s);
 }
 

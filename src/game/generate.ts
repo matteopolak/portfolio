@@ -352,6 +352,9 @@ function attempt(seed: number): World | undefined {
       carve(from, from + gap - 1, roof + 1, base - 1);
       for (let y = Math.min(low, floor); y < base; y++)
         tiles.fill(Tile.ladder, at(from + 1, y), at(from + 3, y));
+      // No gap to fall into on the way from the ladder to the higher floor.
+      for (const x of [from, from + 3])
+        tiles[at(x, Math.min(low, floor))] = Tile.ledge;
     }
     places.push({
       id,

@@ -66,7 +66,15 @@ import {
 } from './halls.ts';
 import type { Fixture, Region, Sign } from './types.ts';
 
-export type Action = 'left' | 'right' | 'up' | 'down' | 'jump' | 'dig' | 'use';
+export type Action =
+  | 'left'
+  | 'right'
+  | 'up'
+  | 'down'
+  | 'jump'
+  | 'run'
+  | 'dig'
+  | 'use';
 
 export interface Save {
   commits: number;
@@ -120,12 +128,15 @@ const trophyNames: Record<string, string> = {
   'hackthefeed-hack-the-hill': 'HackTheFeed, Hack the Hill',
 };
 const itemNames: Record<Fixture, string> = {
-  lamp: 'Lantern: see further',
-  bot: 'Helper: fetches commits',
-  limiter: 'Rate limiter: slows them down',
+  lamp: 'Lantern: light and map reach further',
+  bot: 'Helper: fetches commits, zaps creatures',
+  limiter: 'Rate limiter: creatures crawl near you',
   paint: 'Paint: C makes a foothold',
   shield: 'Guard: takes a hit for you',
   heart: 'One more heart',
+  drill: 'Drill: rock breaks at once, two deep',
+  dash: 'Dash: run again in the air',
+  jets: 'Jets: hold jump to hover',
 };
 const itemArt: Record<Fixture, SpriteName> = {
   lamp: 'lantern',
@@ -134,6 +145,9 @@ const itemArt: Record<Fixture, SpriteName> = {
   paint: 'paint',
   shield: 'shield',
   heart: 'heart',
+  drill: 'drill',
+  dash: 'dash',
+  jets: 'jets',
 };
 /** Smaller public repositories, left in the walls. */
 const fossils = [
@@ -209,6 +223,8 @@ interface Shrine {
   y: number;
   /** The one inside the hall. */
   out: boolean;
+  near: number;
+  turn: number;
 }
 
 interface Jump {
@@ -345,6 +361,15 @@ export class Game {
     step: 0,
     dead: 0,
     shield: 0,
+    /** Jumps left in the air, fuel for the jets, ticks of a dash. */
+    jumps: 1,
+    fuel: 0,
+    dash: 0,
+    dashed: false,
+    /** Ticks after a jump off a ladder in which it is not grabbed again. */
+    off: 0,
+    /** Runs until the key is let go, after a double tap. */
+    run: false,
     on: undefined as Platform | undefined,
   };
   private spawn = { x: 0, y: 0 };
@@ -481,8 +506,15 @@ export class Game {
         }
     for (const kind of Object.keys(camp.shrines) as HallKind[])
       this.shrines.push(
-        { kind, x: this.ex + camp.shrines[kind], y: GROUND, out: false },
-        { kind, ...wayOut(kind), out: true }
+        {
+          kind,
+          x: this.ex + camp.shrines[kind],
+          y: GROUND,
+          out: false,
+          near: 0,
+          turn: 0,
+        },
+        { kind, ...wayOut(kind), out: true, near: 0, turn: 0 }
       );
     for (const machine of this.machines) {
       const kind = hallOf(machine.region);
@@ -523,7 +555,7 @@ export class Game {
         this.shrines.some((shrine) => near(shrine, 24))
       )
         continue;
-      this.shrines.push({ kind, x, y, out: false });
+      this.shrines.push({ kind, x, y, out: false, near: 0, turn: 0 });
       return;
     }
   }
@@ -693,8 +725,18 @@ export class Game {
     return this.w;
   }
 
+  private tap = { action: '', at: -99 };
+
   press(action: Action) {
     this.sound.wake();
+    if (action === 'left' || action === 'right') {
+      // Twice in a row runs, or dashes in the air.
+      if (this.tap.action === action && this.ticks - this.tap.at < 18) {
+        this.me.run = true;
+        this.pressed.add('run');
+      }
+      this.tap = { action, at: this.ticks };
+    }
     this.held.add(action);
     this.pressed.add(action);
     this.tour = undefined;
@@ -702,6 +744,7 @@ export class Game {
 
   release(action: Action) {
     this.held.delete(action);
+    if (action === 'left' || action === 'right') this.me.run = false;
   }
 
   releaseAll() {
@@ -989,11 +1032,12 @@ export class Game {
     const cx = Math.floor(this.me.x / T / 2);
     const cy = Math.floor((this.me.y - 8) / T / 2);
     let fresh = false;
-    for (let dy = -4; dy <= 4; dy++)
-      for (let dx = -6; dx <= 6; dx++) {
+    const [wide, high] = this.has('lamp') ? [11, 8] : [6, 4];
+    for (let dy = -high; dy <= high; dy++)
+      for (let dx = -wide; dx <= wide; dx++) {
         const x = cx + dx;
         const y = cy + dy;
-        if ((dx / 6) ** 2 + (dy / 4) ** 2 > 1.1) continue;
+        if ((dx / wide) ** 2 + (dy / high) ** 2 > 1.1) continue;
         if (x < 0 || y < 0 || x >= MW || y >= MH) continue;
         const i = y * MW + x;
         if ((this.known[i >> 3] >> (i & 7)) & 1) continue;
@@ -1097,7 +1141,8 @@ export class Game {
       return true;
     }
     const key = at(tx, ty);
-    const hits = (this.cracks.get(key) ?? 0) + power;
+    const hits =
+      (this.cracks.get(key) ?? 0) + power + (this.has('drill') ? 1 : 0);
     this.burst(cx, cy, 5, region.rock.slice(1));
     this.sound.dig();
     if (hits < (tile === Tile.plank ? 1 : 2)) {
@@ -1172,9 +1217,15 @@ export class Game {
       });
     if (this.jump) this.stepJump(this.jump);
     else this.stepHero(t);
-    this.doll.step(this.pose(), me.step, t, 2.6 - this.swinging);
+    this.doll.step(
+      this.pose(),
+      me.climbing ? me.y : me.step,
+      t,
+      2.6 - this.swinging
+    );
     this.stepFoes();
     this.stepBits();
+    this.stepShrines();
     this.stepBoss();
     for (const machine of this.machines) {
       machine.since += 1 / 60;
@@ -1315,6 +1366,7 @@ export class Game {
     if (me.hurt > 0) me.hurt--;
     if (me.shield > 0) me.shield--;
     if (me.drop > 0) me.drop--;
+    if (me.off > 0) me.off--;
     me.wish = pressed.has('jump') ? CAN_JUMP : me.wish - 1;
     const region = this.place ? this.region(this.place.id) : undefined;
     const pull = region?.gravity ?? 1;
@@ -1337,16 +1389,40 @@ export class Game {
       ? 0
       : (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0);
     if (way) me.facing = way;
-    const top = swimming ? 1.1 : 1.85;
+    const run = held.has('run') || me.run;
+    const top = swimming ? 1.1 : run && !me.climbing ? 2.9 : 1.85;
     me.vx +=
       (way * top - me.vx) *
       (stunned ? 0.03 : me.air > 0 && !me.climbing ? 0.14 : 0.24);
     if (Math.abs(me.vx) < 0.04) me.vx = 0;
 
+    if (
+      pressed.has('run') &&
+      this.has('dash') &&
+      me.air > 2 &&
+      !me.dashed &&
+      !me.climbing &&
+      !stunned
+    ) {
+      me.dashed = true;
+      me.dash = 10;
+      this.sound.swing();
+      this.burst(me.x, me.y - 8, 8, ['#8fffe0', '#fff4dc'], 1.4);
+    }
+    if (me.dash > 0) {
+      me.dash--;
+      me.vx = me.facing * 5.2;
+      me.vy = 0;
+      if (me.dash === 0) me.vx = me.facing * 2.4;
+      else if (me.dash % 2)
+        this.burst(me.x - me.facing * 6, me.y - 9, 1, ['#8fffe0'], 0.4);
+    }
+
     const upDown = (held.has('down') ? 1 : 0) - (held.has('up') ? 1 : 0);
     if (
       !me.climbing &&
       !stunned &&
+      me.off === 0 &&
       upDown &&
       (this.onLadder() || (upDown > 0 && this.onLadder(me.y + 3)))
     ) {
@@ -1356,12 +1432,28 @@ export class Game {
     if (me.climbing) {
       if (!this.onLadder() && !this.onLadder(me.y + 3)) me.climbing = false;
       else {
-        me.vy = upDown * 1.35;
-        me.vx = way * 0.8;
-        if (upDown < 0 && !this.onLadder(me.y - 3)) me.vy = 0;
-        if (upDown < 0 && !this.onLadder(me.y - 6))
-          me.vy = Math.max(me.vy, -1.35);
-        me.x += (Math.floor(me.x / T) * T + T / 2 - me.x) * (way ? 0 : 0.2);
+        me.vy = upDown * 1.45;
+        me.vx = 0;
+        // Holds on to the middle; left and right only step off.
+        me.x += (Math.floor(me.x / T) * T + T / 2 - me.x) * 0.35;
+        const aside =
+          (pressed.has('left') || pressed.has('right') || !upDown) && way;
+        if (aside && !this.blocked(me.x + way * 9, me.y - 4)) {
+          me.climbing = false;
+          me.off = 16;
+          me.vx = way * 2.2;
+          me.vy = -2.6;
+          me.air = CAN_JUMP;
+        } else if (
+          upDown < 0 &&
+          !this.onLadder(me.y - 4) &&
+          !this.blocked(me.x, Math.floor((me.y - 1) / T) * T)
+        ) {
+          // Up the last rung, and onto the floor there.
+          me.y = Math.floor((me.y - 1) / T) * T;
+          me.climbing = false;
+          me.vy = 0;
+        }
       }
     }
     if (me.wish > 0 && (me.air < CAN_JUMP || me.climbing || swimming)) {
@@ -1372,7 +1464,13 @@ export class Game {
       )
         me.drop = 12;
       else {
-        me.vy = -5.4 * (pull < 1 ? 0.8 : 1) * (swimming ? 0.6 : 1);
+        // Off a ladder it is a hop to the side, not a flight up the shaft.
+        const hop = me.climbing ? 0.72 : 1;
+        if (me.climbing) {
+          me.off = 20;
+          me.vx = way * 2;
+        }
+        me.vy = -5.4 * hop * (pull < 1 ? 0.8 : 1) * (swimming ? 0.6 : 1);
         this.sound.jump();
         this.burst(me.x, me.y, 3, ['#d7dbe6'], 0.8);
       }
@@ -1380,8 +1478,30 @@ export class Game {
       me.air = CAN_JUMP;
       me.climbing = false;
       me.on = undefined;
+    } else if (pressed.has('jump') && me.jumps > 0 && !stunned) {
+      me.jumps--;
+      me.wish = 0;
+      me.vy = -4.9 * (pull < 1 ? 0.8 : 1);
+      me.dash = 0;
+      this.sound.jump();
+      this.burst(me.x, me.y, 7, ['#8fffe0', '#fff4dc'], 1.4);
     }
-    if (!me.climbing) {
+    if (me.air === 0 || me.climbing || swimming)
+      Object.assign(me, { jumps: 1, fuel: 70, dashed: false });
+    const hover =
+      this.has('jets') &&
+      held.has('jump') &&
+      me.vy > 0.2 &&
+      me.fuel > 0 &&
+      !me.climbing &&
+      !swimming;
+    if (hover) {
+      me.fuel--;
+      me.vy = Math.min(me.vy, 0.35);
+      if (me.fuel % 2)
+        this.burst(me.x - me.facing * 4, me.y, 1, ['#ffc93d', '#f07f2e'], 0.7);
+    }
+    if (!me.climbing && !me.dash && !hover) {
       me.vy = Math.min(swimming ? 1.4 : 6, me.vy + gravity);
       if (me.vy < -1.6 && !held.has('jump') && me.hurt < 60)
         me.vy += 0.35 * pull;
@@ -1470,8 +1590,8 @@ export class Game {
       )
         this.spawn = { x: me.x, y: me.y };
     } else me.air++;
-    if (down && way) me.step += 0.16;
-    else if (me.climbing && upDown) me.step += 0.12;
+    if (down && way)
+      me.step += 0.16 * Math.max(1, Math.abs(me.vx) / 1.85) ** 0.7;
 
     // Things that hurt.
     const inside = this.tile(me.x, me.y - 3);
@@ -1530,15 +1650,21 @@ export class Game {
         hit = true;
       }
     if (hit) return;
-    if (dy)
-      this.dig(
-        Math.floor(me.x / T),
-        Math.floor((dy > 0 ? me.y + 4 : me.y - TALL - 6) / T)
-      );
-    else {
+    if (dy) {
+      const x = Math.floor(me.x / T);
+      const y = Math.floor((dy > 0 ? me.y + 4 : me.y - TALL - 6) / T);
+      if (this.dig(x, y) && this.has('drill')) this.dig(x, y + dy);
+    } else {
       const x = Math.floor((me.x + dx * 11) / T);
       const row = Math.floor((me.y - 6) / T);
-      if (
+      if (this.has('drill')) {
+        // A way through for all of it, two tiles deep.
+        const head = Math.floor((me.y - TALL) / T);
+        let any = false;
+        for (const tx of [x, x + dx])
+          for (const ty of new Set([row, head])) any = this.dig(tx, ty) || any;
+        if (!any) this.crank();
+      } else if (
         !this.dig(x, row) &&
         !(Math.floor((me.y - TALL) / T) !== row && this.dig(x, row - 1))
       )
@@ -1789,7 +1915,7 @@ export class Game {
     for (const f of this.foes) {
       const far = Math.abs(f.x - me.x) + Math.abs(f.y - me.y);
       if (f.dead || far > 700) continue;
-      if (slow && far < 150 && this.ticks % 2) continue;
+      if (slow && far < 190 && this.ticks % 3) continue;
       if (
         f.look === 'ghost' &&
         Math.sign(f.x - me.x) === me.facing &&
@@ -1821,10 +1947,37 @@ export class Game {
     this.foes = this.foes.filter((f) => !f.dead);
   }
 
+  /** Shrines wake up, and spin faster, while the hero is in front of them. */
+  private stepShrines() {
+    for (const shrine of this.shrines) {
+      const { x, y } = shrine;
+      const here = Math.abs(this.me.x - x) < 10 && Math.abs(this.me.y - y) < 6;
+      shrine.near += ((here ? 1 : 0) - shrine.near) * 0.08;
+      shrine.turn += (1.5 + shrine.near * 2.2) / 60;
+    }
+  }
+
   private stepBits() {
     const { me, bot } = this;
     const helped = this.has('bot');
     if (helped) {
+      const foe =
+        this.ticks % 100 === 0 &&
+        this.foes.find(
+          (f) => !f.dead && Math.hypot(f.x - bot.x, f.y - 6 - bot.y) < 84
+        );
+      if (foe) {
+        const far = Math.hypot(foe.x - bot.x, foe.y - 6 - bot.y);
+        for (let d = 6; d < far; d += 5)
+          this.burst(
+            bot.x + ((foe.x - bot.x) * d) / far,
+            bot.y + ((foe.y - 6 - bot.y) * d) / far,
+            1,
+            ['#8fffe0'],
+            0.2
+          );
+        this.beat(foe, Math.sign(foe.x - bot.x) || 1);
+      }
       bot.x += (me.x - me.facing * 14 - bot.x) * 0.07;
       bot.y += (me.y - 22 + Math.sin(this.ticks / 20) * 3 - bot.y) * 0.07;
     }
@@ -2061,10 +2214,9 @@ export class Game {
           power: near ? 0.7 : 0.5,
         });
       }
-    for (const { kind, x: sx, y: sy, out } of this.shrines) {
+    for (const { kind, x: sx, y: sy, out, near, turn } of this.shrines) {
       if (!seen(sx, sy)) continue;
-      const near = Math.abs(me.x - sx) < 10 && Math.abs(me.y - sy) < 6;
-      drawShrine(pen, kind, sx - x, sy - y, t, near, out);
+      drawShrine(pen, kind, sx - x, sy - y, t, near, turn, out);
       lights.push({
         x: sx,
         y: sy - 32,
@@ -2143,7 +2295,7 @@ export class Game {
     lights.push({
       x: me.x,
       y: me.y - 10,
-      r: lamp ? 165 : 105,
+      r: lamp ? 215 : 105,
       color: [255, 226, 176],
       power: lamp ? 0.95 : 0.7,
     });
@@ -2368,7 +2520,11 @@ export class Game {
 
     const px = me.x - x;
     // In the halls the hint goes on the floor, clear of the displays.
-    const py = me.y - y + (this.place?.hall && this.exhibit() ? 46 : 0);
+    const shrine = this.shrines.some(
+      (s) => Math.abs(me.x - s.x) < 10 && Math.abs(me.y - s.y) < 6
+    );
+    const py =
+      me.y - y + (shrine ? -18 : this.place?.hall && this.exhibit() ? 46 : 0);
     const talk =
       this.note?.text ?? (this.hint && this.hint !== 'dig' ? this.hint : '');
     if (!me.dead && (talk || this.hint)) {
@@ -2389,7 +2545,7 @@ export class Game {
           left,
           py - 40 + press,
           11,
-          14 - press,
+          13 - press,
           '#fff4dc',
           inks.k,
           '#ffffff',

@@ -3,6 +3,8 @@
  * one needs). `scene` paints the back wall once, `machine` is drawn every
  * frame with its bottom middle at (0, 0) and may use about 200 by 130 pixels.
  */
+import * as last from './machines-more.ts';
+import * as more from './machines-projects.ts';
 import { hash } from './pix.ts';
 import { axum, basket, owl, quasi, shopify, wary } from './machines.ts';
 import {
@@ -10,15 +12,12 @@ import {
   K,
   art,
   belt,
-  blink,
   crate,
   hatch,
   inside,
   lever,
   monitor,
   moved,
-  running,
-  scroll,
   shelf,
   windowGrid,
 } from './parts.ts';
@@ -248,46 +247,7 @@ export const regions: readonly Region[] = [
       }
     },
     // A crafting table that puts a pickaxe together.
-    machine(p, s) {
-      p.box(-30, -32, 60, 32, '#87593a', '#3b2618', '#cfa268', '#5a3d24');
-      for (let i = 0; i < 4; i++) p.rect(-26 + i * 15, -26, 10, 20, '#6f4a30');
-      p.box(-34, -40, 68, 9, '#b98a52', '#3b2618', '#e2bd86');
-      const t = running(s, 5);
-      const step = t < 0 ? Math.floor(s.t * 1.2) % 12 : Math.floor(t * 12);
-      p.box(-34, -106, 68, 62, '#8d8d95', '#3b3b45', '#c6c6cc', '#5c5c66');
-      const recipe = ['g', 'g', 'g', '', 'n', '', '', 'n', ''];
-      recipe.forEach((c, i) => {
-        const x = -30 + (i % 3) * 14;
-        const y = -101 + Math.floor(i / 3) * 14;
-        p.rect(x, y, 13, 13, '#5c5c66');
-        if (c && i < step) {
-          p.rect(x + 2, y + 2, 9, 9, c === 'g' ? '#62d9e2' : '#8a5a34');
-          p.rect(x + 2, y + 2, 9, 2, c === 'g' ? '#d5ffff' : '#b98a52');
-        }
-      });
-      p.poly(
-        [
-          [14, -84],
-          [20, -80],
-          [14, -76],
-        ],
-        CREAM
-      );
-      if (step > 8) {
-        p.line(22, -70, 30, -84, '#8a5a34', 2);
-        p.cable(20, -86, 32, -76, -4, '#62d9e2', 3);
-      }
-      for (const x of [-70, 58]) {
-        p.rect(x + 4, -34, 4, 34, '#8a5a34');
-        p.rect(x + 3, -40, 6, 7, '#ffc93d');
-        p.rect(x + 4, -40 - (blink(s.t, 3) ? 3 : 1), 4, 4, '#fff4dc');
-      }
-      p.box(72, -26, 26, 26, '#7d8292', '#3b3b45', '#a9aebb');
-      p.rect(77, -14, 16, 10, '#241d33');
-      p.rect(79, -10, 12, 6, blink(s.t, 4) ? '#ffc93d' : '#f0662e');
-      p.rect(78, -22, 14, 4, '#565a69');
-      lever(p, -48, s);
-    },
+    machine: more.minecraft,
     output: { glyphs: ['◆', '◆', '◆'], color: '#62d9e2' },
   },
   {
@@ -418,57 +378,12 @@ export const regions: readonly Region[] = [
       }
     },
     // A timetable that shuffles its courses until nothing overlaps.
-    machine(p, s) {
-      p.box(-84, -118, 168, 104, '#3f5a48', '#5c3823', '#5a7a62');
-      p.box(-88, -122, 176, 5, '#8a5a34', K, '#dba566');
-      p.rect(-88, -14, 176, 4, '#8a5a34');
-      p.rect(-70, -10, 5, 10, '#5c3823');
-      p.rect(65, -10, 5, 10, '#5c3823');
-      ['M', 'T', 'W', 'T', 'F'].forEach((d, i) =>
-        p.text(d, -56 + i * 30, -115, '#c8e0c8', { align: 'center' })
-      );
-      for (let i = 1; i < 5; i++) p.rect(-72 + i * 30, -104, 1, 86, '#5a7a62');
-      const done = s.run < 7;
-      const round = done ? 99 : Math.floor(s.t / 1.3);
-      [
-        '#e0855a',
-        '#e3b84d',
-        '#6fb4d8',
-        '#c98ad0',
-        '#8fce7a',
-        '#e8848f',
-        '#7ad0b0',
-      ].forEach((c, i) => {
-        const home: [number, number, number][] = [
-          [0, 0, 26],
-          [2, 0, 26],
-          [1, 14, 38],
-          [3, 8, 32],
-          [4, 30, 24],
-          [0, 44, 30],
-          [2, 46, 30],
-        ];
-        const [d, y, h] = home[i];
-        const jitter = done ? 0 : Math.floor(hash(i, round, 5) * 3) - 1;
-        const col = Math.max(0, Math.min(4, d + jitter));
-        const clash = !done && jitter !== 0;
-        p.box(
-          -70 + col * 30,
-          -102 + y,
-          27,
-          h,
-          c,
-          clash ? '#ff3b30' : K,
-          '#fff4dc'
-        );
-      });
-      if (done) p.text('fits!', 0, -30, CREAM, { align: 'center', outline: K });
-      lever(p, 98, s);
-    },
+    machine: more.uoplan,
     output: { glyphs: ['A+', '3 cr', 'A+'], color: '#ffd98a' },
   },
   {
     id: 'bronify',
+    item: 'dash',
     kind: 'project',
     name: 'Bronify',
     line: 'All the music about LeBron',
@@ -752,81 +667,7 @@ export const regions: readonly Region[] = [
     },
     // The broker: one queue in, every subscriber gets a copy. Mail rides inside
     // the pipes, and only ever starts or ends behind a box or the hub.
-    machine(p, s) {
-      // Whole laps extra while it runs fast, so nothing jumps when it slows.
-      const lap = (s.t / 3 + Math.min(s.run, 6)) % 1;
-      const pipe = (x: number, y: number, w: number) => {
-        p.rect(x, y - 8, w, 16, K);
-        p.rect(x, y - 7, w, 14, '#2f7078');
-        p.rect(x, y - 5, w, 10, '#123a46');
-      };
-      const glass = (x: number, y: number, w: number) => {
-        p.rect(x, y - 5, w, 1, 'rgba(200,255,240,0.55)');
-        p.rect(x, y - 3, w, 1, 'rgba(200,255,240,0.2)');
-        for (const at of [0.3, 0.72]) {
-          p.box(
-            x + Math.round(w * at) - 2,
-            y - 9,
-            5,
-            18,
-            '#4a9090',
-            K,
-            '#8fcabc'
-          );
-        }
-      };
-      const mail = (x: number, y: number) => {
-        const l = Math.round(x) - 6;
-        p.rect(l, y - 4, 12, 8, K);
-        p.rect(l + 1, y - 3, 10, 6, CREAM);
-        p.line(l + 1, y - 3, l + 5, y, '#c0a894');
-        p.line(l + 10, y - 3, l + 6, y, '#c0a894');
-        p.rect(l + 5, y - 1, 2, 2, '#e23d3d');
-      };
-      const rows = [-90, -60, -30];
-      pipe(-98, -60, 98);
-      for (let k = 0; k < 3; k++) mail(-98 + ((k + lap) / 3) * 98, -60);
-      glass(-94, -60, 56);
-      p.rect(95, -96, 6, 96, K);
-      p.rect(96, -96, 4, 96, '#4a9090');
-      for (const y of rows) {
-        pipe(0, y, 98);
-        for (let k = 0; k < 3; k++) mail(((k + lap) / 3) * 98, y);
-        glass(34, y, 56);
-        const got = lap < 0.35;
-        p.box(87, y - 12, 23, 24, '#1c4a58', K, '#4a9090', '#0f3038');
-        p.rect(87, y - 6, 2, 12, '#0b1c24');
-        p.rect(92, y - 7, 13, 4, got ? '#8fffe0' : '#0b1c24');
-        p.rect(92, y + 4, 13, 1, '#2f7078');
-      }
-      // The outbox everything is posted from.
-      p.box(-111, -74, 24, 74, '#1c4a58', K, '#4a9090', '#0f3038');
-      p.rect(-107, -66, 16, 3, '#0b1c24');
-      p.box(-106, -40, 14, 10, CREAM, K);
-      p.line(-104, -38, -100, -35, '#c0a894');
-      p.line(-95, -38, -99, -35, '#c0a894');
-      p.disc(0, -60, 40, K);
-      p.disc(0, -60, 38, '#1f8a78');
-      p.disc(0, -60, 31, '#0f3038');
-      for (let i = 0; i < 8; i++) {
-        const a = ((lap + i) * Math.PI) / 4;
-        p.disc(Math.cos(a) * 24, -60 + Math.sin(a) * 24, 4, '#8fffe0');
-      }
-      p.disc(0, -60, 13, '#8fffe0');
-      p.text('hub', 0, -64, '#0f3038', { align: 'center' });
-      p.poly(
-        [
-          [-26, -26],
-          [26, -26],
-          [36, 0],
-          [-36, 0],
-        ],
-        '#1f5560'
-      );
-      p.rect(-30, -4, 60, 4, '#4a9090');
-      p.text(s.run < 6 ? '4x' : '1x', 0, -18, '#c8fff0', { align: 'center' });
-      lever(p, -60, s);
-    },
+    machine: more.solace,
     output: { glyphs: ['ack', 'msg', 'ack'], color: '#8fffe0' },
   },
   {
@@ -1009,39 +850,7 @@ export const regions: readonly Region[] = [
       }
     },
     // The canvas gets closer to the painting with every pass.
-    machine(p, s) {
-      const t = s.run < 7 ? 1 - s.run / 9 : (Math.sin(s.t * 0.35) + 1) / 2;
-      const n = Math.floor(10 + (1 - t) * 170);
-      p.line(-70, -120, -84, 0, '#7a5634', 4);
-      p.line(30, -120, 44, 0, '#7a5634', 4);
-      p.box(-78, -118, 116, 92, '#f8f0dc', '#5c3823', '#ffffff');
-      p.rect(-86, -26, 132, 5, '#8a5a34');
-      p.g.save();
-      p.g.beginPath();
-      p.g.rect(-76, -116, 112, 88);
-      p.g.clip();
-      p.rect(-76, -116, 112, 88, '#8fb8d0');
-      for (let i = 0; i < n; i++) {
-        const x = hash(i, 1, 7) * 112;
-        const y = hash(i, 2, 7) * 88;
-        const big = 26 / (1 + i / 9) + 2;
-        let c = y < 44 ? '#f0b07a' : '#3c6a8a';
-        if (Math.hypot(x - 76, y - 34) < 15) c = '#fff0b0';
-        else if (y > 48 - 24 * Math.max(0, 1 - Math.abs(x - 34) / 36) && y < 56)
-          c = '#6a4a7a';
-        else if (y < 20) c = '#c86a8a';
-        else if (y > 66 && Math.abs(x - 76) < 12) c = '#ffd890';
-        p.ellipse(-76 + x, -116 + y, big * 1.4, big, c);
-      }
-      p.g.restore();
-      p.box(56, -72, 48, 26, K, '#5c3823');
-      p.text('error', 60, -70, '#e0d8c8');
-      p.text(`${(t * 9 + 0.4).toFixed(1)}%`, 60, -60, '#ff9ac0');
-      p.rect(78, -46, 4, 46, '#7a5634');
-      p.line(40, -40, 40 + Math.sin(s.t * 7) * 6, -78, '#8a5a34', 2);
-      p.disc(40 + Math.sin(s.t * 7) * 6, -80, 4, '#e0508a');
-      lever(p, 62, s);
-    },
+    machine: more.splat,
     output: { glyphs: ['●', '●', '●', '●'], color: '#e0508a' },
   },
   {
@@ -1104,51 +913,7 @@ export const regions: readonly Region[] = [
       }
     },
     // A camera over a pizza that calls out the ingredients.
-    machine(p, s) {
-      p.box(-76, -30, 152, 30, '#4a4452', K, '#8d93a6', '#241d2c');
-      for (let i = 0; i < 12; i++) p.rect(-70 + i * 12, -34, 7, 4, '#241d2c');
-      for (let i = 0; i < 11; i++) {
-        const h =
-          3 + Math.abs(Math.sin(s.t * 9 + i * 2)) * (s.run < 6 ? 11 : 5);
-        p.rect(-66 + i * 12, -24, 6, 14, '#2a1a18');
-        p.rect(-65 + i * 12, -11 - h, 4, h, i % 2 ? '#ffc93d' : '#f07f2e');
-      }
-      p.ellipse(0, -40, 46, 9, '#8a5a34');
-      p.ellipse(0, -43, 46, 9, '#e0a050');
-      p.ellipse(0, -44, 40, 7, '#f0c860');
-      [
-        ['#c8402c', -22, -46],
-        ['#c8402c', 14, -42],
-        ['#4a9a4a', -4, -47],
-        ['#4a9a4a', 24, -46],
-        ['#f8f0dc', -10, -42],
-        ['#c8402c', 2, -44],
-      ].forEach(([c, x, y]) =>
-        p.ellipse(x as number, y as number, 6, 2, c as string)
-      );
-      p.box(-18, -122, 36, 22, '#3a3248', K, '#8d93a6');
-      p.disc(0, -99, 8, K);
-      p.disc(0, -99, 5, '#7ad3e8');
-      p.disc(-2, -101, 1, '#ffffff');
-      p.rect(-2, -138, 4, 16, '#5a5468');
-      if (blink(s.t, 1.5))
-        p.poly(
-          [
-            [-6, -92],
-            [6, -92],
-            [44, -50],
-            [-44, -50],
-          ],
-          'rgba(122,211,232,0.16)'
-        );
-      const names = ['tomato 0.98', 'cheese 0.97', 'basil 0.91', 'olive 0.40'];
-      const n = Math.floor(s.t / 1.2) % 4;
-      p.box(46, -112, 66, 48, '#122420', K, '#4a4452');
-      for (let i = 0; i <= n; i++)
-        p.text(names[i], 50, -110 + i * 11, i === 3 ? '#8d93a6' : '#8fe06a');
-      p.rect(76, -64, 4, 34, '#5a5468');
-      lever(p, -92, s);
-    },
+    machine: more.grill,
     output: { glyphs: ['basil', 'tomato', 'cheese'], color: '#8fe06a' },
   },
   {
@@ -1442,71 +1207,7 @@ export const regions: readonly Region[] = [
       }
     },
     // A slot machine for hashes: it wins on leading zeros.
-    machine(p, s) {
-      const t = running(s, 3);
-      const win = s.run < 6;
-      p.box(-72, -108, 144, 108, '#7a4c2e', K, '#dba566', '#43301f');
-      p.box(-62, -100, 124, 20, '#e08a20', K, '#ffd070');
-      p.text('nonce', -54, -95, K);
-      p.text(
-        String(
-          win && t < 0 ? 2083236893 : Math.floor(s.t * 91273) % 4294967295
-        ),
-        56,
-        -95,
-        K,
-        { align: 'right' }
-      );
-      const hex = '0123456789abcdef';
-      for (let i = 0; i < 8; i++) {
-        const x = -60 + i * 15;
-        p.box(x, -74, 14, 24, CREAM, K, '#ffffff', '#c8b89a');
-        const locked = win && (t < 0 || t * 9 > i);
-        const c = locked
-          ? i < 5
-            ? '0'
-            : hex[(i * 7) % 16]
-          : hex[Math.floor(hash(i, Math.floor(s.t * 14)) * 16)];
-        p.text(c, x + 7, -67, locked && i < 5 ? '#e08a20' : K, {
-          align: 'center',
-        });
-      }
-      p.box(-54, -40, 108, 14, K, K);
-      for (let i = 0; i < 12; i++)
-        p.rect(
-          -51 + i * 9,
-          -37,
-          6,
-          8,
-          win || i / 12 < (Math.sin(s.t * 3) + 1.4) / 3 ? '#5ec26a' : '#2e4a34'
-        );
-      p.text('block found!', 0, -20, win && t < 0 ? '#ffc93d' : '#5a3622', {
-        align: 'center',
-      });
-      for (const x of [-92, 84]) {
-        p.box(x - 6, -56, 24, 56, '#3a3248', K, '#5a5468');
-        for (let i = 0; i < 3; i++) {
-          p.disc(x + 6, -46 + i * 17, 7, K);
-          p.line(
-            x + 6,
-            -46 + i * 17,
-            x + 6 + Math.cos(s.t * 16 + i) * 6,
-            -46 + i * 17 + Math.sin(s.t * 16 + i) * 6,
-            '#8d93a6',
-            2
-          );
-          p.line(
-            x + 6,
-            -46 + i * 17,
-            x + 6 - Math.cos(s.t * 16 + i) * 6,
-            -46 + i * 17 - Math.sin(s.t * 16 + i) * 6,
-            '#8d93a6',
-            2
-          );
-        }
-      }
-      lever(p, 110, s);
-    },
+    machine: more.miner,
     output: { glyphs: ['₿', '000000', '₿'], color: '#ffc93d' },
   },
   {
@@ -1550,96 +1251,7 @@ export const regions: readonly Region[] = [
         p.line(320 + i * 14, 184, 320 + i * 52, 224, '#1a5f7a');
     },
     // The same cube as wires, then faces, then lit.
-    machine(p, s) {
-      p.poly(
-        [
-          [-40, -14],
-          [40, -14],
-          [56, 0],
-          [-56, 0],
-        ],
-        '#12385a'
-      );
-      p.rect(-40, -15, 80, 2, '#38b0d8');
-      p.poly(
-        [
-          [-34, -16],
-          [34, -16],
-          [58, -122],
-          [-58, -122],
-        ],
-        'rgba(128,240,255,0.08)'
-      );
-      const a = s.t * (s.run < 6 ? 2.4 : 0.8);
-      const stage =
-        s.run < 6 ? Math.min(2, Math.floor(s.run)) : Math.floor(s.t / 3) % 3;
-      const pts = [-1, 1].flatMap((x) =>
-        [-1, 1].flatMap((y) =>
-          [-1, 1].map((z) => {
-            const u = x * Math.cos(a) - z * Math.sin(a);
-            const w = x * Math.sin(a) + z * Math.cos(a);
-            const v = y * 0.88 - w * 0.47;
-            const d = 3.4 + w * 0.88 + y * 0.47;
-            return [(u * 92) / d, -72 + (v * 92) / d, d] as const;
-          })
-        )
-      );
-      const faces = [
-        [0, 1, 3, 2],
-        [4, 6, 7, 5],
-        [0, 4, 5, 1],
-        [2, 3, 7, 6],
-        [0, 2, 6, 4],
-        [1, 5, 7, 3],
-      ];
-      const tone = [
-        '#1a5080',
-        '#38b0d8',
-        '#c0f4ff',
-        '#2a80a8',
-        '#f0785a',
-        '#c8407a',
-      ];
-      if (stage)
-        faces
-          .map((f, i) => ({ f, i, z: f.reduce((n, k) => n + pts[k][2], 0) }))
-          .sort((q, w) => w.z - q.z)
-          .forEach(({ f, i }) =>
-            p.poly(
-              f.map((k) => [pts[k][0], pts[k][1]] as const),
-              stage === 2 ? tone[i] : '#1a5080'
-            )
-          );
-      if (stage < 2)
-        for (let i = 0; i < 8; i++)
-          for (const b of [1, 2, 4])
-            if (!(i & b))
-              p.line(
-                pts[i][0],
-                pts[i][1],
-                pts[i | b][0],
-                pts[i | b][1],
-                '#80f0ff'
-              );
-      p.box(62, -100, 46, 40, '#0b1a2c', '#38b0d8');
-      p.text(['wires', 'faces', 'light'][stage], 66, -96, '#80f0ff');
-      p.text(
-        `${208 + Math.floor(hash(Math.floor(s.t * 3), 1) * 9)} fps`,
-        66,
-        -84,
-        '#5ec26a'
-      );
-      for (let i = 0; i < 12; i++)
-        p.rect(
-          66 + i * 3,
-          -64 - hash(i, Math.floor(s.t * 3)) * 6,
-          2,
-          6,
-          '#5ec26a'
-        );
-      p.rect(83, -60, 4, 60, '#12385a');
-      lever(p, -72, s);
-    },
+    machine: more.ira,
     output: { glyphs: ['▲', '▲', '▲'], color: '#80f0ff' },
   },
   {
@@ -1757,72 +1369,7 @@ export const regions: readonly Region[] = [
       }
     },
     // Endless logs printed out; errors get picked and filed.
-    machine(p, s) {
-      const u = s.run < 6 ? 3 : 1;
-      p.box(-104, -104, 86, 104, '#343050', K, '#9c94b8', '#1c1a2e');
-      monitor(p, -98, -98, 74, 52, '#0c1420');
-      scroll(
-        p,
-        [
-          'INFO  link up',
-          'INFO  synced',
-          'ERROR timeout',
-          'INFO  ack',
-          'WARN  retry',
-          'ERROR no route',
-        ],
-        -95,
-        -95,
-        4,
-        s.t * u,
-        '#7ad3e8',
-        68
-      );
-      const feed = moved(s, 10, 45);
-      inside(p, -94, -34, 66, 29, () => {
-        for (let i = 0; i < 5; i++) {
-          const y = -43 + ((i * 9 + feed) % 45);
-          p.rect(-88, y, 54, 8, i % 2 ? '#f8f0dc' : '#dfe8dc');
-          const err = i === 2;
-          p.rect(
-            -84,
-            y + 3,
-            err ? 40 : 28 + i * 4,
-            1,
-            err ? '#e23d3d' : '#8d93a6'
-          );
-        }
-      });
-      p.rect(-94, -38, 66, 5, K);
-      p.box(-94, -8, 66, 8, '#4a4468', K, '#9c94b8');
-      // Sorted lines fly from behind the classifier into the bins.
-      const sorted = moved(s, 0.6, 1, 6);
-      for (let i = 0; i < 3; i++) {
-        const v = (sorted + i / 3) % 1;
-        p.rect(
-          10 + (32 + i * 26) * v,
-          -74 + 42 * v * v - Math.sin(v * Math.PI) * 18,
-          9,
-          7,
-          '#ff8a80'
-        );
-      }
-      p.box(-14, -86, 40, 86, '#c03a5c', K, '#ff9ab0', '#7a2038');
-      p.text('class', 6, -80, CREAM, { align: 'center' });
-      p.disc(6, -54, 12, K);
-      p.disc(6, -54, 10, '#201d32');
-      const a = s.t * 5 * u;
-      p.line(6, -54, 6 + Math.cos(a) * 9, -54 + Math.sin(a) * 9, '#ff9ab0', 2);
-      p.rect(-6, -34, 24, 3, K);
-      ['net', 'disk', 'code'].forEach((n, i) => {
-        const x = 34 + i * 26;
-        p.box(x, -40, 24, 40, '#4a4468', K, '#9c94b8');
-        p.rect(x + 3, -36, 18, 9, CREAM);
-        p.text(n, x + 12, -37, K, { align: 'center' });
-        p.rect(x + 8, -18, 8, 3, '#1c1a2e');
-      });
-      lever(p, 112, s);
-    },
+    machine: last.ciena,
     output: { glyphs: ['ERR', 'net', 'code'], color: '#ff8a80' },
   },
   {
@@ -1892,80 +1439,7 @@ export const regions: readonly Region[] = [
       }
     },
     // A pot of recipes: the ones nearest to your taste float up.
-    machine(p, s) {
-      const u = s.run < 6 ? 2.5 : 1;
-      p.rect(-52, -8, 104, 8, '#5a3040');
-      for (let i = 0; i < 8; i++) {
-        const h = 4 + Math.abs(Math.sin(s.t * 8 + i)) * 6;
-        p.rect(-44 + i * 12, -8 - h, 6, h, i % 2 ? '#ffc93d' : '#f07f2e');
-      }
-      // Back of the rim and the soup, then whatever is rising out of it, then
-      // the front of the pot over the top.
-      p.ellipse(0, -64, 62, 8, K);
-      p.ellipse(0, -64, 60, 7, '#6a6478');
-      p.ellipse(0, -62, 55, 5, '#e07a4a');
-      for (let i = 0; i < 5; i++) {
-        const v = (s.t * 0.9 + i * 0.37) % 1;
-        p.disc(
-          Math.sin(i * 9.1) * 40,
-          -63,
-          Math.sin(v * Math.PI) * 4,
-          '#ffb27a'
-        );
-      }
-      p.line(16, -56, 30 + Math.sin(s.t * 3 * u) * 10, -112, '#8a5a34', 3);
-      const rise = moved(s, 0.12, 1, 1);
-      for (let i = 0; i < 9; i++) {
-        const v = (i / 9 + rise) % 1;
-        const x = Math.sin(i * 2.4 + s.t * 0.7) * (18 + v * 46);
-        const y = -46 - v * 88;
-        const near = i % 3 === 0;
-        p.g.save();
-        p.g.globalAlpha = Math.min(1, (1 - v) * 5);
-        p.box(x - 8, y - 6, 16, 12, near ? '#fff0d8' : '#c89aa8', '#5a3040');
-        p.rect(x - 5, y - 3, 10, 1, '#c86a5a');
-        p.rect(x - 5, y, 7, 1, '#c86a5a');
-        if (near) {
-          p.g.globalAlpha *= Math.max(0, Math.min(1, (v - 0.35) * 8));
-          p.text(`.9${i % 9}`, x, y - 17, CREAM, {
-            align: 'center',
-            outline: '#5a3040',
-          });
-        }
-        p.g.restore();
-      }
-      p.poly(
-        [
-          [-60, -62],
-          [60, -62],
-          [48, -16],
-          [-48, -16],
-        ],
-        '#5a5468'
-      );
-      for (let x = -62; x < 62; x++) {
-        const dip = Math.round(5 * Math.sqrt(1 - ((x + 0.5) / 62.5) ** 2));
-        p.rect(x, -65 + dip, 1, 7, K);
-        p.rect(x, -64 + dip, 1, 5, '#8d93a6');
-        p.rect(x, -64 + dip, 1, 1, '#d7dbe6');
-      }
-      p.rect(-49, -48, 5, 26, '#8d93a6');
-      p.rect(-76, -56, 16, 5, '#8d93a6');
-      p.rect(60, -56, 16, 5, '#8d93a6');
-      p.box(76, -92, 30, 34, CREAM, K);
-      p.text('you', 91, -90, K, { align: 'center' });
-      p.poly(
-        [
-          [86, -72],
-          [91, -77],
-          [96, -72],
-          [91, -65],
-        ],
-        '#e23d3d'
-      );
-      p.rect(89, -58, 4, 58, '#5a3040');
-      lever(p, -86, s);
-    },
+    machine: more.crave,
     output: { glyphs: ['♥', '.98', '♥'], color: '#ffb0c8' },
   },
   {
@@ -2056,6 +1530,7 @@ export const regions: readonly Region[] = [
   },
   {
     id: 'moonqwake',
+    item: 'jets',
     kind: 'win',
     name: 'MoonQwake',
     line: '1st place, NASA Space Apps Ottawa 2023',
@@ -2129,78 +1604,7 @@ export const regions: readonly Region[] = [
         p.ellipse(r() * 640, 208 + r() * 10, 10 + r() * 14, 3, '#1b1d34');
     },
     // A lander with a seismograph; hitting it starts a quake.
-    machine(p, s) {
-      p.line(-34, -26, -56, 0, '#8d93a6', 3);
-      p.line(34, -26, 56, 0, '#8d93a6', 3);
-      p.rect(-64, -3, 18, 3, '#d7dbe6');
-      p.rect(46, -3, 18, 3, '#d7dbe6');
-      p.rect(-6, -22, 12, 14, '#5a5468');
-      p.box(-40, -52, 80, 30, '#d98a1f', K, '#ffe08a', '#8a4a10');
-      for (let i = 0; i < 5; i++)
-        p.line(-36 + i * 16, -50, -30 + i * 16, -24, '#ffc93d');
-      p.poly(
-        [
-          [-26, -52],
-          [-34, -84],
-          [-16, -102],
-          [16, -102],
-          [34, -84],
-          [26, -52],
-        ],
-        '#d7dbe6'
-      );
-      p.poly(
-        [
-          [10, -102],
-          [16, -102],
-          [34, -84],
-          [26, -52],
-          [14, -52],
-        ],
-        '#8d93a6'
-      );
-      p.poly(
-        [
-          [-24, -78],
-          [-14, -90],
-          [2, -90],
-          [2, -70],
-          [-20, -70],
-        ],
-        K
-      );
-      p.poly(
-        [
-          [-20, -78],
-          [-12, -87],
-          [-6, -87],
-          [-14, -74],
-        ],
-        '#7ad3e8'
-      );
-      p.line(0, -102, 0, -116, '#8d93a6');
-      p.disc(0, -118, 4, '#d7dbe6');
-      p.box(58, -84, 54, 40, K, '#8d93a6');
-      let last = -64;
-      for (let i = 0; i < 48; i++) {
-        const amp = s.run < 4 ? 14 * Math.exp(-s.run / 2) + 1 : 2;
-        const y = -64 + (hash(Math.floor(s.t * 24) + i, 4) - 0.5) * 2 * amp;
-        p.line(61 + i, last, 62 + i, y, '#ff8a4a');
-        last = y;
-      }
-      p.rect(83, -44, 4, 44, '#8d93a6');
-      p.rect(-94, -58, 2, 58, '#d7dbe6');
-      p.rect(-92, -58, 26, 16, '#c84a4a');
-      p.poly(
-        [
-          [-83, -46],
-          [-79, -56],
-          [-75, -46],
-        ],
-        CREAM
-      );
-      lever(p, -76, s);
-    },
+    machine: last.moonqwake,
     output: { glyphs: ['M 4.2', 'M 5.5', 'M 3.1'], color: '#ffb48a' },
   },
   {
@@ -2250,54 +1654,7 @@ export const regions: readonly Region[] = [
       }
     },
     // A sequencer: the bar sweeps over the tiles and they light up.
-    machine(p, s) {
-      p.box(-98, -122, 196, 106, '#1c1c2c', K, '#6a5aa8');
-      const col = Math.floor(s.beat * 4) % 16;
-      const cs = [
-        '#ff6a8a',
-        '#ffb04a',
-        '#ffe06a',
-        '#7ae08a',
-        '#6ac8ff',
-        '#b08aff',
-        '#ff9ae0',
-        '#8affd8',
-      ];
-      for (let y = 0; y < 8; y++)
-        for (let x = 0; x < 16; x++) {
-          const on =
-            hash(x % 8, y, 11 + Math.floor(s.count % 4)) > 0.8 ||
-            (y === 7 && x % 4 === 0);
-          const hit = on && x === col;
-          p.rect(-93 + x * 12, -117 + y * 12, 10, 10, on ? cs[y] : '#2e2a48');
-          if (on) {
-            p.rect(-93 + x * 12, -117 + y * 12, 10, 2, '#ffffff');
-            if (!hit) p.rect(-92 + x * 12, -115 + y * 12, 8, 7, cs[y]);
-          }
-          if (hit) p.rect(-95 + x * 12, -119 + y * 12, 14, 14, '#ffffff');
-        }
-      p.rect(-94 + col * 12, -120, 1, 100, 'rgba(255,255,255,0.6)');
-      [
-        [30, 40, '#ff6a8a'],
-        [-40, 60, '#6ac8ff'],
-        [70, 80, '#ffe06a'],
-      ].forEach(([x, y, c], i) => {
-        const a = (x as number) + Math.sin(s.t * 0.9 + i * 2) * 24;
-        const b = -(y as number) + Math.cos(s.t * 1.1 + i) * 16;
-        p.poly(
-          [
-            [a, b],
-            [a + 8, b + 6],
-            [a + 3, b + 7],
-            [a, b + 11],
-          ],
-          c as string
-        );
-      });
-      p.rect(-70, -16, 6, 16, '#50428c');
-      p.rect(64, -16, 6, 16, '#50428c');
-      lever(p, 0, s);
-    },
+    machine: last.noteboard,
     output: { glyphs: ['♪', '♫', '♪'], color: '#ff9ae0' },
   },
   {
@@ -2360,55 +1717,7 @@ export const regions: readonly Region[] = [
       }
     },
     // The renderer: numbers in, a card out of the slot.
-    machine(p, s) {
-      const u = s.run < 5 ? s.run / 5 : (s.t * 0.2) % 1;
-      p.box(-62, -122, 124, 58, '#a0522a', K, '#f0a868', '#3a1a10');
-      monitor(p, -56, -117, 112, 34, '#141826');
-      for (let i = 0; i < 13; i++) {
-        const h = 4 + ((Math.sin(s.t * 1.4 + i * 0.8) + 1) / 2) * 20 + i * 0.3;
-        p.rect(-51 + i * 8, -88 - h, 6, h, i === 12 ? '#ffc93d' : '#5a8ac8');
-      }
-      p.rect(-50, -76, 100, 5, K);
-      for (let i = 0; i < 4; i++)
-        p.disc(
-          -46 + i * 8,
-          -80,
-          2,
-          blink(s.t + i * 0.25, 2) ? '#5ec26a' : '#2e4a34'
-        );
-      const h = Math.min(1, u * 1.5) * 62;
-      p.g.save();
-      p.g.beginPath();
-      p.g.rect(-46, -73, 92, 73);
-      p.g.clip();
-      // Out of the slot, held up for a while, then down and away.
-      const leave = Math.max(0, u - 0.86) / 0.14;
-      p.at(0, -73 + h - 62 + leave * leave * 74, () => {
-        p.box(-44, 0, 88, 60, '#343b56', '#11131e', '#8a96c0');
-        p.rect(-38, 6, 18, 18, '#c8966a');
-        p.rect(-38, 6, 18, 5, '#4a2a1c');
-        p.rect(-34, 14, 3, 3, K);
-        p.rect(-26, 14, 3, 3, K);
-        p.text('Wins', -14, 5, '#8a96c0');
-        p.text('+128', 38, 5, '#5ec26a', { align: 'right' });
-        p.text('K/D', -14, 16, '#8a96c0');
-        p.text('+0.4', 38, 16, '#5ec26a', { align: 'right' });
-        for (let i = 0; i < 15; i++)
-          p.rect(
-            -38 + i * 5,
-            54 - i * 1.4 - hash(i, 3) * 8,
-            4,
-            i * 1.4 + hash(i, 3) * 8,
-            '#e0a040'
-          );
-      });
-      p.g.restore();
-      p.rect(-74, -64, 8, 64, '#7a3a1c');
-      p.rect(66, -64, 8, 64, '#7a3a1c');
-      p.box(-80, -122, 18, 60, '#7a3a1c', K, '#c4703c');
-      p.box(62, -122, 18, 60, '#7a3a1c', K, '#c4703c');
-      lever(p, 92, s);
-    },
+    machine: last.statpixel,
     output: { glyphs: ['+128', '+0.4', 'GG'], color: '#ffd98a' },
   },
   {
@@ -2478,33 +1787,7 @@ export const regions: readonly Region[] = [
       }
     },
     // The sequence itself, carved in rising and falling pillars.
-    machine(p, s) {
-      const seq = [
-        27, 82, 41, 124, 62, 31, 94, 47, 142, 71, 214, 107, 322, 161, 484, 242,
-        121, 364, 182, 91, 274, 137, 412, 206, 103,
-      ];
-      const step = Math.floor(s.t * (s.run < 6 ? 5 : 1.1));
-      p.box(-108, -10, 216, 10, '#8a6c34', K, '#f0d898', '#5a4420');
-      for (let i = 0; i < 8; i++) {
-        const n = seq[(step + i) % seq.length];
-        const h = 16 + Math.log2(n) * 9;
-        const x = -104 + i * 26;
-        const now = i === 4;
-        p.box(x, -10 - h, 24, h, now ? '#e0b050' : '#a88848', K, '#f0d898');
-        p.rect(x + 5, -4 - h, 2, h - 10, '#c8a862');
-        p.rect(x + 17, -4 - h, 2, h - 10, '#8a6c34');
-        p.box(x - 1, -20 - h, 26, 12, now ? '#fff0c0' : '#c8a862', K);
-        p.text(String(n), x + 12, -19 - h, K, { align: 'center' });
-      }
-      p.text(
-        seq[(step + 4) % seq.length] % 2 ? 'x3 +1' : '/2',
-        12,
-        -128,
-        '#fff0c0',
-        { align: 'center', outline: '#3a2c1c' }
-      );
-      lever(p, 118, s);
-    },
+    machine: last.baerscript,
     output: { glyphs: ['4', '2', '1'], color: '#f0d898' },
   },
   {
@@ -2557,55 +1840,7 @@ export const regions: readonly Region[] = [
       }
     },
     // A flap board that spells a word and says if it is free.
-    machine(p, s) {
-      const words = [
-        'LAMP',
-        'OWL',
-        'BASKET',
-        'MOON',
-        'PICKAXE',
-        'JACKET',
-        'BREAD',
-        'RUST',
-      ];
-      const lucky = s.run < 5;
-      const t = s.t / 2.4;
-      const i = Math.floor(t) % words.length;
-      const word = lucky ? 'MATTHEW' : words[i];
-      const free = lucky || i === 6;
-      const u = lucky ? 1 : t % 1;
-      p.box(-90, -116, 180, 70, '#241d2c', K, '#8a6246');
-      for (let k = 0; k < 8; k++) {
-        const x = -84 + k * 21;
-        p.box(x, -108, 19, 28, '#3a3248', K, '#5a5468');
-        const c =
-          u * 14 > k + 2
-            ? (word[k] ?? '')
-            : 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[
-                Math.floor(hash(k, Math.floor(s.t * 16)) * 26)
-              ];
-        p.head(c, x + 10, -100, CREAM, { align: 'center' });
-        p.rect(x + 1, -94, 17, 1, K);
-      }
-      const show = u > 0.7;
-      p.box(-84, -74, 78, 20, show && !free ? '#c84a3c' : '#4a2420', K);
-      p.text('taken', -45, -70, show && !free ? CREAM : '#8a5a50', {
-        align: 'center',
-      });
-      p.box(5, -74, 79, 20, show && free ? '#5ec26a' : '#1f3a28', K);
-      p.text('free', 44, -70, show && free ? K : '#4a7a58', {
-        align: 'center',
-      });
-      p.rect(-70, -46, 8, 46, '#54362a');
-      p.rect(62, -46, 8, 46, '#54362a');
-      p.box(-28, -26, 56, 26, '#6e4a36', K, '#c09a6c');
-      for (let k = 0; k < 3; k++) {
-        const o = k === i % 3 ? 5 : 0;
-        p.box(-24 + k * 17, -20 + o, 15, 12, '#8a6246', K, '#c09a6c');
-        p.rect(-19 + k * 17, -14 + o, 5, 2, '#ffe0a8');
-      }
-      lever(p, 104, s);
-    },
+    machine: last.nameIndex,
     output: { glyphs: ['free', 'taken', 'free'], color: '#fff4dc' },
   },
   {
@@ -2664,72 +1899,7 @@ export const regions: readonly Region[] = [
       p.rect(0, 62, 640, 1, '#8affd8');
     },
     // The jukebox: bubbles, a spinning record and a queue.
-    machine(p, s) {
-      const cs = [
-        '#ff6a8a',
-        '#ffb04a',
-        '#ffe06a',
-        '#7ae08a',
-        '#6ac8ff',
-        '#b08aff',
-      ];
-      // Notes drift out from behind the case and fade.
-      for (let i = 0; i < 4; i++) {
-        const v = (i / 4 + s.t * 0.2) % 1;
-        p.g.save();
-        p.g.globalAlpha = Math.min(1, (1 - v) * 3);
-        p.text(
-          i % 2 ? '♪' : '♫',
-          (i % 2 ? 1 : -1) * (32 + 34 * Math.min(1, v * 2.5)) +
-            Math.sin(v * 7) * 6,
-          -50 - v * 60,
-          cs[i]
-        );
-        p.g.restore();
-      }
-      p.ellipse(0, -84, 46, 44, K);
-      p.rect(-46, -84, 92, 84, K);
-      const n = Math.floor(s.beat * 2);
-      for (let i = 0; i < 3; i++) {
-        p.ellipse(0, -84, 44 - i * 5, 42 - i * 5, cs[(i + n) % 6]);
-        p.rect(-44 + i * 5, -84, 88 - i * 10, 84, cs[(i + n) % 6]);
-      }
-      p.ellipse(0, -84, 29, 27, '#5a2450');
-      p.rect(-29, -84, 58, 84, '#5a2450');
-      p.disc(0, -84, 19, K);
-      p.disc(0, -84, 17, '#2a2632');
-      const a = s.t * (s.run < 6 ? 8 : 3);
-      p.line(
-        Math.cos(a) * 8,
-        -84 + Math.sin(a) * 8,
-        Math.cos(a) * 15,
-        -84 + Math.sin(a) * 15,
-        '#8d93a6'
-      );
-      p.disc(0, -84, 6, '#ffc93d');
-      p.disc(0, -84, 1, K);
-      p.line(20, -104, 9, -92, '#d7dbe6', 2);
-      p.box(-26, -58, 52, 24, K, '#ffc93d');
-      ['never gonna', 'space jam', 'all star'].forEach((w, i) => {
-        if (i === Math.floor(s.t / 3) % 3)
-          p.text(w, 0, -55, '#8affd8', { align: 'center' });
-      });
-      for (let i = 0; i < 12; i++) {
-        const h = Math.abs(Math.sin(s.t * 6 + i * 1.7)) * 7;
-        p.rect(-23 + i * 4, -36 - h, 3, h, '#ff6ab0');
-      }
-      for (let i = 0; i < 6; i++) p.rect(-24, -26 + i * 4, 48, 2, '#8a3468');
-      for (let i = 0; i < 6; i++) {
-        const v = (i / 6 + s.t * 0.3) % 1;
-        p.disc(
-          i % 2 ? 36 : -37,
-          -8 - v * 72,
-          Math.sin(v * Math.PI) * 2.4,
-          '#ffffff'
-        );
-      }
-      lever(p, 68, s);
-    },
+    machine: last.jukebox,
     output: { glyphs: ['♪', '♫', '♪'], color: '#ff9ad0' },
   },
   {
@@ -2804,47 +1974,7 @@ export const regions: readonly Region[] = [
       }
     },
     // The model: price goes in, a dotted line comes out.
-    machine(p, s) {
-      monitor(p, -106, -112, 86, 60, '#0c1a14');
-      let last = 0;
-      for (let i = 0; i < 40; i++) {
-        const k = i + Math.floor(s.t * 8);
-        const y = -82 + Math.sin(k / 6) * 9 + Math.sin(k / 2.3) * 5;
-        if (i) p.line(-103 + i * 2 - 2, last, -103 + i * 2, y, '#9affb0');
-        last = y;
-      }
-      p.rect(-66, -52, 6, 52, '#345044');
-      const grid = [-10, 6, 22];
-      grid.forEach((x, l) => {
-        for (let i = 0; i < 4; i++) {
-          if (l < 2)
-            for (let k = 0; k < 4; k++)
-              p.line(x, -104 + i * 18, x + 16, -104 + k * 18, '#2c5040');
-        }
-      });
-      grid.forEach((x, l) => {
-        for (let i = 0; i < 4; i++) {
-          const hot = Math.sin(s.t * (s.run < 6 ? 9 : 3) - l * 1.2 + i) > 0.3;
-          p.disc(x, -104 + i * 18, 6, K);
-          p.disc(x, -104 + i * 18, 5, hot ? '#e0c878' : '#4a6a58');
-        }
-      });
-      p.box(-16, -40, 44, 14, '#24583c', K, '#88a890');
-      p.text('lstm', 6, -38, '#e0c878', { align: 'center' });
-      p.rect(2, -26, 8, 26, '#345044');
-      monitor(p, 34, -112, 74, 60, '#0c1a14');
-      for (let i = 0; i < 16; i++) {
-        const y =
-          -76 -
-          i * (s.run < 6 ? 1.7 : 0.4) +
-          Math.sin(i / 2 + Math.floor(s.t)) * 4;
-        if (i < 9 || i % 2)
-          p.rect(39 + i * 4, y, 3, 2, i < 9 ? '#9affb0' : '#e0c878');
-      }
-      p.text('?', 98, -108, '#e0c878');
-      p.rect(68, -52, 6, 52, '#345044');
-      lever(p, 44, s);
-    },
+    machine: last.stock,
     output: { glyphs: ['+4.0%', '$$', '+9.9%'], color: '#9affb0' },
   },
   {
@@ -2883,25 +2013,7 @@ export const regions: readonly Region[] = [
       }
     },
     // The way out: contact, once the conflict is resolved.
-    machine(p, s) {
-      p.box(-46, -92, 92, 92, '#5a2430', K, '#c06a5c', '#3a1822');
-      p.ellipse(0, -92, 46, 26, K);
-      p.ellipse(0, -92, 44, 24, '#7c3440');
-      const open = s.count > 0;
-      p.ellipse(0, -72, 28, 24, K);
-      p.rect(-28, -72, 56, 72, open ? '#ffe9a8' : K);
-      if (open) {
-        p.ellipse(0, -72, 26, 22, '#fff4dc');
-        p.rect(-26, -72, 52, 72, '#fff4dc');
-        p.disc(0, -44, 14 + Math.sin(s.t * 3) * 2, '#ffc93d');
-        p.text('say hi', 0, -20, '#7c3440', { align: 'center' });
-      } else {
-        for (let i = 0; i < 5; i++) p.rect(-24 + i * 11, -88, 4, 88, '#8d93a6');
-        p.box(-10, -50, 20, 16, '#d98a1f', K, '#ffe08a');
-        p.rect(-1, -45, 3, 6, K);
-      }
-      p.head('main', 0, -118, '#ffb070', { align: 'center' });
-    },
+    machine: last.core,
     output: { glyphs: ['merged', 'main', '✓'], color: '#ffc93d' },
   },
 ];

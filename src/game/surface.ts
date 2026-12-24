@@ -25,9 +25,10 @@ export const camp = {
   shrines: { jobs: 322, projects: 366, wins: 410 },
 };
 export const wares = [
-  { item: 'heart', price: 15, x: 152 },
-  { item: 'lamp', price: 30, x: 170 },
-  { item: 'paint', price: 60, x: 188 },
+  { item: 'heart', price: 15, x: 148 },
+  { item: 'lamp', price: 30, x: 164 },
+  { item: 'drill', price: 45, x: 180 },
+  { item: 'paint', price: 60, x: 196 },
 ] as const;
 
 export class Surface {
@@ -220,6 +221,7 @@ export class Surface {
       p.text('the buttons', k, -34, '#4a2a1c', { align: 'center' });
     } else {
       p.text('jump', key(k - 40, -59, 'space'), -59, '#4a2a1c');
+      p.text('run', key(k - 40, -72, 'shift'), -72, '#4a2a1c');
       p.text('dig', key(k - 40, -46, 'X'), -46, '#4a2a1c');
       p.text('use', key(k + 2, -46, 'C'), -46, '#4a2a1c');
       p.text('map', key(k - 40, -33, 'M'), -33, '#4a2a1c');

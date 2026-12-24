@@ -1,0 +1,1305 @@
+/* More machines, by the same rules as machines.ts. */
+import {
+  art,
+  blink,
+  CREAM,
+  ease,
+  figure,
+  inside,
+  K,
+  lever,
+  monitor,
+  moved,
+  span,
+} from './parts.ts';
+import { hash, type Pen } from './pix.ts';
+import type { MachineState } from './types.ts';
+
+const TAU = Math.PI * 2;
+/** Bounces a little as it settles: 0 to 1. */
+const land = (u: number) => {
+  const c = Math.max(0, Math.min(1, u));
+  return 1 - Math.abs(Math.cos(c * Math.PI * 2.5)) * (1 - c) ** 2;
+};
+
+/* --- Lodestone: blocks fall out of a dropper and add up to a world. ------ */
+
+const block = (top: string, light: string, dark: string, speck: string) =>
+  art(18, 19, 9, 14, (p) => {
+    // A cube seen from above a corner: two wide pixels for every one down.
+    for (let i = 0; i < 9; i++) {
+      const h = i < 5 ? i : 8 - i;
+      p.rect(9 - h * 2 - 1, i, h * 4 + 2, 1, top);
+    }
+    for (let x = 0; x < 8; x++) {
+      const y = 5 + Math.floor(x / 2);
+      p.rect(1 + x, y, 1, 10, light);
+      p.rect(16 - x, y, 1, 10, dark);
+    }
+    p.rect(1, 5, 1, 1, top);
+    p.rect(16, 5, 1, 1, top);
+    for (const [x, y] of [
+      [3, 9],
+      [6, 13],
+      [12, 11],
+      [15, 8],
+      [8, 3],
+      [11, 5],
+    ])
+      p.rect(x, y, 2, 1, speck);
+  });
+const blocks = {
+  s: block('#a8a8b0', '#8a8a94', '#6a6a74', '#5a5a64'),
+  d: block('#a06e48', '#8a5a38', '#6e452a', '#5a3820'),
+  g: block('#7ac04a', '#8a5a38', '#6e452a', '#5a9a38'),
+  w: block('#6ab4f0', '#4a8ad8', '#3a70b8', '#a0dcff'),
+  o: block('#a8a8b0', '#8a8a94', '#6a6a74', '#62d9e2'),
+  l: block('#4a8a3a', '#3c7430', '#2c5a24', '#6aac4a'),
+  t: block('#c09a60', '#7a5634', '#5c3f26', '#4a3220'),
+};
+/** Bottom layer first, each from the back corner to the front one. */
+const chunk: [number, number, number, keyof typeof blocks][] = [];
+{
+  const layers = [
+    ['ssos', 'soss', 'ssss', 'osso'],
+    ['dddd', 'dddw', 'ddww', 'dwww'],
+    ['gggg', 'ggg.', 'gg..', 'g...'],
+    ['.t..', '....', '....', '....'],
+    ['lll.', 'lll.', '....', '....'],
+    ['.l..', '....', '....', '....'],
+  ];
+  layers.forEach((layer, z) =>
+    layer.forEach((row, y) =>
+      [...row].forEach((c, x) => {
+        if (c !== '.') chunk.push([x, y, z, c as keyof typeof blocks]);
+      })
+    )
+  );
+}
+const sheep = figure(
+  [
+    '.wwwwww....',
+    'wwwwwwwwkk.',
+    'wwwwwwwwsks',
+    'wwwwwwwwsss',
+    '.wwwwwww...',
+    '.k.k.k.k...',
+  ],
+  { w: '#f4f0ea', k: '#4a4048', s: '#d8b8a0' }
+);
+
+export function minecraft(p: Pen, s: MachineState) {
+  const u = moved(s, 0.085, 1, 1) % 1;
+  // Falls into place, stays a while, then sinks into the table.
+  const n = (u / 0.62) * chunk.length;
+  const sink = span(u, 0.88, 0.99) * 92;
+  // Dropper on its frame.
+  for (const x of [-46, 40]) {
+    p.box(x, -124, 7, 104, '#7a5634', K, '#b98a52', '#4a3220');
+    p.rect(x + 3, -118, 1, 94, '#5c3f26');
+  }
+  p.box(-50, -130, 101, 9, '#8a8a94', K, '#c6c6cc', '#5a5a64');
+  p.box(-13, -128, 26, 18, '#8a8a94', K, '#c6c6cc', '#5a5a64');
+  const spit = n < chunk.length ? Math.max(0, 1 - (n % 1) * 3) : 0;
+  p.rect(-6, -118, 12, 5 + spit * 2, '#241d33');
+  p.rect(-9, -124, 3, 3, spit ? '#ff6a4a' : '#6a3a34');
+  inside(p, -48, -110, 96, 91, () => {
+    chunk.forEach(([x, y, z, c], i) => {
+      if (i > n) return;
+      const v = land((n - i) / 5);
+      const bx = (x - y) * 8;
+      const by = -40 + (x + y) * 4 - z * 9 + sink;
+      blocks[c](p, bx, by - (1 - v) * 84);
+      // Somebody lives on the grass.
+      if (z === 2 && x === 0 && y === 2 && u > 0.64) {
+        const hop = Math.abs(Math.sin(s.t * 5)) * 2;
+        const walk = Math.sin(s.t * 0.9) * 5;
+        p.sprite(sheep(), bx + walk, by - 9 - hop);
+      }
+    });
+  });
+  // The table it stands on, and the bytes that come in at its side.
+  p.box(-54, -21, 109, 21, '#87593a', K, '#cfa268', '#4a2f1e');
+  for (let i = 0; i < 7; i++) p.rect(-49 + i * 15, -15, 11, 11, '#6f4a30');
+  p.box(-112, -40, 48, 40, '#7d8292', K, '#b8bcc8', '#565a69');
+  p.rect(-107, -34, 38, 20, '#1c2420');
+  inside(p, -107, -34, 38, 20, () => {
+    const off = moved(s, 9, 40);
+    for (let i = 0; i < 4; i++)
+      p.text(
+        ['1f 8b', '08 00', 'c0 de', 'ff 0a'][i],
+        -105,
+        -35 + ((i * 10 + off) % 40) - 10,
+        '#7ae08a'
+      );
+  });
+  for (let i = 0; i < 4; i++)
+    p.rect(
+      -105 + i * 9,
+      -9,
+      5,
+      3,
+      blink(s.t + i * 0.3, 1.5) ? '#ffc93d' : '#3c3f4c'
+    );
+  p.box(-66, -14, 14, 7, '#565a69', K, '#8d93a6');
+  // Furnace, for warmth.
+  p.box(68, -28, 30, 28, '#7d8292', K, '#b8bcc8', '#565a69');
+  for (const [x, y] of [
+    [70, -22],
+    [88, -25],
+    [84, -4],
+    [71, -6],
+  ])
+    p.rect(x, y, 6, 2, '#5c6070');
+  p.rect(74, -17, 18, 13, K);
+  flames[Math.floor(s.t * 9) % 4](p, 83, -4, 0, 0.75);
+  for (let i = 0; i < 4; i++) p.rect(76 + i * 4, -7, 2, 3, '#565a69');
+  lever(p, 110, s);
+}
+
+/* --- Fire, for whoever needs it. ----------------------------------------- */
+
+const flames = (
+  [
+    [
+      '......r.......',
+      '...r..rr......',
+      '...rr.ror..r..',
+      '..rorrroor.rr.',
+      '..roorrooorror',
+      '.rooyoooyoooor',
+      '.royyyoyyyooor',
+      'rooywyyywyyoor',
+      'royywwywwwyyor',
+      'rooywwwwwwyoor',
+    ],
+    [
+      '.........r....',
+      '....r...rr....',
+      '.r..rr..ror...',
+      '.rr.rorrroor..',
+      '.rorroorroorr.',
+      'rooooyooyyooor',
+      'rooyyyooyyyoor',
+      'royywyyywyyyor',
+      'royywwywwwyyor',
+      'rooywwwwwwyoor',
+    ],
+    [
+      '..r......r....',
+      '..rr..r..r....',
+      '..ror.rr.rr...',
+      '.rroorrorror..',
+      '.roooroooroor.',
+      'rooyooooyyooor',
+      'royyyoyoyyyoor',
+      'royywyyyywyyor',
+      'royywwywwwyyor',
+      'rooywwwwwwyoor',
+    ],
+    [
+      '.....r........',
+      '.r...rr...r...',
+      '.rr..ror..rr..',
+      '.rorroor.rror.',
+      'rroorooorroor.',
+      'rooyoyyooyooor',
+      'royyyyyooyyyor',
+      'rooywyyyywyyor',
+      'royywwywwwyyor',
+      'rooywwwwwwyoor',
+    ],
+  ] as const
+).map((rows) =>
+  art(14, 10, 7, 10, (p) =>
+    rows.forEach((row, y) =>
+      [...row].forEach((c, x) => {
+        const color = {
+          r: '#c8402c',
+          o: '#f07f2e',
+          y: '#ffc93d',
+          w: '#fff4b0',
+        }[c];
+        if (color) p.rect(x, y, 1, 1, color);
+      })
+    )
+  )
+);
+
+/* --- crave: whatever you like rises out of the pot. ----------------------- */
+
+const pot = art(112, 74, 56, 74, (p) => {
+  // Legs behind the belly.
+  for (const [x, w] of [
+    [14, -4],
+    [92, 4],
+  ]) {
+    p.poly(
+      [
+        [x, 50],
+        [x + 9, 50],
+        [x + 7 + w, 74],
+        [x + 1 + w, 74],
+      ],
+      K
+    );
+    p.poly(
+      [
+        [x + 1, 50],
+        [x + 7, 50],
+        [x + 5 + w, 73],
+        [x + 2 + w, 73],
+      ],
+      '#3a3546'
+    );
+  }
+  // A round belly, darker towards the lower right.
+  p.ellipse(56, 32, 53, 34, K);
+  for (const [dx, dy, rx, ry, c] of [
+    [0, 0, 52, 33, '#2f2b3a'],
+    [-2, -2, 48, 30, '#403b4e'],
+    [-6, -4, 41, 25, '#544e64'],
+    [-14, -7, 27, 16, '#6a647c'],
+    [-22, -9, 11, 8, '#8a849c'],
+  ] as const)
+    p.ellipse(56 + dx, 32 + dy, rx, ry, c);
+  p.rect(25, 17, 6, 3, '#c4bece');
+  p.rect(23, 21, 3, 6, '#c4bece');
+  // A heart hammered into it.
+  ['.hh.hh.', 'hhhhhhh', 'hhhhhhh', '.hhhhh.', '..hhh..', '...h...'].forEach(
+    (row, y) =>
+      [...row].forEach(
+        (c, x) => c === 'h' && p.rect(60 + x * 2, 30 + y * 2, 2, 2, '#c84a5c')
+      )
+  );
+  // Glow of the fire from below.
+  for (let x = -34; x < 34; x++)
+    if (x % 3)
+      p.rect(
+        56 + x,
+        32 + 32 * Math.sqrt(1 - (x / 53) ** 2) - 2,
+        1,
+        2,
+        '#a8543a'
+      );
+  // Handles.
+  for (const x of [0, 104]) {
+    p.box(x, 16, 8, 14, '#5a5468', K, '#8a849c');
+    p.rect(x + 3, 20, 2, 6, K);
+  }
+});
+const rimBack = art(100, 20, 50, 10, (p) => {
+  p.ellipse(50, 10, 49, 9, K);
+  p.ellipse(50, 10, 48, 8, '#6a647c');
+  p.ellipse(50, 10, 43, 6, '#8a3a2c');
+  p.ellipse(50, 11, 41, 5, '#e07a4a');
+  p.ellipse(44, 11, 26, 3, '#f09a62');
+});
+const rimFront = art(100, 22, 50, 10, (p) => {
+  for (let x = -48; x < 48; x++) {
+    const dip = Math.round(8 * Math.sqrt(1 - ((x + 0.5) / 49) ** 2));
+    p.rect(50 + x, 8 + dip, 1, 7, K);
+    p.rect(50 + x, 9 + dip, 1, 5, x > 20 ? '#544e64' : '#6a647c');
+    p.rect(50 + x, 9 + dip, 1, 1, '#c4bece');
+  }
+});
+const card = art(30, 34, 15, 17, (p) => {
+  p.box(0, 0, 30, 34, CREAM, K, '#ffffff', '#d8c4a8');
+  p.rect(3, 3, 24, 13, '#f0c8a0');
+  for (let i = 0; i < 3; i++) p.rect(4, 19 + i * 3, 22 - i * 5, 1, '#c89a88');
+});
+const dishes = [
+  figure(
+    [
+      '...ooooo...',
+      '..obboboo..',
+      '.ggrgggrgg.',
+      'wwwwwwwwwww',
+      '.wwwwwwwww.',
+      '...wwwww...',
+    ],
+    { o: '#f0a050', b: '#c8702c', g: '#5ea84a', r: '#e0503c', w: '#7ab4d8' }
+  ),
+  figure(
+    [
+      '..bbbbbbb..',
+      '.bbbwbbwbb.',
+      'ggrggggrggg',
+      '.mmmmmmmmm.',
+      '.yyyyyyyyy.',
+      '..bbbbbbb..',
+    ],
+    {
+      b: '#dc9a4c',
+      w: CREAM,
+      g: '#5ea84a',
+      r: '#e0503c',
+      m: '#6b3a28',
+      y: '#ffc93d',
+    }
+  ),
+  figure(
+    [
+      '.....p.....',
+      '..pppppppp.',
+      '.pwpwpwpwpw',
+      '.cccccccccc',
+      '.ccrccccrcc',
+      '.cccccccccc',
+    ],
+    { p: '#ff9ac0', w: '#ffffff', c: '#8a5638', r: '#e0503c' }
+  ),
+];
+
+export function crave(p: Pen, s: MachineState) {
+  // Hood over the pot, that the cards leave through.
+  p.box(-13, -138, 26, 22, '#a85a3c', K, '#e08a5c', '#6e3424');
+  p.poly(
+    [
+      [-14, -121],
+      [14, -121],
+      [40, -104],
+      [-40, -104],
+    ],
+    K
+  );
+  p.poly(
+    [
+      [-13, -120],
+      [13, -120],
+      [37, -105],
+      [-37, -105],
+    ],
+    '#a85a3c'
+  );
+  p.poly(
+    [
+      [-12, -120],
+      [-4, -120],
+      [-22, -105],
+      [-34, -105],
+    ],
+    '#c8744c'
+  );
+  p.rect(-31, -103, 62, 3, '#2a1418');
+
+  // The fire: a heap of logs with flames behind and in front.
+  const f = Math.floor(s.t * 9);
+  for (const [x, k, z] of [
+    [-22, 0, 1.5],
+    [22, 2, 1.5],
+    [0, 1, 1.8],
+  ])
+    flames[(f + k) % 4](p, x, -4, 0, k === 2 ? -z : z, z);
+
+  rimBack(p, 0, -66);
+  // Bubbles on the soup.
+  for (let i = 0; i < 5; i++) {
+    const v = (s.t * 0.8 + i * 0.37) % 1;
+    const x = Math.sin(i * 9.1) * 33;
+    if (v < 0.85) p.ellipse(x, -65, 1 + v * 4, 1 + v * 2, '#ffc08a');
+    else p.ellipse(x, -65, 6, 2, '#c8603a');
+  }
+  // One card after another: out of the soup, a turn in the light, up the hood.
+  const loop = moved(s, 0.24, 3, 1);
+  for (const back of [0, 1]) {
+    const n = Math.floor(loop) - back;
+    const u = ((loop % 1) + back) / 1.35;
+    if (u > 1) continue;
+    const rise = span(u, 0, 0.36) * 38 + span(u, 0.66, 1) * 62;
+    const tilt = Math.sin(u * 9) * 0.09 * (1 - span(u, 0.6, 0.8));
+    const big = 1 - span(u, 0.7, 0.95) * 0.45;
+    const y = -50 - rise;
+    inside(p, -60, -101, 120, 101, () => {
+      p.g.save();
+      p.g.translate(Math.sin(u * 5) * 4 * (1 - u), p.snap(y));
+      p.g.rotate(tilt);
+      p.g.scale(big, big);
+      card(p, 0, 0);
+      p.sprite(dishes[((n % 3) + 3) % 3](), 0, -1);
+      p.text(['.98', '.94', '.91'][((n % 3) + 3) % 3], 6, 6, '#c84a5c');
+      p.rect(-10, 11, 2, 2, '#c84a5c');
+      p.g.restore();
+    });
+  }
+  pot(p, 0, -2);
+  rimFront(p, 0, -66);
+  for (const [x, y, w] of [
+    [-34, -6, 30],
+    [6, -6, 30],
+    [-16, -10, 32],
+  ]) {
+    p.box(x, y, w, 6, '#7a4c2e', K, '#a9713f', '#4a2c1c');
+    p.box(x + w - 5, y, 5, 6, '#dba566', K);
+  }
+  for (const [x, k] of [
+    [-34, 3],
+    [34, 1],
+  ])
+    flames[(f + k) % 4](p, x, 0, 0, k === 1 ? -0.9 : 0.9, 0.9);
+
+  // Tasting table: every heart makes the next card fit better.
+  p.box(66, -34, 44, 34, '#a85a3c', K, '#e08a5c', '#6e3424');
+  p.rect(70, -26, 36, 2, '#6e3424');
+  p.box(62, -38, 52, 6, '#fff0d8', K, '#ffffff', '#d8a888');
+  const taste = (loop + 0.4) % 1;
+  const chew = Math.abs(Math.sin(s.t * 8)) * (taste < 0.5 ? 1.5 : 0);
+  p.sprite(mouse(), 88, -37 + chew);
+  if (taste < 0.6) {
+    const v = taste / 0.6;
+    heart(p, 88 + Math.sin(v * 7) * 4, -62 - v * 22, 0, land(v * 3));
+  }
+  lever(p, -84, s);
+}
+const mouse = figure(
+  [
+    '.pp......pp.',
+    'pPPp....pPPp',
+    'pPPpgggggPPp',
+    '.ppggggggpp.',
+    '..gkggggkg..',
+    '..ggggggggg.',
+    '..gggppggg..',
+    '...gggggg...',
+    '..rrrrrrrr..',
+    '.gggrrrrggg.',
+    '.gwwggggwwg.',
+    '..gwwwwwwg..',
+    '..gggggggg..',
+  ],
+  { g: '#a89aa8', p: '#c0b2c0', P: '#ffb0c8', k: K, w: '#e8e0e8', r: '#c84a5c' }
+);
+const heart = art(11, 10, 5.5, 9, (p) => {
+  [
+    '.kk...kk.',
+    'krrk.krrk',
+    'krwrkrrrk',
+    'krrrrrrrk',
+    '.krrrrrk.',
+    '..krrrk..',
+    '...krk...',
+    '....k....',
+  ].forEach((row, y) =>
+    [...row].forEach((c, x) => {
+      const color = { k: K, r: '#f0506c', w: '#ffffff' }[c];
+      if (color) p.rect(1 + x, 1 + y, 1, 1, color);
+    })
+  );
+});
+
+/* --- grill: a dish comes out of the oven, the camera names what is in it. - */
+
+const plate = (rows: readonly string[]) =>
+  figure(rows, {
+    c: '#dc9a4c',
+    C: '#a86428',
+    y: '#ffd35c',
+    Y: '#f0b030',
+    r: '#d8402c',
+    R: '#a02c20',
+    g: '#4fa83e',
+    G: '#2f7a2c',
+    w: '#fff8ec',
+    W: '#d0c4b4',
+    b: '#6b3a28',
+    k: '#2a1a18',
+    s: '#ff9a6a',
+    n: '#f4e0a0',
+    d: '#7ab4d8',
+    D: '#4a80a8',
+  });
+const meals = [
+  {
+    art: plate([
+      '.........cccccccccccccccc.........',
+      '.....ccccyyyyyyyyyyyyyyyycccc.....',
+      '...ccyyyrrryyyyggyyyyyrrryyyycc...',
+      '..cyyyyrrRrryyggyyyrryrRrryyyyyc..',
+      '..cyggyyrrryyyyyyyrrRryyyyyggyyc..',
+      '..cyyggyyyyyrrryyyyrryyyyyyyggyc..',
+      '..CcyyyyyyyrrRrryyyyyyyrrryyyycC..',
+      '...CccyyyyyyrrryyyggyyrrRryyccC...',
+      '.....CCccccyyyyyyyyyyyccccccCC....',
+      '........CCCCcccccccccCCCCC........',
+      'WwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwW',
+      '...WWWWWWWWWWWWWWWWWWWWWWWWWWWW...',
+    ]),
+    found: [
+      ['tomato', 0.98, -13, -16],
+      ['cheese', 0.97, 0, -20],
+      ['basil', 0.91, 12, -14],
+    ],
+  },
+  {
+    art: plate([
+      '...........cccccccccccc...........',
+      '........ccccwcccccwcccccc.........',
+      '.......cccwcccwcccccwccccc........',
+      '......cccccccccccccccccccccc......',
+      '......CCCCCCCCCCCCCCCCCCCCCC......',
+      '.....gggGgggggGgggggGgggggGgg.....',
+      '......rrrrrrrrRrrrrrrrrRrrr.......',
+      '......yyyyyyyyyyyyyyyyyyyyyy......',
+      '......bbbbbybbbbbbybbbbbbybb......',
+      '......bbbbbbbbbbbbbbbbbbbbbb......',
+      '......cccccccccccccccccccccc......',
+      '.......CCCCCCCCCCCCCCCCCCCC.......',
+      'WwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwW',
+      '...WWWWWWWWWWWWWWWWWWWWWWWWWWWW...',
+    ]),
+    found: [
+      ['bread', 0.99, 0, -28],
+      ['lettuce', 0.95, -9, -20],
+      ['beef', 0.93, 7, -11],
+    ],
+  },
+  {
+    art: plate([
+      '..............wwww................',
+      '....GG......wwwwwwww....kkkk......',
+      '...GggG...wwwyyyywww...kkkkkk.....',
+      '..nnggnnnnnwyyYYyywnnnnnkkkkkk....',
+      '.dnnnnbbbnnwwyyywwnnbbbnnkkkkknd..',
+      '.ddnnbsssbnnnwwnnnnbsssbnnnnnndd..',
+      '.dDddnnbbnnnnnnnnnnnbbnnnnnnddDd..',
+      '..dDDdddddddddddddddddddddddDDd...',
+      '...dDwwDDwwDDwwDDwwDDwwDDwwDDd....',
+      '....dDDDDDDDDDDDDDDDDDDDDDDDd.....',
+      '......dDDDDDDDDDDDDDDDDDDDd.......',
+      '.........dddddddddddddd...........',
+    ]),
+    found: [
+      ['egg', 0.98, -1, -21],
+      ['nori', 0.94, 10, -21],
+      ['pork', 0.9, -9, -15],
+    ],
+  },
+] as const;
+
+export function grill(p: Pen, s: MachineState) {
+  const loop = moved(s, 0.13, 3, 1);
+  const n = Math.floor(loop) % 3;
+  const u = loop % 1;
+  const meal = meals[n];
+  const x = -92 + span(u, 0, 0.24) * 92 + span(u, 0.82, 1) * 96;
+  const belt = x;
+  // The oven on the left, brick with a mouth of fire.
+  p.box(-118, -66, 50, 66, '#a84a3c', K, '#d87a5c', '#6e2c26');
+  for (let y = 0; y < 7; y++)
+    for (let i = 0; i < 4; i++)
+      p.rect(-116 + i * 13 + (y % 2) * 5, -63 + y * 9, 8, 1, '#7c3228');
+  p.box(-104, -84, 18, 20, '#7c3228', K, '#a84a3c');
+  p.ellipse(-92, -34, 21, 20, K);
+  p.rect(-113, -34, 45, 14, K);
+  p.ellipse(-92, -33, 18, 17, '#5a1c18');
+  p.rect(-110, -33, 42, 12, '#5a1c18');
+  const f = Math.floor(s.t * 9);
+  flames[f % 4](p, -101, -21, 0, 1.2);
+  flames[(f + 2) % 4](p, -85, -21, 0, -1.2, 1.2);
+  // The belt, and the dish on it.
+  p.box(-70, -22, 142, 9, '#3a3248', K, '#8d93a6');
+  inside(p, -69, -20, 140, 6, () => {
+    for (let i = -1; i < 14; i++)
+      p.rect(
+        -69 + ((((i * 12 + belt) % 156) + 156) % 156) - 8,
+        -18,
+        5,
+        2,
+        '#8d93a6'
+      );
+  });
+  for (const lx of [-58, -4, 52]) p.box(lx, -13, 8, 13, '#4a4452', K);
+  inside(p, -108, -90, 180, 90, () => p.sprite(meal.art(), x, -22));
+  // The camera leans in, flashes, and finds one thing after another.
+  const lean = span(u, 0.2, 0.3) - span(u, 0.74, 0.84);
+  p.box(-34, -130, 68, 8, '#5a5468', K, '#8d93a6');
+  p.rect(-2, -122, 4, 12 + lean * 12, '#8d93a6');
+  p.rect(-2, -122, 1, 12 + lean * 12, '#d7dbe6');
+  const cy = -112 + lean * 12;
+  p.box(-18, cy, 36, 20, '#3a3248', K, '#8d93a6', '#241d33');
+  p.box(6, cy - 5, 9, 5, '#5a5468', K);
+  p.disc(0, cy + 20, 8, K);
+  p.disc(0, cy + 20, 6, '#8d93a6');
+  p.disc(0, cy + 20, 5, '#1c3a50');
+  p.disc(-1, cy + 19, 2, '#7ad3e8');
+  p.rect(-14, cy + 5, 3, 3, blink(s.t, 1) ? '#ff4a3c' : '#6a2a28');
+  const flash = u > 0.33 && u < 0.42 ? 1 - (u - 0.33) / 0.09 : 0;
+  if (flash) {
+    p.g.save();
+    p.g.globalAlpha = flash * 0.75;
+    p.poly(
+      [
+        [-6, cy + 26],
+        [6, cy + 26],
+        [36, -24],
+        [-36, -24],
+      ],
+      '#ffffff'
+    );
+    p.g.restore();
+  }
+  monitor(p, 40, -120, 74, 58, '#122420');
+  p.rect(74, -62, 6, 46, '#5a5468');
+  meal.found.forEach(([name, sure, fx, fy], i) => {
+    const v = span(u, 0.44 + i * 0.09, 0.5 + i * 0.09);
+    if (!v || u > 0.98) return;
+    const c = ['#ff9a6a', '#ffd35c', '#8fe06a'][i];
+    if (u < 0.82) {
+      // A frame that closes in on it.
+      const r = 6 + (1 - v) * 12;
+      const [bx, by] = [x + fx, -22 + fy + 4];
+      for (const [a, b] of [
+        [-1, -1],
+        [1, -1],
+        [-1, 1],
+        [1, 1],
+      ]) {
+        p.rect(bx + a * r - (a > 0 ? 3 : 0), by + b * r, 4, 1, c);
+        p.rect(bx + a * r, by + b * r - (b > 0 ? 3 : 0), 1, 4, c);
+      }
+    }
+    p.text(name, 45, -117 + i * 17, c);
+    p.text(sure.toFixed(2), 109, -117 + i * 17, '#d8f0e0', { align: 'right' });
+    p.rect(46, -106 + i * 17, 60, 2, '#24443c');
+    p.rect(46, -106 + i * 17, 60 * sure * v, 2, c);
+  });
+  if (u < 0.44) p.text('?', 77, -98, '#3a6a5c', { align: 'center' });
+  // The pass at the other end, with a bell.
+  p.box(70, -40, 46, 40, '#8a8f9c', K, '#d0d4dc', '#5a5f6c');
+  p.rect(74, -32, 38, 26, '#6a6f7c');
+  for (let i = 0; i < 4; i++) p.rect(76, -29 + i * 6, 34, 2, '#4a4f5c');
+  p.rect(86, -43, 14, 2, K);
+  p.ellipse(93, -45, 6, 5, u > 0.97 || u < 0.06 ? '#fff4b0' : '#ffc93d');
+  p.rect(92, -51, 2, 2, '#d98a1f');
+  lever(p, -58, s);
+}
+
+/* --- miner: the reels spin until they start with enough zeros. ------------ */
+
+const HEX = '0123456789abcdef';
+const pick = art(30, 30, 25, 25, (p) => {
+  for (let i = 0; i < 20; i++) {
+    p.rect(7 + i, 7 + i, 4, 3, K);
+  }
+  for (let i = 0; i < 20; i++)
+    p.rect(8 + i, 8 + i, 2, 1, i % 3 ? '#a9713f' : '#dba566');
+  const head: [number, number][] = [
+    [0, 13],
+    [1, 10],
+    [2, 7],
+    [4, 5],
+    [6, 3],
+    [9, 1],
+    [12, 0],
+  ];
+  for (const [x, y] of head) p.rect(x, y, 5, 5, K);
+  for (const [x, y] of head) p.rect(x + 1, y + 1, 3, 3, '#a8adb8');
+  for (const [x, y] of head) p.rect(x + 1, y + 1, 1, 1, '#f0f4ff');
+});
+const coin = figure(
+  [
+    '..yyyy..',
+    '.yYYYYo.',
+    'yYbbbYYo',
+    'yYbYYbYo',
+    'yYbbbYYo',
+    'yYbYYbYo',
+    'yYbbbYYo',
+    '.oYYYYo.',
+    '..oooo..',
+  ],
+  { y: '#fff0a0', Y: '#ffc93d', o: '#c8801c', b: '#94601a' }
+);
+
+export function miner(p: Pen, s: MachineState) {
+  const loop = moved(s, 0.11, 1, 2);
+  const u = loop % 1;
+  const n = Math.floor(loop);
+  const found = u > 0.62;
+  const step = span(u, 0.7, 0.86);
+  // The chain: every find pushes it along by one.
+  inside(p, -118, -34, 236, 34, () => {
+    for (let i = -1; i < 6; i++) {
+      const x = 96 - i * 46 - step * 46;
+      p.box(x - 27, -20, 13, 5, '#8d93a6', K, '#d7dbe6');
+      p.box(x - 24, -17, 13, 5, '#6a6f82', K, '#a8adb8');
+      const fresh = i === -1;
+      p.box(
+        x - 14,
+        -32,
+        28,
+        28,
+        fresh ? '#ffc93d' : '#e08a20',
+        K,
+        '#fff0a0',
+        '#94501a'
+      );
+      p.rect(x - 11, -29, 22, 22, fresh ? '#ffe08a' : '#f0a040');
+      p.text(String((n - i + 940) % 1000), x, -24, '#5a3010', {
+        align: 'center',
+      });
+    }
+  });
+  p.box(-118, -5, 236, 5, '#43301f', K, '#7a4c2e');
+  // The machine over it.
+  p.box(-66, -112, 132, 76, '#7a4c2e', K, '#dba566', '#43301f');
+  for (const [x, y] of [
+    [-62, -108],
+    [59, -108],
+    [-62, -42],
+    [59, -42],
+  ])
+    p.rect(x, y, 3, 3, '#dba566');
+  p.box(-54, -106, 108, 15, '#2a1c14', K, '#5a3622');
+  p.text(
+    found ? 'block found!' : `nonce ${Math.floor(s.t * 9127) % 1000000}`,
+    0,
+    -104,
+    found && blink(s.t, 3) ? '#fff4b0' : '#ffb04a',
+    { align: 'center' }
+  );
+  for (let i = 0; i < 6; i++) {
+    const x = -55 + i * 19;
+    p.box(x, -86, 17, 32, CREAM, K, '#ffffff', '#c8b89a');
+    // Spins, slows and clicks into its place, one after another.
+    const stop = 0.28 + i * 0.065;
+    const target = i < 4 ? 0 : 3 + ((n * 7 + i * 5) % 12);
+    const left = Math.max(0, stop - u);
+    const roll =
+      u > 0.93 ? target + (u - 0.93) ** 2 * 1600 : target + left * 62;
+    const at = ((roll % 16) + 16) % 16;
+    inside(p, x + 1, -85, 15, 30, () => {
+      for (const d of [0, 1]) {
+        const c = Math.floor(at) + d;
+        const zero = i < 4 && u > stop && u < 0.93;
+        p.head(
+          HEX[c % 16],
+          x + 9,
+          -75 + (d - (at % 1)) * 26,
+          zero ? '#e07a18' : K,
+          { align: 'center' }
+        );
+      }
+      p.rect(x + 1, -85, 15, 4, 'rgba(90,60,30,0.35)');
+      p.rect(x + 1, -59, 15, 4, 'rgba(90,60,30,0.35)');
+    });
+  }
+  p.box(-55, -50, 110, 9, K, K);
+  for (let i = 0; i < 18; i++)
+    p.rect(
+      -52 + i * 6,
+      -48,
+      4,
+      5,
+      i / 18 < u / 0.62 ? (found ? '#ffc93d' : '#5ec26a') : '#2e3a34'
+    );
+  // Picks at both sides swing while it searches.
+  for (const side of [-1, 1]) {
+    const beat = (s.t * 1.7 + (side > 0 ? 0.5 : 0)) % 1;
+    const swing = found
+      ? 0.2
+      : beat < 0.6
+        ? ease(beat / 0.6) * 0.9
+        : 0.9 - ease((beat - 0.6) / 0.14) * 0.9;
+    p.g.save();
+    p.g.translate(side * 98, -62);
+    p.g.scale(-side, 1);
+    p.box(-7, -2, 14, 30, '#5a5468', K, '#8d93a6');
+    pick(p, 0, 0, 0.55 + swing);
+    p.disc(0, 0, 4, K);
+    p.disc(0, 0, 3, '#ffc93d');
+    p.g.restore();
+    if (!found && beat > 0.7 && beat < 0.86)
+      for (let i = 0; i < 4; i++) {
+        const v = (beat - 0.7) / 0.16;
+        p.rect(
+          side * (70 + v * (4 + i * 4)),
+          -82 - Math.sin(v * 3) * (3 + i * 4),
+          2,
+          2,
+          '#fff4b0'
+        );
+      }
+  }
+  // The reward.
+  if (u > 0.64 && u < 0.92) {
+    const v = (u - 0.64) / 0.28;
+    p.sprite(coin(), 0, -112 - Math.sin(v * Math.PI) * 24 + 8);
+  }
+  p.box(-12, -115, 24, 5, '#43301f', K, '#7a4c2e');
+  lever(p, 112, s);
+}
+
+/* --- ira: a scanner turns a wire frame into a lit thing, and back. -------- */
+
+const RING: [number, number, number][] = [];
+const SIDES: [number, number, number, number][] = [];
+{
+  const [A, B] = [14, 7];
+  for (let i = 0; i < A; i++)
+    for (let k = 0; k < B; k++) {
+      const a = (i / A) * TAU;
+      const b = (k / B) * TAU;
+      const r = 1 + Math.cos(b) * 0.42;
+      RING.push([Math.cos(a) * r, Math.sin(b) * 0.42, Math.sin(a) * r]);
+      const at = (x: number, y: number) => (x % A) * B + (y % B);
+      SIDES.push([at(i, k), at(i, k + 1), at(i + 1, k + 1), at(i + 1, k)]);
+    }
+}
+const GLOW = ['#102a44', '#154a6c', '#1f7a98', '#38b0d8', '#80e0f0', '#e0fcff'];
+
+export function ira(p: Pen, s: MachineState) {
+  const a = moved(s, 0.7, TAU, 1);
+  const tip = 0.85 + Math.sin(s.t * 0.4) * 0.35;
+  const [ca, sa, ct, st] = [
+    Math.cos(a),
+    Math.sin(a),
+    Math.cos(tip),
+    Math.sin(tip),
+  ];
+  const cy = -70;
+  const points = RING.map(([x, y, z]) => {
+    // Rolls around itself first, then tips over.
+    const u = x * ca - y * sa;
+    const v = x * sa + y * ca;
+    const y1 = v * ct - z * st;
+    const z1 = v * st + z * ct;
+    const d = 118 / (4 + z1);
+    return [u * d, cy + y1 * d, z1, u, y1] as const;
+  });
+  const plane = cy + Math.sin(s.t * 0.9) * 40;
+  // Stage and frame.
+  p.box(-62, -14, 124, 14, '#12385a', K, '#38b0d8', '#0b1a2c');
+  p.box(-50, -20, 100, 7, '#0b1a2c', K, '#2a80a8');
+  p.rect(-46, -18, 92, 2, '#80f0ff');
+  for (const x of [-68, 62]) {
+    p.box(x, -128, 7, 128, '#12385a', K, '#38b0d8', '#0b1a2c');
+    p.box(x - 2, plane - 5, 11, 10, '#e0fcff', K, '#ffffff', '#38b0d8');
+  }
+  p.box(-68, -132, 137, 7, '#12385a', K, '#38b0d8');
+  p.g.save();
+  p.g.globalAlpha = 0.07;
+  p.rect(-61, -125, 123, 105, '#80f0ff');
+  p.g.restore();
+  // Above the light only wires, below it the finished thing.
+  inside(p, -61, -125, 123, plane + 125, () => {
+    SIDES.forEach(([q, , , w], i) => {
+      const e = SIDES[i][1];
+      for (const to of [e, w])
+        p.line(
+          points[q][0],
+          points[q][1],
+          points[to][0],
+          points[to][1],
+          points[q][2] > 0 ? '#1f5a78' : '#5ad0f0'
+        );
+    });
+  });
+  inside(p, -61, plane, 123, -20 - plane, () => {
+    SIDES.map((side) => ({
+      side,
+      z: side.reduce((sum, i) => sum + points[i][2], 0),
+    }))
+      .sort((q, w) => w.z - q.z)
+      .forEach(({ side }) => {
+        const [q, w, e] = side.map((i) => points[i]);
+        const flat =
+          (w[0] - q[0]) * (e[1] - q[1]) - (w[1] - q[1]) * (e[0] - q[0]);
+        if (flat < 0) return;
+        // How much the face looks at the lamp up on the left.
+        const [ux, uy, uz] = [w[3] - q[3], w[4] - q[4], w[2] - q[2]];
+        const [vx, vy, vz] = [e[3] - q[3], e[4] - q[4], e[2] - q[2]];
+        const [nx, ny, nz] = [
+          uy * vz - uz * vy,
+          uz * vx - ux * vz,
+          ux * vy - uy * vx,
+        ];
+        const long = Math.hypot(nx, ny, nz) || 1;
+        const light = Math.abs((nx * 0.5 + ny * 0.7 + nz * 0.5) / long);
+        const facing = (nx * -0.5 + ny * -0.6 + nz * 0.6) / long;
+        const tone = Math.max(
+          0,
+          Math.min(5, Math.round(light * 2.4 + facing * 2 + 1.4))
+        );
+        p.poly(
+          side.map((i) => [points[i][0], points[i][1]] as const),
+          GLOW[tone]
+        );
+      });
+  });
+  p.g.save();
+  p.g.globalAlpha = 0.35;
+  p.rect(-61, plane - 2, 123, 4, '#80f0ff');
+  p.g.restore();
+  p.rect(-61, plane, 123, 1, '#ffffff');
+  // What it costs.
+  p.box(74, -84, 42, 52, '#0b1a2c', K, '#38b0d8');
+  p.text(
+    `${238 + Math.floor(hash(Math.floor(s.t * 2), 1) * 6)}`,
+    79,
+    -82,
+    '#e0fcff'
+  );
+  p.text('fps', 98, -82, '#5ad0f0');
+  const off = s.t * 12;
+  inside(p, 77, -68, 36, 32, () => {
+    for (let i = 0; i < 14; i++) {
+      const k = Math.floor(off / 3) + i;
+      const h = 9 + hash(k, 3) * 11 + (s.run < 3 ? 9 : 0);
+      p.rect(
+        77 + i * 3 - (off % 3),
+        -37 - h,
+        2,
+        h,
+        h > 24 ? '#f0785a' : '#5ec26a'
+      );
+    }
+  });
+  p.box(91, -32, 8, 32, '#12385a', K);
+  lever(p, -84, s);
+}
+
+/* --- splat: a cannon paints with blobs; the bad ones come off again. ------- */
+
+const PAINT = Array.from({ length: 150 }, (_, i) => {
+  const x = hash(i, 1, 7) * 104;
+  const y = hash(i, 2, 7) * 82;
+  let c = y < 40 ? '#f0b07a' : '#3c6a8a';
+  if (Math.hypot(x - 72, y - 32) < 14) c = '#fff0b0';
+  else if (y > 44 - 24 * Math.max(0, 1 - Math.abs(x - 30) / 34) && y < 52)
+    c = '#6a4a7a';
+  else if (y < 18) c = '#c86a8a';
+  else if (y > 58 && Math.abs(x - 72) < 12) c = '#ffd890';
+  return { x, y, c, r: 24 / (1 + i / 9) + 2.5 };
+});
+const cannon = art(50, 26, 14, 13, (p) => {
+  p.poly(
+    [
+      [6, 4],
+      [44, 7],
+      [44, 19],
+      [6, 22],
+    ],
+    K
+  );
+  p.poly(
+    [
+      [7, 5],
+      [43, 8],
+      [43, 18],
+      [7, 21],
+    ],
+    '#5a9ac8'
+  );
+  p.rect(8, 7, 34, 2, '#a8dcf8');
+  p.rect(8, 17, 34, 2, '#34648c');
+  p.disc(10, 13, 10, K);
+  p.disc(10, 13, 9, '#4a86b4');
+  p.disc(8, 10, 4, '#a8dcf8');
+  p.box(41, 4, 8, 18, '#34648c', K, '#7ab4d8');
+});
+
+export function splat(p: Pen, s: MachineState) {
+  const loop = moved(s, 0.055, 1, 1) % 1;
+  const shots = 46;
+  const at = Math.min(shots, (loop / 0.8) * shots);
+  const n = Math.floor(at);
+  const u = at - n;
+  // Few big ones first, then handfuls of small ones.
+  const upto = (k: number) => Math.round((k / shots) ** 1.6 * PAINT.length);
+  const roll = span(loop, 0.9, 1);
+  // Easel.
+  p.line(-64, -118, -78, 0, K, 6);
+  p.line(-64, -118, -78, 0, '#8a5a34', 4);
+  p.line(24, -118, 38, 0, K, 6);
+  p.line(24, -118, 38, 0, '#8a5a34', 4);
+  p.box(-76, -118, 110, 88, '#f8f0dc', K, '#ffffff', '#c8b89a');
+  inside(p, -74, -116, 106, 84, () => {
+    const lift = -roll * 90;
+    p.rect(-74, -116 + lift, 106, 84, '#8fb8d0');
+    for (let i = 0; i < upto(n); i++) {
+      const { x, y, c, r } = PAINT[i];
+      p.ellipse(-74 + x, -115 + y + lift, r * 1.4, r, c);
+    }
+    // Every fifth makes it worse: turns red, and is peeled off.
+    if (n % 5 === 4 && n < shots) {
+      const bad = Math.min(1, u * 1.4);
+      const x = -74 + hash(n, 8) * 90 + 8;
+      const y = -112 + hash(n, 9) * 66 + bad * bad * 60;
+      p.ellipse(x, y, 11, 8, '#e23d3d');
+      p.ellipse(x, y, 8, 5, '#ff7a6a');
+      p.line(x - 4, y - 3, x + 4, y + 3, CREAM, 2);
+      p.line(x + 4, y - 3, x - 4, y + 3, CREAM, 2);
+    }
+  });
+  p.box(-86, -31, 130, 7, '#8a5a34', K, '#c08a50', '#5c3823');
+  p.ellipse(-21, -118, 5, 4, K);
+  // The cannon follows its next target.
+  const next = PAINT[Math.min(PAINT.length - 1, upto(n + 1))];
+  const last = PAINT[Math.min(PAINT.length - 1, upto(n))];
+  const e = ease(u * 2);
+  const tx = -74 + last.x + (next.x - last.x) * e;
+  const ty = -115 + last.y + (next.y - last.y) * e;
+  const [mx, my] = [84, -42];
+  const turn = Math.atan2(ty - 16 - my, tx - mx);
+  const kick = n < shots && u > 0.5 ? Math.max(0, 1 - (u - 0.5) * 6) * 5 : 0;
+  p.box(68, -14, 34, 14, '#5c3823', K, '#a9713f');
+  p.poly(
+    [
+      [72, -14],
+      [98, -14],
+      [90, -44],
+      [80, -44],
+    ],
+    '#7a5634'
+  );
+  for (const x of [74, 96]) {
+    p.disc(x, -6, 7, K);
+    p.disc(x, -6, 5, '#c08a50');
+    p.disc(x, -6, 2, K);
+  }
+  p.g.save();
+  p.g.translate(mx, my);
+  p.g.rotate(turn);
+  p.g.scale(1, -1);
+  cannon(p, -kick, 0);
+  p.g.restore();
+  if (n < shots && u > 0.5) {
+    const v = (u - 0.5) * 2;
+    const [sx, sy] = [mx + Math.cos(turn) * 36, my + Math.sin(turn) * 36];
+    const x = sx + (tx - sx) * v;
+    const y = sy + (ty - sy) * v - Math.sin(v * Math.PI) * 14;
+    p.ellipse(x, y, 6, 5, K);
+    p.ellipse(x, y, 5, 4, next.c);
+    p.rect(x - 2, y - 2, 2, 1, '#ffffff');
+  }
+  // How far off it still is.
+  p.box(56, -120, 56, 26, '#241d33', K, '#5a5468');
+  p.text('error', 61, -119, '#d0c4d8');
+  p.text(
+    `${(9.4 * (1 - at / shots) ** 1.5 + 0.4).toFixed(1)}%`,
+    108,
+    -108,
+    n % 5 === 4 && n < shots ? '#ff6a5c' : '#8fe06a',
+    { align: 'right' }
+  );
+  p.rect(82, -94, 4, 24, '#5a5468');
+  lever(p, 114, s);
+}
+
+/* --- uoplan: an arm moves the courses that clash. ------------------------- */
+
+const COURSES: [string, string, number, number, number][] = [
+  ['CSI', '#e0855a', 0, 0, 26],
+  ['MAT', '#e3b84d', 0, 44, 30],
+  ['ITI', '#6fb4d8', 1, 14, 34],
+  ['PHY', '#c98ad0', 2, 0, 24],
+  ['SEG', '#8fce7a', 3, 40, 32],
+  ['ENG', '#e8848f', 4, 8, 26],
+  // The two that have to go somewhere else.
+  ['CEG', '#7ad0b0', 1, 34, 24],
+  ['HIS', '#f0a860', 3, 24, 26],
+];
+/** Which course goes to which day and hour. */
+const MOVES = [
+  [6, 2, 50],
+  [7, 4, 44],
+] as const;
+
+export function uoplan(p: Pen, s: MachineState) {
+  const u = moved(s, 0.12, 1, 1) % 1;
+  p.box(-86, -120, 172, 106, '#3f5a48', '#5c3823', '#5a7a62', '#2c4234');
+  p.box(-90, -124, 180, 6, '#8a5a34', K, '#dba566');
+  p.box(-90, -16, 180, 6, '#8a5a34', K, '#dba566');
+  for (const x of [-74, 66]) p.box(x, -10, 8, 10, '#5c3823', K);
+  ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].forEach((d, i) =>
+    p.text(d, -64 + i * 32, -118, '#c8e0c8', { align: 'center' })
+  );
+  for (let i = 1; i < 5; i++) p.rect(-80 + i * 32, -105, 1, 86, '#5a7a62');
+  for (let i = 0; i < 5; i++) p.rect(-82, -104 + i * 17, 164, 1, '#4b6855');
+  // A new term wipes everything off the top and brings the next in below.
+  const wipe = span(u, 0.86, 1);
+  const spot = (i: number) => {
+    const [, , day, hour] = COURSES[i];
+    const move = MOVES.findIndex(([k]) => k === i);
+    let [x, y] = [-79 + day * 32, -104 + hour];
+    let held = 0;
+    if (move >= 0) {
+      const from = 0.12 + move * 0.33;
+      const go = span(u, from, from + 0.2);
+      const [, to, at] = MOVES[move];
+      x += (to - day) * 32 * go;
+      y += (at - hour) * go;
+      held =
+        u > from - 0.02 && u < from + 0.21 ? Math.sin(go * Math.PI) * 5 + 1 : 0;
+    }
+    return { x, y, held, moved: move >= 0 && u > 0.32 + move * 0.33 };
+  };
+  const draw = (i: number, off: number, fresh = false) => {
+    const [name, c, day, hour, h] = COURSES[i];
+    const {
+      x,
+      y,
+      held,
+      moved: done,
+    } = fresh
+      ? { x: -79 + day * 32, y: -104 + hour, held: 0, moved: false }
+      : spot(i);
+    const clash = i > 5 && !done && !held && blink(s.t, 2);
+    if (held) p.rect(x + 3, y + 4, 28, h, 'rgba(20,30,24,0.4)');
+    p.box(
+      x - held / 2,
+      y - held + off,
+      28,
+      h,
+      c,
+      clash ? '#ff3b30' : K,
+      '#fff4dc',
+      'rgba(0,0,0,0.25)'
+    );
+    p.text(name, x + 14 - held / 2, y + off - held + h / 2 - 6, K, {
+      align: 'center',
+    });
+  };
+  inside(p, -84, -105, 168, 88, () => {
+    for (let i = 0; i < COURSES.length; i++) {
+      draw(i, -wipe * 92);
+      if (wipe) draw(i, (1 - wipe) * 92, true);
+    }
+    if (u > 0.68 && u < 0.88) {
+      const v = land((u - 0.68) / 0.08) * (1 - span(u, 0.84, 0.88));
+      p.g.save();
+      p.g.translate(0, -62);
+      p.g.rotate(-0.12);
+      p.g.scale(v, v);
+      p.box(-36, -11, 72, 22, '#8fce7a', K, '#d8ffc8', '#4a8a3c');
+      p.head('it fits', 0, -4, K, { align: 'center' });
+      p.g.restore();
+    }
+  });
+  // The arm: a carriage on the top rail with a claw on two bars.
+  let [ax, ay] = [70, -100];
+  MOVES.forEach(([i], k) => {
+    const from = 0.12 + k * 0.33;
+    const near =
+      span(u, from - 0.1, from - 0.01) - span(u, from + 0.22, from + 0.32);
+    const { x, y } = spot(i);
+    ax += (x + 14 - ax) * near;
+    ay += (y + 6 - ay) * near;
+  });
+  p.rect(ax - 5, -122, 2, ay + 122, '#a8adb8');
+  p.rect(ax + 3, -122, 2, ay + 122, '#a8adb8');
+  p.box(ax - 10, -130, 20, 11, '#d8584a', K, '#ff9a80', '#8a2c28');
+  p.disc(ax - 5, -119, 2, K);
+  p.disc(ax + 5, -119, 2, K);
+  const grab = MOVES.some(([i]) => spot(i).held) ? 0 : 3;
+  p.box(ax - 8, ay - 6, 16, 6, '#5a5468', K, '#a8adb8');
+  p.rect(ax - 9 - grab, ay - 1, 3, 7, '#d7dbe6');
+  p.rect(ax + 6 + grab, ay - 1, 3, 7, '#d7dbe6');
+  lever(p, 100, s);
+}
+
+/* --- Solace: one hub, and everybody gets just the mail they asked for. ----- */
+
+const TOPICS = ['#ff8a6a', '#ffd35c', '#8fe0ff'];
+const envelopes = TOPICS.map((c) =>
+  art(16, 12, 8, 6, (p) => {
+    p.box(0, 0, 16, 12, CREAM, K, '#ffffff', '#d0c4b0');
+    for (let i = 0; i < 6; i++) {
+      p.rect(2 + i, 2 + i * 0.8, 1, 1, '#a89a90');
+      p.rect(13 - i, 2 + i * 0.8, 1, 1, '#a89a90');
+    }
+    p.rect(6, 5, 4, 4, c);
+  })
+);
+const rotor = art(66, 66, 33, 33, (p) => {
+  p.disc(33, 33, 32, K);
+  p.disc(33, 33, 31, '#2f7078');
+  p.disc(33, 33, 28, '#143c48');
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * TAU;
+    p.line(33, 33, 33 + Math.cos(a) * 28, 33 + Math.sin(a) * 28, '#4a9a98', 3);
+  }
+  p.disc(33, 33, 11, K);
+  p.disc(33, 33, 10, '#8fffe0');
+  p.disc(31, 31, 5, '#e0fff6');
+});
+
+export function solace(p: Pen, s: MachineState) {
+  const rows = [-100, -64, -28];
+  const tube = (x: number, y: number, w: number) => {
+    p.rect(x, y - 9, w, 18, K);
+    p.rect(x, y - 8, w, 16, '#2f7078');
+    p.rect(x, y - 6, w, 12, '#123a46');
+  };
+  tube(-90, -64, 90);
+  for (const y of rows) {
+    tube(0, y, 90);
+    p.rect(-9, Math.min(y, -64), 18, Math.abs(y + 64) + 1, K);
+    p.rect(-7, Math.min(y, -64), 14, Math.abs(y + 64) + 1, '#123a46');
+  }
+  const loop = moved(s, 0.5, 6, 2);
+  const flags = [0, 0, 0];
+  // One is posted every beat; each takes four beats to get there.
+  for (let i = 0; i < 5; i++) {
+    const n = Math.floor(loop) - i;
+    const v = ((loop % 1) + i) / 4;
+    const topic = (((n * 2) % 3) + 3) % 3;
+    if (v > 1) {
+      flags[topic] = Math.max(flags[topic], 1 - span(v, 1.05, 1.25));
+      continue;
+    }
+    const y = rows[topic];
+    let [x, z] = [0, -64];
+    if (v < 0.42) x = -100 + 100 * (v / 0.42);
+    else if (v < 0.58) z = -64 + (y + 64) * ease((v - 0.42) / 0.16);
+    else {
+      x = 104 * ((v - 0.58) / 0.42);
+      z = y;
+    }
+    envelopes[topic](p, x, z, Math.sin(v * 22) * 0.08);
+  }
+  // Glass over it.
+  for (const [x, y, w] of [[-90, -64, 56], ...rows.map((y) => [34, y, 52])]) {
+    p.rect(x, y - 6, w, 1, 'rgba(210,255,244,0.6)');
+    p.rect(x, y - 4, w, 1, 'rgba(210,255,244,0.22)');
+    for (const f of [0.22, 0.74])
+      p.box(x + w * f, y - 10, 5, 20, '#4a9090', K, '#9ad8c8');
+  }
+  // The hub turns by a sixth for every letter.
+  const turn = (Math.floor(loop) + ease((loop % 1) * 1.6)) * (TAU / 6);
+  p.box(-7, -34, 14, 34, '#1f5560', K, '#4a9090');
+  p.box(-22, -7, 44, 7, '#1f5560', K, '#4a9090');
+  p.disc(0, -64, 36, K);
+  p.disc(0, -64, 35, '#1f8a78');
+  rotor(p, 0, -64, turn);
+  for (let i = 0; i < 3; i++) {
+    const a = -Math.PI / 2 + (i - 1) * 0.5;
+    p.disc(Math.cos(a) * 33.5, -64 + Math.sin(a) * 33.5, 2, TOPICS[i]);
+  }
+  // Post box that everything goes into.
+  p.ellipse(-102, -82, 15, 11, K);
+  p.box(-117, -82, 31, 82, '#c8503c', K, '#ff9a7a', '#7a2a24');
+  p.ellipse(-101.5, -81, 14, 10, '#c8503c');
+  p.rect(-112, -86, 10, 2, '#ff9a7a');
+  p.rect(-111, -72, 19, 4, K);
+  p.box(-111, -52, 19, 14, CREAM, K);
+  p.text('pub', -101, -52, '#7a2a24', { align: 'center' });
+  // Everybody has one topic, and a flag that goes up for it.
+  rows.forEach((y, i) => {
+    p.rect(98, y + 10, 5, 22, '#4a9090');
+    p.box(87, y - 13, 27, 26, '#1c4a58', K, TOPICS[i], '#0f3038');
+    p.rect(87, y - 7, 3, 14, '#0b1c24');
+    p.rect(94, y - 2, 15, 3, '#0b1c24');
+    p.rect(94, y - 8, 15, 3, TOPICS[i]);
+    p.g.save();
+    p.g.translate(112, y + 6);
+    p.g.rotate((1 - ease(flags[i])) * (Math.PI / 2));
+    p.rect(0, -18, 2, 18, '#d7dbe6');
+    p.rect(2, -18, 7, 6, TOPICS[i]);
+    p.g.restore();
+  });
+  p.rect(98, -16, 5, 16, '#4a9090');
+  lever(p, -48, s);
+}
+export { flames, land };
