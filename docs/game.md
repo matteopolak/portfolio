@@ -22,7 +22,9 @@ The home page is a platformer: a cave with a region for every job and nearly eve
 | `hero.ts`                                                             | The robot, put together from pixel parts, in every pose                                           |
 | `machines.ts`, `machines-projects.ts`, `machines-more.ts`, `parts.ts` | The machine of every region, and the shared pieces they are made of                               |
 | `play.ts`, `plays-a.ts`, `plays-b.ts`, `plays-wins.ts`, `songs.ts`    | The minigames' frame, those of the rooms, those of the hackathon wins, and tunes for the jukebox  |
-| `wreck.ts`                                                            | A machine that whirls apart into its game, and how every lost game breaks down                    |
+| `wreck.ts`                                                            | How every lost game breaks down, with sheets to paint a scene aside                               |
+| `shifts.ts`                                                           | How every machine turns into its game and back                                                    |
+| `party.ts`                                                            | What goes off when a game is won, one for every game                                              |
 | `escape.ts`                                                           | The way out: the hangar, the big drill and the ride into space (`ship.ts`, `space.ts`)            |
 | `props.ts`, `buttons.ts`                                              | What minigames stand on; mouse and controller in hints                                            |
 | `halls.ts`, `lettering.ts`                                            | Shrines and exhibits; every name in letters of its own                                            |
@@ -65,7 +67,9 @@ Behind the merge conflict a door leads to the bay, a room beside the hall of the
 
 ### Minigames
 
-Using a machine, or its display in a hall, starts its game right there (the last room has the merge conflict instead). `Play` in `play.ts` goes through the phases: the machine whirls apart and comes back as the game (`drawSwirl` in `wreck.ts`), the banner waits for a key, one go (`Match`), its end, and back. A lost game breaks down in a way of its own (`ends` in `wreck.ts`; a new game gets a line there, or it just blows up), and the words for it fall into the scene (`drawFate`). A game has 240 by 140 pixels to stand in, with the floor at y = 140, and gets directions, one button (Space, Enter, X, a click or a tap) and the pointer. Rules with `chamber` need more room: a hidden door opens next to the machine, and the game paints the whole picture behind it (`View` says how far that goes).
+Using a machine, or its display in a hall, starts its game right there (the last room has the merge conflict instead). `Play` in `play.ts` goes through the phases: the machine turns into the game in a way of its own and back again in another (`ways` in `shifts.ts`; games with a chamber have `covers` instead, which hide the picture for a moment), the banner waits for a key, one go (`Match`), its end, and back. A lost game breaks down in a way of its own (`ends` in `wreck.ts`; a new game gets a line there, or it just blows up), and the words for it fall into the scene (`drawFate`). A game has 240 by 140 pixels to stand in, with the floor at y = 140, and gets directions, one button (Space, Enter, X, a click or a tap) and the pointer. Rules with `chamber` need more room: a hidden door opens next to the machine, and the game paints the whole picture behind it (`View` says how far that goes).
+
+A won game throws a party with a thing of its own (`parties` in `party.ts`); `won` in the `Stage` counts the ticks since, for what the scene itself does then. Ends, parties and ways are all found by the game's `title`, so change it everywhere.
 
 The hero is part of it: `hero` in a `Round` says where he is and what he does; without it he stands at `stand` and works a desk whose stick and button follow the keys (`drawDesk`). Hearts and commits in the corner show the game's lives and score.
 
