@@ -241,7 +241,7 @@ export class Surface {
         drawMouse(p, k - 40, -47);
         p.text('dig', k - 26, -46, '#4a2a1c');
         drawPad(p, k + 22, -71);
-        p.text('use', key(k + 2, -46, 'C'), -46, '#4a2a1c');
+        p.text('use', key(k + 2, -46, 'E'), -46, '#4a2a1c');
         p.text('map', key(k - 40, -33, 'M'), -33, '#4a2a1c');
         p.text('log', key(k + 2, -33, 'L'), -33, '#4a2a1c');
       }

@@ -15,7 +15,7 @@ const buttons: Record<number, Action> = {
   0: 'jump',
   1: 'use',
   2: 'dig',
-  3: 'use',
+  3: 'read',
   4: 'run',
   5: 'run',
   6: 'run',

@@ -384,9 +384,13 @@ export const pipes: Rules = {
       flow();
     };
     let wait = 0;
+    /** Where the corners are, on their way to the tile. */
+    let mark = [...at];
+    const glide = (from: number, to: number) => from + (to - from) * 0.4;
     return {
       step({ hit, click, mouse }) {
         for (const cell of cells) cell.spin *= 0.72;
+        mark = [glide(mark[0], at[0]), glide(mark[1], at[1])];
         if (s.t > LIMIT) return s.end(false);
         const way = (hit.has('right') ? 1 : 0) - (hit.has('left') ? 1 : 0);
         const up = (hit.has('down') ? 1 : 0) - (hit.has('up') ? 1 : 0);
@@ -438,28 +442,20 @@ export const pipes: Rules = {
           }
           p.g.restore();
         });
-        const [cx, cy] = [ox + at[0] * size, oy + at[1] * size];
-        for (const [a, b] of [
-          [0, 0],
-          [1, 0],
-          [0, 1],
-          [1, 1],
-        ]) {
-          p.rect(
-            cx + a * (size - 7) - 1,
-            cy + b * (size - 2) - 1,
-            8,
-            2,
-            '#ffc93d'
-          );
-          p.rect(
-            cx + a * (size - 2) - 1,
-            cy + b * (size - 7) - 1,
-            2,
-            8,
-            '#ffc93d'
-          );
-        }
+        // Around the tile, which is a pixel smaller than its place.
+        const [cx, cy] = [ox + mark[0] * size, oy + mark[1] * size];
+        for (const [grow, long, color] of [
+          [2, 9, K],
+          [1, 7, '#ffc93d'],
+        ] as const)
+          for (const a of [0, 1])
+            for (const b of [0, 1]) {
+              const x = a ? cx + size - 1 + grow : cx - grow;
+              const y = b ? cy + size - 1 + grow : cy - grow;
+              const thick = grow === 2 ? 4 : 2;
+              p.rect(a ? x - long : x, b ? y - thick : y, long, thick, color);
+              p.rect(a ? x - thick : x, b ? y - long : y, thick, long, color);
+            }
         p.box(4, oy + from * size + 4, 16, 18, '#c8503c', K, '#ff9a7a');
         p.rect(8, oy + from * size + 9, 8, 2, K);
         ends.forEach((y, i) => {

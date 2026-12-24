@@ -64,17 +64,95 @@
   /** Still on its way back into the hero's hands. */
   let closing = $state(false);
   let was = false;
+  let moves: Animation[] = [];
   $effect.pre(() => {
-    if (was && !open && from) closing = true;
+    if (was && !open) closing = !still();
     else if (open) closing = false;
+    if (was !== open) {
+      const back = was;
+      void tick().then(() => flip(back));
+    }
     was = open;
   });
-  /** How far away that is from the middle, where the book is. */
-  const way = $derived(
-    from
-      ? `--fx:${Math.round(from.x - innerWidth / 2)}px;--fy:${Math.round(from.y - innerHeight / 2)}px;`
-      : ''
-  );
+  const still = () =>
+    !ready || matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /**
+   * The closed book comes out of the hero's hands, the cover turns over to the
+   * left, and the left page with it. `back` is the same thing backwards.
+   */
+  function flip(back: boolean) {
+    for (const move of moves) move.cancel();
+    moves = [];
+    if (still()) return;
+    const small = matchMedia('(max-width: 700px)').matches;
+    const go = (at: string, frames: Keyframe[], pseudoElement?: string) => {
+      const el = at ? book.querySelector(at) : book;
+      if (!el) return;
+      const move = el.animate(frames, {
+        duration: back ? 560 : 820,
+        direction: back ? 'reverse' : 'normal',
+        fill: 'both',
+        pseudoElement,
+      });
+      moves.push(move);
+      return move;
+    };
+    const turn = (angle: number) =>
+      `perspective(${px * 1200}px) rotateY(${angle}deg)`;
+    // Closed it is only the right half, which is then in the middle.
+    const middle = small ? 0 : -18.5;
+    const away = from
+      ? `translate(${from.x - innerWidth / 2}px, ${from.y - innerHeight / 2}px) scale(0.03)`
+      : `translateY(${innerHeight}px)`;
+    const whole = go('', [
+      { transform: `${away} translateX(${middle}%)`, easing: 'ease-out' },
+      { transform: `translateX(${middle}%)`, offset: 0.42 },
+      {
+        transform: `translateX(${middle}%)`,
+        offset: 0.5,
+        easing: 'ease-in-out',
+      },
+      { transform: 'none' },
+    ]);
+    go('.cover', [
+      { transform: turn(0) },
+      { transform: turn(0), offset: 0.45, easing: 'ease-in' },
+      { transform: turn(-90), offset: 0.7 },
+      { transform: turn(-90) },
+    ]);
+    const flap: Keyframe[] = [
+      { transform: turn(90) },
+      { transform: turn(90), offset: 0.7, easing: 'ease-out' },
+      { transform: turn(0) },
+    ];
+    go('.spread', flap, '::before');
+    if (!small) {
+      go('.chapter.shown:not(.single) .left', flap);
+      // Goes over both halves.
+      go('.chapter.shown.single .right', [
+        { clipPath: 'inset(0 0 0 37%)' },
+        { clipPath: 'inset(0 0 0 37%)', offset: 0.7, easing: 'ease-out' },
+        { clipPath: 'inset(0)' },
+      ]);
+    }
+    const behind = `translateY(${px * 26}px)`;
+    go('.ribbons', [
+      { transform: behind, opacity: 0 },
+      { transform: behind, opacity: 0, offset: 0.78 },
+      { transform: behind, opacity: 1, offset: 0.78, easing: 'ease-out' },
+      { transform: 'none', opacity: 1 },
+    ]);
+    whole?.finished.then(
+      () => {
+        closing = false;
+        for (const move of moves) move.cancel();
+        moves = [];
+      },
+      // Another one took over.
+      () => {}
+    );
+  }
   let page = $state<HTMLElement>();
   const section = $derived(
     sections.find(
@@ -184,8 +262,8 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
 <section
   id="log"
-  class={['log', { game: ready, open, closing, held: !!from }]}
-  style={`${way}--px:${px}px`}
+  class={['log', { game: ready, open, closing }]}
+  style={`--px:${px}px`}
   aria-label="Log book"
   role={ready ? 'dialog' : undefined}
   aria-modal={ready ? 'true' : undefined}
@@ -194,14 +272,7 @@
   onclick={(event) =>
     event.target === event.currentTarget && ready && onclose()}
 >
-  <div
-    class="book"
-    bind:this={book}
-    tabindex="-1"
-    onanimationend={(event) => {
-      if (event.target === book) closing = false;
-    }}
-  >
+  <div class="book" bind:this={book} tabindex="-1">
     <nav class="ribbons" aria-label="Log book sections">
       {#each sections as { id, label }, i (id)}
         <a
@@ -321,6 +392,21 @@
           </div>
         </div>
       {/each}
+      <div class="cover" aria-hidden="true">
+        <svg viewBox="0 0 15 15" shape-rendering="crispEdges">
+          <path
+            fill="#17111f"
+            d="M4 0h7v1h1v1h1v1h1v1h1v3h-1v2h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H6v-1H5v-1H4v-1H3v-1H2v-1H1V9H0V4h1V3h1V2h1V1h1z"
+          />
+          <path
+            fill="#5ec26a"
+            d="M4 1h7v1h1v1h1v1h1v3h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H6v-1H5v-1H4v-1H3V9H2V8H1V4h1V3h1V2h1z"
+          />
+          <path fill="#b8f0b0" d="M4 2h4v1H7v1H3V3h1zM3 5h3v3H5V7H4V6H3z" />
+          <path fill="#2e7d4f" d="M9 5h4v1h-1v1h-1v1h-1v1H9v2H8V7h1z" />
+        </svg>
+        <b>log book</b>
+      </div>
     </div>
   </div>
 </section>
@@ -480,75 +566,109 @@
     display: grid;
     place-items: center;
     visibility: hidden;
-    background: rgb(10 7 14 / 0.55);
+    background: rgb(10 7 14 / 0);
+    transition: background 0.4s;
   }
   .game.open {
     visibility: visible;
+    background: rgb(10 7 14 / 0.55);
   }
   .game .book {
     width: calc(100% - var(--px) * 12);
     max-width: calc(var(--px) * 452);
     padding: 0;
   }
-  .game.open .book {
-    animation: lift 0.24s steps(5);
-  }
   .game.closing {
     visibility: visible;
     pointer-events: none;
-    background: none;
-  }
-  /* Out of the hero's hands: it opens from its spine while it gets bigger. */
-  .game.open.held .book {
-    animation: unfold 0.42s cubic-bezier(0.2, 0.8, 0.3, 1);
-  }
-  .game.closing .book {
-    animation: fold 0.3s cubic-bezier(0.6, 0, 0.8, 0.4) forwards;
-  }
-  @keyframes unfold {
-    from {
-      transform: translate(var(--fx), var(--fy)) scale(0.03);
-      clip-path: inset(0 32%);
-    }
-    45% {
-      clip-path: inset(0 36%);
-    }
-    to {
-      transform: none;
-      clip-path: inset(0);
-    }
-  }
-  @keyframes fold {
-    from {
-      clip-path: inset(0);
-    }
-    40% {
-      clip-path: inset(0 30%);
-    }
-    to {
-      transform: translate(var(--fx), var(--fy)) scale(0.03);
-      clip-path: inset(0 32%);
-    }
-  }
-  @keyframes lift {
-    from {
-      transform: translateY(calc(var(--px) * 40));
-    }
   }
   .game .spread {
     --page: #f3e4c4;
+    --spine: 37%;
+    /* How far the leather sticks out. */
+    --out: calc(var(--px) * -10);
     position: relative;
     height: min(calc(var(--px) * 270), calc(100dvh - var(--px) * 44));
+    background: none;
+  }
+  /* A board for each half, so that the left one can turn over. */
+  .game .spread::before,
+  .game .spread::after {
+    position: absolute;
+    top: 0;
+    bottom: 0;
     background: var(--page);
     /* Page edges, then the leather. */
-    border: calc(var(--px) * 1) solid #17111f;
     box-shadow:
-      0 0 0 calc(var(--px) * 1) #cdb48a,
-      0 0 0 calc(var(--px) * 2) #fff4dc,
-      0 0 0 calc(var(--px) * 3) #cdb48a,
-      0 0 0 calc(var(--px) * 4) #17111f,
-      0 0 0 calc(var(--px) * 8) #6e3a2c,
-      0 0 0 calc(var(--px) * 9) #17111f;
+      0 0 0 calc(var(--px) * 1) #17111f,
+      0 0 0 calc(var(--px) * 2) #cdb48a,
+      0 0 0 calc(var(--px) * 3) #fff4dc,
+      0 0 0 calc(var(--px) * 4) #cdb48a,
+      0 0 0 calc(var(--px) * 5) #17111f,
+      0 0 0 calc(var(--px) * 9) #6e3a2c,
+      0 0 0 calc(var(--px) * 10) #17111f;
+    content: '';
+  }
+  .game .spread::before {
+    left: 0;
+    width: calc(var(--spine) + 2px);
+    transform-origin: right;
+    clip-path: inset(var(--out) 1px var(--out) var(--out));
+  }
+  .game .spread::after {
+    right: 0;
+    left: calc(var(--spine) - 2px);
+    clip-path: inset(var(--out) var(--out) var(--out) 1px);
+  }
+  .game .chapter {
+    position: relative;
+    z-index: 1;
+  }
+  .game .left {
+    transform-origin: right;
+  }
+  /* Only there while it turns: afterwards it stands on its edge. */
+  .cover {
+    display: none;
+  }
+  .game .cover {
+    position: absolute;
+    inset: var(--out) var(--out) var(--out) var(--spine);
+    z-index: 2;
+    display: grid;
+    gap: calc(var(--px) * 12);
+    place-content: center;
+    justify-items: center;
+    pointer-events: none;
+    background: #6e3a2c;
+    border: var(--px) solid #17111f;
+    box-shadow:
+      inset 0 0 0 var(--px) #965440,
+      inset calc(var(--px) * 9) 0 0 #562a20,
+      inset calc(var(--px) * 10) 0 0 #17111f;
+    transform: perspective(1000px) rotateY(-90deg);
+    transform-origin: left;
+  }
+  .cover::after {
+    position: absolute;
+    inset: calc(var(--px) * 8);
+    left: calc(var(--px) * 18);
+    border: var(--px) solid #c8862c;
+    outline: var(--px) solid #ffc93d;
+    outline-offset: calc(var(--px) * -4);
+    content: '';
+  }
+  .cover svg {
+    width: calc(var(--px) * 45);
+    margin-left: calc(var(--px) * 10);
+  }
+  .cover b {
+    margin-left: calc(var(--px) * 10);
+    font:
+      calc(var(--px) * 112 / 3) / 1 'Dig Head',
+      'Dig Text',
+      monospace;
+    color: #ffc93d;
   }
   .game .ribbons {
     position: relative;
@@ -694,7 +814,15 @@
       display: block;
     }
     .game .spread {
+      --spine: 0%;
       height: calc(100dvh - var(--px) * 48);
+    }
+    .game .spread::after {
+      left: 0;
+      clip-path: none;
+    }
+    .game .spread::before {
+      display: none;
     }
     .game .page {
       height: 100%;
@@ -719,11 +847,6 @@
     .game .page {
       padding-right: calc(var(--px) * 10);
       padding-left: calc(var(--px) * 10);
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .game.open .book {
-      animation: none;
     }
   }
 </style>

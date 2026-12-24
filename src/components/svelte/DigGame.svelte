@@ -42,6 +42,7 @@
     KeyC: 'use',
     KeyK: 'use',
     KeyE: 'use',
+    KeyR: 'read',
     ShiftLeft: 'run',
     ShiftRight: 'run',
   };
@@ -332,7 +333,7 @@
         (event) => {
           drag = undefined;
           if (!game || game.point(...place(event), false)) return;
-          if (hold && type === 'pointerup') game.digAt(...place(event), true);
+          if (hold && type === 'pointerup') game.tapAt(...place(event));
           clearTimeout(hold);
           hold = undefined;
           digs = false;

@@ -52,7 +52,7 @@ import {
   stepPlatform,
   type Platform,
 } from './platforms.ts';
-import { drawButton, drawMouse } from './buttons.ts';
+import { drawButton } from './buttons.ts';
 import { ease, inside } from './parts.ts';
 import { lettering, RISE } from './lettering.ts';
 import { regionById, regions } from './regions.ts';
@@ -81,10 +81,11 @@ export type Action =
   | 'jump'
   | 'run'
   | 'dig'
-  | 'use';
+  | 'use'
+  | 'read';
 
 const playKey = (action: Action): Key | undefined =>
-  action === 'run'
+  action === 'run' || action === 'read'
     ? undefined
     : action === 'jump' || action === 'dig' || action === 'use'
       ? 'go'
@@ -271,7 +272,7 @@ const APART = 48;
 /** How long a banner is there, in ticks. */
 const BANNER = 260;
 /** Until the log book is open in his hands. */
-const BOOK = 24;
+const BOOK = 42;
 
 interface Wall {
   sprite: Sprite;
@@ -838,6 +839,25 @@ export class Game {
     this.tour = undefined;
   }
 
+  /** A short tap with a finger: starts what it points at, or digs once. */
+  tapAt(x: number, y: number) {
+    this.digAt(x, y, true);
+    const at = {
+      x: this.cam.x + x * this.w,
+      y: this.cam.y + y * this.h,
+    };
+    const meant = (it?: { x: number; y: number }) =>
+      it && Math.abs(at.x - it.x) < 126 && at.y < it.y + 6 && at.y > it.y - 160;
+    const shown = this.exhibit();
+    const machine = this.machines.find(
+      (m) => Math.abs(this.me.x - m.x) < 112 && Math.abs(this.me.y - m.y) < 60
+    );
+    if (shown && meant(shown) && this.gameOf(shown.id)) this.show(shown);
+    else if (machine && meant(machine)) this.crank(machine);
+    else return;
+    this.poked = false;
+  }
+
   /** The first rock on the way to the pointer, if it is near enough. */
   private aimed() {
     const { cursor, me, cam } = this;
@@ -897,26 +917,36 @@ export class Game {
   }
 
   /** Comes up from behind his back, closed, and then opens. */
+  /** He holds it up to his own face, so from here it is mostly cover. */
   private drawBook(book: NonNullable<Game['book']>, px: number, py: number) {
     const { pen, me } = this;
-    const up = ease(book.t / 10);
-    const open = ease((book.t - 9) / (BOOK - 9));
-    const x = Math.round(px + me.facing * (1 + 8 * up));
-    const y = Math.round(py - 8 - 9 * up);
-    const wide = Math.round(8 * open);
-    // Its back cover, the pages, and the front cover that swings over.
-    pen.box(x - 4 - wide / 2, y, 8 + wide, 10, '#8a2440', inks.k, '#c84a68');
-    if (!wide) {
-      pen.rect(x - 1, y + 3, 3, 2, '#ffd050');
-      pen.rect(x + 2, y + 1, 1, 8, '#fff4dc');
-      return;
+    const { g } = pen;
+    const up = ease(book.t / 12);
+    const open = ease((book.t - 12) / 12);
+    g.save();
+    g.translate(px + me.facing * (2 + 7 * up), py - 7 - 5 * up);
+    // Drawn for looking right: the spine is away from him.
+    g.scale(me.facing, 1);
+    g.rotate(0.1 + 0.28 * open);
+    const lift = Math.round(open * 3);
+    const wide = Math.round(open * 2);
+    // The far cover, the pages in between, and the cover on this side.
+    pen.box(-4 - wide, -5 - lift, 9 + wide, 11, '#562a20', inks.k);
+    for (let i = lift; i > 0; i--)
+      pen.rect(-3 - wide, -4 - i, 7 + wide, 9, i % 2 ? '#fff4dc' : '#d8c8a8');
+    // A page goes over now and then.
+    const turn = (book.t - 26) / 12;
+    if (turn > 0 && turn < 1) {
+      const rise = Math.round(Math.sin(turn * Math.PI) * 3);
+      pen.rect(-3 - wide, -4 - lift - rise, 7 + wide, rise, '#ffffff');
     }
-    pen.rect(x - 2 - wide / 2, y + 1, 4 + wide, 7, '#fff4dc');
-    pen.rect(x, y + 1, 1, 7, '#c8b89a');
-    if (wide > 4)
-      for (const side of [-1, 1])
-        for (let i = 0; i < 2; i++)
-          pen.rect(x + (side < 0 ? -4 : 2), y + 3 + i * 2, 3, 1, '#9a8a7a');
+    pen.box(-4, -5, 9, 11, '#6e3a2c', inks.k, '#965440', '#562a20');
+    pen.rect(-4 - wide, -4, wide + 1, 9, '#fff4dc');
+    // The same gem as on the page's book.
+    pen.rect(-1, -2, 4, 2, '#5ec26a');
+    pen.rect(0, 0, 2, 1, '#2e7d4f');
+    pen.rect(-1, -2, 2, 1, '#b8f0b0');
+    g.restore();
   }
 
   releaseAll() {
@@ -1465,10 +1495,10 @@ export class Game {
     else this.stepHero(t);
     const { acting, book } = this;
     this.doll.step(
-      acting ? acting.pose : book ? 'dig' : this.pose(),
+      acting ? acting.pose : book ? 'stand' : this.pose(),
       acting ? acting.step : me.climbing ? me.y : me.step,
       t,
-      book ? 1.2 : 2.6 - this.swinging
+      book ? 1.2 : me.swing > 2 ? 2.6 - this.swinging : undefined
     );
     this.stepFoes();
     this.stepBits();
@@ -1651,7 +1681,9 @@ export class Game {
     const way = stunned
       ? 0
       : (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0);
-    if (way) me.facing = way;
+    // With the mouse he can walk one way and dig the other way.
+    const aside = me.swing > 0 && me.dash === 0 && this.mark ? me.dir[0] : 0;
+    if (aside || way) me.facing = aside || way;
     const run = held.has('run') || me.run;
     const top = swimming ? 1.1 : run && !me.climbing ? 2.9 : 1.85;
     me.vx +=
@@ -1669,6 +1701,7 @@ export class Game {
     ) {
       me.dashed = true;
       me.dash = 10;
+      if (way) me.facing = way;
       this.sound.swing();
       this.burst(me.x, me.y - 8, 8, ['#8fffe0', '#fff4dc'], 1.4);
     }
@@ -1862,7 +1895,11 @@ export class Game {
         this.spawn = { x: me.x, y: me.y };
     } else me.air++;
     if (down && way)
-      me.step += 0.16 * Math.max(1, Math.abs(me.vx) / 1.85) ** 0.7;
+      // Backwards if he looks the other way.
+      me.step +=
+        0.16 *
+        Math.max(1, Math.abs(me.vx) / 1.85) ** 0.7 *
+        (me.vx * me.facing < 0 ? -1 : 1);
 
     // Things that hurt.
     const inside = this.tile(me.x, me.y - 3);
@@ -1902,7 +1939,12 @@ export class Game {
           Math.abs(way.y) > Math.abs(way.x) * 1.2
             ? [0, Math.sign(way.y)]
             : [Math.sign(way.x) || 1, 0];
-        if (!me.climbing && Math.abs(aimed.to.x - me.x) > 3)
+        if (
+          !me.climbing &&
+          me.dash === 0 &&
+          (me.dir[0] || (!held.has('left') && !held.has('right'))) &&
+          Math.abs(aimed.to.x - me.x) > 3
+        )
           me.facing = Math.sign(way.x);
         this.mark = rock ?? 'air';
         this.sound.swing();
@@ -1949,7 +1991,7 @@ export class Game {
       if (this.has('drill')) this.dig(mark.tx + dx, mark.ty + dy);
       return;
     }
-    if (mark) return this.crank(this.aimed()?.to);
+    if (mark) return;
     if (dy) {
       const x = Math.floor(me.x / T);
       const y = Math.floor((dy > 0 ? me.y + 4 : me.y - TALL - 6) / T);
@@ -1960,15 +2002,10 @@ export class Game {
       if (this.has('drill')) {
         // A way through for all of it, two tiles deep.
         const head = Math.floor((me.y - TALL) / T);
-        let any = false;
         for (const tx of [x, x + dx])
-          for (const ty of new Set([row, head])) any = this.dig(tx, ty) || any;
-        if (!any) this.crank();
-      } else if (
-        !this.dig(x, row) &&
-        !(Math.floor((me.y - TALL) / T) !== row && this.dig(x, row - 1))
-      )
-        this.crank();
+          for (const ty of new Set([row, head])) this.dig(tx, ty);
+      } else if (!this.dig(x, row) && Math.floor((me.y - TALL) / T) !== row)
+        this.dig(x, row - 1);
     }
   }
 
@@ -2115,20 +2152,14 @@ export class Game {
     const moving = Math.abs(x - me.x) > 0.3 && u < 1;
     if (moving) {
       me.facing = Math.sign(x - me.x);
-      me.step += Math.abs(x - me.x);
+      me.step += Math.abs(x - me.x) * 0.09;
     }
     me.x = x;
     me.y = entry.y + (to.y - entry.y) * go;
     const there = u >= 1 || play.inside;
     if (there) me.facing = actor.flip ? -1 : 1;
     this.acting = {
-      pose: moving
-        ? 'run'
-        : me.swing > 2
-          ? 'dig'
-          : there
-            ? (actor.pose ?? 'stand')
-            : 'stand',
+      pose: moving ? 'run' : there ? (actor.pose ?? 'stand') : 'stand',
       step: there ? (actor.step ?? me.step) : me.step,
     };
     if (there && actor.pose === 'climb') me.climbing = true;
@@ -2330,104 +2361,114 @@ export class Game {
     const { match, phase } = play;
     if (phase === 'open' || phase === 'close') return;
     pen.at(x, y, () => match.drawPops(pen));
-    const say = (line: string, color: string) =>
-      pen.text(line, w / 2, y + PH + 10, color, {
-        align: 'center',
-        outline: inks.k,
-      });
-    if (phase === 'ready' && this.ticks % 60 < 44)
-      say(
-        touch
-          ? 'tap to start'
-          : this.pad
-            ? 'A starts, B leaves'
-            : 'any key starts, esc leaves',
-        '#8fffe0'
-      );
-    if (phase !== 'end') return;
-    const won = match.over === 'won';
-    pen.head(
-      won ? 'you did it!' : 'so close!',
-      w / 2,
-      y + 44,
-      won ? '#ffc93d' : '#ff9a8a',
-      {
-        align: 'center',
-        scale: 2,
-        outline: inks.k,
-      }
-    );
-    say(
-      touch
-        ? 'tap to go again'
+    if (phase === 'ready') {
+      const line = touch
+        ? 'tap to start'
         : this.pad
-          ? 'A to go again, B leaves'
-          : 'space to go again, esc leaves',
-      '#8fffe0'
-    );
+          ? 'A starts, B leaves'
+          : 'any key starts, esc leaves';
+      const wide = pen.width(line) + 14;
+      pen.box(w / 2 - wide / 2, y + PH + 8, wide, 15, '#241a30', inks.k);
+      pen.text(
+        line,
+        w / 2,
+        y + PH + 10,
+        this.ticks % 60 < 44 ? '#8fffe0' : '#4fa898',
+        { align: 'center' }
+      );
+    }
+    if (phase !== 'end') return;
+    this.drawResult(match.over === 'won', w / 2, y + 30, play.t);
   }
 
-  /** Hits a machine or a display; with a pointer, only what it points at. */
-  private crank(at?: { x: number; y: number }) {
-    const { me } = this;
-    const shown = this.exhibit();
-    const meant = (x: number, y: number) =>
-      !at || (Math.abs(at.x - x) < 126 && at.y < y + 6 && at.y > y - 160);
-    if (shown && meant(shown.x, shown.y) && this.gameOf(shown.id)) {
-      this.sound.clink();
-      this.soon ??= { id: shown.id, at: { x: shown.x, y: shown.y }, left: 14 };
-      return;
-    }
-    for (const machine of this.machines) {
-      if (
-        Math.abs(me.x - machine.x) > 112 ||
-        Math.abs(me.y - machine.y) > 60 ||
-        !meant(machine.x, machine.y)
-      )
-        continue;
-      this.sound.clink();
-      // Lets go of the lever, then the game comes up.
-      if (plays[machine.region.id] && !this.soon)
-        this.soon = {
-          id: machine.region.id,
-          at: { x: machine.x, y: machine.y },
-          left: machine.cooldown > 0 ? 14 : 48,
-        };
-      if (
-        machine.cooldown > 0 ||
-        (machine.region.id === 'core' && !this.save.merged)
-      )
-        return;
-      machine.since = 0;
-      machine.count++;
-      // As long as it runs faster, see `moved`.
-      machine.cooldown = 360;
-      const first = !this.save.run.includes(machine.region.id);
-      if (first) {
-        this.save.run.push(machine.region.id);
-        this.say(
-          `${this.save.run.length} of ${this.machines.length} machines running`
-        );
+  /** A sign on two chains that drops in front of the game when it is over. */
+  private drawResult(won: boolean, x: number, y: number, t: number) {
+    const { pen, touch } = this;
+    const title = won ? 'you did it!' : 'so close!';
+    const line = touch
+      ? 'tap to go again'
+      : this.pad
+        ? 'A to go again, B leaves'
+        : 'space to go again, esc leaves';
+    const wide = Math.max(pen.width(line) + 28, 160);
+    const left = x - wide / 2;
+    const u = this.calm ? 1 : Math.min(1, t / 26);
+    // Falls, and bounces once on its chains.
+    const fall =
+      u < 0.6 ? (u / 0.6) ** 2 : 1 - Math.sin((u - 0.6) * 7.85) * 0.07;
+    const top = y - (1 - fall) * (y + 70);
+    for (const cx of [left + 16, left + wide - 19])
+      for (let cy = top - 6; cy > -8; cy -= 6) {
+        pen.box(cx, cy, 4, 6, '#8d93a6', inks.k);
+        pen.rect(cx + 1, cy + 2, 2, 2, inks.k);
       }
-      this.sound.find();
-      this.drop(
-        machine.x + 60 * Math.sign(me.x - machine.x || 1) * 0.4,
-        machine.y - 60,
-        first ? 10 : 3,
-        machine.region.output
+    const [rim, light, face, ink] = won
+      ? ['#c8862c', '#ffd35c', '#3a2348', '#ffc93d']
+      : ['#8a4a48', '#d8847a', '#33202c', '#ff9a8a'];
+    pen.box(left, top, wide, 58, rim, inks.k, light, '#5a3420');
+    pen.box(left + 4, top + 4, wide - 8, 50, face, inks.k);
+    for (const bx of [left + 1, left + wide - 4])
+      for (const by of [top + 1, top + 54]) pen.rect(bx, by, 3, 3, light);
+    pen.head(title, x, top + 9, ink, { align: 'center', scale: 2 });
+    pen.text(line, x, top + 37, '#8fffe0', { align: 'center' });
+  }
+
+  /** One stroke with the pick at a machine, which digs nothing. */
+  private knock() {
+    const { me } = this;
+    if (me.swing > 0) return;
+    me.swing = 15;
+    me.dir = [me.facing, 0];
+    this.mark = 'air';
+    this.sound.swing();
+  }
+
+  /** Starts the game of a display in a hall. */
+  private show({ id, x, y }: Exhibit) {
+    if (this.soon) return;
+    this.knock();
+    this.sound.clink();
+    this.soon = { id, at: { x, y }, left: 14 };
+  }
+
+  /** Starts a machine, and then its game. */
+  private crank(machine: Machine) {
+    const { me } = this;
+    const { region } = machine;
+    const shut = region.id === 'core' && !this.save.merged;
+    if (this.soon || shut) return;
+    this.knock();
+    this.sound.clink();
+    // Lets go of the lever, then the game comes up.
+    if (plays[region.id])
+      this.soon = {
+        id: region.id,
+        at: { x: machine.x, y: machine.y },
+        left: machine.cooldown > 0 ? 14 : 48,
+      };
+    if (machine.cooldown > 0) return;
+    machine.since = 0;
+    machine.count++;
+    // As long as it runs faster, see `moved`.
+    machine.cooldown = 360;
+    const first = !this.save.run.includes(region.id);
+    if (first) {
+      this.save.run.push(region.id);
+      this.say(
+        `${this.save.run.length} of ${this.machines.length} machines running`
       );
-      this.burst(
-        machine.x,
-        machine.y - 60,
-        14,
-        [machine.region.glow, '#fff4dc'],
-        2.6
-      );
-      if (machine.region.quakes) for (let i = 0; i < 5; i++) this.quake();
-      if (machine.region.quakes && !this.calm) this.shake = 40;
-      this.events.save(this.save);
-      return;
     }
+    this.sound.find();
+    this.drop(
+      machine.x + 60 * Math.sign(me.x - machine.x || 1) * 0.4,
+      machine.y - 60,
+      first ? 10 : 3,
+      region.output
+    );
+    this.burst(machine.x, machine.y - 60, 14, [region.glow, '#fff4dc'], 2.6);
+    if (region.quakes) for (let i = 0; i < 5; i++) this.quake();
+    if (region.quakes && !this.calm) this.shake = 40;
+    this.events.save(this.save);
   }
 
   private beat(f: Foe, way: number) {
@@ -2461,6 +2502,7 @@ export class Game {
     this.game = false;
     this.near = -1;
     const use = pressed.has('use');
+    const read = pressed.has('read');
     if (Math.abs(me.y - GROUND) < 4) {
       const at = me.x - this.ex;
       const shelf = wares.findIndex(
@@ -2508,7 +2550,8 @@ export class Game {
     if (shown) {
       this.hint = 'Read more';
       this.game = !!this.gameOf(shown.id);
-      if (use) this.read(shown.id);
+      if (read || (use && (this.touch || !this.game))) this.read(shown.id);
+      else if (use) this.show(shown);
       return;
     }
     const machine = this.machines.find(
@@ -2516,12 +2559,17 @@ export class Game {
     );
     if (machine) {
       const { id } = machine.region;
-      if (id === 'core' ? this.save.merged : this.save.run.includes(id)) {
-        this.hint = id === 'core' ? 'Say hi' : 'Read more';
-        if (use) this.read(id === 'core' ? 'contact' : id);
-        this.game = id !== 'core';
-        if (use || this.blocks === 0) return;
-      } else if (id !== 'core') this.hint = 'dig';
+      if (id === 'core') {
+        if (this.save.merged) this.hint = 'Say hi';
+        if (this.hint && use) return this.read('contact');
+      } else {
+        this.game = true;
+        if (this.save.run.includes(id)) this.hint = 'Read more';
+        // On a touch screen a tap plays, and the button reads.
+        if (this.hint && (read || (use && this.touch))) return this.read(id);
+        if (use) return this.crank(machine);
+      }
+      if ((this.hint || this.game) && this.blocks === 0) return;
     }
     if (!use) return;
     if (this.blocks > 0) this.lay();
@@ -2534,7 +2582,8 @@ export class Game {
       this.has('paint') &&
       this.blocks === 0 &&
       !this.me.dead &&
-      (!this.hint || this.hint === 'dig')
+      !this.hint &&
+      !this.game
     );
   }
 
@@ -3175,12 +3224,10 @@ export class Game {
     const { me } = this;
     if (me.hurt >= 62) return 'hurt';
     if (me.climbing) return 'climb';
-    if (me.swing > 2) return 'dig';
     if (me.air > 3) return me.vy < 0.4 ? 'jump' : 'fall';
     return Math.abs(me.vx) > 0.35 ? 'run' : 'stand';
   }
 
-  /** Where the pick is on its way down, from straight up. */
   /** Corners around the rock that the mouse would dig. */
   private drawMark(x: number, y: number) {
     const { me, pen } = this;
@@ -3218,6 +3265,7 @@ export class Game {
       }
   }
 
+  /** Where the pick is on its way down, from straight up. */
   private get swinging() {
     const { me } = this;
     const u = 1 - (me.swing - 2) / 13;
@@ -3345,19 +3393,18 @@ export class Game {
     );
     const py =
       me.y - y + (shrine ? -18 : this.place?.hall && this.exhibit() ? 46 : 0);
-    const talk =
-      this.note?.text ?? (this.hint && this.hint !== 'dig' ? this.hint : '');
-    if (!me.dead && !this.play && (talk || this.hint)) {
+    const talk = this.note?.text ?? this.hint;
+    const plays = this.game && !this.note;
+    if (!me.dead && !this.play && (talk || plays)) {
       const { touch } = this;
-      const play = this.hint === 'dig' || (this.game && !this.note);
       const plain = this.note || this.hint.startsWith('Fossil');
       const parts: [key: string, label: string][] = [];
-      if (play) parts.push(touch ? ['', 'Tap it to play'] : ['mouse', 'Play']);
-      if (talk && !(play && touch))
-        parts.push([touch || plain ? '' : 'C', talk]);
+      if (plays) parts.push(touch ? ['', 'Tap it to play'] : ['E', 'Play']);
+      if (talk && !(plays && touch))
+        parts.push([touch || plain ? '' : plays ? 'R' : 'E', talk]);
       if (this.pad)
         for (const part of parts)
-          part[0] = { mouse: 'X', C: 'B' }[part[0]] ?? part[0];
+          part[0] = { E: 'B', R: 'Y' }[part[0]] ?? part[0];
       const wide = parts.map(
         ([key, label]) => (key ? 13 : 0) + pen.width(label) + 2
       );
@@ -3365,8 +3412,7 @@ export class Game {
       let left = Math.max(4, Math.min(w - all - 6, px - all / 2));
       const press = Math.floor(this.ticks / 24) % 2;
       parts.forEach(([key, label], i) => {
-        if (key === 'mouse') drawMouse(pen, left, py - 40, !!press);
-        else if (key && this.pad) drawButton(pen, left, py - 40 + press, key);
+        if (key && this.pad) drawButton(pen, left, py - 40 + press, key);
         else if (key) {
           pen.box(
             left,

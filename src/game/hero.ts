@@ -6,7 +6,7 @@
 import { figure } from './parts.ts';
 import type { Palette, Pen } from './pix.ts';
 
-export type Pose = 'stand' | 'run' | 'jump' | 'fall' | 'climb' | 'dig' | 'hurt';
+export type Pose = 'stand' | 'run' | 'jump' | 'fall' | 'climb' | 'hurt';
 
 /** Angles from hanging straight down, forward is positive. */
 interface Joints {
@@ -135,7 +135,7 @@ const dome = figure(
   { w: '#e8fbff', e: '#8fdcf4', b: '#b4bcc8' }
 );
 
-function target(pose: Pose, step: number, t: number, reach: number): Joints {
+function target(pose: Pose, step: number, t: number): Joints {
   const idle = Math.sin(t * 2.2);
   const base: Joints = {
     ft: 0.1,
@@ -213,15 +213,6 @@ function target(pose: Pose, step: number, t: number, reach: number): Joints {
       nod: 0,
     };
   }
-  if (pose === 'dig')
-    return {
-      ...base,
-      fa: reach,
-      fe: 0.15,
-      ba: reach - 0.5,
-      be: 0.5,
-      lean: 0.1,
-    };
   if (pose === 'hurt')
     return {
       ...base,
@@ -273,15 +264,26 @@ export class Doll {
   /**
    * Moves the joints a little closer to the pose. Once a tick. On a ladder
    * `step` is the height, so that hands and feet stay where they hold on.
+   * With `reach` both arms go there, whatever the legs are doing.
    */
-  step(pose: Pose, step: number, t: number, reach = 0) {
+  step(pose: Pose, step: number, t: number, reach?: number) {
     this.pose = pose;
     if (pose === 'climb') this.rung = -step;
-    const want = target(pose, step, t, reach);
+    const want = target(pose, step, t);
+    if (reach !== undefined)
+      Object.assign(want, {
+        fa: reach,
+        fe: 0.15,
+        ba: reach - 0.5,
+        be: 0.5,
+        lean: Math.max(want.lean, 0.1),
+      });
     if (!this.now) this.now = want;
-    const rate = pose === 'dig' || pose === 'hurt' ? 0.7 : 0.38;
-    for (const key of Object.keys(want) as (keyof Joints)[])
+    for (const key of Object.keys(want) as (keyof Joints)[]) {
+      const arm = reach !== undefined && /^[fb][ae]$/.test(key);
+      const rate = arm || pose === 'hurt' ? 0.7 : 0.38;
       this.now[key] += (want[key] - this.now[key]) * rate;
+    }
   }
 
   /** Feet at (x, y). */
@@ -302,7 +304,7 @@ export class Doll {
     } = {}
   ) {
     const { g } = p;
-    const j = this.now ?? target('stand', 0, 0, 0);
+    const j = this.now ?? target('stand', 0, 0);
     g.save();
     g.translate(x, y - j.lift);
     if (flip) g.scale(-1, 1);
