@@ -185,169 +185,226 @@ export function fire(p: Pen, t: number) {
 
 /** Round on top and seen a little from the side, on a wooden post. */
 const box = art(34, 42, 17, 41, (p) => {
-  // Post: grain, a knot and a brace.
-  p.box(14, 21, 7, 21, wood[2], K, wood[4]);
-  p.rect(15, 22, 1, 19, wood[4]);
-  p.rect(19, 22, 1, 19, wood[1]);
-  p.rect(17, 25, 1, 5, wood[1]);
-  p.rect(17, 34, 1, 4, wood[1]);
-  p.rect(16, 31, 2, 2, wood[0]);
-  p.line(10, 22, 15, 29, K, 4);
-  p.line(10, 22, 15, 29, wood[3], 2);
-  p.box(5, 20, 25, 4, wood[3], K, wood[4]);
+  // Two braces go behind the post, and up under the shelf.
+  for (const [x, y] of [
+    [7, 27],
+    [27, 7],
+  ] as const) {
+    const to = x < y ? 15 : 19;
+    p.line(x + 1, 22, to, 29, K, 5);
+    p.line(x + 1, 22, to, 29, wood[3], 3);
+    p.line(x + 1, 21, to, 28, wood[4], 1);
+  }
+  // Post: grain and a knot.
+  p.box(13, 21, 9, 21, wood[2], K, wood[4]);
+  p.rect(14, 22, 2, 19, wood[3]);
+  p.rect(19, 22, 2, 19, wood[1]);
+  p.rect(17, 27, 1, 5, wood[1]);
+  p.rect(16, 35, 1, 4, wood[1]);
+  p.box(3, 20, 29, 5, wood[3], K, wood[4], wood[2]);
   // The body goes back; the door is at the front.
   const blue = ['#24458f', '#3568c8', '#5a8ae4', '#a4c6fa'];
-  for (let y = 0; y < 17; y++) {
-    const inset = y < 7 ? Math.round(7 - Math.sqrt(49 - (7 - y) ** 2)) : 0;
-    p.rect(6 + inset, 4 + y, 25 - inset * 2, 1, K);
-    if (y === 0 || y === 16) continue;
-    const c = y < 3 ? blue[3] : y < 6 ? blue[2] : y < 12 ? blue[1] : blue[0];
-    p.rect(7 + inset, 4 + y, 23 - inset * 2, 1, c);
-  }
-  for (const x of [20, 25]) p.rect(x, 9, 1, 11, blue[0]);
-  for (let y = 0; y < 17; y++) {
-    const inset = y < 6 ? Math.round(6 - Math.sqrt(36 - (6 - y) ** 2)) : 0;
-    p.rect(3 + inset, 4 + y, 14 - inset * 2, 1, K);
-    if (y === 0 || y === 16) continue;
-    p.rect(4 + inset, 4 + y, 12 - inset * 2, 1, y < 4 ? blue[3] : blue[2]);
-    p.rect(15 - inset, 4 + y, 1, 1, blue[0]);
-  }
-  // A letter that sticks out of the slot, a handle and hinges.
-  p.rect(6, 9, 8, 2, K);
-  p.box(6, 5, 8, 5, '#fff4dc', K);
-  p.line(7, 6, 10, 8, '#c8b89a');
-  p.line(12, 6, 10, 8, '#c8b89a');
-  p.rect(8, 14, 4, 2, '#ffc93d');
-  p.rect(8, 16, 4, 1, '#b8761c');
+  const arch = (x: number, y: number, w: number, r: number, c: string) => {
+    p.round(x, y, w, r * 2, r, c);
+    p.rect(x, y + r, w, 21 - y - r, c);
+  };
+  arch(9, 3, 23, 7, K);
+  arch(10, 4, 21, 6, blue[1]);
+  p.rect(17, 4, 9, 1, blue[3]);
+  p.rect(17, 5, 11, 2, blue[2]);
+  for (const x of [22, 27]) p.rect(x, 7, 1, 13, blue[0]);
+  p.rect(10, 17, 21, 3, blue[0]);
+  arch(2, 3, 17, 7, K);
+  arch(3, 4, 15, 6, blue[2]);
+  p.rect(6, 4, 9, 1, blue[3]);
+  p.rect(4, 7, 1, 11, blue[3]);
+  p.rect(16, 7, 1, 13, blue[1]);
+  p.rect(3, 19, 15, 1, blue[1]);
+  p.rect(2, 20, 17, 1, K);
+  // A letter in the slot, and a handle to pull.
+  p.rect(5, 7, 11, 7, K);
+  p.rect(6, 8, 9, 4, '#fff4dc');
+  for (const [x, y] of [
+    [6, 8],
+    [7, 9],
+    [8, 10],
+    [9, 10],
+    [11, 10],
+    [12, 10],
+    [13, 9],
+    [14, 8],
+  ])
+    p.rect(x, y, 1, 1, '#b8a68a');
+  p.rect(10, 11, 1, 1, '#b8a68a');
+  p.box(7, 14, 7, 5, '#ffc93d', K, '#fff0a0');
 });
 const flag = art(8, 14, 1.5, 13, (p) => {
   p.rect(0, 0, 3, 14, K);
   p.rect(1, 1, 1, 12, '#d7dbe6');
-  p.box(1, 0, 7, 7, '#e23d3d', K, '#ff8a7a', '#9e2440');
+  // Shares its black edge with the pole.
+  p.box(2, 0, 6, 7, '#e23d3d', K, '#ff8a7a', '#9e2440');
 });
 
 /** `up` is how far the flag is raised: 0 to 1, and a little over it. */
 export function mailbox(p: Pen, up: number) {
   box(p, 0, 0);
   // The flag goes up for whoever comes by.
-  flag(p, 10, -28, 1.45 * (1 - up));
+  flag(p, 7, -27, 1.45 * (1 - up));
   tufts(p, -7, 6);
   tufts(p, 4, 7);
 }
 
 const SHOP = 104;
-const stall = art(SHOP + 14, 60, 7, 59, (p) => {
-  // Back wall: planks of several tones, nails, and shelves with goods.
-  p.box(8, 8, SHOP - 2, 52, wood[1], K);
-  for (let i = 0; i < 6; i++) {
-    const y = 9 + i * 8;
-    p.rect(9, y, SHOP - 4, 8, i % 2 ? '#5e3c30' : '#6b4532');
-    p.rect(9, y, SHOP - 4, 1, '#825640');
-    p.rect(9, y + 7, SHOP - 4, 1, '#3e2622');
-    const cut = 22 + ((i * 37) % 66);
-    p.rect(cut, y, 1, 8, '#3e2622');
-    p.rect(cut - 3, y + 3, 1, 1, '#3e2622');
-    p.rect(cut + 3, y + 3, 1, 1, '#3e2622');
-  }
-  p.rect(9, 9, SHOP - 4, 12, 'rgba(23,17,31,0.4)');
-  // Two shelves on the wall, up in the shade.
-  p.box(46, 32, 60, 3, wood[3], K, wood[4]);
-  const jars = ['#5ec26a', '#e2703f', '#7ad3e8', '#a06ad0', '#ffc93d'];
-  [49, 57, 74, 90, 98].forEach((x, i) => {
-    p.box(x, 25, 6, 7, jars[i], K, '#ffffff');
-    p.rect(x + 1, 24, 4, 1, wood[4]);
-  });
-  p.box(64, 28, 8, 4, '#d7cdbb', K, '#fff4dc');
-  p.box(81, 26, 7, 6, wood[2], K, wood[4]);
-  // Posts.
-  for (const x of [6, SHOP + 2]) {
-    p.box(x, 4, 6, 56, wood[2], K, wood[4]);
-    p.rect(x + 1, 5, 1, 54, wood[4]);
-    p.rect(x + 4, 5, 1, 54, wood[1]);
-  }
-});
-const counter = art(76, 22, 0, 21, (p) => {
-  p.box(2, 4, 72, 18, wood[2], K);
-  for (let x = 3; x < 73; x += 10) {
-    p.rect(x, 5, 9, 16, wood[2]);
-    p.rect(x, 5, 1, 16, wood[3]);
-    p.rect(x + 9, 5, 1, 16, wood[0]);
-  }
-  p.box(3, 17, 70, 4, wood[1], K);
-  p.box(0, 0, 76, 6, wood[3], K, wood[4], wood[1]);
-  for (const x of [12, 31, 55, 68]) p.rect(x, 3, 5, 1, wood[2]);
-});
-const awning = art(SHOP + 22, 24, 11, 23, (p) => {
-  const w = (SHOP + 20) / 14;
-  p.box(3, 0, SHOP + 16, 4, wood[3], K, wood[4]);
-  for (let i = 0; i < 14; i++) {
-    const green = i % 2 === 0;
-    const [dark, mid, light] = green
-      ? ['#2e7d4f', '#4fb062', '#8fe08a']
-      : ['#d0bfa0', '#fff4dc', '#ffffff'];
-    // The slope gets wider on the way down.
-    for (let y = 3; y < 17; y++) {
-      const v = (y - 3) / 14;
-      const spread = 1 - (1 - v) * 0.07;
-      const mid2 = (SHOP + 22) / 2;
-      const l = Math.round(mid2 + (1 + i * w - mid2) * spread);
-      const r = Math.round(mid2 + (1 + (i + 1) * w - mid2) * spread);
-      p.rect(l, y, r - l, 1, y < 5 ? light : y < 14 ? mid : dark);
-      if (i === 0) p.rect(l - 1, y, 1, 1, K);
-      if (i === 13) p.rect(r, y, 1, 1, K);
-    }
-    const l = Math.round(1 + i * w);
-    const r = Math.round(1 + (i + 1) * w);
-    // Scallops.
-    for (let y = 0; y < 6; y++) {
-      const cut = y < 3 ? 0 : y - 2;
-      p.rect(l + cut - 1, 17 + y, r - l - cut * 2 + 2, 1, K);
-      if (y < 5) p.rect(l + cut, 17 + y, r - l - cut * 2, 1, y ? mid : light);
+/** Lit planks with a darker rim, for behind the wares. */
+export function planks(p: Pen, x: number, y: number, w: number, h: number) {
+  p.rect(x, y, w, h, '#7a5038');
+  for (let i = 0; i * 8 < h; i++) {
+    const at = y + i * 8;
+    const high = Math.min(8, h - i * 8);
+    p.rect(x, at, w, high, i % 2 ? '#8a5c40' : '#825640');
+    p.rect(x, at, w, 1, '#a06e4c');
+    p.rect(x, at + high - 1, w, 1, '#5e3c30');
+    for (let cut = 13 + ((i * 37) % 44); cut < w - 4; cut += 62) {
+      p.rect(x + cut, at, 1, high, '#5e3c30');
+      p.rect(x + cut - 3, at + 3, 1, 1, '#5e3c30');
+      p.rect(x + cut + 3, at + 3, 1, 1, '#5e3c30');
     }
   }
-});
-/** Only the upper half can be seen: a mole with glasses and an apron. */
-export const keeper = figure(
-  [
-    '....yyyyyy....',
-    '...yYYyyyyy...',
-    '..yyyyyyyyyy..',
-    '.oooooooooooo.',
-    '..bbbbbbbbbb..',
-    '.bbkkkbbkkkbb.',
-    '.bkwwkkkwwkkb.',
-    '.bkwekbkwekbb.',
-    '.bbkkkbbkkkbb.',
-    '.bbbllppllbbb.',
-    '..bbllllllbb..',
-    '...bbllllbb...',
-    '..ggggggggggg.',
-    '.bgGggggggGgb.',
-    'bbgGgwwwwgGgbb',
-    'bbgGgwwwwgGgbb',
-    'bbgGgggggggGbb',
-  ],
-  {
-    y: '#ffc93d',
-    Y: '#fff0a8',
-    o: '#c8862c',
-    b: '#7a5a50',
-    l: '#c8a890',
-    p: '#ff9aa8',
-    k: K,
-    w: '#ffffff',
-    e: '#2b5a8a',
-    g: '#4fb062',
-    G: '#2e7d4f',
-  }
-);
-
-interface Ware {
-  price: number;
-  x: number;
-  sprite: HTMLCanvasElement;
-  sold: boolean;
 }
+/** A shelf with its shadow on the wall, on brackets. */
+export function plank(p: Pen, x: number, y: number, w: number) {
+  p.rect(x + 1, y + 4, w - 2, 2, 'rgba(23,17,31,0.35)');
+  for (const bx of [x + 5, x + w - 8]) p.box(bx, y + 2, 3, 5, wood[1], K);
+  p.box(x, y, w, 4, wood[3], K, wood[4]);
+}
+/** The roof: striped cloth with scallops, `wide` pixels at the bottom. */
+export const awning = (wide: number, stripes: number) =>
+  art(wide, 24, 0, 23, (p) => {
+    const w = (wide - 2) / stripes;
+    p.box(3, 0, wide - 6, 4, wood[3], K, wood[4]);
+    for (let i = 0; i < stripes; i++) {
+      const green = i % 2 === 0;
+      const [dark, mid, light] = green
+        ? ['#2e7d4f', '#4fb062', '#8fe08a']
+        : ['#d0bfa0', '#fff4dc', '#ffffff'];
+      // The slope gets wider on the way down.
+      for (let y = 3; y < 17; y++) {
+        const spread = 1 - (1 - (y - 3) / 14) * 0.07;
+        const middle = wide / 2;
+        const l = Math.round(middle + (1 + i * w - middle) * spread);
+        const r = Math.round(middle + (1 + (i + 1) * w - middle) * spread);
+        p.rect(l, y, r - l, 1, y < 5 ? light : y < 14 ? mid : dark);
+        if (i === 0) p.rect(l - 1, y, 1, 1, K);
+        if (i === stripes - 1) p.rect(r, y, 1, 1, K);
+      }
+      const l = Math.round(1 + i * w);
+      const r = Math.round(1 + (i + 1) * w);
+      // Scallops.
+      for (let y = 0; y < 6; y++) {
+        const cut = y < 3 ? 0 : y - 2;
+        p.rect(l + cut - 1, 17 + y, r - l - cut * 2 + 2, 1, K);
+        if (y < 5) p.rect(l + cut, 17 + y, r - l - cut * 2, 1, y ? mid : light);
+      }
+    }
+  });
+const roof = awning(SHOP + 22, 15);
+/** Where the goods stand on the shelves behind the counter. */
+const SPOTS = [
+  [44, -45],
+  [60, -45],
+  [77, -45],
+  [94, -45],
+  [52, -25],
+  [70, -25],
+  [88, -25],
+] as const;
+const stall = art(SHOP + 14, 80, 7, 79, (p) => {
+  p.box(8, 6, SHOP - 2, 74, wood[1], K);
+  planks(p, 9, 7, SHOP - 4, 72);
+  // Shade under the roof.
+  p.rect(9, 7, SHOP - 4, 14, 'rgba(23,17,31,0.35)');
+  p.rect(9, 21, SHOP - 4, 3, 'rgba(23,17,31,0.18)');
+  plank(p, 42, 36, 67);
+  plank(p, 42, 56, 67);
+  // Posts on stone feet.
+  for (const x of [6, SHOP + 2]) {
+    p.box(x, 4, 6, 74, wood[2], K, wood[4]);
+    p.rect(x + 1, 5, 1, 72, wood[4]);
+    p.rect(x + 4, 5, 1, 72, wood[1]);
+    p.box(x - 2, 74, 10, 6, '#8d93a6', K, '#d7dbe6', '#5a5468');
+  }
+});
+/** The front: boards between two rails, with a commit carved into them. */
+const counter = art(SHOP + 4, 21, 2, 20, (p) => {
+  const w = SHOP + 4;
+  p.box(4, 3, w - 8, 18, wood[2], K);
+  for (let x = 5; x < w - 6; x += 9) {
+    const wide = Math.min(8, w - 6 - x);
+    p.rect(x, 5, wide, 15, wood[2]);
+    p.rect(x, 5, 1, 15, wood[3]);
+    p.rect(x + wide, 5, 1, 15, wood[0]);
+  }
+  p.rect(5, 17, w - 10, 3, wood[1]);
+  p.rect(5, 17, w - 10, 1, wood[3]);
+  const m = w / 2;
+  p.round(m - 12, 5, 24, 13, 4, K);
+  p.round(m - 11, 6, 22, 11, 3, wood[1]);
+  gem(p, m, 11.5);
+  p.box(0, 0, w, 6, wood[3], K, wood[4], wood[1]);
+  for (const x of [14, 37, 61, 84]) p.rect(x, 3, 6, 1, wood[2]);
+});
+/** A commit, which is what things cost. */
+export const gem = art(9, 9, 4.5, 4.5, (p) => {
+  p.round(0, 0, 9, 9, 2, K);
+  p.round(1, 1, 7, 7, 1, '#4fb062');
+  p.rect(2, 1, 5, 1, '#b8f0b0');
+  p.rect(1, 2, 1, 5, '#8fe08a');
+  p.rect(2, 7, 5, 1, '#2e7d4f');
+  p.rect(7, 2, 1, 5, '#2e7d4f');
+  p.rect(3, 3, 2, 2, '#d8ffd0');
+});
+
+/** The keeper down to his apron: a robot with an eyeshade. */
+const clerk = (...eyes: string[]) =>
+  figure(
+    [
+      '.......rr.......',
+      '.......dd.......',
+      '...aaaaaaaaaa...',
+      '..abbbbbbbbbbc..',
+      '.GggggggggggggG.',
+      'GGGGGGGGGGGGGGGG',
+      ...eyes,
+      '..akkkkkkkkkkc..',
+      '..akkkeeeekkkc..',
+      '..abbbbbbbbbcc..',
+      '....ddDDDDdd....',
+      '.abbbgggggbbbbc.',
+      'abccgGwwwwGgccbc',
+      'ab.cgGwggwGgc.bc',
+      'dd.cgGwggwGgc.dd',
+      'oo.cgGwwwwGgc.oo',
+      'oo.cggggggggc.oo',
+    ],
+    {
+      r: '#ff6a5a',
+      a: '#f2f4fa',
+      b: '#c2cadc',
+      c: '#8c98b4',
+      d: '#5a6684',
+      D: '#3c4664',
+      k: '#141c34',
+      e: '#7affe0',
+      g: '#4fb062',
+      G: '#2e7d4f',
+      w: '#fff4dc',
+      o: '#e08a24',
+    }
+  );
+const awake = clerk('.dakeekkkkeekcd.', '.dakeekkkkeekcd.');
+const blinks = clerk('.dakkkkkkkkkkcd.', '.dakeekkkkeekcd.');
+export const keeper = (t: number) => (t % 3.7 < 0.13 ? blinks() : awake());
+
 /** On the tag of what he has already. */
 export const tick = art(7, 6, 3, 3, (p) => {
   for (const [x, y] of [
@@ -365,36 +422,23 @@ export const tick = art(7, 6, 3, 3, (p) => {
 export function shop(
   p: Pen,
   t: number,
-  wares: readonly Ware[],
-  /** The keeper is on the plank with the rest of the wares. */
+  /** What is left of the goods; a gap is where one was. */
+  goods: readonly (HTMLCanvasElement | undefined)[],
+  /** The keeper is off with the shop that flies. */
   out: boolean
 ) {
   stall(p, 0, 0);
+  goods.forEach((sprite, i) => {
+    if (sprite && SPOTS[i]) p.sprite(sprite, SPOTS[i][0], SPOTS[i][1]);
+  });
   // He breathes, and looks over the counter.
-  if (!out) p.g.drawImage(keeper(), 11, p.snap(-34 + Math.sin(t * 2) * 0.7));
-  counter(p, 30, 0);
-  p.box(8, -20, 23, 21, wood[2], K, wood[4]);
-  p.rect(9, -14, 21, 1, wood[1]);
-  p.rect(9, -7, 21, 1, wood[1]);
-  for (const { price, x, sprite, sold } of wares) {
-    if (!sold) {
-      p.rect(x - 4, -22, 9, 1, 'rgba(23,17,31,0.4)');
-      p.sprite(sprite, x, -22);
-    }
-    // A tag on the front of the counter.
-    const text = String(price);
-    const w = sold ? 13 : p.width(text) + 5;
-    const left = Math.round(x - w / 2);
-    p.box(left, -15, w, 11, sold ? '#8fe08a' : '#fff4dc', K);
-    if (sold) tick(p, left + 6, -10);
-    else p.text(text, x + 0.5, -15, K, { align: 'center' });
-  }
-  awning(p, 0, -47);
+  if (!out) p.g.drawImage(keeper(t), 16, p.snap(-37 + Math.sin(t * 2) * 0.7));
+  counter(p, 0, 0);
+  roof(p, -11, -60);
   // A lantern under the awning.
-  const swing = Math.sin(t * 1.4) * 0.07;
-  hung(p, 60, -44, swing);
-  tufts(p, -7, 9);
-  tufts(p, SHOP - 4, 9);
+  hung(p, 38, -58, Math.sin(t * 1.4) * 0.07);
+  tufts(p, -8, 9);
+  tufts(p, SHOP - 2, 9);
 }
 const hung = art(9, 14, 4.5, 0, (p) => {
   p.rect(4, 0, 1, 4, K);

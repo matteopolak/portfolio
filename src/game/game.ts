@@ -33,10 +33,10 @@ import {
 } from './actors.ts';
 import { Conflict, makeBoss, type Arena, type Boss } from './bosses/index.ts';
 import { BANNER, drawBanner, type Banner } from './banner.ts';
-import { drawBossBar, drawSpeech, redEdge, skull } from './hud.ts';
+import { drawBossBar, redEdge, skull } from './hud.ts';
 import { isTool, items, pause, tools, wares, type Tool } from './items.ts';
 import { drawGate, gates, wayBack } from './lairs.ts';
-import { Market, speech } from './market.ts';
+import { Market } from './market.ts';
 import {
   drawPet,
   makePet,
@@ -46,6 +46,7 @@ import {
   stroke,
   type Pet,
   type PetKind,
+  Trail,
 } from './pets.ts';
 import { drawShot, makeShot, stepShot, type Shot } from './shots.ts';
 import { drawFoe, makeFoe, stepFoe, type Foe, type Ground } from './foes.ts';
@@ -101,7 +102,6 @@ import {
   MW,
   newSave,
   pack,
-  trophyIds,
   trophyNames,
   unpack,
   type Action,
@@ -225,6 +225,8 @@ export class Game {
   private fight?: Boss;
   private shots: Shot[] = [];
   private pets: Pet[] = [];
+  /** Where he went: his friends go the same way. */
+  private readonly track = new Trail();
   /** Where the dangerous part starts, in pixels. */
   private brink = 0;
   private market?: Market;
@@ -669,6 +671,7 @@ export class Game {
         this.clock -= 1 / 60;
       }
       if (steps >= 6) this.clock = 0;
+      this.refocus();
       this.draw();
       // On a trip, what is at the other end; what flies past is only rough.
       const { jump } = this;
@@ -700,11 +703,60 @@ export class Game {
     this.sound.close();
   }
 
+  /** How near everything is: 1 is normal. `now` is on its way to `want`. */
+  /** The picture without the zoom, in pixels of its own. */
+  private readonly view = { w: 1, h: 1 };
+  private readonly near = { want: 1, now: 1, size: 0, rest: 1 };
+
+  /** How many screen pixels wide the art is without any zoom. */
+  private get size() {
+    const { clientWidth: w, clientHeight: h } = this.canvas;
+    const ratio = window.devicePixelRatio || 1;
+    return Math.max(
+      1,
+      Math.round(Math.sqrt((w * h * ratio * ratio) / (470 * 270)))
+    );
+  }
+
+  get zoom() {
+    return this.near.want;
+  }
+  /** A pinch. Once it is `over` the pixels of the art get whole again. */
+  set zoom(by: number) {
+    this.near.want = Math.max(0.6, Math.min(1.7, by));
+  }
+  settle() {
+    this.near.want =
+      Math.max(1, Math.round(this.near.want * this.size)) / this.size;
+  }
+
+  /** The picture gets a new size at every whole step, and is stretched between. */
+  private refocus() {
+    const { near, size } = this;
+    // Games need the room they were made for.
+    const want = this.play || this.soon ? 1 : near.want;
+    const gap = want - near.now;
+    if (!gap) return;
+    near.now = Math.abs(gap) < 0.004 ? want : near.now + gap * 0.3;
+    const scale = Math.max(1, Math.floor(near.now * size + 0.001));
+    if (scale !== near.size) {
+      const { w, h } = this;
+      this.resize();
+      this.cam.x += (w - this.w) / 2;
+      this.cam.y += (h - this.h) * (this.h > this.w ? 0.6 : 0.72);
+    }
+    const rest = (near.now * size) / scale;
+    near.rest = rest;
+    this.canvas.style.transform = rest > 1.001 ? `scale(${rest})` : '';
+    this.events.zoomed?.((scale * rest) / (window.devicePixelRatio || 1));
+  }
+
   resize() {
     const ratio = window.devicePixelRatio || 1;
     const w = Math.max(1, Math.round(this.canvas.clientWidth * ratio));
     const h = Math.max(1, Math.round(this.canvas.clientHeight * ratio));
-    const scale = Math.max(1, Math.round(Math.sqrt((w * h) / (470 * 270))));
+    const scale = Math.max(1, Math.floor(this.near.now * this.size + 0.001));
+    this.near.size = scale;
     this.w = Math.ceil(w / scale);
     this.h = Math.ceil(h / scale);
     // As many screen pixels as there are; the art is `scale` of them wide.
@@ -713,9 +765,12 @@ export class Game {
     this.g.setTransform(scale, 0, 0, scale, 0, 0);
     this.g.imageSmoothingEnabled = false;
     this.pen.fine = scale;
-    this.surface.resize(this.w);
+    // Hearts, signs and the shop stay as they are: `view` is their picture.
+    this.view.w = Math.ceil(w / this.size);
+    this.view.h = Math.ceil(h / this.size);
+    this.surface.resize(this.w, this.view);
     this.darkness.resize(this.w, this.h);
-    return scale / ratio;
+    return this.size / ratio;
   }
 
   /** Of the picture, in the game's own pixels. */
@@ -759,6 +814,23 @@ export class Game {
     if (key) this.keys.delete(key);
     this.held.delete(action);
     if (action === 'left' || action === 'right') this.me.run = false;
+  }
+
+  /** Where the walking stick on a touch screen is, up to 1 long. */
+  steer(x: number, y: number) {
+    const ways = [
+      ['left', -x, 0.35],
+      ['right', x, 0.35],
+      // Clearer pushes, or walking would grab every ladder.
+      ['up', -y, 0.6],
+      ['down', y, 0.6],
+    ] as const;
+    // Lets go a little later than it takes hold, so that it does not flutter.
+    for (const [action, by, from] of ways)
+      if (this.down.has(action) && by < from - 0.14) this.release(action);
+    for (const [action, by, from] of ways)
+      if (!this.down.has(action) && by > from) this.press(action);
+    this.me.run = Math.hypot(x, y) > 0.92;
   }
 
   /** Digs at a place on the picture, in shares of it, until let go. */
@@ -962,7 +1034,7 @@ export class Game {
     const { surface, pen, w, h, cam } = this;
     return {
       x: (this.ex + camp.start - pen.snap(cam.x)) / w,
-      y: (GROUND - pen.snap(cam.y) - surface.name(w, h).end) / h,
+      y: (GROUND - pen.snap(cam.y) - surface.name().end) / h,
     };
   }
 
@@ -1076,6 +1148,7 @@ export class Game {
       this.snap();
       for (const pet of this.pets)
         if (pet.tame) Object.assign(pet, { x: me.x, y: me.y, light: 0 });
+      this.track.clear();
       if (!this.calm) {
         const to = { ...cam };
         const far = Math.hypot(to.x - from.x, to.y - from.y);
@@ -1272,7 +1345,7 @@ export class Game {
     this.events.save(this.save);
   }
 
-  private say(text: string) {
+  say(text: string) {
     this.note = { text, t: 0 };
   }
 
@@ -2329,6 +2402,13 @@ export class Game {
   private stepPets() {
     const { me } = this;
     if (this.jump || this.play?.inside) return;
+    if (!this.play && !me.dead)
+      this.track.add(
+        me.x,
+        me.y,
+        me.climbing ? 'climb' : me.on || me.air === 0 ? 'walk' : 'air',
+        me.on
+      );
     let n = 0;
     for (const pet of this.pets) {
       if (!pet.tame && Math.abs(pet.x - me.x) + Math.abs(pet.y - me.y) > 600)
@@ -2350,6 +2430,7 @@ export class Game {
       }
       stepPet(pet, {
         me,
+        trail: this.track,
         n: pet.tame ? n++ : 0,
         gravity: this.regionAt(pet.x / T, pet.y / T - 0.5).gravity ?? 1,
         solid: this.ground.solid,
@@ -2372,7 +2453,7 @@ export class Game {
   shop() {
     const { me, market } = this;
     if (this.waiting) return;
-    if (market) return this.trade('down');
+    if (market) return this.trade('read');
     if (this.jump || this.play || this.book || me.dead) return;
     if (this.fight) return this.say('Not in a fight');
     this.releaseAll();
@@ -2406,12 +2487,18 @@ export class Game {
   private trade(action: Action) {
     const { market, save } = this;
     if (!market || market.leaving) return;
-    if (action === 'left' || action === 'right') {
-      market.move(action === 'left' ? -1 : 1);
+    if (
+      action === 'left' ||
+      action === 'right' ||
+      action === 'up' ||
+      action === 'down'
+    ) {
+      market.move(action);
       this.sound.clink();
       return;
     }
-    if (action === 'down' || action === 'up' || action === 'read') {
+    if (action === 'run') return;
+    if (action === 'read') {
       market.leaving = true;
       this.sound.swing();
       return;
@@ -2434,11 +2521,17 @@ export class Game {
 
   /** A click or a tap while the shop is there. */
   private browse(x: number, y: number) {
-    const { market, me } = this;
+    const { market } = this;
     if (!market?.ready) return;
-    const at = market.under(x * this.w, y * this.h, this.w, me.y - this.cam.y);
-    if (at < 0) this.trade('down');
-    else if (at === market.pick) this.trade('jump');
+    const at = market.under(
+      x * this.view.w,
+      y * this.view.h,
+      this.view.w,
+      this.view.h
+    );
+    if (at === undefined) return;
+    if (at === 'leave') this.trade('read');
+    else if (at === 'buy' || at === market.pick) this.trade('jump');
     else {
       market.pick = at;
       this.sound.clink();
@@ -3570,9 +3663,8 @@ export class Game {
     if (y < GROUND)
       pen.at(this.ex - x, GROUND - y, () =>
         this.surface.camp(pen, art, t, {
-          trophies: trophyIds.map((id) => this.save.trophies.includes(id)),
-          stock: new Set(
-            wares.map((ware) => ware.item).filter((item) => !this.has(item))
+          goods: wares.map(({ item }) =>
+            this.has(item) ? undefined : art[items[item].art]
           ),
           mail: this.flag.up,
           out: !!this.market,
@@ -4034,6 +4126,31 @@ export class Game {
 
   /** Banner, hearts and speech: not touched by the dark. */
   private drawAbove(x: number, y: number) {
+    const { g, pen, canvas, near, view, size } = this;
+    const world = { w: this.w, h: this.h, fine: pen.fine };
+    // Goes by the page, however near the world is.
+    const by = size / near.rest;
+    const aside = (1 - 1 / near.rest) / 2;
+    g.save();
+    g.setTransform(by, 0, 0, by, canvas.width * aside, canvas.height * aside);
+    pen.fine = size;
+    Object.assign(this, view);
+    this.drawOver(
+      (this.me.x - x) * (world.fine / by) - (canvas.width * aside) / by,
+      (this.me.y - y) * (world.fine / by) - (canvas.height * aside) / by
+    );
+    g.restore();
+    pen.fine = world.fine;
+    this.w = world.w;
+    this.h = world.h;
+    if (this.play) {
+      this.iris(this.play);
+      this.drawWords(this.play);
+    }
+  }
+
+  /** `px` and `feet` are where the hero is. */
+  private drawOver(px: number, feet: number) {
     const { pen, art, w, me } = this;
     if (this.jump && this.calm) {
       // Without a journey: dark for the moment it changes places.
@@ -4107,14 +4224,13 @@ export class Game {
         pen.rect(tx - 5, m + 57, 11 * (1 - left), 1, '#8fffe0');
       }
     }
-    const px = me.x - x;
     // In the halls the hint goes on the floor, clear of the displays.
     const shrine = this.shrines.some(
       (s) => Math.abs(me.x - s.x) < 10 && Math.abs(me.y - s.y) < 6
     );
     // At the camp it goes over the cups, and to where "contact" is.
     const lift =
-      this.hint === 'Hackathon wins' && y < GROUND
+      this.hint === 'Hackathon wins' && me.y <= GROUND
         ? -50
         : this.hint === 'Write to me'
           ? -24
@@ -4123,7 +4239,7 @@ export class Game {
             : this.place?.hall && this.exhibit()
               ? 46
               : 0;
-    const py = me.y - y + lift;
+    const py = feet + lift;
     const talk = this.note?.text ?? this.hint;
     const plays = this.game && !this.note;
     if (!me.dead && !this.play && !this.market && (talk || plays)) {
@@ -4168,30 +4284,16 @@ export class Game {
 
     if (this.fight && !this.jump)
       drawBossBar(pen, this.fight, w, this.h > w ? 74 : 26);
-    if (this.market) this.drawMarket(this.market, y);
+    if (this.market) this.drawMarket(this.market);
     if (this.banner) drawBanner(pen, this.banner, w, this.h, this.calm);
-    if (this.play) {
-      this.iris(this.play);
-      this.drawWords(this.play);
-    }
   }
 
-  private drawMarket(market: Market, y: number) {
-    const { pen, w, me, save } = this;
-    const py = me.y - y;
-    const { commits } = save;
-    market.draw(
-      pen,
-      this.art,
-      w,
-      py,
-      (item) => this.has(item),
-      this.tool,
-      commits
-    );
-    if (!market.ready) return;
-    const has = this.has(wares[market.pick].item);
-    const { name, does } = speech(market.pick, commits, has);
-    drawSpeech(pen, name, does, w / 2 - 74, py + 10, w);
+  private drawMarket(market: Market) {
+    market.draw(this.pen, this.art, this.w, this.h, {
+      owned: (item) => this.has(item),
+      inHand: this.tool,
+      commits: this.save.commits,
+      keys: this.pad ? 'pad' : this.touch ? undefined : 'keys',
+    });
   }
 }

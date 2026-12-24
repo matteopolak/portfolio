@@ -380,7 +380,7 @@ export const regions: readonly Region[] = [
       p.rect(-47, -111, 94, 50, '#34183c');
       for (let k = 0; k < 3; k++)
         p.line(24 + k * 5, -64, 34 + k * 5, -74, '#4a2552', 2);
-      const lines = ['all hail', 'the king', 'of the', 'whole court'];
+      const lines = ['step back', 'one more', 'from deep', 'at the horn'];
       const at = Math.floor(s.beat / 2) % lines.length;
       const u = (s.beat % 2) / 2;
       // The next line pushes the sung one up behind the edge of the board.

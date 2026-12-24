@@ -95,23 +95,3 @@ export function drawBossBar(p: Pen, boss: Boss, w: number, y: number) {
   }
   g.restore();
 }
-
-/** Words in a bubble with a tail that points at (tx, ty). */
-export function drawSpeech(
-  p: Pen,
-  title: string,
-  line: string,
-  tx: number,
-  y: number,
-  w: number
-) {
-  const wide = Math.max(p.width(title, 1), p.width(line)) + 16;
-  const x = Math.max(4, Math.min(w - wide - 4, tx - 14));
-  p.round(x, y, wide, 32, 5, K);
-  for (let k = 0; k < 7; k++) p.rect(tx - 1, y - k, 8 - k, 1, K);
-  p.round(x + 1, y + 1, wide - 2, 30, 4, '#fff4dc');
-  for (let k = 0; k < 6; k++) p.rect(tx, y - k + 1, 6 - k, 1, '#fff4dc');
-  p.rect(x + 5, y + 29, wide - 10, 1, '#d8c8a8');
-  p.head(title, x + 8, y + 4, '#8a3a24');
-  p.text(line, x + 8, y + 17, K);
-}

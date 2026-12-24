@@ -40,6 +40,7 @@
   let big = $state(3);
   /** Before the play button is pressed. */
   let waiting = $state(true);
+  let shopping = $state(false);
   /** Whether the name in the sky can be seen. */
   let sky = $state(true);
   let title: HTMLElement;
@@ -109,6 +110,7 @@
   function drawn() {
     if (!game) return;
     waiting = game.waiting;
+    shopping = game.shopping;
     const { x, y } = game.title;
     sky = !game.shopping && y > -0.1 && y < 1.1 && x > -0.3 && x < 1.3;
     if (sky)
@@ -215,7 +217,7 @@
     else if (!event.repeat) game.press(action);
   }
 
-  /** At the shop: sideways to choose, the use keys to buy, down to leave. */
+  /** At the shop: the arrows to choose, the use keys to buy, Q to leave. */
   function choosing(event: KeyboardEvent, down: boolean) {
     const way = direction(event);
     const action: Action | undefined = way
@@ -223,9 +225,11 @@
         ? 'left'
         : way[0] > 0
           ? 'right'
-          : 'down'
+          : way[1] < 0
+            ? 'up'
+            : 'down'
       : ['Escape', 'KeyQ', 'KeyB'].includes(event.code)
-        ? 'down'
+        ? 'read'
         : ['Enter', 'Space', 'KeyE', 'KeyF', 'KeyC', 'KeyX'].includes(
               event.code
             )
@@ -315,6 +319,9 @@
               if (!on) refocus();
             },
             drawn,
+            zoomed(size) {
+              big = size;
+            },
           },
           stored
         );
@@ -328,7 +335,7 @@
       const resize = () => {
         if (!game) return;
         const size = game.resize();
-        big = size;
+        big = size * game.zoom;
         // The book uses the same pixels, a little smaller on big screens.
         const ratio = window.devicePixelRatio || 1;
         px = Math.max(1, Math.round(Math.min(size, 2) * ratio)) / ratio;
@@ -362,11 +369,20 @@
       { signal, passive: false }
     );
     // The left button digs where it points. A finger does once it has been
-    // still for a moment, or taps; moving at once looks around instead, and so
-    // does the middle button.
+    // still for a moment, or taps; moving at once brings up the stick to walk
+    // with. The middle button looks around, and so does a finger as long as
+    // nobody plays.
     let drag: { x: number; y: number } | undefined;
     let hold: ReturnType<typeof setTimeout> | undefined;
     let digs = false;
+    // Two fingers that land together zoom; one that comes to the stick later
+    // only digs.
+    const fingers = new Map<number, { x: number; y: number; at: number }>();
+    let pinch: { far: number; zoom: number } | undefined;
+    const apart = () => {
+      const [a, b] = [...fingers.values()];
+      return b ? Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)) : 0;
+    };
     const place = (event: PointerEvent) =>
       [
         event.offsetX / canvas.clientWidth,
@@ -378,6 +394,31 @@
         if (!game) return;
         if (event.pointerType === 'mouse') game.pad = false;
         canvas.setPointerCapture(event.pointerId);
+        if (event.pointerType !== 'mouse' && !waiting) {
+          const first = [...fingers.values()][0];
+          const { clientX: x, clientY: y, timeStamp: at } = event;
+          fingers.set(event.pointerId, { x, y, at });
+          if (pinch) return;
+          const together = first && (at - first.at < 260 || !walk?.moved);
+          if (fingers.size === 2 && together && !game.play && !shopping) {
+            clearTimeout(hold);
+            hold = drag = walk = undefined;
+            digs = false;
+            game.steer(0, 0);
+            game.digAt(...place(event), false);
+            pinch = { far: apart(), zoom: game.zoom };
+            return;
+          }
+          const corner = home?.getBoundingClientRect();
+          const near =
+            corner &&
+            event.clientX < corner.right + corner.width / 2 &&
+            event.clientY > corner.top - corner.height / 2;
+          // Around its place at rest it is the stick at once; in a game only
+          // there, as those are played with the finger too.
+          if (!walk && near)
+            return walkFrom(event.pointerId, event.clientX, event.clientY);
+        }
         if (game.point(...place(event), true)) return;
         if (event.pointerType === 'mouse' && event.button === 0) {
           digs = true;
@@ -391,6 +432,7 @@
         if (event.button > 1) return;
         drag = { x: event.clientX, y: event.clientY };
         const at = place(event);
+        clearTimeout(hold);
         if (event.pointerType !== 'mouse')
           hold = setTimeout(() => {
             hold = undefined;
@@ -405,6 +447,13 @@
       'pointermove',
       (event) => {
         if (!game) return;
+        const finger = fingers.get(event.pointerId);
+        if (finger) [finger.x, finger.y] = [event.clientX, event.clientY];
+        if (pinch) {
+          if (fingers.size > 1) game.zoom = (pinch.zoom * apart()) / pinch.far;
+          return;
+        }
+        if (walk?.id === event.pointerId) return walkTo(event);
         // Where the mouse is, the keys should go too.
         if (event.pointerType === 'mouse' && !document.hasFocus()) refocus();
         if (event.pointerType === 'mouse' || game.play || digs) {
@@ -419,6 +468,17 @@
           if (Math.hypot(dx, dy) < 9) return;
           clearTimeout(hold);
           hold = undefined;
+          if (!waiting && !walk) {
+            walkFrom(event.pointerId, drag.x, drag.y);
+            drag = undefined;
+            return walkTo(event);
+          }
+          // A second finger beside the stick digs.
+          if (!waiting) {
+            drag = undefined;
+            digs = true;
+            return game.digAt(...place(event), true);
+          }
         }
         const share = (game.width / canvas.clientWidth) * 1.3;
         game.scroll(-dx * share, -dy * share, false);
@@ -430,6 +490,28 @@
       canvas.addEventListener(
         type,
         (event) => {
+          fingers.delete(event.pointerId);
+          if (pinch) {
+            game?.settle();
+            // The other finger has to go up as well.
+            if (!fingers.size) pinch = undefined;
+            return lift();
+          }
+          if (walk?.id === event.pointerId) {
+            const still = !walk.moved && type === 'pointerup';
+            walk = undefined;
+            game?.steer(0, 0);
+            if (!still || !game) return;
+            // Not pushed at all: a tap like any other.
+            if (game.point(...place(event), true))
+              game.point(...place(event), false);
+            else {
+              game.tapAt(...place(event));
+              game.digAt(...place(event), false);
+              lift();
+            }
+            return;
+          }
           drag = undefined;
           if (!game || game.point(...place(event), false)) return;
           if (hold && type === 'pointerup') game.tapAt(...place(event));
@@ -467,6 +549,32 @@
     };
   });
 
+  /** Without the browser around it. */
+  let full = $state(false);
+  onMount(() => {
+    const see = () => (full = !!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', see);
+    return () => document.removeEventListener('fullscreenchange', see);
+  });
+  /** Opened from the home screen it is that already. */
+  const app = () =>
+    ['fullscreen', 'standalone'].some(
+      (mode) => matchMedia(`(display-mode: ${mode})`).matches
+    );
+  function fill() {
+    refocus();
+    if (document.fullscreenElement) return void document.exitFullscreen();
+    const ask = document.documentElement.requestFullscreen;
+    const cannot = () =>
+      game?.say(
+        window === window.parent
+          ? 'Add this page to your home screen'
+          : 'Not from inside this frame'
+      );
+    if (!document.fullscreenEnabled || !ask) return cannot();
+    ask.call(document.documentElement, { navigationUI: 'hide' }).catch(cannot);
+  }
+
   const hud = $derived([
     {
       icon: 'home' as const,
@@ -496,9 +604,61 @@
         refocus();
       },
     },
+    ...(touch && (full || !app())
+      ? [
+          {
+            icon: full ? ('shrink' as const) : ('grow' as const),
+            label: full ? 'Leave full screen' : 'Full screen',
+            key: '',
+            act: fill,
+          },
+        ]
+      : []),
   ]);
 
   let stick = $state<{ x: number; y: number; dx: number; dy: number }>();
+  /** The one to walk with, under the finger that moves it. */
+  let walk = $state<{
+    id: number;
+    x: number;
+    y: number;
+    dx: number;
+    dy: number;
+    moved: boolean;
+  }>();
+  /** Where that one waits. */
+  let home = $state<HTMLElement>();
+
+  function walkFrom(id: number, x: number, y: number) {
+    game?.sound.wake();
+    walk = { id, x, y, dx: 0, dy: 0, moved: false };
+  }
+  function walkTo(event: PointerEvent) {
+    if (!walk || !game) return;
+    // A dialog took over.
+    if (open || map) {
+      walk = undefined;
+      return game.steer(0, 0);
+    }
+    const reach = 26 * px;
+    let { x, y } = walk;
+    const far = Math.hypot(event.clientX - x, event.clientY - y);
+    // Comes along with a finger that goes too far, so turning back is quick.
+    const pull = far > reach * 1.5 ? 1 - (reach * 1.5) / far : 0;
+    x += (event.clientX - x) * pull;
+    y += (event.clientY - y) * pull;
+    const [dx, dy] = [event.clientX - x, event.clientY - y];
+    const short = Math.min(1, reach / (Math.hypot(dx, dy) || 1));
+    walk = {
+      ...walk,
+      x,
+      y,
+      dx: dx * short,
+      dy: dy * short,
+      moved: walk.moved || far > 8,
+    };
+    game.steer(walk.dx / reach, walk.dy / reach);
+  }
 
   /** The throw button: holding it brings up a stick to aim. */
   function aimer(node: HTMLElement) {
@@ -613,12 +773,12 @@
       {#if !touch}<p class="hint">or press space</p>{/if}
     {/if}
   </div>
-  {#if ready && !waiting && !play && !open && !map}
+  {#if ready && !waiting && !play && !open && !map && !shopping}
     <div class={['hud', { touch }]}>
       {#each hud as { icon, label, key, act } (label)}
         <button
           type="button"
-          title={`${label} (${key})`}
+          title={key ? `${label} (${key})` : label}
           aria-label={label}
           onclick={act}
         >
@@ -628,19 +788,8 @@
       {/each}
     </div>
   {/if}
-  {#if ready && touch && !waiting && !open && !map}
-    <div class="pad moves">
-      <button type="button" class="up" use:pad={'up'} aria-label="Up">↑</button>
-      <button type="button" class="left" use:pad={'left'} aria-label="Left"
-        >←</button
-      >
-      <button type="button" class="down" use:pad={'down'} aria-label="Down"
-        >↓</button
-      >
-      <button type="button" class="right" use:pad={'right'} aria-label="Right"
-        >→</button
-      >
-    </div>
+  {#if ready && touch && !waiting && !open && !map && !shopping}
+    <div class="stick rest" class:used={walk} bind:this={home}><i></i></div>
     <div class="pad acts">
       <button type="button" class="aim" use:aimer>throw</button>
       <button type="button" class="use" use:pad={'use'}>use</button>
@@ -652,6 +801,11 @@
         <i style:translate={`${stick.dx}px ${stick.dy}px`}></i>
       </div>
     {/if}
+  {/if}
+  {#if walk}
+    <div class="stick" style:left={`${walk.x}px`} style:top={`${walk.y}px`}>
+      <i style:translate={`${walk.dx}px ${walk.dy}px`}></i>
+    </div>
   {/if}
 </div>
 
@@ -704,6 +858,11 @@
 <style>
   .dig {
     position: relative;
+    /* Holding a finger or a button down is part of the game. */
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: none;
+    user-select: none;
     height: 100vh;
     height: 100dvh;
     overflow: hidden;
@@ -761,6 +920,16 @@
     top: 0;
     left: 0;
     padding-top: calc(var(--big) * 5);
+  }
+  /* Between the links a finger reaches the game. */
+  .title {
+    pointer-events: none;
+  }
+  .title :is(a, button) {
+    pointer-events: auto;
+  }
+  .title.gone :is(a, button) {
+    pointer-events: none;
   }
   .title.gone {
     visibility: hidden;
@@ -950,27 +1119,10 @@
     user-select: none;
     -webkit-user-select: none;
   }
-  .moves {
-    left: calc(var(--px) * 8);
-    grid-template-areas: '. up .' 'left down right';
-    grid-template-columns: repeat(3, calc(var(--px) * 30));
-  }
   .acts {
     right: calc(var(--px) * 8);
     grid-template-areas: 'aim aim' 'use hit' 'hop hop';
     grid-template-columns: repeat(2, calc(var(--px) * 36));
-  }
-  .up {
-    grid-area: up;
-  }
-  .down {
-    grid-area: down;
-  }
-  .left {
-    grid-area: left;
-  }
-  .right {
-    grid-area: right;
   }
   .aim {
     grid-area: aim;
@@ -993,6 +1145,17 @@
     background: rgb(23 17 31 / 0.45);
     border: var(--px) solid #fff4dc;
     border-radius: 50%;
+  }
+  /* In its corner until a finger wants it. */
+  .stick.rest {
+    bottom: calc(var(--px) * 12 + env(safe-area-inset-bottom));
+    left: calc(var(--px) * 12);
+    margin: 0;
+    opacity: 0.75;
+    transition: opacity 0.18s;
+  }
+  .stick.used {
+    opacity: 0;
   }
   .stick i {
     position: absolute;

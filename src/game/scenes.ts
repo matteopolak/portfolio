@@ -442,20 +442,29 @@ export function bronify(p: Pen, r: Random, mx: number) {
     p.rect(x, 187, 1, 37, '#3c1426');
     p.rect(x + 1, 187, 1, 37, '#743048');
   }
-  for (let x = 12; x < 640; x += 120)
+  // Plaques, as many as fit before the wall starts over.
+  for (let x = 24; x < 560; x += 128)
     if (Math.abs(x + 40 - mx) > 120) {
       p.round(x + 4, 193, 72, 24, 6, '#2c1020');
       p.round(x + 5, 194, 70, 22, 5, '#d08540');
       p.round(x + 7, 196, 66, 18, 4, '#4a1a30');
-      p.text(
-        ['KING', '23', 'BRON', '6', 'GOAT'][Math.floor(x / 120) % 5],
-        x + 40,
-        199,
-        '#ffc070',
-        {
-          align: 'center',
+      if (Math.floor(x / 128) % 2) {
+        // Two notes under one beam.
+        p.rect(x + 36, 199, 9, 2, '#ffc070');
+        for (const nx of [36, 44]) {
+          p.rect(x + nx, 199, 1, 10, '#ffc070');
+          p.ellipse(x + nx - 1, 209, 2, 1.6, '#ffc070');
         }
-      );
+      } else {
+        p.disc(x + 40, 205, 7, '#ffc070');
+        p.rect(x + 40, 198, 1, 14, '#4a1a30');
+        p.rect(x + 33, 205, 14, 1, '#4a1a30');
+        for (const dy of [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5]) {
+          const bend = Math.round(2 + (dy * dy) / 12);
+          p.rect(x + 39 - bend, 205 + dy, 1, 1, '#4a1a30');
+          p.rect(x + 41 + bend, 205 + dy, 1, 1, '#4a1a30');
+        }
+      }
     }
   // Spotlights on a truss, with beams that get wider and weaker.
   for (let x = 40; x < 640; x += 130)
