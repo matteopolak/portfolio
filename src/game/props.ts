@@ -17,13 +17,6 @@ export function posts(
   for (const x of xs) column(p, x + 4, y, PH - y, tone);
 }
 
-/** A beam on two posts, for whatever comes down from above. */
-export function gantry(p: Pen) {
-  posts(p, [-10, PW + 2], 0);
-  p.box(-14, -8, PW + 28, 9, '#8a5a34', K, '#dba566', '#5c3823');
-  for (let x = -8; x < PW + 10; x += 24) p.rect(x, -4, 2, 2, '#3b2a20');
-}
-
 /** Both ends of a belt, so that things have somewhere to come from. */
 export function housings(p: Pen, y: number) {
   for (const x of [-22, PW + 2]) {
