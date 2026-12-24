@@ -4,7 +4,8 @@
  * past them and jumps for commits. Nothing here can be controlled.
  */
 import { Doll } from './hero.ts';
-import { HIGH, WIDE, backdrop } from './halls.ts';
+import { SHOW_H as HIGH, SHOW_W as WIDE, paintShow } from './wall.ts';
+import { walls } from './walls.ts';
 import { K } from './parts.ts';
 import { context, makeCanvas, noise, Pen, rgb } from './pix.ts';
 import { regions } from './regions.ts';
@@ -71,6 +72,17 @@ function rock(region: Region, next: Region) {
   g.putImageData(image, 0, 0);
   bakes.set(region.id, canvas);
   return canvas;
+}
+
+const shows = new Map<string, HTMLCanvasElement>();
+function backdrop(region: Region) {
+  let show = shows.get(region.id);
+  if (!show) {
+    const back = region.back.map(rgb);
+    show = paintShow({ ...region, back }, walls[region.id]);
+    shows.set(region.id, show);
+  }
+  return show;
 }
 
 /** Starts it on a canvas; the result stops it. */

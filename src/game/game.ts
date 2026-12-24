@@ -112,7 +112,7 @@ import {
   type Platform,
 } from './platforms.ts';
 import { drawButton } from './buttons.ts';
-import { ease, inside } from './parts.ts';
+import { ease, inside, makeOne } from './parts.ts';
 import { regionById } from './regions.ts';
 import { logos } from './logos.ts';
 import { paintSign } from './signs.ts';
@@ -750,12 +750,13 @@ export class Game {
 
   // --- The page's side ---------------------------------------------------
 
-  /** Paints the first picture, in bits so that the page can answer meanwhile. */
+  /** Waits until the first picture is painted. */
   async prepare() {
     this.snap();
     const { x, y } = this.cam;
-    while (!this.terrain.ready(x, y, this.w, this.h, 12))
-      await new Promise((done) => setTimeout(done));
+    this.terrain.look(x + this.w / 2, y + this.h / 2);
+    while (!this.terrain.ready(x, y, this.w, this.h))
+      await new Promise((done) => setTimeout(done, 5));
   }
 
   start() {
@@ -802,14 +803,10 @@ export class Game {
           [from, { x: from.x + x, y: from.y + y }],
           [to, { x: to.x - x, y: to.y - y }],
         ] as const;
-        for (const [a, b] of ends) this.terrain.sketch(a, b, this.w, this.h, 3);
+        this.terrain.sketch(ends, this.w, this.h);
       }
-      const idle = this.terrain.prepare(
-        at.x,
-        at.y,
-        jump ? 9 : this.ride.aboard ? 7 : 5
-      );
-      if (idle && this.ticks % 8 === 0 && !this.play) this.warming.next();
+      this.terrain.look(at.x, at.y);
+      this.prepareArt();
     };
     this.frame = requestAnimationFrame(loop);
     // The first pictures come first.
@@ -1320,7 +1317,7 @@ export class Game {
 
   /**
    * Draws every machine and display once where nobody sees it, one at a time:
-   * their parts are painted the first time, and that should not hold up a trip.
+   * some of what they need is made the first time they are drawn.
    */
   private readonly warming = this.warm();
   private *warm() {
@@ -1337,6 +1334,16 @@ export class Game {
     for (const kind of Object.keys(exhibits) as HallKind[])
       for (const e of exhibits[kind])
         yield drawExhibit(pen, kind, e, 0, 0, 0, false, 0);
+  }
+
+  /** Art is made when it is first drawn. This makes some of it ahead of time. */
+  private prepareArt() {
+    const until = performance.now() + 2;
+    while (performance.now() < until)
+      if (!makeOne()) {
+        if (this.ticks % 8 === 0 && !this.play) this.warming.next();
+        return;
+      }
   }
 
   private get away() {
@@ -3691,8 +3698,9 @@ export class Game {
     if (ride.phase !== 'over') return;
     const { launch } = ride;
     // All of it back where it was.
-    this.terrain.forget(ride.cut.keys());
+    const cut = [...ride.cut.keys()];
     ride.restore(this.world.tiles);
+    this.terrain.forget(cut);
     this.smashed.clear();
     tidy();
     this.releaseAll();
@@ -4230,7 +4238,7 @@ export class Game {
     g.fillStyle = '#0a070e';
     g.fillRect(0, 0, w, h);
     this.surface.draw(pen, x, y, w, h, this.name, this.ex, this.calm ? 0 : t);
-    this.terrain.draw(g, 'back', x, y, w, h, !!this.jump || this.riding);
+    this.terrain.draw(g, 'back', x, y, w, h);
     const lights: Light[] = [];
     if (this.riding) this.ride.drawSky(pen, x, y, w, h, t);
     /** The big drill has been here. */
@@ -4382,7 +4390,7 @@ export class Game {
         power: 0.8,
       });
     }
-    this.terrain.draw(g, 'front', x, y, w, h, !!this.jump || this.riding);
+    this.terrain.draw(g, 'front', x, y, w, h);
     for (const [key, hits] of this.cracks) {
       const px = (key % MAP_W) * T - x;
       const py = Math.floor(key / MAP_W) * T - y;

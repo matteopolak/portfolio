@@ -33,16 +33,16 @@ export const camp = {
   shrines: { jobs: 322, projects: 366, wins: 410 },
 };
 /** The board with the keys on it: a plank for every row, on two posts. */
-const ROW = 13;
-const board = art(132, 98, 66, 97, (p) => {
+const ROW = 15;
+const board = art(132, 108, 66, 107, (p) => {
   const [dark, mid, light] = ['#a9713f', '#dba566', '#f0c890'];
   for (const x of [22, 104]) {
-    p.box(x, 5, 6, 93, '#6b4128', '#17111f', '#8a5a34');
+    p.box(x, 5, 6, 103, '#6b4128', '#17111f', '#8a5a34');
     p.rect(x + 1, 3, 4, 3, '#17111f');
     p.rect(x + 2, 4, 2, 2, '#8a5a34');
   }
   // They go on in the ground, so no edge there.
-  for (const x of [23, 105]) p.rect(x, 97, 4, 1, '#6b4128');
+  for (const x of [23, 105]) p.rect(x, 107, 4, 1, '#6b4128');
   const ends = [
     [3, 128],
     [1, 130],
@@ -55,11 +55,11 @@ const board = art(132, 98, 66, 97, (p) => {
     p.box(left, y, right - left, ROW + 1, mid, '#17111f', light, dark);
     for (let n = 0; n < 5; n++) {
       const x = left + 6 + hash(i, n) * (right - left - 26);
-      p.rect(x, y + 3 + hash(n, i) * 7, 6 + hash(i + 9, n) * 10, 1, '#cf9858');
+      p.rect(x, y + 3 + hash(n, i) * 9, 6 + hash(i + 9, n) * 10, 1, '#cf9858');
     }
     for (const x of [left + 2, right - 4]) {
-      p.rect(x, y + 6, 2, 2, '#5c3823');
-      p.rect(x, y + 6, 1, 1, '#d7dbe6');
+      p.rect(x, y + 7, 2, 2, '#5c3823');
+      p.rect(x, y + 7, 1, 1, '#d7dbe6');
     }
   });
 });
@@ -275,7 +275,7 @@ export class Surface {
       p.text(label, x + 3, y + 1, '#17111f');
       return x + w + 3;
     };
-    const rows = [0, 1, 2, 3, 4].map((i) => i * ROW - 88);
+    const rows = [0, 1, 2, 3, 4].map((i) => i * ROW - 97);
     if (state.touch) {
       const lines = [
         'Drag to walk,',

@@ -367,10 +367,27 @@ export const ease = (u: number) => {
 export const span = (t: number, a: number, b: number) =>
   ease((t - a) / (b - a));
 
-/** A sprite that is only made once it is drawn: `node --test` has no canvas. */
+const unmade: (() => unknown)[] = [];
+/**
+ * Something that is only made once it is needed: `node --test` has no canvas.
+ * Until then it waits for `makeOne`.
+ */
+export function once<V>(make: () => V) {
+  let made: V | undefined;
+  const get = () => (made ??= make());
+  unmade.push(get);
+  return get;
+}
+/** Makes one of the things that nobody needed so far. False if there is none. */
+export function makeOne() {
+  const next = unmade.pop();
+  next?.();
+  return !!next;
+}
+
+/** A sprite from rows of letters. */
 export function figure(rows: readonly string[], palette: Palette) {
-  let made: Sprite | undefined;
-  return () => (made ??= makeSprite(rows, palette));
+  return once<Sprite>(() => makeSprite(rows, palette));
 }
 
 /** A round thing with a rim, a light side and a dark side. */
@@ -400,18 +417,18 @@ export function art(
   oy: number,
   draw: (p: Pen) => void
 ) {
-  let made: HTMLCanvasElement | undefined;
+  const made = once(() => {
+    const canvas = makeCanvas(w, h);
+    draw(new Pen(context(canvas)));
+    return canvas;
+  });
   return (p: Pen, x: number, y: number, turn = 0, sx = 1, sy = sx) => {
-    if (!made) {
-      made = makeCanvas(w, h);
-      draw(new Pen(context(made)));
-    }
     const { g } = p;
     g.save();
     g.translate(p.snap(x), p.snap(y));
     if (turn) g.rotate(turn);
     if (sx !== 1 || sy !== 1) g.scale(sx, sy);
-    g.drawImage(made, -ox, -oy);
+    g.drawImage(made(), -ox, -oy);
     g.restore();
   };
 }
@@ -444,7 +461,6 @@ export function spinner(
   thick = 2,
   count = 28
 ) {
-  const frames: Sprite[] = [];
   const frame = (n: number) => {
     const turn = (n / count) * Math.PI * 2;
     const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
@@ -476,10 +492,11 @@ export function spinner(
     });
     return makeSprite(lines, colors);
   };
+  const frames = Array.from({ length: count }, (_, n) => once(() => frame(n)));
   return (p: Pen, x: number, y: number, turn: number) => {
     const at = Math.floor((turn / (Math.PI * 2)) * count);
     const n = ((at % count) + count) % count;
-    const sprite = (frames[n] ??= frame(n));
+    const sprite = frames[n]();
     p.g.drawImage(
       sprite,
       p.snap(x - sprite.width / 2),
@@ -495,8 +512,7 @@ export function modelled(
   draw: (p: Pen) => void,
   thick = 3
 ) {
-  let made: ReturnType<typeof spinner> | undefined;
-  const make = () => {
+  const made = once(() => {
     const g = context(makeCanvas(w, h), true);
     draw(new Pen(g));
     const { data } = g.getImageData(0, 0, w, h);
@@ -524,9 +540,8 @@ export function modelled(
       return row;
     });
     return spinner(rows, palette, thick, 48);
-  };
-  return (p: Pen, x: number, y: number, turn: number) =>
-    (made ??= make())(p, x, y, turn);
+  });
+  return (p: Pen, x: number, y: number, turn: number) => made()(p, x, y, turn);
 }
 
 /** Text in a window: too long, it waits, goes past like on a radio, repeats. */
