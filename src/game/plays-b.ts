@@ -1,5 +1,5 @@
 /* Minigames for the other half of the projects. */
-import { art, CREAM, ease, figure, inside, K } from './parts.ts';
+import { column, art, CREAM, ease, figure, inside, K } from './parts.ts';
 import { hash, noise, type Pen } from './pix.ts';
 import { board, posts } from './props.ts';
 import { PH, PW, type Actor, type Key, type Rules, type View } from './play.ts';
@@ -671,7 +671,7 @@ const zeros: Rules = {
         }
         // They come out of a hopper that shows the hash so far.
         for (const x of [-10, 241]) {
-          p.box(x, 0, 9, 130, '#7a5634', K, '#a87848');
+          column(p, x + 4.5, 0, 130, ['#543a20', '#7a5634', '#a87848'], 8);
           p.rect(x + 1, 1, 2, 128, '#a87848');
           p.rect(x + 6, 1, 1, 128, '#5c3f26');
         }

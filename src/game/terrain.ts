@@ -73,6 +73,49 @@ const grassy: Pick<Region, 'rock' | 'edge' | 'grass'> = {
   grass: '#8fc04c',
 };
 
+/** Lumps of ore in the rock: round ones and split ones, never set the same. */
+const lumps = [
+  ['.kkk.', 'kwwgk', 'kwggd', 'kggdk', '.kkk.'],
+  ['..kkk..', '.kwwgk.', 'kwwgggk', 'kwgggdk', 'kggdddk', '.kkkkk.'],
+  ['.kkkk.', 'kwwggk', 'kggddk', '.kkkk.'],
+  ['..kk.', '.kwgk', 'kwggk', 'kggdk', 'kgdk.', '.kk..'],
+  ['.kk.', 'kwgk', 'kgdk', '.kk.'],
+  ['kkk', 'kgk', 'kkk'],
+  ['.kkk..kk.', 'kwwgkkwgk', 'kwgggkgdk', 'kggddkkk.', '.kkkk....'],
+];
+const ores: Record<string, string> = {
+  k: '#1c3a2a',
+  w: '#c8ffce',
+  g: '#5ec26a',
+  d: '#2e8a50',
+};
+/** Which lumps go where; the seed also moves and mirrors them. */
+const beds = [
+  [1, 1, 1, 4, 10, 2, 5, 3, 10],
+  [6, 1, 3, 3, 9, 9, 5, 2, 11],
+  [3, 2, 1, 2, 7, 9, 5, 11, 3],
+  [0, 1, 2, 0, 9, 7, 4, 10, 1],
+  [1, 6, 7, 4, 2, 1, 5, 11, 2],
+  [6, 4, 8, 4, 1, 2, 4, 9, 1],
+] as const;
+function drawOre(p: Pen, x: number, y: number, seed: number) {
+  const bed = beds[Math.floor(seed * beds.length)];
+  const flip = (seed * 97) % 1 > 0.5;
+  for (let i = 0; i < 9; i += 3) {
+    const rows = lumps[bed[i]];
+    const wide = rows[0].length;
+    const nudge = Math.floor(((seed * (31 + i * 7)) % 1) * 3) - 1;
+    const at = flip ? T - bed[i + 1] - wide : bed[i + 1];
+    const left = Math.max(0, Math.min(T - wide, at + nudge));
+    const top = Math.max(0, Math.min(T - rows.length, bed[i + 2] - nudge));
+    rows.forEach((row, dy) => {
+      for (let dx = 0; dx < wide; dx++)
+        if (row[dx] !== '.')
+          p.rect(x + left + dx, y + top + dy, 1, 1, ores[row[dx]]);
+    });
+  }
+}
+
 export class Terrain {
   private readonly world: World;
   private readonly looks: Look[];
@@ -350,17 +393,7 @@ export class Terrain {
         const x = tx * T - ox;
         const y = ty * T - oy;
         const [light, mid, dark] = this.platformAt(tx, ty);
-        if (t === Tile.ore)
-          for (const [a, b, s] of [
-            [3, 4, 4],
-            [9, 2, 3],
-            [10, 9, 4],
-            [4, 10, 3],
-          ]) {
-            p.rect(x + a - 1, y + b - 1, s + 2, s + 2, '#1c3a2a');
-            p.rect(x + a, y + b, s, s, '#5ec26a');
-            p.rect(x + a, y + b, s - 1, 1, '#c8ffce');
-          }
+        if (t === Tile.ore) drawOre(p, x, y, hash(tx, ty, 17));
         else if (t === Tile.plank) {
           p.rect(x, y, T, T, '#b98a52');
           for (let i = 0; i < 4; i++) {

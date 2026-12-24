@@ -1,8 +1,11 @@
 /* What the minigames stand on, hang from and come out of. */
-import { art, K, panel } from './parts.ts';
-import type { Pen } from './pix.ts';
+import { art, column, K, panel } from './parts.ts';
+import { rgb, type Pen } from './pix.ts';
 import { PH, PW } from './play.ts';
 
+/** Darker below zero, lighter above. */
+const mix = (hex: string, by: number) =>
+  `rgb(${rgb(hex).map((v) => Math.round(by < 0 ? v * (1 + by) : v + (255 - v) * by))})`;
 /** Posts 8 wide from `y` down to the floor. */
 export function posts(
   p: Pen,
@@ -10,11 +13,8 @@ export function posts(
   y: number,
   color = '#5a6070'
 ) {
-  for (const x of xs) {
-    p.box(x, y, 8, PH - y, color, K, 'rgba(255,255,255,0.25)');
-    p.rect(x + 2, y + 1, 1, PH - y - 2, 'rgba(255,255,255,0.2)');
-    p.box(x - 3, PH - 5, 14, 5, color, K, 'rgba(255,255,255,0.25)');
-  }
+  const tone = [mix(color, -0.35), color, mix(color, 0.4)] as const;
+  for (const x of xs) column(p, x + 4, y, PH - y, tone);
 }
 
 /** A beam on two posts, for whatever comes down from above. */
