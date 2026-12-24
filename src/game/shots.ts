@@ -37,6 +37,8 @@ export interface Shot {
   /** Called where it comes down. */
   then?: (x: number, y: number) => void;
   tone?: number;
+  /** How it was held when it was let go. */
+  turn?: number;
 }
 
 export const makeShot = (
@@ -80,15 +82,53 @@ export function stepShot(s: Shot, to: { x: number; y: number }) {
   s.y += s.vy;
 }
 
-const boomerang = art(15, 15, 7.5, 7.5, (p) => {
-  p.line(2, 12, 7, 2, K, 5);
-  p.line(7, 2, 13, 11, K, 5);
-  p.line(2, 12, 7, 3, '#c8703a', 3);
-  p.line(7, 3, 13, 11, '#e8a04a', 3);
-  p.line(3, 11, 7, 3, '#ffd890');
-  p.rect(1, 11, 3, 2, '#7ad3e8');
-  p.rect(11, 10, 3, 2, '#7ad3e8');
+/** The one from the shop, small: the same in the hand and in the air. */
+const boomerang = art(17, 16, 8.5, 8.5, (p) => {
+  for (const [grow, dark, light, tip] of [
+    [2, K, K, K],
+    [0, '#d9662a', '#f07f2e', '#7ad3e8'],
+  ] as const) {
+    p.line(3, 13, 8, 3, dark, 3 + grow);
+    p.line(8, 3, 14, 13, light, 3 + grow);
+    p.line(3, 12, 3, 14, tip, 3 + grow);
+    p.line(14, 12, 14, 14, tip, 3 + grow);
+  }
+  p.line(4, 10, 7, 4, '#ffc078');
+  p.rect(7, 2, 3, 1, '#ffe0b0');
+  p.rect(5, 9, 2, 1, '#fff4dc');
+  p.rect(11, 9, 2, 1, '#fff4dc');
+  p.rect(2, 12, 1, 2, '#e8fcff');
+  p.rect(13, 12, 1, 2, '#e8fcff');
 });
+const blob = art(12, 11, 6, 5.5, (p) => {
+  p.ellipse(6, 5.5, 6, 5.5, K);
+  p.ellipse(6, 5.5, 5, 4.5, '#e0508a');
+  p.ellipse(5, 4, 2.6, 1.8, '#ff9ac0');
+  p.rect(3, 3, 2, 1, '#ffffff');
+});
+/** Paint on its way, wobbling. */
+export const drawBlob = (p: Pen, x: number, y: number, t: number) =>
+  blob(
+    p,
+    x,
+    y,
+    t * 0.12,
+    1 + Math.sin(t / 3) * 0.14,
+    1 - Math.sin(t / 3) * 0.14
+  );
+export type Thrown = 'boomerang' | 'bombs' | 'paint';
+/** What is about to be thrown, as it will look on its way. */
+export function drawThrown(
+  p: Pen,
+  what: Thrown,
+  x: number,
+  y: number,
+  a: number
+) {
+  if (what === 'boomerang') boomerang(p, x, y, a);
+  else if (what === 'bombs') bomb(p, x, y, a * 0.3);
+  else blob(p, x, y, a);
+}
 const bomb = art(13, 15, 6.5, 9, (p) => {
   p.disc(6.5, 9, 6, K);
   p.disc(6.5, 9, 5, '#3a3248');
@@ -152,7 +192,8 @@ const chevrons = [chevron('#3cae5c', '#c8ffb8'), chevron('#d8443c', '#ffd0c0')];
 export function drawShot(p: Pen, s: Shot, x: number, y: number) {
   const { t } = s;
   const way = Math.atan2(s.vy, s.vx);
-  if (s.look === 'boomerang') boomerang(p, x, y, t * 0.42);
+  if (s.look === 'boomerang')
+    boomerang(p, x, y, (s.turn ?? 0) + t * 0.42 * (s.tone ?? 1));
   else if (s.look === 'bomb') {
     const beat = s.life < 40 && t % 8 < 4;
     bomb(p, x, y, t * 0.05 * Math.sign(s.vx), beat ? 1.15 : 1);

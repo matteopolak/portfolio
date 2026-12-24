@@ -3,17 +3,7 @@ import { fire, mailbox, shop, tent } from './camp.ts';
 import { drawButton, drawMouse, drawPad } from './buttons.ts';
 import { SKY } from './generate.ts';
 import { art, inside } from './parts.ts';
-import {
-  BAYER,
-  context,
-  hash,
-  makeCanvas,
-  noise,
-  Pen,
-  rgb,
-  type Sprite,
-  T,
-} from './pix.ts';
+import { BAYER, context, hash, makeCanvas, noise, Pen, rgb, T } from './pix.ts';
 import { drawSky } from './sky.ts';
 import { trophyIds } from './state.ts';
 import type { Sprites } from './sprites.ts';
@@ -239,7 +229,7 @@ export class Surface {
     t: number,
     state: {
       /** What the shop still has. */
-      goods: readonly (Sprite | undefined)[];
+      goods: readonly boolean[];
       /** How far the flag of the mailbox is up. */
       mail: number;
       touch: boolean;

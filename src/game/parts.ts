@@ -488,6 +488,47 @@ export function spinner(
   };
 }
 
+/** The same for a picture: painted once with the pen, and then turned. */
+export function modelled(
+  w: number,
+  h: number,
+  draw: (p: Pen) => void,
+  thick = 3
+) {
+  let made: ReturnType<typeof spinner> | undefined;
+  const make = () => {
+    const g = context(makeCanvas(w, h), true);
+    draw(new Pen(g));
+    const { data } = g.getImageData(0, 0, w, h);
+    const palette: Record<string, string> = {};
+    const letters = new Map<string, string>();
+    const rows = Array.from({ length: h }, (_, y) => {
+      let row = '';
+      for (let x = 0; x < w; x++) {
+        const o = (y * w + x) * 4;
+        if (data[o + 3] < 128) {
+          row += '.';
+          continue;
+        }
+        const color = `#${[0, 1, 2]
+          .map((i) => data[o + i].toString(16).padStart(2, '0'))
+          .join('')}`;
+        let letter = letters.get(color);
+        if (!letter) {
+          letter = String.fromCharCode(0x1000 + letters.size);
+          letters.set(color, letter);
+          palette[letter] = color;
+        }
+        row += letter;
+      }
+      return row;
+    });
+    return spinner(rows, palette, thick, 48);
+  };
+  return (p: Pen, x: number, y: number, turn: number) =>
+    (made ??= make())(p, x, y, turn);
+}
+
 /** Text in a window: too long, it waits, goes past like on a radio, repeats. */
 export function ticker(
   p: Pen,

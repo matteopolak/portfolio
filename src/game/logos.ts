@@ -1,17 +1,22 @@
 /* The companies' own logos (public/logos), pixel by pixel. */
 import { figure, K } from './parts.ts';
-import type { Pen } from './pix.ts';
+import { makeSprite, type Pen } from './pix.ts';
 
 const square = (a: string, b: string) => a.repeat(6) + '.' + b.repeat(6);
-export const logos: Record<string, () => HTMLCanvasElement> = {
-  'mai-swe': figure(
+/** Four plain squares: an outline would leave holes at its corners. */
+const windows = () =>
+  makeSprite(
     [
       ...Array<string>(6).fill(square('r', 'g')),
       '.'.repeat(13),
       ...Array<string>(6).fill(square('b', 'y')),
     ],
-    { r: '#f35325', g: '#81bc06', b: '#05a6f0', y: '#ffba08' }
-  ),
+    { r: '#f35325', g: '#81bc06', b: '#05a6f0', y: '#ffba08' },
+    null
+  );
+let made: HTMLCanvasElement | undefined;
+export const logos: Record<string, () => HTMLCanvasElement> = {
+  'mai-swe': () => (made ??= windows()),
   'shopify-swe': figure(
     [
       '......aaa.......',

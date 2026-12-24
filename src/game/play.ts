@@ -213,15 +213,24 @@ export class Match {
 }
 
 /** How long it takes to get in and out, in ticks. */
-export const OPEN = 54;
+export const OPEN = 76;
+/** From one go to the next. */
+export const AGAIN = 48;
 export const DOOR = 96;
 /** When the picture is black, on the way through the door. */
 export const DARK = 62;
 
 export class Play {
-  /** On the way in, waiting for a key, playing, over, on the way out. */
-  phase: 'open' | 'ready' | 'on' | 'end' | 'close' = 'open';
+  /**
+   * On the way in, waiting for a key, playing, over, put back for another go,
+   * on the way out.
+   */
+  phase: 'open' | 'ready' | 'on' | 'end' | 'again' | 'close' = 'open';
   match: Match;
+  /** The go before this one, while it makes way. */
+  old?: Match;
+  /** Ticks since it broke down; stays there until it is put back. */
+  broken = 0;
   /** Ticks in this phase. */
   t = 0;
   done = false;
@@ -302,14 +311,22 @@ export class Play {
       this.to('end');
     } else if (this.phase === 'end') {
       this.match.step(input);
+      if (this.match.over === 'lost') this.broken++;
       if (this.t > 40 && (input.hit.has('go') || input.click)) {
+        this.old = this.match;
         this.match = this.fresh();
-        this.to('ready');
+        this.sound.clink();
+        this.to('again');
       } else if (
-        this.t > 260 ||
+        this.t > 320 ||
         (this.t > 25 && ['left', 'right'].some((k) => input.hit.has(k as Key)))
       )
         this.leave();
+    } else if (this.phase === 'again') {
+      if (this.t < AGAIN) return;
+      this.old = undefined;
+      this.broken = 0;
+      this.to('ready');
     } else if (this.t >= this.length) this.done = true;
   }
 }

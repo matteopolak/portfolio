@@ -7,12 +7,23 @@ import {
   type Actor,
   DARK,
   DOOR,
+  AGAIN,
   OPEN,
   PH,
   Play,
   PW,
   type Key,
+  type Match,
+  type View,
 } from './play.ts';
+import {
+  aside,
+  drawFate,
+  drawSwirl,
+  drawWreck,
+  lossOf,
+  tidy,
+} from './wreck.ts';
 import { drawChart } from './chart.ts';
 import { texture } from './textures.ts';
 import { plays } from './plays-b.ts';
@@ -48,7 +59,14 @@ import {
   type PetKind,
   Trail,
 } from './pets.ts';
-import { drawShot, makeShot, stepShot, type Shot } from './shots.ts';
+import {
+  drawShot,
+  makeShot,
+  stepShot,
+  type Shot,
+  drawBlob,
+  drawThrown,
+} from './shots.ts';
 import { drawFoe, makeFoe, stepFoe, type Foe, type Ground } from './foes.ts';
 import {
   at,
@@ -162,6 +180,8 @@ const boardTop = {
 };
 
 /** On his feet again. */
+/** How long he reaches back before a throw, in ticks. */
+const WIND = 7;
 const still = {
   roll: 0,
   spin: 0,
@@ -296,6 +316,11 @@ export class Game {
     /** Ticks for which the tool is in his hand, and where it points. */
     show: 0,
     point: 0,
+    /** Ticks until what he throws leaves his hand, and since it did. */
+    wind: 0,
+    threw: 99,
+    /** Ticks since it came back into his hand. */
+    caught: 99,
     /** Ticks without a scratch. */
     well: 0,
   };
@@ -1471,11 +1496,13 @@ export class Game {
         ? 1.2
         : me.swing > 2
           ? 2.6 - this.swinging
-          : this.desk &&
-              acting?.pose === 'stand' &&
-              (this.play?.shown ?? 0) > 0.9
-            ? 1.05 + this.desk.y * 0.12 - this.desk.go * 0.3
-            : undefined
+          : this.throwing !== undefined
+            ? this.throwing
+            : this.desk &&
+                acting?.pose === 'stand' &&
+                (this.play?.shown ?? 0) > 0.9
+              ? 1.05 + this.desk.y * 0.12 - this.desk.go * 0.3
+              : undefined
     );
     if (!this.market) {
       this.stepFoes();
@@ -1696,6 +1723,9 @@ export class Game {
     if (me.tired > 0) me.tired--;
     if (me.wait > 0) me.wait--;
     if (me.show > 0) me.show--;
+    me.threw++;
+    me.caught++;
+    if (me.wind > 0 && --me.wind === 0) this.letGo();
     // Hearts grow back where it is safe.
     if (++me.well > 420 && me.hp < this.hearts && !this.danger) {
       me.well = 180;
@@ -2385,7 +2415,11 @@ export class Game {
         continue;
       }
       if (s.look === 'boomerang') {
-        if (s.t > 20 && Math.hypot(s.x - at.x, s.y - at.y) < 12) s.life = 0;
+        if (s.t > 20 && Math.hypot(s.x - at.x, s.y - at.y) < 12) {
+          s.life = 0;
+          me.caught = 0;
+          this.sound.clink();
+        }
         // Off the wall, and straight back.
         if (wall && s.t < 17) {
           Object.assign(s, { t: 17, vx: -s.vx * 0.6, vy: -s.vy * 0.6 });
@@ -2603,6 +2637,9 @@ export class Game {
     };
   }
 
+  /** Where he was when another go began. */
+  private redo?: { x: number; y: number };
+
   private spot() {
     const { cursor, play } = this;
     if (!cursor || !play) return;
@@ -2652,7 +2689,10 @@ export class Game {
       ) ?? me.x;
     this.events.play?.(true);
     this.play = new Play(game.look, rules, at, door, this.sound, (won) => {
-      if (!won) return this.sound.boom();
+      if (!won) {
+        this.play?.match.stage.thud(26);
+        return this.sound.boom();
+      }
       this.sound.find();
       const first = !this.save.won.includes(game.id);
       if (first) this.save.won.push(game.id);
@@ -2740,8 +2780,17 @@ export class Game {
       };
       go = u;
     }
+    // From where the last go left him to where the next one starts.
+    if (play.phase !== 'again') this.redo = undefined;
+    else {
+      this.redo ??= { x: me.x, y: me.y };
+      const v = Math.min(1, play.t / AGAIN);
+      to.x = this.redo.x + (to.x - this.redo.x) * v;
+      to.y = this.redo.y + (to.y - this.redo.y) * v;
+    }
     const x = entry.x + (to.x - entry.x) * go;
-    const moving = Math.abs(x - me.x) > 0.3 && u < 1;
+    const moving =
+      Math.abs(x - me.x) > 0.3 && (u < 1 || play.phase === 'again');
     if (moving) {
       me.facing = Math.sign(x - me.x);
       me.step += Math.abs(x - me.x) * 0.09;
@@ -2754,6 +2803,16 @@ export class Game {
       pose: moving ? 'run' : there ? (actor.pose ?? 'stand') : 'stand',
       step: there ? (actor.step ?? me.step) : me.step,
     };
+    if (play.phase === 'end' && !own) {
+      // Jumps for joy, or gets knocked back.
+      const won = play.match.over === 'won';
+      if (won && play.t < 130) {
+        const hop = Math.abs(Math.sin(play.t / 11));
+        me.y -= hop * 13;
+        if (hop > 0.15) this.acting.pose = 'jump';
+      } else if (!won && play.t < 80)
+        this.acting.pose = play.t < 34 ? 'hurt' : 'crouch';
+    }
     if (there && actor.pose === 'climb') me.climbing = true;
     if (!play.done) return;
 
@@ -2761,6 +2820,8 @@ export class Game {
     me.facing = entry.facing;
     this.focus = { x: me.x, y: me.y };
     this.play = this.acting = this.actor = this.desk = undefined;
+    this.redo = undefined;
+    tidy();
     this.releaseAll();
     this.pressed.clear();
     // Whoever is holding a direction already walks on.
@@ -2782,27 +2843,121 @@ export class Game {
       );
   }
 
-  /** How far what stands here has made way for a game, in pixels. */
-  private sunk(x: number, y: number, half: number) {
+  /** How far what stands here has made way for a game, from 0 to 1. */
+  private gone(x: number, y: number, half: number) {
     const { play } = this;
     if (!play || play.rules.chamber) return 0;
     if (Math.abs(y - play.at.y) > 20) return 0;
     if (Math.abs(x - play.at.x) > PW / 2 + half) return 0;
-    return ease(Math.min(1, play.shown * 2)) * 190;
+    return play.shown;
   }
 
-  /** Draws something that comes up from, or goes down into, the floor. */
-  private lowered(x: number, y: number, by: number, draw: () => void) {
-    if (by > 189) return;
-    const { g } = this;
-    if (!by) return draw();
+  /** What stood here, on its way to become a game or back. */
+  private before?: HTMLCanvasElement;
+  /** Draws something that makes way for a game, piece by piece. */
+  private yielding(gone: number, draw: () => void) {
+    if (gone === 1) return;
+    if (gone) this.before = aside(this.pen, 'before', draw);
+    else draw();
+  }
+
+  /** The game as it is, or what is left of it. */
+  private drawMatch(play: Play, view: View, match = play.match) {
+    const { pen } = this;
+    const { broken, rules } = play;
+    const { chamber, title } = rules;
+    const paint = () =>
+      chamber
+        ? match.draw(pen, view)
+        : // Belts end in housings 22 wide, and nothing is seen beyond them.
+          inside(pen, -23, -80, PW + 46, PH + 80, () => match.draw(pen, view));
+    if (match.over !== 'lost' || !broken || this.calm) return paint();
+    drawWreck(
+      pen,
+      title,
+      aside(pen, 'game', paint),
+      broken,
+      chamber
+        ? { l: view.l, r: view.r, top: view.t }
+        : { l: -24, r: PW + 24, top: -80 },
+      this.region(play.id).rock
+    );
+  }
+
+  /**
+   * A door that nobody has seen: light comes through its seams, and the two
+   * halves of the wall slide apart.
+   */
+  private drawDoor(play: Play, at: { x: number; y: number }, lights: Light[]) {
+    const { pen, g } = this;
+    const [wide, high] = [34, 44];
+    const now = play.shown * DOOR;
+    if (!now) return;
+    const mid = play.door - this.cam.x;
+    const left = pen.snap(mid - wide / 2);
+    const floor = pen.snap(at.y);
+    const region = this.region(play.id);
+    const { glow } = region;
+    const seam = Math.min(1, now / 13);
+    const open = ease((now - 11) / 24);
+    const top = floor - high;
     g.save();
     g.beginPath();
-    g.rect(x - 200, y - 400, 400, 400);
+    g.rect(left, top, wide, high);
     g.clip();
-    g.translate(0, this.pen.snap(by));
-    draw();
+    if (open > 0) {
+      pen.rect(left, top, wide, high, inks.k);
+      for (let i = 0; i < 5; i++) {
+        g.globalAlpha = 0.14;
+        pen.rect(left + i * 3, top + i * 3, wide - i * 6, high - i * 3, glow);
+      }
+      g.globalAlpha = 1;
+      const slab = this.rock(region);
+      const off = open * (wide / 2 - 2);
+      for (const side of [0, 1]) {
+        const x = left + side * (wide / 2) + (side ? off : -off);
+        g.drawImage(slab, side * 17, 20, 17, high, x, top, 17, high);
+        pen.rect(side ? x : x + 16, top, 1, high, inks.k);
+        pen.rect(side ? x + 1 : x + 15, top, 1, high, region.rock[3]);
+        // A handle that nobody had noticed either.
+        pen.box(side ? x + 3 : x + 10, floor - 24, 4, 7, '#8d93a6', inks.k);
+      }
+    }
     g.restore();
+    // The seams, up from the floor and over the top.
+    const up = Math.min(1, seam * 1.5) * high;
+    const over = Math.max(0, seam * 3 - 2) * (wide / 2);
+    for (const side of [-1, 1]) {
+      const x = side < 0 ? left - 2 : left + wide;
+      pen.rect(x, floor - up, 2, up, now < 30 ? glow : '#8d93a6');
+      pen.rect(
+        side < 0 ? left - 2 : left + wide + 2 - over,
+        top - 2,
+        over,
+        2,
+        now < 30 ? glow : '#8d93a6'
+      );
+    }
+    if (open < 0.1) pen.rect(mid - 0.5, floor - up, 1, up, glow);
+    for (let i = 0; i < 9; i++) {
+      // Dust that it has gathered.
+      const age = (now - 12 - (i % 4) * 3) / 26;
+      if (age <= 0 || age >= 1) continue;
+      pen.rect(
+        mid + (hash(i, 1) - 0.5) * (wide + 6),
+        top + age * age * high,
+        2,
+        2,
+        region.rock[2 + (i % 2)]
+      );
+    }
+    lights.push({
+      x: play.door,
+      y: play.at.y - 20,
+      r: 80,
+      color: rgb(glow),
+      power: 0.3 * seam + 0.6 * open,
+    });
   }
 
   /** The game's things in the room, or the door to its chamber. */
@@ -2810,53 +2965,42 @@ export class Game {
     const { pen } = this;
     const at = { x: play.at.x - x, y: play.at.y - y };
     if (play.rules.chamber) {
-      const wide = 34;
-      const high = Math.round(ease((play.shown * DOOR) / 20) * 44);
-      const left = play.door - x - wide / 2;
-      if (!high) return;
-      pen.rect(left - 4, at.y - high - 4, wide + 8, high + 4, inks.k);
-      pen.rect(left - 3, at.y - high - 3, wide + 6, high + 3, '#8d93a6');
-      pen.rect(left - 3, at.y - high - 3, wide + 6, 1, '#d7dbe6');
-      pen.rect(left - 1, at.y - high - 1, wide + 2, high + 1, inks.k);
-      const { glow } = this.region(play.id);
-      const { g } = this;
-      g.save();
-      for (let i = 0; i < 5; i++) {
-        g.globalAlpha = 0.14;
-        const in2 = i * 3;
-        if (high > in2)
-          pen.rect(
-            left + in2,
-            at.y - high + in2,
-            wide - in2 * 2,
-            high - in2,
-            glow
-          );
-      }
-      g.restore();
-      lights.push({
-        x: play.door,
-        y: play.at.y - 20,
-        r: 80,
-        color: rgb(glow),
-        power: (0.9 * high) / 44,
-      });
+      this.drawDoor(play, at, lights);
       return;
     }
-    const by = (1 - ease(Math.max(0, play.shown * 2 - 1))) * 190;
-    this.lowered(at.x, at.y, by, () =>
-      pen.at(at.x - PW / 2, at.y - PH, () =>
-        // Belts end in housings 22 wide, and nothing is seen beyond them.
-        inside(pen, -23, -80, PW + 46, PH + 80, () =>
-          play.match.draw(pen, { l: 0, t: 0, r: PW, b: PH })
-        )
-      )
-    );
-    const { desk, actor } = this;
-    if (desk && actor)
-      this.lowered(at.x, at.y, by, () =>
-        drawDesk(pen, at.x - PW / 2 + actor.x, at.y, !!actor.flip, desk)
+    const view = { l: 0, t: 0, r: PW, b: PH };
+    const desk = () => {
+      const { desk: it, actor } = this;
+      if (it && actor)
+        drawDesk(pen, at.x - PW / 2 + actor.x, at.y, !!actor.flip, it);
+    };
+    const game = (match?: Match) =>
+      pen.at(at.x - PW / 2, at.y - PH, () => this.drawMatch(play, view, match));
+    const whirl = (
+      before: HTMLCanvasElement,
+      after: HTMLCanvasElement,
+      u: number
+    ) =>
+      pen.at(at.x, at.y, () =>
+        drawSwirl(pen, before, after, u, this.region(play.id).glow, this.calm)
       );
+    if (play.old) {
+      const { old } = play;
+      const before = aside(pen, 'before', () => game(old));
+      const after = aside(pen, 'after', () => game());
+      whirl(before, after, play.t / AGAIN);
+      desk();
+    } else if (play.shown === 1) {
+      game();
+      desk();
+    } else if (play.shown > 0) {
+      const after = aside(pen, 'after', () => {
+        game();
+        desk();
+      });
+      whirl(this.before ?? after, after, play.shown);
+      this.before = undefined;
+    }
     for (const [dx, r] of [
       [0, 200],
       [-90, 130],
@@ -2896,7 +3040,10 @@ export class Game {
     const { x, y } = this.corner(play);
     const { match, rules } = play;
     const region = this.region(play.id);
-    pen.at(x, y, () => match.draw(pen, { l: -x, t: -y, r: w - x, b: h - y }));
+    const shown = play.old && play.t < AGAIN / 2 ? play.old : match;
+    pen.at(x, y, () =>
+      this.drawMatch(play, { l: -x, t: -y, r: w - x, b: h - y }, shown)
+    );
     if (!rules.floor) {
       const rock = this.rock(region);
       const floor = Math.round(y + PH);
@@ -2931,13 +3078,15 @@ export class Game {
         spaced: play.id === 'moonqwake',
         blink: this.ticks % 210 < 8,
       });
-    pen.at(x, y, () => match.round.front?.(pen));
+    if (!shown.over) pen.at(x, y, () => shown.round.front?.(pen));
   }
 
   /** Black all around a circle that closes and opens again. */
   private iris(play: Play) {
     if (!play.rules.chamber) return;
-    const far = Math.abs(play.shown * DOOR - DARK) / 15;
+    const far = play.old
+      ? Math.abs(play.t - AGAIN / 2) / 15
+      : Math.abs(play.shown * DOOR - DARK) / 15;
     if (far >= 1) return;
     const { pen, w, h, me } = this;
     let x = me.x - this.cam.x;
@@ -2961,58 +3110,45 @@ export class Game {
     const { pen, w, touch } = this;
     const { x, y } = this.corner(play);
     const { match, phase } = play;
-    if (phase === 'open' || phase === 'close') return;
+    if (phase === 'open' || phase === 'close' || phase === 'again') return;
     pen.at(x, y, () => match.drawPops(pen));
-    if (phase === 'ready') {
-      const line = touch
+    const over = phase === 'end';
+    if (over) {
+      // What a lost game does comes first.
+      const won = match.over === 'won';
+      const t = play.t - (won ? 6 : 40);
+      if (t > 0)
+        drawFate(
+          pen,
+          won,
+          won ? '' : lossOf(play.rules.title),
+          w / 2,
+          y + 66,
+          t,
+          this.calm
+        );
+    }
+    if (phase !== 'ready' && (!over || play.t < 70)) return;
+    const line = over
+      ? touch
+        ? 'tap to go again, or walk off'
+        : this.pad
+          ? 'A to go again, or walk off'
+          : 'space to go again, or walk off'
+      : touch
         ? 'tap to start'
         : this.pad
           ? 'A starts, B leaves'
           : 'any key starts, Q leaves';
-      const wide = pen.width(line) + 14;
-      pen.box(w / 2 - wide / 2, y + PH + 8, wide, 15, '#241a30', inks.k);
-      pen.text(
-        line,
-        w / 2,
-        y + PH + 10,
-        this.ticks % 60 < 44 ? '#8fffe0' : '#4fa898',
-        { align: 'center' }
-      );
-    }
-    if (phase !== 'end') return;
-    this.drawResult(match.over === 'won', w / 2, y + 30, play.t);
-  }
-
-  /** A sign on two chains that drops in front of the game when it is over. */
-  private drawResult(won: boolean, x: number, y: number, t: number) {
-    const { pen, touch } = this;
-    const title = won ? 'you did it!' : 'so close!';
-    const line = touch
-      ? 'tap to go again, or walk off'
-      : this.pad
-        ? 'A to go again, or walk off'
-        : 'space to go again, or walk off';
-    const wide = Math.max(pen.width(line) + 28, 160);
-    const left = x - wide / 2;
-    const u = this.calm ? 1 : Math.min(1, t / 26);
-    // Falls, and bounces once on its chains.
-    const fall =
-      u < 0.6 ? (u / 0.6) ** 2 : 1 - Math.sin((u - 0.6) * 7.85) * 0.07;
-    const top = y - (1 - fall) * (y + 70);
-    for (const cx of [left + 16, left + wide - 19])
-      for (let cy = top - 6; cy > -8; cy -= 6) {
-        pen.box(cx, cy, 4, 6, '#8d93a6', inks.k);
-        pen.rect(cx + 1, cy + 2, 2, 2, inks.k);
-      }
-    const [rim, light, face, ink] = won
-      ? ['#c8862c', '#ffd35c', '#3a2348', '#ffc93d']
-      : ['#8a4a48', '#d8847a', '#33202c', '#ff9a8a'];
-    pen.box(left, top, wide, 58, rim, inks.k, light, '#5a3420');
-    pen.box(left + 4, top + 4, wide - 8, 50, face, inks.k);
-    for (const bx of [left + 1, left + wide - 4])
-      for (const by of [top + 1, top + 54]) pen.rect(bx, by, 3, 3, light);
-    pen.head(title, x, top + 9, ink, { align: 'center', scale: 2 });
-    pen.text(line, x, top + 37, '#8fffe0', { align: 'center' });
+    const wide = pen.width(line) + 14;
+    pen.box(w / 2 - wide / 2, y + PH + 8, wide, 15, '#241a30', inks.k);
+    pen.text(
+      line,
+      w / 2,
+      y + PH + 10,
+      this.ticks % 60 < 44 ? '#8fffe0' : '#4fa898',
+      { align: 'center' }
+    );
   }
 
   /** One stroke with the pick at a machine, which digs nothing. */
@@ -3281,19 +3417,87 @@ export class Game {
   toss() {
     const { me, tool } = this;
     if (!tool) return this.next();
-    if (me.wait > 0) return;
+    if (me.wait > 0 || me.wind > 0) return;
     if (tool === 'boomerang' && this.shots.some((s) => s.look === tool)) return;
     me.wait = pause[tool];
-    me.show = 16;
     const from = this.throwTo();
-    const { x, y } = from;
     const to = this.heading(from);
     if (to.x) me.facing = Math.sign(to.x);
     me.point = Math.atan2(to.y, to.x);
+    if (tool !== 'blaster') {
+      // Reaches back first, see `letGo`.
+      me.show = 0;
+      me.wind = WIND;
+      // The stick is let go before that, so this is where it goes.
+      this.toward = this.aim ? { from, to } : undefined;
+      return;
+    }
+    me.show = 16;
     this.sound.swing();
+    this.shots.push(
+      makeShot({
+        look: 'beam',
+        x: from.x + to.x * 10,
+        y: from.y + to.y * 8,
+        vx: to.x * 7.5,
+        vy: to.y * 7.5,
+        mine: true,
+        r: 4,
+        power: 0.5,
+        life: 46,
+      })
+    );
+  }
+
+  /** Where the stick pointed when he reached back. */
+  private toward?: {
+    from: { x: number; y: number; vx: number; vy: number };
+    to: { x: number; y: number };
+  };
+
+  /** His arm while he throws or catches, forward from hanging straight down. */
+  private get throwing() {
+    const { me } = this;
+    if (me.wind > 0) {
+      const u = ease((WIND - me.wind + 1) / WIND);
+      return 0.4 - u * 2.7;
+    }
+    // Over his head and down in front, then back to his side.
+    if (me.threw < 5) return -2.3 - 1.4 * ((me.threw + 1) / 5) + Math.PI * 2;
+    if (me.threw < 14) return 2.58 - ease((me.threw - 4) / 10) * 1.9;
+    if (me.caught < 14) return 1.9 - ease(me.caught / 14) * 1.5;
+    return undefined;
+  }
+
+  /** Where the hand of that arm is, from his feet. */
+  private handAt(arm: number) {
+    return {
+      x: this.me.facing * (1 + Math.sin(arm) * 9),
+      y: -12 + Math.cos(arm) * 8,
+    };
+  }
+
+  /** Lets go of it, right where his hand is. */
+  private letGo() {
+    const { me, tool } = this;
+    if (!tool || tool === 'blaster') return;
+    const { from, to } = this.toward ?? {
+      from: this.throwTo(),
+      to: this.heading({ x: me.x, y: me.y - 9 }),
+    };
+    this.toward = undefined;
+    me.threw = 0;
+    this.sound.swing();
+    const hand = this.handAt(-2.3);
+    // Not from inside the rock that he leans against.
+    const free = !isSolid(this.tile(me.x + hand.x, me.y + hand.y));
+    const x = free ? me.x + hand.x : me.x;
+    const y = free ? me.y + hand.y : me.y - 9;
     if (tool === 'paint') {
       this.bits.push({
         ...from,
+        x,
+        y,
         life: 120,
         color: '#e0508a',
         size: 5,
@@ -3313,20 +3517,8 @@ export class Game {
           mine: true,
           r: 7,
           life: 300,
-        })
-      );
-    else if (tool === 'blaster')
-      this.shots.push(
-        makeShot({
-          look: 'beam',
-          x: x + to.x * 10,
-          y: y + to.y * 8,
-          vx: to.x * 7.5,
-          vy: to.y * 7.5,
-          mine: true,
-          r: 4,
-          power: 0.5,
-          life: 46,
+          turn: me.facing * -0.8,
+          tone: me.facing,
         })
       );
     else
@@ -3334,6 +3526,8 @@ export class Game {
         makeShot({
           look: 'bomb',
           ...from,
+          x,
+          y,
           pull: 0.17,
           mine: true,
           life: 75,
@@ -3687,7 +3881,7 @@ export class Game {
       if (seen(m.pad, m.y)) this.drawPad(m, x, y, t, lights);
       if (!seen(m.x, m.y - 60, 130)) continue;
       const jolt = m.since < 0.4 && !this.calm ? Math.sin(m.since * 60) : 0;
-      this.lowered(m.x - x, m.y - y, this.sunk(m.x, m.y, 0), () =>
+      this.yielding(this.gone(m.x, m.y, 0), () =>
         pen.at(m.x - x + jolt, m.y - y, () =>
           m.region.machine(pen, {
             t,
@@ -3710,9 +3904,7 @@ export class Game {
     if (y < GROUND)
       pen.at(this.ex - x, GROUND - y, () =>
         this.surface.camp(pen, art, t, {
-          goods: wares.map(({ item }) =>
-            this.has(item) ? undefined : art[items[item].art]
-          ),
+          goods: wares.map(({ item }) => !this.has(item)),
           mail: this.flag.up,
           touch: this.touch,
           pad: this.pad,
@@ -3723,7 +3915,7 @@ export class Game {
         if (!seen(e.x, e.y - 60, 140)) continue;
         const near =
           Math.abs(me.x - e.x) < e.w / 2 && Math.abs(me.y - e.y) < 40;
-        this.lowered(e.x - x, e.y - y, this.sunk(e.x, e.y, e.w / 2), () =>
+        this.yielding(this.gone(e.x, e.y, e.w / 2), () =>
           drawExhibit(pen, kind, e, e.x - x, e.y - y, t, near, me.x - e.x)
         );
         lights.push({
@@ -3742,7 +3934,7 @@ export class Game {
         { ...light, r: 26, color: [255, 255, 255], power: 1 }
       );
     for (const { kind, x: sx, y: sy, out, near, turn } of this.shrines) {
-      if (this.sunk(sx, sy, -10)) continue;
+      if (this.gone(sx, sy, -10)) continue;
       if (!seen(sx, sy)) continue;
       if (isLair(kind))
         drawGate(pen, kind, sx - x, sy - y, t, near, {
@@ -3825,7 +4017,13 @@ export class Game {
         calm: this.calm,
       });
     else this.drawHero(x, y);
-    if (this.play && !this.play.rules.chamber && this.play.shown === 1)
+    if (
+      this.play &&
+      !this.play.rules.chamber &&
+      this.play.shown === 1 &&
+      !this.play.match.over &&
+      !this.play.old
+    )
       pen.at(this.play.at.x - PW / 2 - x, this.play.at.y - PH - y, () =>
         this.play?.match.round.front?.(pen)
       );
@@ -4016,7 +4214,7 @@ export class Game {
     if (b.hurts) pen.sprite(this.art.rockfall, px, py + 4);
     else if (b.heals)
       pen.sprite(this.art.heart, px, py + 3 + Math.sin(this.ticks / 8));
-    else if (b.text === 'paint') pen.disc(px, py, 3, b.color);
+    else if (b.text === 'paint') drawBlob(pen, px, py, b.life);
     else if (b.text)
       pen.text(b.text, px, py - 7, b.color, {
         align: 'center',
@@ -4159,6 +4357,19 @@ export class Game {
       g.restore();
     }
     const { tool } = this;
+    const arm = this.throwing;
+    const thrown = tool && tool !== 'blaster' ? tool : undefined;
+    // Behind him while he reaches back.
+    if (thrown && arm !== undefined && me.wind > 0) {
+      const hand = this.handAt(arm);
+      drawThrown(
+        pen,
+        thrown,
+        px + hand.x,
+        py + hand.y,
+        me.facing * (arm * 0.35)
+      );
+    }
     if (me.show > 0 && tool && me.swing <= 2)
       pen.at(px + me.facing * 6, py - 8, () => {
         // Kicks back a little when it goes off.
@@ -4175,6 +4386,18 @@ export class Game {
       blink: this.ticks % 210 < 8,
       spin: me.spin,
     });
+    // Caught, and put away on his back.
+    if (thrown === 'boomerang' && arm !== undefined && me.caught < 14) {
+      const hand = this.handAt(arm);
+      const u = ease(Math.max(0, me.caught - 5) / 8);
+      drawThrown(
+        pen,
+        thrown,
+        px + hand.x * (1 - u) - me.facing * 4 * u,
+        py + hand.y * (1 - u) - 11 * u,
+        me.facing * (1 - u) * 1.2
+      );
+    }
     if (this.book) drawBook(this.pen, this.book, me.facing, px, py);
     else if (this.has('shield') && me.shield <= 0)
       pen.sprite(art.shield, px + me.facing * 5, py - 2, { flip });
@@ -4374,7 +4597,7 @@ export class Game {
   }
 
   private drawMarket(market: Market) {
-    market.draw(this.pen, this.art, this.w, this.h, {
+    market.draw(this.pen, this.w, this.h, {
       owned: (item) => this.has(item),
       inHand: this.tool,
       commits: this.save.commits,

@@ -3,7 +3,7 @@
  * the projects and one for the hackathon wins, each with a display for every
  * entry. Shrines in the rooms and at the camp lead to them.
  */
-import { burger, burrow, drawCaret, drawPointer } from './props.ts';
+import { burger, burrow, camera, drawCaret, drawPointer } from './props.ts';
 import { hackathonWins } from '../data/hackathon-wins.ts';
 import { HALL_ROWS, REGION_H, ROWS, SKY, MAP_W, strata } from './generate.ts';
 import {
@@ -679,7 +679,8 @@ const emblems: Record<string, Emblem> = {
     const u = (t * 0.4) % 1;
     // One stand carries the camera and the printer.
     p.box(23, -48, 5, 46, '#5a5468', K, '#8d93a6');
-    p.box(-20, -51, 34, 5, '#5a5468', K, '#8d93a6');
+    p.box(-20, -62, 48, 5, '#5a5468', K, '#8d93a6');
+    p.box(23, -62, 5, 16, '#5a5468', K, '#8d93a6');
     p.ellipse(-16, -3, 23, 4, K);
     p.ellipse(-16, -4, 22, 3, '#c8b89a');
     p.ellipse(-16, -5, 22, 3, CREAM);
@@ -690,8 +691,8 @@ const emblems: Record<string, Emblem> = {
       p.g.globalAlpha = flash * 0.6;
       p.poly(
         [
-          [-20, -35],
-          [-12, -35],
+          [-24, -27],
+          [-8, -27],
           [6, -3],
           [-38, -3],
         ],
@@ -699,13 +700,7 @@ const emblems: Record<string, Emblem> = {
       );
       p.g.restore();
     }
-    p.box(-30, -53, 28, 18, '#3a3248', K, '#8d93a6');
-    p.box(-26, -57, 9, 5, '#3a3248', K, '#8d93a6');
-    p.rect(-7, -50, 3, 3, flash ? '#ffffff' : '#ffd050');
-    p.disc(-16, -43, 7, K);
-    p.disc(-16, -43, 6, '#8d93a6');
-    p.disc(-16, -43, 5, flash > 0.3 ? '#ffffff' : '#5a9af0');
-    p.rect(-19, -46, 2, 2, '#ffffff');
+    camera(p, -14, -61 + (flash > 0.7 ? 1 : 0));
     // The recipe comes down line by line, and drops into the tray.
     const out = Math.min(1, Math.max(0, (u - 0.16) / 0.44));
     const off = Math.max(0, (u - 0.82) / 0.16);

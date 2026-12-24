@@ -36,6 +36,8 @@ import type { Region } from './types.ts';
 const CHUNK_W = 320;
 const CHUNK_H = 256;
 const TOP = SKY * T;
+/** How much of the back wall's colour is lost in the air before it. */
+const FADE = 0.26;
 /** A scene is this big, and repeats sideways. Its ground is at 224. */
 const SCENE_W = 640;
 const SCENE_H = 256;
@@ -197,6 +199,14 @@ export class Terrain {
     for (const c of region.id) seed = seed * 31 + c.charCodeAt(0);
     region.scene(new Pen(g), random(seed), MIDDLE);
     scene = g.getImageData(0, 0, SCENE_W, SCENE_H).data;
+    // The back wall stands further away than what one can jump on, so all of it
+    // fades a little towards the wall's own colour.
+    if (region.kind !== 'cave') {
+      const air = rgb(region.back[1]);
+      for (let i = 0; i < scene.length; i += 4)
+        for (let k = 0; k < 3; k++)
+          scene[i + k] += (air[k] - scene[i + k]) * FADE;
+    }
     this.scenes.set(region.id, scene);
     return scene;
   }

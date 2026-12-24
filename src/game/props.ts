@@ -133,6 +133,61 @@ export function grabber(
   g.restore();
 }
 
+/** A horseshoe on a hook, its ends 13 below the hook. */
+const horseshoe = art(20, 18, 10, 4, (p) => {
+  p.disc(10, 3, 3, K);
+  p.disc(10, 3, 2, '#d7dbe6');
+  p.rect(9, 2, 2, 2, K);
+  p.disc(10, 12, 8, K);
+  p.rect(2, 12, 16, 6, K);
+  p.disc(10, 12, 7, '#a82a3c');
+  p.rect(3, 12, 14, 2, '#a82a3c');
+  p.disc(9, 11, 6, '#e2484a');
+  p.rect(3, 12, 3, 2, '#e2484a');
+  p.rect(6, 6, 5, 1, '#ff9a8a');
+  p.rect(4, 9, 1, 4, '#ff9a8a');
+  for (const x of [3, 13]) {
+    p.rect(x, 14, 4, 3, '#c8d0de');
+    p.rect(x, 14, 1, 3, '#ffffff');
+    p.rect(x + 3, 14, 1, 3, '#8d93a6');
+  }
+  // Nothing between its legs.
+  p.round(7, 9, 6, 9, 2, K);
+  p.g.clearRect(8, 11, 4, 7);
+});
+/**
+ * A magnet that hangs from (x, y); what it holds starts 13 below. `on` is how
+ * much current there is, `load` hangs from it.
+ */
+export function magnet(
+  p: Pen,
+  x: number,
+  y: number,
+  on: number,
+  t: number,
+  turn = 0,
+  load?: () => void
+) {
+  const { g } = p;
+  g.save();
+  g.translate(p.snap(x), p.snap(y));
+  g.rotate(turn);
+  load?.();
+  horseshoe(p, 0, 0);
+  if (on > 0.3) {
+    // Sparks beside its ends, a few at a time.
+    const n = Math.floor(t * 14);
+    for (const side of [-1, 1])
+      for (let i = 0; i < 2; i++) {
+        if ((n + i + (side > 0 ? 1 : 0)) % 3 === 0) continue;
+        const far = 9 + i * 2 + ((n + i) % 2);
+        p.rect(side * far - 0.5, 8 + i * 3 - (n % 2), 1, 2, '#fff0a0');
+        p.rect(side * far + side - 0.5, 9 + i * 3 - (n % 2), 1, 1, '#7ad3e8');
+      }
+  }
+  g.restore();
+}
+
 const barrel = art(54, 28, 16, 14, (p) => {
   // Thicker at the back, a collar, a tube and a flared mouth.
   const tube = (x: number, w: number, r: number) => {
@@ -365,4 +420,36 @@ export const burger = art(30, 24, 15, 23, (p) => {
   layer(18, 4, 12, '#f0a04c', '#b8702c');
   for (let x = 4; x < 27; x += 5) p.rect(x, 12, 3, 1, '#7ad05a');
   p.rect(4, 22, 22, 1, K);
+});
+
+/** Seen from the side, its lens points down; that ends 34 below the hook. */
+export const camera = art(48, 36, 24, 1, (p) => {
+  // The flash on an arm beside it points down too.
+  p.rect(36, 9, 9, 3, K);
+  p.round(37, 11, 10, 11, 2, K);
+  p.round(38, 12, 8, 9, 1, '#5a5468');
+  p.rect(38, 19, 8, 2, '#fff0a8');
+  // Shoe, body with a grip, and a stripe.
+  p.round(17, 0, 14, 6, 2, K);
+  p.round(18, 1, 12, 4, 1, '#8d93a6');
+  p.round(4, 4, 34, 17, 4, K);
+  p.round(5, 5, 32, 15, 3, '#4a4260');
+  p.rect(7, 5, 28, 1, '#a8a2bc');
+  p.round(6, 7, 7, 11, 2, '#2c2438');
+  for (const y of [9, 12, 15]) p.rect(7, y, 5, 1, '#5a5468');
+  p.rect(14, 9, 23, 3, '#e07a30');
+  p.rect(33, 14, 2, 2, '#8ff0a8');
+  // Rings of the lens, each wider, and glass at the very bottom.
+  for (const [y, h, half, mid, light] of [
+    [20, 4, 7, '#6a6480', '#a8a2bc'],
+    [23, 5, 9, '#3a3248', '#6a6480'],
+    [27, 5, 11, '#6a6480', '#d7dbe6'],
+  ] as const) {
+    p.round(22 - half, y, half * 2, h, 1, K);
+    p.rect(23 - half, y + 1, half * 2 - 2, h - 2, mid);
+    p.rect(24 - half, y + 1, 2, h - 2, light);
+  }
+  p.ellipse(22, 32, 10, 3, K);
+  p.ellipse(22, 32, 8, 2, '#5a9af0');
+  p.rect(16, 31, 5, 1, '#d8ecff');
 });
