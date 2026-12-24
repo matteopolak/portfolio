@@ -199,7 +199,7 @@ test('the drill always gets out, and all of the cave is put back', () => {
     const before = tiles.slice();
     const bay = places.find((place) => place.bay)!;
     const camp = (entrance + 1) * 16;
-    const ride = new Ride(bay.machine * 16, bay.floor * 16);
+    const ride = new Ride(bay.machine * 16, bay.floor * 16, camp - 400);
     ride.begin({ x: ride.x - 50, y: bay.floor * 16 });
     let t = 0;
     let most = 0;
@@ -225,7 +225,7 @@ test('the drill always gets out, and all of the cave is put back', () => {
     for (const i of ride.cut.keys())
       if (i < MAP_W * (SKY + 1))
         assert.ok(
-          (i % MAP_W) * 16 < camp - 262 || (i % MAP_W) * 16 > camp + 420,
+          (i % MAP_W) * 16 < camp - 480 || (i % MAP_W) * 16 > camp + 420,
           `through the camp in world ${seed}`
         );
     ride.restore(tiles);

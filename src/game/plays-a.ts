@@ -1894,25 +1894,42 @@ export const cannon: Rules = {
   lives: 6,
   start: (s) => {
     const [V, G] = [4.6, 0.075];
+    /** Ticks between two shots. */
+    const PAUSE = 14;
     const from = { x: 28, y: 109 };
+    interface Goal {
+      x: number;
+      y: number;
+      c: string;
+    }
     /** Ticks since the last shot, and since the target came up. */
     let shot = 99;
     let fresh = 0;
     const cs = ['#d0608a', '#5a9ac8', '#e0a848', '#7ab87a', '#9a78c0'];
     let angle = 0.7;
     const spots: { x: number; y: number; r: number; c: string }[] = [];
-    let blob:
-      | { x: number; y: number; vx: number; vy: number; c: string }
-      | undefined;
-    const place = () => {
-      const last = target;
-      target = { x: s.int(110, 214), y: s.int(26, 104), c: s.pick(cs) };
-      if (last && Math.hypot(last.x - target.x, last.y - target.y) < 30)
-        target.x = 324 - target.x;
+    /** Each one flies to the target it was fired at. */
+    let blobs: {
+      x: number;
+      y: number;
+      vx: number;
+      vy: number;
+      at: Goal;
+    }[] = [];
+    let fired = cs[0];
+    const pick = (): Goal => {
+      for (let i = 0; ; i++) {
+        const next = { x: s.int(112, 212), y: s.int(28, 102), c: s.pick(cs) };
+        // Not on one that is still waiting for its paint.
+        const taken = [target, ...blobs.map(({ at }) => at)].some(
+          (o) => o && Math.hypot(o.x - next.x, o.y - next.y) < 36
+        );
+        if (!taken || i > 30) return next;
+      }
     };
-    let target: { x: number; y: number; c: string } | undefined;
-    place();
-    const goal = () => target as { x: number; y: number; c: string };
+    let target: Goal | undefined;
+    target = pick();
+    const goal = () => target as Goal;
     const muzzle = (a: number) => ({
       x: from.x + Math.cos(a) * 32,
       y: from.y - Math.sin(a) * 32,
@@ -1923,13 +1940,19 @@ export const cannon: Rules = {
       return m.y - Math.sin(a) * V * t + (G * t * t) / 2 - goal().y;
     };
     const fire = () => {
-      blob = {
+      const at = goal();
+      blobs.push({
         ...muzzle(angle),
         vx: Math.cos(angle) * V,
         vy: -Math.sin(angle) * V,
-        c: goal().c,
-      };
+        at,
+      });
+      fired = at.c;
       shot = 0;
+      // On to the next one right away.
+      target = pick();
+      fresh = 0;
+      plan();
       s.sound.bounce();
     };
     let aimed = 0.7;
@@ -1948,7 +1971,7 @@ export const cannon: Rules = {
           0,
           1.25
         );
-        if (mouse && click && !blob) {
+        if (mouse && click && shot > PAUSE) {
           // Points at the spot, with the drop worked in.
           let best = 0;
           for (let a = 0; a < 1.25; a += 0.01) {
@@ -1963,27 +1986,26 @@ export const cannon: Rules = {
           }
           angle = best;
           fire();
-        } else if (hit.has('go') && !blob) fire();
-        if (!blob) return;
-        blob.vy += G;
-        blob.x += blob.vx;
-        blob.y += blob.vy;
-        const { x, y } = goal();
-        if (Math.hypot(blob.x - x, blob.y - y) < 14) {
-          spots.push({ x, y, r: s.int(13, 19), c: blob.c });
-          blob = undefined;
-          s.good(x, y);
-          place();
-          plan();
-          fresh = 0;
-        } else if (blob.x > PW + 8 || blob.y > 138) {
-          spots.push({ x: Math.min(222, blob.x), y: 137, r: 7, c: blob.c });
-          blob = undefined;
-          s.bad(120, 60, 'rolled back');
+        } else if (hit.has('go') && shot > PAUSE) fire();
+        for (const blob of blobs) {
+          blob.vy += G;
+          blob.x += blob.vx;
+          blob.y += blob.vy;
         }
+        blobs = blobs.filter(({ x, y, at }) => {
+          if (Math.hypot(x - at.x, y - at.y) < 15) {
+            spots.push({ x: at.x, y: at.y, r: s.int(13, 19), c: at.c });
+            s.good(at.x, at.y);
+            return false;
+          }
+          if (x < PW + 8 && y < 138) return true;
+          spots.push({ x: Math.min(222, x), y: 137, r: 7, c: at.c });
+          s.bad(120, 60, 'rolled back');
+          return false;
+        });
       },
       bot() {
-        if (blob) return [];
+        if (shot <= PAUSE) return [];
         if (Math.abs(angle - aimed) < 0.012) return ['go'];
         return [angle < aimed ? 'up' : 'down'];
       },
@@ -2016,6 +2038,8 @@ export const cannon: Rules = {
               );
           }
         });
+        // Those that are about to be hit.
+        for (const { at } of blobs) drawTarget(p, at.x, at.y, at.c, 0, 0.85);
         const { x, y, c } = goal();
         // Pops up with a little too much swing.
         const grow =
@@ -2023,32 +2047,34 @@ export const cannon: Rules = {
           Math.exp(-fresh / 5) * Math.cos(fresh / 4) +
           Math.sin(s.t / 12) * 0.03;
         drawTarget(p, x, y, c, Math.sin(s.t / 20) * 0.08, grow);
-        if (!blob) {
-          const m = muzzle(angle);
-          for (let t = 4; t < 22; t += 4)
-            p.rect(
-              m.x + Math.cos(angle) * V * t - 1,
-              m.y - Math.sin(angle) * V * t + (G * t * t) / 2 - 1,
-              2,
-              2,
-              '#8a6a7a'
-            );
+        const m = muzzle(angle);
+        for (let t = 4; t < 22; t += 4)
+          p.rect(
+            m.x + Math.cos(angle) * V * t - 1,
+            m.y - Math.sin(angle) * V * t + (G * t * t) / 2 - 1,
+            2,
+            2,
+            '#8a6a7a'
+          );
+        for (const { x: bx, y: by, vx, vy, at } of blobs) {
+          // Longer the way it flies, with a tail of drops.
+          for (let k = 3; k > 0; k--)
+            p.disc(bx - vx * k * 1.7, by - vy * k * 1.7, 4 - k, at.c);
+          p.disc(bx, by, 6, K);
+          p.disc(bx, by, 5, at.c);
+          p.rect(bx - 2, by - 3, 2, 2, '#ffffff');
         }
-        // Fills up with the next colour once the last shot has landed.
+        // Fills up with the next colour.
         drawCannon(
           p,
           from.x,
           PH,
           -angle,
-          shot / 24,
-          blob ? blob.c : c,
-          blob ? 0.25 : Math.min(1, 0.25 + fresh / 20)
+          shot / 26,
+          c,
+          0.2 + 0.8 * Math.min(1, fresh / 16),
+          fired
         );
-        if (blob) {
-          p.disc(blob.x, blob.y, 6, K);
-          p.disc(blob.x, blob.y, 5, blob.c);
-          p.rect(blob.x - 2, blob.y - 3, 2, 2, '#ffffff');
-        }
       },
     };
   },
