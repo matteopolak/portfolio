@@ -40,9 +40,11 @@ Controls: arrows or WASD, Shift or a double tap to run, Space to jump and again 
 
 Down rolls when he runs (`tumble`), dives when he is in the air and moving, and slams straight down when he is not, which breaks the floor. Run in the air is a dash (`dashing`): he flies ahead with one fist in front, a flame at his feet (`drawJet`) and fading silhouettes behind him (`ghosts`). He slides down walls and kicks off them. Rolling and diving hurt creatures, and nothing hurts him in the first half of a roll.
 
+With the rocket boots (`jets`, in the moonqwake room) a tap of jump in the air is still the second jump, but holding it flies (`fly` in `systems/hero.ts`) until the bar behind his back is empty. A press shorter than `TAP` ticks counts as a tap.
+
 ### Danger, tools and animals
 
-Creatures in the first rows of rooms only bump into him. From the row `DANGER` on they are tougher, shoot and charge after a "!", and he can die; the corner shows a skull there. Hearts grow back above that row. Tools (`tools` in `items.ts`) are thrown at the pointer: he reaches back first, and what leaves his hand is the same picture that flies (`toss`, `letGo`, `drawThrown`). The pick sends shots back when it hits them in time. The dog, the cat, the rabbit and the duck follow him once they have been stroked, and stay in the save.
+Creatures in the first rows of rooms only bump into him. From the row `DANGER` on they are tougher, shoot and charge after a "!", and he can die; the corner shows a skull there. Hearts grow back above that row. Tools (`tools` in `items.ts`) are thrown at the pointer: he reaches back first, and what leaves his hand is the same picture that flies (`toss`, `letGo`, `drawThrown`). The pick sends shots back when it hits them in time. The dog, the cat, the rabbit and the duck follow him once they have been stroked, and stay in the save. In space all of them, the helper too, float along in helmets (`floatPet`), and take them off again on the ground.
 
 ### Bosses
 
@@ -54,7 +56,7 @@ In development `dig.trips.visit('bug')`, `'leak'` and `'daemon'` go to the lairs
 
 ### The way out
 
-Behind the merge conflict a door leads to the bay, a room beside the hall of the jobs (`bay` in `generate.ts`), where the big drill stands. `Ride` in `escape.ts` is all of it, one phase after the other: he climbs in, it starts, digs up wherever it is steered, overheats, steers itself to the surface next to the camp and flies on into space (`up`, `cruise`). There (`flying` and `ending` in `systems/voyage.ts`) the page shows the contact links beside it, until a booster tears off, it tumbles (`spin`) and blows up, and he drifts on in his suit until he is sent back down on a parachute. `ship.ts` draws the drill and its pieces, `space.ts` what it flies past; that has a height in the world, so it stays behind on the way down. Once the merge conflict is beaten another drill stands on a pad on the surface (`camp.pad`), and `begin(from, true)` starts it from there without any digging. The ride takes tiles out of the real map and keeps them in `cut`; `restore` puts them back when he lands, and nothing of it is saved. Whatever stands on a tile in `cut` is not drawn meanwhile. For a look at it in development set `dig.save.merged = true` and use `dig.trips.warp('core')`.
+Behind the merge conflict a door leads to the bay, a room beside the hall of the jobs (`bay` in `generate.ts`), where the big drill stands. `Ride` in `escape.ts` is all of it, one phase after the other: he climbs in, it starts, digs up wherever it is steered, overheats, steers itself to the surface next to the camp and flies on into space (`up`, `cruise`). There (`flying` and `ending` in `systems/voyage.ts`) the page shows the contact links beside it, until a booster tears off, it tumbles (`spin`) and blows up, and he drifts on in his suit until he is sent back down on a parachute. `bay.ts` paints the towers, tanks and crane of the bay and the arms that let go of the drill (`drawHold`), `ship.ts` draws the drill and its pieces, `space.ts` what it flies past; that has a height in the world, so it stays behind on the way down. Once the merge conflict is beaten another drill stands on a pad on the surface (`camp.pad`), and `begin(from, true)` starts it from there without any digging. The ride takes tiles out of the real map and keeps them in `cut`; `restore` puts them back when he lands, and nothing of it is saved. Whatever stands on a tile in `cut` is not drawn meanwhile. For a look at it in development set `dig.save.merged = true` and use `dig.trips.warp('core')`.
 
 ### Minigames
 
@@ -105,4 +107,20 @@ No packages. Two pixel fonts are in `src/assets/fonts/`, both under the SIL Open
 - `extras.ts` leaves the minigames and the bosses out of the first load. Use them through `extras`: they may not be there yet.
 - `Terrain` paints a chunk tile by tile, only the parts that can be seen, and in small steps. `prepare` in `game.ts` paints the first picture like that before anything starts, so that the page still answers.
 - `engine/screen.ts` looks at the time between pictures. Under 50 a second it draws as many pixels as should fit in that time; the browser stretches the rest. What it found is kept in `localStorage` under `dig-pixels`. Screens faster than 60 Hz only draw when the game has moved.
+- Whatever falls to pieces is painted aside first (`aside` in `wreck.ts`). Those sheets only show the stage, at no more than three pixels for one of the art, and are painted again every third tick. Do not cut hundreds of pieces out of a canvas as big as the screen: a browser that paints with the graphics card hands all of it over again and again, and that takes most of a frame.
 - The font of the other pages is not preloaded here (`textFont` in `Head.astro`), and speculation rules fetch a page as soon as its link is pointed at.
+
+### Measuring it
+
+`pnpm perf` runs through all of it in the dev server and times every picture: the title, the rooms and their machines, teleports, halls, every game from its opening to its end and back, every stage of the bosses, the big drill, the shop, the map, the log book and the change to another page. It needs Playwright, which is not a dependency (`npm i -g playwright`).
+
+```bash
+pnpm dev                                   # in another terminal
+pnpm perf "game mai-swe"                   # only what has this in its name
+pnpm perf --cpu 4 --size 1366x768          # a slow processor
+pnpm perf --gpu --ratio 2 --size 1512x900  # the way a graphics card gets it
+pnpm perf --shard 1/3 --json a.json        # a third of it, for another machine
+pnpm perf "boss bug" --count               # what is drawn, call by call
+```
+
+`p95` and `most` are milliseconds for one picture, 16.7 of them are 60 in a second. Without a graphics card `own` is the part that the page itself needs; it is all that counts with `--gpu`. Nothing else should run meanwhile.
