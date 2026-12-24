@@ -23,6 +23,14 @@ const GEMS = 190;
 
 const rooms = regions.filter(({ kind }) => kind !== 'core');
 
+/** Noise that goes on where the next room begins. */
+const wave = (x: number, size: number, seed: number) => {
+  const u = Math.max(0, (x - STEP + 40) / 40);
+  return (
+    noise(x / size + 99, seed) * (1 - u) +
+    noise((x - STEP) / size + 99, seed) * u
+  );
+};
 const bakes = new Map<string, HTMLCanvasElement>();
 /** Roof, ground and the wall to the right of one room. */
 function rock(region: Region, next: Region) {
@@ -42,8 +50,8 @@ function rock(region: Region, next: Region) {
     for (let y = 0; y < STRIP; y++) {
       const seam = STEP - WALL / 2 + (noise(y / 9, 4) - 0.5) * 16;
       const { at, ramp, edge } = looks[x < seam ? 0 : 1];
-      const roof = ROOF + (noise(x / 13, 2) - 0.5) * 9 + noise(x / 4, 6) * 3;
-      const end = STRIP - 3 - noise((x % STEP) / 15, 9) * 15;
+      const roof = ROOF + (wave(x, 13, 2) - 0.5) * 9 + wave(x, 4, 6) * 3;
+      const end = STRIP - 3 - wave(x, 15, 9) * 15;
       // An arch to walk through.
       const arch =
         wall >= 0 && y < FLOOR - 58 - Math.sin((wall / WALL) * Math.PI) * 8;
@@ -88,7 +96,7 @@ export function runStrip(canvas: HTMLCanvasElement, still: boolean) {
     const hero = Math.round(w * 0.3);
     each((region, x) => {
       const back = pen.snap(x);
-      g.fillStyle = region.back[1];
+      g.fillStyle = '#17141f';
       g.fillRect(back + WIDE - 1, ROOF, WALL + 2, HIGH);
       g.drawImage(backdrop(region), back, ROOF);
       pen.at(x + WIDE / 2, FLOOR, () =>

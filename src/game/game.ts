@@ -667,7 +667,11 @@ export class Game {
             l + width + side,
             t + height + 2,
           ] as const;
-          if (!this.clear(...box) || (aside && this.taken(...box))) continue;
+          if (
+            !this.clear(...box, region.gimmick) ||
+            (aside && this.taken(...box))
+          )
+            continue;
           best = far;
           left = l;
           top = t;
@@ -706,17 +710,30 @@ export class Game {
   }
 
   /** Nothing but air, and no platform, in this box. */
-  private clear(x0: number, y0: number, x1: number, y1: number) {
+  private clear(
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    gimmick?: Region['gimmick']
+  ) {
+    // Some platforms wander, and some hang far down.
+    const [aside, over, under] =
+      gimmick === 'columns'
+        ? [4, 16, 64]
+        : gimmick === 'carrier'
+          ? [38, 8, 24]
+          : [0, 0, 10];
     for (let y = y0; y < y1 + T; y += T)
       for (let x = x0; x < x1 + T; x += T)
         if (this.tile(Math.min(x, x1), Math.min(y, y1)) !== Tile.air)
           return false;
     return !this.world.runs.some(
       (run) =>
-        run.x * T < x1 &&
-        (run.x + run.length) * T > x0 &&
-        run.y * T < y1 &&
-        run.y * T + 10 > y0
+        run.x * T - aside < x1 &&
+        (run.x + run.length) * T + aside > x0 &&
+        run.y * T - over < y1 &&
+        run.y * T + under > y0
     );
   }
 
@@ -2383,7 +2400,8 @@ export class Game {
         return;
       machine.since = 0;
       machine.count++;
-      machine.cooldown = 240;
+      // As long as it runs faster, see `moved`.
+      machine.cooldown = 360;
       const first = !this.save.run.includes(machine.region.id);
       if (first) {
         this.save.run.push(machine.region.id);

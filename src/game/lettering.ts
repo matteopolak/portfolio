@@ -438,7 +438,7 @@ const styles: Record<string, Style> = {
   'hackthefeed-hack-the-hill': {
     paint: () => K,
     scrap: (i) => PAPERS[(i * 3) % 5],
-    drop: (i) => ((i * 5) % 3) - 1,
+    drop: (i) => (i * 5) % 2,
   },
 };
 

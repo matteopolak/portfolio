@@ -98,26 +98,35 @@ export function minecraft(p: Pen, s: MachineState) {
     p.box(x, -124, 7, 104, '#7a5634', K, '#b98a52', '#4a3220');
     p.rect(x + 3, -118, 1, 94, '#5c3f26');
   }
+  inside(p, -48, -120, 96, 101, () => {
+    // Out of the dropper in the middle, and sideways on the way down.
+    const drop = (x: number, y: number, age: number): [number, number] => [
+      x * ease(age),
+      -116 + (y + 116) * land(age / 5),
+    ];
+    chunk.forEach(([x, y, z, c], i) => {
+      if (i > n) return;
+      const by = -40 + (x + y) * 4 - z * 9;
+      const [dx, dy] = drop((x - y) * 8, by, n - i);
+      blocks[c](p, dx, dy + sink);
+    });
+    // Somebody comes to live on the grass.
+    const age = n - chunk.length - 1;
+    if (age > 0) {
+      const [dx, dy] = drop(-16, -59, age);
+      const walks = span(age, 5, 7);
+      const hop = Math.abs(Math.sin(s.t * 5)) * 2 * walks;
+      const walk = Math.sin(s.t * 0.9) * 5 * walks;
+      p.sprite(sheep(), dx + walk, dy - hop + sink, {
+        flip: walks > 0 && Math.cos(s.t * 0.9) < 0,
+      });
+    }
+  });
   p.box(-50, -130, 101, 9, '#8a8a94', K, '#c6c6cc', '#5a5a64');
   p.box(-13, -128, 26, 18, '#8a8a94', K, '#c6c6cc', '#5a5a64');
   const spit = n < chunk.length ? Math.max(0, 1 - (n % 1) * 3) : 0;
   p.rect(-6, -118, 12, 5 + spit * 2, '#241d33');
   p.rect(-9, -124, 3, 3, spit ? '#ff6a4a' : '#6a3a34');
-  inside(p, -48, -110, 96, 91, () => {
-    chunk.forEach(([x, y, z, c], i) => {
-      if (i > n) return;
-      const v = land((n - i) / 5);
-      const bx = (x - y) * 8;
-      const by = -40 + (x + y) * 4 - z * 9 + sink;
-      blocks[c](p, bx, by - (1 - v) * 84);
-      // Somebody lives on the grass.
-      if (z === 2 && x === 0 && y === 2 && u > 0.64) {
-        const hop = Math.abs(Math.sin(s.t * 5)) * 2;
-        const walk = Math.sin(s.t * 0.9) * 5;
-        p.sprite(sheep(), bx + walk, by - 9 - hop);
-      }
-    });
-  });
   // The table it stands on, and the bytes that come in at its side.
   p.box(-54, -21, 109, 21, '#87593a', K, '#cfa268', '#4a2f1e');
   for (let i = 0; i < 7; i++) p.rect(-49 + i * 15, -15, 11, 11, '#6f4a30');
@@ -263,8 +272,16 @@ const pot = art(112, 74, 56, 74, (p) => {
     [-22, -9, 11, 8, '#8a849c'],
   ] as const)
     p.ellipse(56 + dx, 32 + dy, rx, ry, c);
-  p.rect(25, 17, 6, 3, '#c4bece');
-  p.rect(23, 21, 3, 6, '#c4bece');
+  p.rect(25, 23, 6, 3, '#c4bece');
+  p.rect(23, 27, 3, 6, '#c4bece');
+  // Open at the top, down to the front of the rim.
+  for (let x = -49; x < 49; x++)
+    p.g.clearRect(
+      56 + x,
+      0,
+      1,
+      10 + Math.round(8 * Math.sqrt(1 - ((x + 0.5) / 49.5) ** 2))
+    );
   // A heart hammered into it.
   ['.hh.hh.', 'hhhhhhh', 'hhhhhhh', '.hhhhh.', '..hhh..', '...h...'].forEach(
     (row, y) =>
@@ -306,7 +323,8 @@ const rimFront = art(100, 22, 50, 10, (p) => {
 const card = art(30, 34, 15, 17, (p) => {
   p.box(0, 0, 30, 34, CREAM, K, '#ffffff', '#d8c4a8');
   p.rect(3, 3, 24, 13, '#f0c8a0');
-  for (let i = 0; i < 3; i++) p.rect(4, 19 + i * 3, 22 - i * 5, 1, '#c89a88');
+  for (let i = 0; i < 4; i++)
+    p.rect(4, 19 + i * 3, [22, 7, 5, 7][i], 1, '#c89a88');
 });
 const dishes = [
   figure(
@@ -352,8 +370,9 @@ const dishes = [
 ];
 
 export function crave(p: Pen, s: MachineState) {
-  // Hood over the pot, that the cards leave through.
-  p.box(-13, -138, 26, 22, '#a85a3c', K, '#e08a5c', '#6e3424');
+  // Hood over the pot, on two posts, that the cards leave through.
+  for (const x of [-37, 33]) p.box(x, -106, 5, 106, '#6e3424', K, '#a85a3c');
+  p.box(-17, -123, 34, 5, '#a85a3c', K, '#e08a5c', '#6e3424');
   p.poly(
     [
       [-14, -121],
@@ -409,16 +428,21 @@ export function crave(p: Pen, s: MachineState) {
     const rise = span(u, 0, 0.36) * 38 + span(u, 0.66, 1) * 62;
     const tilt = Math.sin(u * 9) * 0.09 * (1 - span(u, 0.6, 0.8));
     const big = 1 - span(u, 0.7, 0.95) * 0.45;
-    const y = -50 - rise;
-    inside(p, -60, -101, 120, 101, () => {
+    const y = -46 - rise;
+    // It leaves a ring in the soup for as long as it is in it.
+    const wet = y > -84 && rise > 1;
+    if (wet) p.ellipse(0, -64, 23, 4, '#ffc08a');
+    if (wet) p.ellipse(0, -64, 20, 3, '#c8603a');
+    inside(p, -60, -101, 120, 37, () => {
       p.g.save();
       p.g.translate(Math.sin(u * 5) * 4 * (1 - u), p.snap(y));
       p.g.rotate(tilt);
       p.g.scale(big, big);
       card(p, 0, 0);
       p.sprite(dishes[((n % 3) + 3) % 3](), 0, -1);
-      p.text(['.98', '.94', '.91'][((n % 3) + 3) % 3], 6, 6, '#c84a5c');
-      p.rect(-10, 11, 2, 2, '#c84a5c');
+      p.text(['.98', '.94', '.91'][((n % 3) + 3) % 3], 12, 5, '#c84a5c', {
+        align: 'right',
+      });
       p.g.restore();
     });
   }
@@ -447,7 +471,13 @@ export function crave(p: Pen, s: MachineState) {
   p.sprite(mouse(), 88, -37 + chew);
   if (taste < 0.6) {
     const v = taste / 0.6;
-    heart(p, 88 + Math.sin(v * 7) * 4, -62 - v * 22, 0, land(v * 3));
+    heart(
+      p,
+      88 + Math.sin(v * 7) * 4,
+      -62 - v * 22,
+      0,
+      land(v * 3) * (1 - span(v, 0.75, 1))
+    );
   }
   lever(p, -84, s);
 }
@@ -489,8 +519,9 @@ const heart = art(11, 10, 5.5, 9, (p) => {
 
 /* --- grill: a dish comes out of the oven, the camera names what is in it. - */
 
-const plate = (rows: readonly string[]) =>
-  figure(rows, {
+const plate = (rows: readonly string[]) => ({
+  rows: rows.length,
+  art: figure(rows, {
     c: '#dc9a4c',
     C: '#a86428',
     y: '#ffd35c',
@@ -507,10 +538,12 @@ const plate = (rows: readonly string[]) =>
     n: '#f4e0a0',
     d: '#7ab4d8',
     D: '#4a80a8',
-  });
+  }),
+});
+/** What is found: its name, how sure, and the pixel of the dish it is at. */
 const meals = [
   {
-    art: plate([
+    ...plate([
       '.........cccccccccccccccc.........',
       '.....ccccyyyyyyyyyyyyyyyycccc.....',
       '...ccyyyrrryyyyggyyyyyrrryyyycc...',
@@ -525,13 +558,13 @@ const meals = [
       '...WWWWWWWWWWWWWWWWWWWWWWWWWWWW...',
     ]),
     found: [
-      ['tomato', 0.98, -13, -16],
-      ['cheese', 0.97, 0, -20],
-      ['basil', 0.91, 12, -14],
+      ['tomato', 0.98, 8, 3],
+      ['cheese', 0.97, 15, 5],
+      ['basil', 0.91, 28, 4],
     ],
   },
   {
-    art: plate([
+    ...plate([
       '...........cccccccccccc...........',
       '........ccccwcccccwcccccc.........',
       '.......cccwcccwcccccwccccc........',
@@ -548,13 +581,13 @@ const meals = [
       '...WWWWWWWWWWWWWWWWWWWWWWWWWWWW...',
     ]),
     found: [
-      ['bread', 0.99, 0, -28],
-      ['lettuce', 0.95, -9, -20],
-      ['beef', 0.93, 7, -11],
+      ['bread', 0.99, 17, 2],
+      ['lettuce', 0.95, 9, 5],
+      ['beef', 0.93, 23, 8],
     ],
   },
   {
-    art: plate([
+    ...plate([
       '..............wwww................',
       '....GG......wwwwwwww....kkkk......',
       '...GggG...wwwyyyywww...kkkkkk.....',
@@ -569,9 +602,9 @@ const meals = [
       '.........dddddddddddddd...........',
     ]),
     found: [
-      ['egg', 0.98, -1, -21],
-      ['nori', 0.94, 10, -21],
-      ['pork', 0.9, -9, -15],
+      ['egg', 0.98, 15, 3],
+      ['nori', 0.94, 26, 3],
+      ['pork', 0.9, 7, 6],
     ],
   },
 ] as const;
@@ -582,8 +615,7 @@ export function grill(p: Pen, s: MachineState) {
   const u = loop % 1;
   const meal = meals[n];
   // From behind the bricks of the oven to behind the pass.
-  const x = -150 + span(u, 0, 0.24) * 150 + span(u, 0.82, 1) * 106;
-  const belt = x;
+  const x = -150 + span(u, 0, 0.24) * 150 + span(u, 0.82, 1) * 102;
   // The oven on the left, brick with a mouth of fire.
   p.box(-118, -66, 50, 66, '#a84a3c', K, '#d87a5c', '#6e2c26');
   for (let y = 0; y < 7; y++)
@@ -594,15 +626,12 @@ export function grill(p: Pen, s: MachineState) {
   p.rect(-113, -34, 45, 14, K);
   p.ellipse(-92, -33, 18, 17, '#5a1c18');
   p.rect(-110, -33, 42, 12, '#5a1c18');
-  const f = Math.floor(s.t * 9);
-  flames[f % 4](p, -101, -21, 0, 1.2);
-  flames[(f + 2) % 4](p, -85, -21, 0, -1.2, 1.2);
   // The belt, and the dish on it.
   p.box(-70, -22, 142, 9, '#3a3248', K, '#8d93a6');
   inside(p, -69, -20, 140, 6, () => {
     for (let i = -1; i < 14; i++)
       p.rect(
-        -69 + ((((i * 12 + belt) % 156) + 156) % 156) - 8,
+        -69 + ((((i * 12 + x) % 156) + 156) % 156) - 8,
         -18,
         5,
         2,
@@ -610,7 +639,14 @@ export function grill(p: Pen, s: MachineState) {
       );
   });
   for (const lx of [-58, -4, 52]) p.box(lx, -13, 8, 13, '#4a4452', K);
+  // The fire is at the back; what is baked stands in front of its middle.
+  const f = Math.floor(s.t * 9);
+  flames[f % 4](p, -101, -21, 0, 1.2);
+  flames[(f + 2) % 4](p, -85, -21, 0, -1.2, 1.2);
   inside(p, -111, -90, 182, 90, () => p.sprite(meal.art(), x, -22));
+  flames[(f + 1) % 4](p, -103, -20, 0, 0.7);
+  flames[(f + 3) % 4](p, -91, -20, 0, -0.7, 0.6);
+  flames[f % 4](p, -80, -20, 0, 0.7);
   // The camera leans in, flashes, and finds one thing after another.
   const lean = span(u, 0.2, 0.3) - span(u, 0.74, 0.84);
   p.box(-34, -130, 68, 8, '#5a5468', K, '#8d93a6');
@@ -641,14 +677,16 @@ export function grill(p: Pen, s: MachineState) {
   }
   monitor(p, 40, -120, 74, 58, '#122420');
   p.rect(74, -62, 6, 46, '#5a5468');
-  meal.found.forEach(([name, sure, fx, fy], i) => {
+  // The list scrolls off once the dish is served, and the next one is awaited.
+  const clear = span(u, 0.9, 0.99) * 54;
+  meal.found.forEach(([name, sure, col, row], i) => {
     const v = span(u, 0.44 + i * 0.09, 0.5 + i * 0.09);
-    if (!v || u > 0.98) return;
+    if (!v) return;
     const c = ['#ff9a6a', '#ffd35c', '#8fe06a'][i];
     if (u < 0.82) {
       // A frame that closes in on it.
       const r = 6 + (1 - v) * 12;
-      const [bx, by] = [x + fx, -22 + fy + 4];
+      const [bx, by] = [x + col - 16.5, -22 - meal.rows + row];
       for (const [a, b] of [
         [-1, -1],
         [1, -1],
@@ -659,20 +697,40 @@ export function grill(p: Pen, s: MachineState) {
         p.rect(bx + a * r, by + b * r - (b > 0 ? 3 : 0), 1, 4, c);
       }
     }
-    p.text(name, 45, -117 + i * 17, c);
-    p.text(sure.toFixed(2), 109, -117 + i * 17, '#d8f0e0', { align: 'right' });
-    p.rect(46, -106 + i * 17, 60, 2, '#24443c');
-    p.rect(46, -106 + i * 17, 60 * sure * v, 2, c);
+    inside(p, 43, -117, 68, 52, () => {
+      const y = -117 + i * 17 - clear;
+      p.text(name, 45, y, c);
+      p.text(sure.toFixed(2), 109, y, '#d8f0e0', { align: 'right' });
+      p.rect(46, y + 11, 62, 2, '#24443c');
+      p.rect(46, y + 11, 62 * sure * v, 2, c);
+    });
   });
-  if (u < 0.44) p.text('?', 77, -98, '#3a6a5c', { align: 'center' });
+  // Until it knows more, a line goes up and down the screen.
+  if (u < 0.44 || clear)
+    inside(p, 43, -117, 68, 52, () => {
+      const y = u < 0.44 ? 0 : 54 - clear;
+      const line = -92 + Math.sin(s.t * 3) * 22 + y;
+      p.rect(43, line - 2, 68, 5, '#18342c');
+      p.rect(43, line, 68, 1, '#2c5a4c');
+      p.text('?', 77, -98 + y, '#5a9a86', { align: 'center' });
+    });
   // The pass at the other end, with a bell.
   p.box(70, -40, 46, 40, '#8a8f9c', K, '#d0d4dc', '#5a5f6c');
   p.rect(74, -32, 38, 26, '#6a6f7c');
   for (let i = 0; i < 4; i++) p.rect(76, -29 + i * 6, 34, 2, '#4a4f5c');
-  p.rect(86, -43, 14, 2, K);
-  p.ellipse(93, -45, 6, 5, u > 0.97 || u < 0.06 ? '#fff4b0' : '#ffc93d');
-  p.rect(92, -51, 2, 2, '#d98a1f');
-  lever(p, -58, s);
+  const ding = u > 0.95 ? (u - 0.95) * 20 : u < 0.04 ? 1 + u * 25 : 0;
+  const shake = ding ? Math.sin(s.t * 50) * (1 - ding / 2) * 1.5 : 0;
+  p.ellipse(93 + shake, -45, 7, 6, K);
+  p.ellipse(93 + shake, -45, 6, 5, '#ffc93d');
+  p.rect(89 + shake, -48, 3, 2, '#fff4b0');
+  p.rect(92 + shake, -52, 2, 2, '#d98a1f');
+  p.rect(85, -43, 16, 3, K);
+  p.rect(86, -43, 14, 1, '#d98a1f');
+  if (ding)
+    for (const side of [-1, 1])
+      for (let i = 0; i < 2; i++)
+        p.rect(92 + side * (10 + ding * 2 + i), -50 - i * 3, 2, 3, '#ffc93d');
+  lever(p, -28, s);
 }
 
 /* --- miner: the reels spin until they start with enough zeros. ------------ */
@@ -712,50 +770,90 @@ const coin = figure(
   { y: '#fff0a0', Y: '#ffc93d', o: '#c8801c', b: '#94601a' }
 );
 
-const ore = art(26, 80, 13, 80, (p) => {
-  for (let y = 0; y < 80; y++) {
-    const from = 3 + Math.round(Math.sin(y / 9) * 1.5 + hash(0, y >> 2) * 2);
-    const to = 25 - Math.round(hash(1, y >> 3) * 2) - (y < 6 ? 6 - y : 0);
+/** How far in from the outside the rock reaches, `y` pixels from its top. */
+const face = (y: number) => {
+  const rough = Math.round(Math.sin(y / 9) * 1.5 + hash(0, y >> 2) * 2);
+  // Slim where the pick works, and with a foot wide enough to tunnel through.
+  return y < 74 ? 20 + rough : Math.max(5, 20 - (y - 74) * 3) + (rough >> 1);
+};
+const ore = art(50, 114, 32, 114, (p) => {
+  for (let y = 0; y < 114; y++) {
+    const from = face(y);
+    const to =
+      (y < 74 ? 46 : Math.min(50, 46 + ((y - 74) >> 1))) -
+      Math.round(hash(1, y >> 3) * 2) -
+      (y < 6 ? 6 - y : 0);
     p.rect(from, y, to - from, 1, K);
     p.rect(from + 1, y, to - from - 2, 1, '#6a5a50');
     p.rect(from + 1, y, 2, 1, '#94806e');
+    p.rect(to - 7 + (y % 2), y, 6 - (y % 2), 1, '#584a42');
+    if (y > 74 && y < 80) p.rect(from + 1, y, 6, 1, '#94806e');
   }
-  for (let i = 0; i < 16; i++) {
-    const [x, y] = [7 + hash(i, 2) * 13, 5 + i * 4.6];
-    p.rect(x, y, 4, 2, i % 3 ? '#4e4038' : '#ffc93d');
-    p.rect(x, y, 2, 1, i % 3 ? '#80705f' : '#fff0a8');
+  // Cracks, and gold between them.
+  for (let i = 0; i < 24; i++) {
+    const y = 5 + i * 4.5;
+    const x = face(Math.round(y)) + 5 + hash(i, 2) * (y > 80 ? 26 : 13);
+    const gold = i % 3 === 0;
+    p.rect(x, y, 4, gold ? 3 : 2, gold ? '#c8801c' : '#4e4038');
+    p.rect(x, y, gold ? 3 : 2, gold ? 2 : 1, gold ? '#ffc93d' : '#80705f');
+    if (gold) p.rect(x, y, 1, 1, '#fff0a8');
   }
+  p.rect(5, 113, 44, 1, K);
 });
+/** Where reel `i` stands: spins, stops, and gets going again without a jump. */
+function reel(i: number, u: number, n: number) {
+  const speed = 62;
+  const stop = 0.28 + i * 0.065;
+  const target = (k: number) => (i < 4 ? 0 : 3 + ((k * 7 + i * 5) % 12));
+  if (u < 0.9) return target(n) + Math.max(0, stop - u) * speed;
+  const v = (u - 0.9) * 10;
+  const next = target(n + 1) + stop * speed;
+  const far = ((((target(n) - next - 6) % 16) + 16) % 16) + 6;
+  return target(n) - far * v * v * (3 - 2 * v) - speed * 0.1 * v * v * (v - 1);
+}
+
 export function miner(p: Pen, s: MachineState) {
   const loop = moved(s, 0.11, 1, 2);
   const u = loop % 1;
   const n = Math.floor(loop);
   const found = u > 0.62;
-  const step = span(u, 0.7, 0.86);
-  // The chain: every find pushes it along by one.
-  inside(p, -118, -34, 236, 34, () => {
-    for (let i = -1; i < 6; i++) {
-      const x = 96 - i * 46 - step * 46;
-      p.box(x - 27, -20, 13, 5, '#8d93a6', K, '#d7dbe6');
-      p.box(x - 24, -17, 13, 5, '#6a6f82', K, '#a8adb8');
-      const fresh = i === -1;
+  const step = span(u, 0.72, 0.88);
+  // The chain comes out of one rock and goes into the other; every find
+  // pushes it along by one.
+  inside(p, -112, -34, 224, 34, () => {
+    for (let i = -1; i < 5; i++) {
+      const x = 66 - i * 44 - step * 44;
+      p.box(x - 31, -21, 12, 6, '#8d93a6', K, '#d7dbe6');
+      p.box(x - 24, -18, 12, 6, '#6a6f82', K, '#a8adb8');
+      // Still hot when it is new.
+      const heat = i < 0 || (!i && u < 0.06) ? 2 : !i && u < 0.12 ? 1 : 0;
       p.box(
         x - 14,
         -32,
         28,
         28,
-        fresh ? '#ffc93d' : '#e08a20',
+        ['#e08a20', '#f0a82c', '#ffc93d'][heat],
         K,
         '#fff0a0',
         '#94501a'
       );
-      p.rect(x - 11, -29, 22, 22, fresh ? '#ffe08a' : '#f0a040');
+      p.rect(x - 11, -29, 22, 22, ['#f0a040', '#f8c060', '#ffe08a'][heat]);
       p.text(String((n - i + 940) % 1000), x, -24, '#5a3010', {
         align: 'center',
       });
     }
   });
-  p.box(-118, -5, 236, 5, '#43301f', K, '#7a4c2e');
+  p.box(-112, -5, 224, 5, '#43301f', K, '#7a4c2e');
+  // What was inside the rock flies out of it and into the funnel on top.
+  if (u > 0.62 && u < 0.82) {
+    const v = (u - 0.62) / 0.2;
+    for (const side of [-1, 1])
+      p.sprite(
+        coin(),
+        side * 106 * (1 - v),
+        -63 - 37 * v - Math.sin(v * Math.PI) * 42
+      );
+  }
   // The machine over it.
   p.box(-66, -112, 132, 76, '#7a4c2e', K, '#dba566', '#43301f');
   for (const [x, y] of [
@@ -766,27 +864,23 @@ export function miner(p: Pen, s: MachineState) {
   ])
     p.rect(x, y, 3, 3, '#dba566');
   p.box(-54, -106, 108, 15, '#2a1c14', K, '#5a3622');
-  p.text(
-    found ? 'block found!' : `nonce ${Math.floor(s.t * 9127) % 1000000}`,
-    0,
-    -104,
-    found && blink(s.t, 3) ? '#fff4b0' : '#ffb04a',
-    { align: 'center' }
-  );
+  if (found)
+    p.text('block found!', 0, -104, blink(s.t, 3) ? '#fff4b0' : '#ffb04a', {
+      align: 'center',
+    });
+  else {
+    p.text('nonce', -35, -104, '#c07a34');
+    const nonce = Math.floor(s.t * 9127) % 1000000;
+    p.text(String(nonce).padStart(6, '0'), 0, -104, '#ffb04a');
+  }
   for (let i = 0; i < 6; i++) {
     const x = -55 + i * 19;
     p.box(x, -86, 17, 32, CREAM, K, '#ffffff', '#c8b89a');
-    // Spins, slows and clicks into its place, one after another.
-    const stop = 0.28 + i * 0.065;
-    const target = i < 4 ? 0 : 3 + ((n * 7 + i * 5) % 12);
-    const left = Math.max(0, stop - u);
-    const roll =
-      u > 0.93 ? target + (u - 0.93) ** 2 * 1600 : target + left * 62;
-    const at = ((roll % 16) + 16) % 16;
+    const at = ((reel(i, u, n) % 16) + 16) % 16;
     inside(p, x + 1, -85, 15, 30, () => {
       for (const d of [0, 1]) {
         const c = Math.floor(at) + d;
-        const zero = i < 4 && u > stop && u < 0.93;
+        const zero = i < 4 && u > 0.28 + i * 0.065 && u < 0.9;
         p.head(
           HEX[c % 16],
           x + 9,
@@ -800,31 +894,41 @@ export function miner(p: Pen, s: MachineState) {
     });
   }
   p.box(-55, -50, 110, 9, K, K);
+  const full = found ? 1 - span(u, 0.9, 1) : u / 0.62;
   for (let i = 0; i < 18; i++)
     p.rect(
       -52 + i * 6,
       -48,
       4,
       5,
-      i / 18 < u / 0.62 ? (found ? '#ffc93d' : '#5ec26a') : '#2e3a34'
+      i / 18 < full ? (found ? '#ffc93d' : '#5ec26a') : '#2e3a34'
     );
+  // The funnel, its neck set into the lid.
+  p.box(-9, -115, 18, 6, '#a9713f', K, '#dba566');
+  p.box(-15, -121, 30, 8, '#8a5a34', K, '#dba566', '#5a3622');
+  p.rect(-12, -119, 24, 2, K);
   // Picks at both sides break ore out of the rock while it searches.
+  const rest = span(u, 0.6, 0.66) - span(u, 0.94, 1);
   for (const side of [-1, 1]) {
     const beat = (s.t * 1.7 + (side > 0 ? 0.5 : 0)) % 1;
-    const hit = !found && beat > 0.72 && beat < 0.94 ? (beat - 0.72) / 0.22 : 0;
-    const swing = found
-      ? 0.5
-      : beat < 0.55
+    const hit = !rest && beat > 0.72 && beat < 0.94 ? (beat - 0.72) / 0.22 : 0;
+    const work =
+      beat < 0.55
         ? ease(beat / 0.55) * 1.15
         : (1 - ease((beat - 0.55) / 0.17)) * 1.15;
+    const swing = work + (0.5 - work) * rest;
     p.g.save();
-    p.g.translate(side * 110 + (hit ? Math.sin(hit * 20) * (1 - hit) : 0), -34);
+    p.g.translate(side * 110, 0);
     p.g.scale(side, 1);
-    ore(p, 0, 0);
-    // The place it works on opens up until the find.
-    const deep = Math.min(1, u / 0.62) * 5;
-    p.rect(-9, -36 - deep, 3 + deep, deep * 2, K);
-    if (u > 0.3) p.rect(-7, -35 - deep / 2, 1 + deep / 2, deep, '#ffc93d');
+    ore(p, hit ? Math.sin(hit * 20) * (1 - hit) : 0, 0);
+    // The place it works on opens up until the find, and closes after it.
+    const deep = Math.min(1, u / 0.62) * 5 * (1 - span(u, 0.86, 1));
+    if (deep > 0.3) p.rect(-12, -70 - deep, 5 + deep, deep * 2, K);
+    const nugget = found ? 0 : span(u, 0.15, 0.55) * 3;
+    if (nugget > 0.5) {
+      p.rect(-9, -70 - nugget, 2 + nugget, nugget * 2, '#ffc93d');
+      p.rect(-9, -70 - nugget, 2, 1, '#fff0a8');
+    }
     p.g.restore();
     p.box(side * 71 - 7, -62, 14, 9, '#5a5468', K, '#8d93a6');
     p.g.save();
@@ -834,29 +938,24 @@ export function miner(p: Pen, s: MachineState) {
     p.disc(0, 0, 4, K);
     p.disc(0, 0, 3, '#ffc93d');
     p.g.restore();
-    if (hit)
+    if (hit) {
+      if (hit < 0.3) {
+        p.rect(side * 101 - 5, -70, 10, 1, '#fff4b0');
+        p.rect(side * 101 - 1, -75, 2, 11, '#ffffff');
+      }
       for (let i = 0; i < 7; i++) {
-        const far = 5 + hash(i, 4) * 22;
+        const far = 3 + hash(i, 4) * 22;
         p.rect(
-          side * (101 - far * hit),
+          side * (99 - far * hit),
           -70 - Math.sin(hit * 2.6) * (4 + hash(i, 5) * 15) + hit * hit * 24,
           i % 3 ? 2 : 3,
           2,
-          ['#8d93a6', '#6a5a50', '#ffc93d'][i % 3]
+          ['#94806e', '#6a5a50', '#ffc93d'][i % 3]
         );
       }
-    // What was inside flies out of the rock and into the slot on top.
-    if (u > 0.62 && u < 0.84) {
-      const v = (u - 0.62) / 0.22;
-      p.sprite(
-        coin(),
-        side * 100 * (1 - v),
-        -62 - 46 * v - Math.sin(v * Math.PI) * 26
-      );
     }
   }
-  p.box(-12, -115, 24, 5, '#43301f', K, '#7a4c2e');
-  lever(p, 112, s);
+  lever(p, 108, s);
 }
 
 /* --- ira: a scanner turns a wire frame into a lit thing, and back. -------- */
@@ -950,8 +1049,17 @@ export function ira(p: Pen, s: MachineState) {
           0,
           Math.min(5, Math.round(light * 2.4 + facing * 2 + 1.4))
         );
+        // A little larger than it is, so that no gaps show between them.
+        const mx = side.reduce((sum, i) => sum + points[i][0], 0) / 4;
+        const my = side.reduce((sum, i) => sum + points[i][1], 0) / 4;
         p.poly(
-          side.map((i) => [points[i][0], points[i][1]] as const),
+          side.map(
+            (i) =>
+              [
+                points[i][0] + Math.sign(points[i][0] - mx) * 0.6,
+                points[i][1] + Math.sign(points[i][1] - my) * 0.6,
+              ] as const
+          ),
           GLOW[tone]
         );
       });
@@ -1035,7 +1143,8 @@ const SHOTS = PAINT.filter(
 export function splat(p: Pen, s: MachineState) {
   const loop = moved(s, 0.055, 1, 1) % 1;
   const shots = SHOTS.length;
-  const at = Math.min(shots, (loop / 0.8) * shots);
+  const time = (loop / 0.8) * shots;
+  const at = Math.min(shots, time);
   const n = Math.floor(at);
   const u = at - n;
 
@@ -1047,26 +1156,42 @@ export function splat(p: Pen, s: MachineState) {
   p.line(24, -118, 38, 0, '#8a5a34', 4);
   p.box(-76, -118, 110, 88, '#f8f0dc', K, '#ffffff', '#c8b89a');
   inside(p, -74, -116, 106, 84, () => {
-    const lift = -roll * 90;
+    // The finished sheet is pulled up, with a new one behind it.
+    const lift = -roll * 88;
     p.rect(-74, -116 + lift, 106, 84, '#8fb8d0');
+    p.rect(-74, -28 + lift, 106, 84, '#8fb8d0');
     // One splat for every shot, where it hit.
     for (let i = 0; i < n; i++) {
       const { x, y, c, r } = SHOTS[i];
-      const size = i === n - 1 && n < shots ? land(0.4 + u * 1.6) : 1;
+      const age = time - i - 1;
+      const size = age < 1 ? land(0.4 + age * 1.6) : 1;
       p.ellipse(-74 + x, -115 + y + lift, r * 1.4 * size, r * size, c);
+      // Drops fly off to all sides.
+      if (age < 2.5)
+        for (let k = 0; k < 7; k++) {
+          const far = r * 1.1 + 2 + age * (2 + hash(k, i) * 5);
+          p.rect(
+            -74 + x + Math.cos(k * 0.9 + i) * far * 1.3,
+            -115 + y + Math.sin(k * 0.9 + i) * far + age * age,
+            age < 1.2 ? 2 : 1,
+            age < 1.2 ? 2 : 1,
+            c
+          );
+        }
     }
   });
   p.box(-86, -31, 130, 7, '#8a5a34', K, '#c08a50', '#5c3823');
   p.ellipse(-21, -118, 5, 4, K);
   // The cannon follows its next target.
-  const next = SHOTS[Math.min(shots - 1, n)];
-  const last = SHOTS[Math.max(0, Math.min(shots, n) - 1)];
-  const e = ease(u * 2);
+  const next = SHOTS[n % shots];
+  const last = SHOTS[Math.max(0, n - 1)];
+  const e = n < shots ? ease(u * 2) : roll;
   const tx = -74 + last.x + (next.x - last.x) * e;
   const ty = -115 + last.y + (next.y - last.y) * e;
   const [mx, my] = [84, -42];
   const turn = Math.atan2(ty - 16 - my, tx - mx);
   const kick = n < shots && u > 0.5 ? Math.max(0, 1 - (u - 0.5) * 6) * 5 : 0;
+  p.box(80, -98, 8, 86, '#5a5468', K, '#8d93a6');
   p.box(68, -14, 34, 14, '#5c3823', K, '#a9713f');
   p.poly(
     [
@@ -1082,53 +1207,59 @@ export function splat(p: Pen, s: MachineState) {
     p.disc(x, -6, 5, '#c08a50');
     p.disc(x, -6, 2, K);
   }
-  p.g.save();
-  p.g.translate(mx, my);
-  p.g.rotate(turn);
-  p.g.scale(1, -1);
-  cannon(p, -kick, 0);
-  p.g.restore();
   if (n < shots && u > 0.5) {
     const v = (u - 0.5) * 2;
-    const [sx, sy] = [mx + Math.cos(turn) * 36, my + Math.sin(turn) * 36];
+    const [sx, sy] = [mx + Math.cos(turn) * 28, my + Math.sin(turn) * 28];
     const x = sx + (tx - sx) * v;
     const y = sy + (ty - sy) * v - Math.sin(v * Math.PI) * 14;
     p.ellipse(x, y, 6, 5, K);
     p.ellipse(x, y, 5, 4, next.c);
     p.rect(x - 2, y - 2, 2, 1, '#ffffff');
   }
+  p.g.save();
+  p.g.translate(mx, my);
+  p.g.rotate(turn);
+  p.g.scale(1, -1);
+  cannon(p, -kick, 0);
+  p.g.restore();
   // How far off it still is.
   p.box(56, -120, 56, 26, '#241d33', K, '#5a5468');
   p.text('error', 61, -119, '#d0c4d8');
   p.text(
-    `${(9.4 * (1 - at / shots) ** 1.5 + 0.4).toFixed(1)}%`,
+    `${(9.4 * Math.max(roll, 1 - at / shots) ** 1.5 + 0.4).toFixed(1)}%`,
     108,
     -108,
     '#8fe06a',
     { align: 'right' }
   );
-  p.rect(82, -94, 4, 24, '#5a5468');
   lever(p, 114, s);
 }
 
 /* --- uoplan: an arm moves the courses that clash. ------------------------- */
 
 const COURSES: [string, string, number, number, number][] = [
-  ['CSI', '#e0855a', 0, 0, 26],
-  ['MAT', '#e3b84d', 0, 44, 30],
-  ['ITI', '#6fb4d8', 1, 14, 34],
+  ['CSI', '#e0855a', 0, 0, 24],
+  ['MAT', '#e3b84d', 0, 34, 26],
+  ['ITI', '#6fb4d8', 1, 8, 32],
   ['PHY', '#c98ad0', 2, 0, 24],
-  ['SEG', '#8fce7a', 3, 40, 32],
-  ['ENG', '#e8848f', 4, 8, 26],
+  ['SEG', '#8fce7a', 3, 32, 28],
+  ['ENG', '#e8848f', 4, 4, 24],
   // The two that have to go somewhere else.
-  ['CEG', '#7ad0b0', 1, 34, 24],
-  ['HIS', '#f0a860', 3, 24, 26],
+  ['CEG', '#7ad0b0', 1, 32, 24],
+  ['HIS', '#f0a860', 3, 14, 24],
 ];
 /** Which course goes to which day and hour. */
 const MOVES = [
-  [6, 2, 50],
-  [7, 4, 44],
+  [6, 2, 36],
+  [7, 4, 36],
 ] as const;
+
+/** Its tip is what it turns around. */
+const chalk = art(12, 14, 1.5, 12.5, (p) => {
+  for (let i = 0; i < 10; i++) p.rect(i >> 1, 9 - i, 5, 5, K);
+  for (let i = 0; i < 10; i++) p.rect(1 + (i >> 1), 10 - i, 3, 3, '#fff4dc');
+  for (let i = 0; i < 10; i++) p.rect(3 + (i >> 1), 11 - i, 1, 2, '#d0c4a8');
+});
 
 export function uoplan(p: Pen, s: MachineState) {
   const u = moved(s, 0.12, 1, 1) % 1;
@@ -1185,48 +1316,77 @@ export function uoplan(p: Pen, s: MachineState) {
       align: 'center',
     });
   };
+  // The verdict: seven letters and a tick, written by a piece of chalk.
+  const wide = p.width('it fits', 2);
+  const left = -(wide + 32) / 2;
+  const wrote = Math.max(0, Math.min(1, (u - 0.74) / 0.06));
+  const ticked = Math.max(0, Math.min(1, (u - 0.805) / 0.03));
+  const tick = [
+    [left + wide + 9, -31],
+    [left + wide + 16, -24],
+    [left + wide + 30, -38],
+  ];
   inside(p, -84, -105, 168, 88, () => {
     for (let i = 0; i < COURSES.length; i++) {
       draw(i, -wipe * 92);
       if (wipe) draw(i, (1 - wipe) * 92, true);
     }
-    if (u > 0.68 && u < 0.88) {
-      const v = land((u - 0.68) / 0.08) * (1 - span(u, 0.84, 0.88));
-      p.g.save();
-      p.g.translate(0, -62);
-      p.g.rotate(-0.12);
-      p.g.scale(v, v);
-      // Written over it in chalk, with a tick.
-      for (const [w, c] of [
-        [7, K],
-        [4, '#fff4dc'],
-      ] as const) {
-        p.line(-20, -10, -8, 2, c, w);
-        p.line(-8, 2, 20, -28, c, w);
-      }
-      p.head('it fits', 0, 8, '#fff4dc', { align: 'center', outline: K });
-      p.g.restore();
+    // Underneath, in chalk; it leaves with the rest.
+    if (u > 0.74) {
+      const y = -41 - wipe * 92;
+      inside(p, left - 2, y, (wide + 4) * wrote, 24, () =>
+        p.head('it fits', left, y, '#fff4dc', { scale: 2 })
+      );
+      const [a, b, c] = tick.map(([x, z]) => [x, z - wipe * 92]);
+      const mark = (q: number[], w: number[], v: number) => {
+        if (v > 0)
+          p.line(
+            q[0],
+            q[1],
+            q[0] + (w[0] - q[0]) * v,
+            q[1] + (w[1] - q[1]) * v,
+            '#8fe06a',
+            4
+          );
+      };
+      mark(a, b, Math.min(1, ticked * 3));
+      mark(b, c, (ticked - 1 / 3) * 1.5);
     }
   });
   // The arm: a carriage on the top rail with a claw on two bars.
-  let [ax, ay] = [70, -100];
+  let [ax, ay] = [70, -104];
+  let grab = 1;
   MOVES.forEach(([i], k) => {
     const from = 0.12 + k * 0.33;
     const near =
       span(u, from - 0.1, from - 0.01) - span(u, from + 0.22, from + 0.32);
-    const { x, y } = spot(i);
-    ax += (x + 14 - ax) * near;
-    ay += (y + 6 - ay) * near;
+    const { x, y, held } = spot(i);
+    ax += (x + 14 - held / 2 - ax) * near;
+    ay += (y + 2 - held - ay) * near;
+    grab -=
+      span(u, from - 0.03, from - 0.01) - span(u, from + 0.21, from + 0.23);
   });
   p.rect(ax - 5, -122, 2, ay + 122, '#a8adb8');
   p.rect(ax + 3, -122, 2, ay + 122, '#a8adb8');
   p.box(ax - 10, -130, 20, 11, '#d8584a', K, '#ff9a80', '#8a2c28');
   p.disc(ax - 5, -119, 2, K);
   p.disc(ax + 5, -119, 2, K);
-  const grab = MOVES.some(([i]) => spot(i).held) ? 0 : 3;
-  p.box(ax - 8, ay - 6, 16, 6, '#5a5468', K, '#a8adb8');
-  p.rect(ax - 9 - grab, ay - 1, 3, 7, '#d7dbe6');
-  p.rect(ax + 6 + grab, ay - 1, 3, 7, '#d7dbe6');
+  // It holds a course by its sides and leaves the name to be read.
+  p.box(ax - 14, ay - 6, 28, 6, '#5a5468', K, '#a8adb8');
+  for (const side of [-1, 1])
+    p.box(ax + side * (15 + grab * 3) - 2, ay - 4, 4, 12, '#d7dbe6', K);
+  // The chalk lies on the ledge until it is needed.
+  const up = span(u, 0.7, 0.74) - span(u, 0.84, 0.88);
+  let [cx, cz] = [left + wide * wrote, -32 + Math.sin(wrote * 40) * 7];
+  if (ticked) {
+    const v = ticked < 1 / 3 ? ticked * 3 : (ticked - 1 / 3) * 1.5;
+    const [a, b] = ticked < 1 / 3 ? tick : [tick[1], tick[2]];
+    cx = a[0] + (b[0] - a[0]) * v;
+    cz = a[1] + (b[1] - a[1]) * v;
+  }
+  if (up > 0)
+    chalk(p, 40 + (cx - 40) * up, -17 + (cz + 17) * up, (1 - up) * 1.05);
+  else p.box(39, -20, 13, 5, '#fff4dc', K, undefined, '#d0c4a8');
   lever(p, 100, s);
 }
 
@@ -1265,7 +1425,7 @@ export function solace(p: Pen, s: MachineState) {
   };
   tube(-90, -64, 90);
   for (const y of rows) {
-    tube(0, y, 90);
+    tube(-9, y, 99);
     p.rect(-9, Math.min(y, -64), 18, Math.abs(y + 64) + 1, K);
     p.rect(-7, Math.min(y, -64), 14, Math.abs(y + 64) + 1, '#123a46');
   }
@@ -1277,7 +1437,8 @@ export function solace(p: Pen, s: MachineState) {
     const v = ((loop % 1) + i) / 4;
     const topic = (((n * 2) % 3) + 3) % 3;
     if (v > 1) {
-      flags[topic] = Math.max(flags[topic], 1 - span(v, 1.05, 1.25));
+      const up = span(v, 1, 1.04) - span(v, 1.14, 1.25);
+      flags[topic] = Math.max(flags[topic], up);
       continue;
     }
     const y = rows[topic];
@@ -1314,7 +1475,7 @@ export function solace(p: Pen, s: MachineState) {
   p.ellipse(-101.5, -81, 14, 10, '#c8503c');
   p.rect(-112, -86, 10, 2, '#ff9a7a');
   p.rect(-111, -72, 19, 4, K);
-  p.box(-111, -52, 19, 14, CREAM, K);
+  p.box(-113, -52, 23, 14, CREAM, K);
   p.text('pub', -101, -52, '#7a2a24', { align: 'center' });
   // Everybody has one topic, and a flag that goes up for it.
   rows.forEach((y, i) => {
@@ -1325,7 +1486,7 @@ export function solace(p: Pen, s: MachineState) {
     p.rect(94, y - 8, 15, 3, TOPICS[i]);
     p.g.save();
     p.g.translate(112, y + 6);
-    p.g.rotate((1 - ease(flags[i])) * (Math.PI / 2));
+    p.g.rotate((1 - flags[i]) * (Math.PI / 2));
     p.rect(0, -18, 2, 18, '#d7dbe6');
     p.rect(2, -18, 7, 6, TOPICS[i]);
     p.g.restore();

@@ -5,9 +5,10 @@
  */
 import { hackathonWins } from '../data/hackathon-wins.ts';
 import { HALL_ROWS, REGION_H, ROWS, SKY, MAP_W, strata } from './generate.ts';
-import { CREAM, ease, inside, K, art, ball, figure, spinner } from './parts.ts';
+import { CREAM, ease, inside, K, art, figure, span, spinner } from './parts.ts';
 import { context, hash, makeCanvas, Pen, random, rgb, T } from './pix.ts';
 import { lettering, MARGIN, RISE } from './lettering.ts';
+import { moonBall, moonQuake } from './machines-more.ts';
 import { regionById } from './regions.ts';
 import { texture } from './textures.ts';
 import type { HallKind } from './generate.ts';
@@ -107,7 +108,8 @@ export const exhibits: Record<HallKind, readonly Exhibit[]> = {
     y: floorOf(HALL_ROWS.wins[0]),
     w: 132,
     scale: 1,
-    event: win.hackathon.split(' — ')[0],
+    // Without the place, and short enough for the curtain.
+    event: win.hackathon.split(' — ')[0].replace(/ Challenge$/, ''),
     awards: win.awards,
   })),
 };
@@ -292,6 +294,19 @@ function nameplate(e: Exhibit, kind: HallKind) {
   return plate;
 }
 
+/** One line, or two that are about as long if it does not fit on one. */
+function halves(p: Pen, text: string, w: number) {
+  if (p.width(text) + 2 <= w) return [text];
+  const words = text.split(' ');
+  const split = (n: number) => [
+    words.slice(0, n).join(' '),
+    words.slice(n).join(' '),
+  ];
+  const longest = (n: number) => Math.max(...split(n).map((v) => p.width(v)));
+  const at = words.slice(1).map((_, i) => i + 1);
+  return split(at.reduce((a, b) => (longest(b) < longest(a) ? b : a)));
+}
+
 const AWARD = ['#8ff0a8', '#ffb060', '#8fdcf4', '#ff9ad0'];
 
 export function drawExhibit(
@@ -348,34 +363,36 @@ export function drawExhibit(
     const turn = t / 4.5;
     const n = Math.floor(turn) % awards.length;
 
-    // One line for each award, which runs along if it is too long for it.
     const within = turn % 1;
-    const color = AWARD[n % AWARD.length];
-    const wide = w - 14;
-    const long = p.width(awards[n]);
+    const wide = w - 10;
     // The event goes to and fro if it is too long for the curtain.
     const spare = Math.max(0, p.width(event) + 2 - wide);
-    inside(p, left + 7, y - foot - 38, wide, 15, () =>
+    inside(p, left + 5, y - foot - 45, wide, 15, () =>
       p.text(
         event,
-        spare ? left + 8 - spare * ease(0.5 - Math.cos(t * 0.8) * 0.8) : x,
-        y - foot - 36,
+        spare ? left + 6 - spare * ease(0.5 - Math.cos(t * 0.8) * 0.8) : x,
+        y - foot - 43,
         light,
         { align: spare ? 'left' : 'center', outline: K }
       )
     );
-    p.g.save();
-    if (awards.length > 1)
-      p.g.globalAlpha = Math.min(1, within * 9, (1 - within) * 9);
-    inside(p, left + 7, y - foot - 24, wide, 15, () => {
-      const over = Math.max(0, long + 2 - wide);
-      const go = over * ease((within - 0.25) / 0.5);
-      p.text(awards[n], over ? left + 8 - go : x, y - foot - 22, color, {
-        align: over ? 'left' : 'center',
-        outline: K,
-      });
+    // Awards roll past, one after the other.
+    const roll = awards.length > 1 ? span(within, 0.9, 1) * 28 : 0;
+    inside(p, left + 2, y - foot - 29, w - 4, 23, () => {
+      for (const k of roll ? [0, 1] : [0]) {
+        const i = (n + k) % awards.length;
+        const rows = halves(p, awards[i], wide);
+        rows.forEach((row, j) =>
+          p.text(
+            row,
+            x,
+            y - foot - (rows.length > 1 ? 29 - j * 11 : 24) + k * 28 - roll,
+            AWARD[i % AWARD.length],
+            { align: 'center', outline: K }
+          )
+        );
+      }
     });
-    p.g.restore();
     if (awards.length > 1)
       awards.forEach((_, i) =>
         p.rect(
@@ -483,49 +500,141 @@ const lens = art(36, 36, 13, 13, (p) => {
   p.line(21, 21, 32, 32, K, 6);
   p.line(21, 21, 32, 32, '#a9713f', 4);
   p.line(21, 20, 31, 30, '#dba566', 1);
-  p.disc(13, 13, 9, 'rgba(143,220,244,0.3)');
+  p.disc(13, 13, 10, 'rgba(143,220,244,0.22)');
   ring(p, 13, 13, 11, 5, K);
   ring(p, 13, 13, 11, 3, '#ffd050');
   p.rect(8, 7, 4, 2, '#ffffff');
 });
+const visitor = ['#8ff0a8', '#ff6a5a'].map((c, bot) =>
+  art(12, 12, 6, 7, (p) => {
+    if (bot) {
+      p.rect(5, 0, 2, 4, K);
+      p.rect(4, 0, 4, 2, '#ffd050');
+    }
+    p.box(0, 3, 12, 9, c, K, bot ? '#ffb0a0' : '#d8ffe0');
+    p.rect(3, 6, 2, 2, K);
+    p.rect(7, 6, 2, 2, K);
+    p.rect(4, 9, 4, 1, K);
+  })
+);
+const shield = art(40, 52, 20, 50, (p) => {
+  const layer = (grow: number, c: string) =>
+    p.poly(
+      [
+        [4 - grow, 4 - grow],
+        [36 + grow, 4 - grow],
+        [35 + grow, 30],
+        [20, 49 + grow],
+        [5 - grow, 30],
+      ],
+      c
+    );
+  layer(2, K);
+  layer(0, '#5a9af0');
+  p.g.save();
+  p.g.beginPath();
+  p.g.rect(20, 0, 20, 52);
+  p.g.clip();
+  layer(0, '#3f78c8');
+  layer(-4, '#1c4078');
+  p.g.restore();
+  p.g.save();
+  p.g.beginPath();
+  p.g.rect(0, 0, 20, 52);
+  p.g.clip();
+  layer(-4, '#24508c');
+  p.g.restore();
+  p.rect(4, 4, 32, 1, '#c0dcff');
+  for (const [c, d] of [
+    [K, 1],
+    ['#ffd050', 0],
+  ] as const) {
+    p.line(12, 24 + d, 18, 30 + d, c, 3);
+    p.line(18, 30 + d, 28, 17 + d, c, 3);
+  }
+});
+const burrow = art(26, 18, 13, 15, (p) => {
+  for (const [grow, c] of [
+    [1, K],
+    [0, '#7a4c2e'],
+  ] as const)
+    for (let y = -grow; y < 14 + grow; y++) {
+      const half = Math.round(
+        12 * Math.sqrt(1 - ((13 - y) / (14 + grow)) ** 2)
+      );
+      p.rect(13 - half - grow, 2 + y, (half + grow) * 2, 1, c);
+    }
+  for (let y = 0; y < 12; y++) {
+    const half = Math.round(11 * Math.sqrt(1 - ((13 - y) / 14) ** 2));
+    p.rect(13 - half, 2 + y, half + 2, 1, y < 5 ? '#c4915a' : '#a06a40');
+  }
+  for (const [x, y] of [
+    [6, 9],
+    [18, 7],
+    [20, 12],
+    [9, 5],
+  ])
+    p.rect(x, y, 2, 1, '#5a3620');
+  // Grass on top.
+  p.rect(8, 2, 10, 2, '#6ab04a');
+  p.rect(6, 3, 14, 1, '#4f8c3a');
+  for (const x of [8, 12, 16]) p.rect(x, 0, 1, 3, '#8fe06a');
+  p.disc(13, 12, 4, K);
+  p.rect(9, 12, 8, 4, K);
+});
+const burger = art(30, 24, 15, 23, (p) => {
+  const layer = (y: number, h: number, half: number, c: string, d: string) => {
+    p.rect(15 - half - 1, y, half * 2 + 2, h, K);
+    p.rect(15 - half, y, half * 2, h, c);
+    p.rect(15 - half, y + h - 1, half * 2, 1, d);
+  };
+  p.ellipse(15, 10, 13, 10, K);
+  p.ellipse(15, 10, 12, 9, '#e08a3a');
+  p.ellipse(13, 8, 9, 6, '#f4ac5a');
+  for (const [x, y] of [
+    [9, 5],
+    [14, 3],
+    [19, 5],
+    [12, 7],
+    [17, 8],
+  ])
+    p.rect(x, y, 2, 1, '#fff0c8');
+  p.g.clearRect(0, 10, 30, 14);
+  layer(10, 2, 13, '#7ad05a', '#4f9a3d');
+  layer(12, 2, 12, '#ffd050', '#d99a2a');
+  layer(14, 4, 12, '#7a4428', '#54301c');
+  layer(18, 4, 12, '#f0a04c', '#b8702c');
+  for (let x = 4; x < 27; x += 5) p.rect(x, 12, 3, 1, '#7ad05a');
+  p.rect(4, 22, 22, 1, K);
+});
+const letter = art(16, 12, 8, 6, (p) => {
+  p.box(0, 0, 16, 12, CREAM, K, '#ffffff', '#c8b89a');
+  p.rect(3, 3, 9, 1, '#e07a30');
+  p.rect(3, 5, 10, 1, '#8d8478');
+  p.rect(3, 7, 7, 1, '#8d8478');
+});
+const TURN = Math.PI * 2;
 /** One moving thing per win, about 80 by 50 pixels, standing on 0. */
 const emblems: Record<string, Emblem> = {
   // Guard: a shield that lets people through and turns bots away.
   'guard-uottahack-8'(p, t) {
+    let push = 0;
     for (let i = 0; i < 4; i++) {
       const u = (t * 0.35 + i / 4) % 1;
-      const bot = i % 2;
-      const hit = bot && u > 0.42;
-      const v = hit ? u - 0.42 : 0;
-      const x = hit ? -14 - v * 60 : -58 + u * 116;
-      const y = -24 + (i - 1.5) * 7 - (hit ? Math.sin(v * 5) * 16 : 0);
+      const bot = i % 2 === 1;
+      // The front of a bot is at the shield by then.
+      const v = bot ? Math.max(0, u - 0.31) : 0;
+      if (v) push = Math.max(push, 1 - v / 0.12);
+      const x = v ? -22 - v * 80 : -58 + u * 116;
+      const y = -24 + (i - 1.5) * 7 - v * 70 + v * v * 190;
+      const seen = bot ? (0.75 - u) * 8 : (1 - u) * 6;
+      if (seen <= 0) continue;
       p.g.save();
-      p.g.globalAlpha = Math.min(1, u * 8, (1 - u) * 5);
-      p.g.translate(x, y);
-      if (hit) p.g.rotate(-v * 9);
-      p.box(-5, -4, 10, 8, bot ? '#ff6a5a' : '#8ff0a8', K);
-      p.rect(-3, -1, 2, 2, K);
-      p.rect(1, -1, 2, 2, K);
+      p.g.globalAlpha = Math.min(1, u * 8, seen);
+      visitor[+bot](p, x, y, -v * 9);
       p.g.restore();
     }
-    const push = Math.max(0, Math.sin(t * 0.7 * Math.PI)) * 1.5;
-    for (const [grow, c] of [
-      [2, K],
-      [0, '#5a9af0'],
-      [-4, '#24508c'],
-    ] as const)
-      p.poly(
-        [
-          [-16 - grow + push, -46 - grow],
-          [16 + grow + push, -46 - grow],
-          [15 + grow + push, -20],
-          [push, 0 + grow],
-          [-15 - grow + push, -20],
-        ],
-        c
-      );
-    p.line(-7 + push, -26, -2 + push, -20, '#ffd050', 3);
-    p.line(-2 + push, -20, 8 + push, -33, '#ffd050', 3);
+    shield(p, push * 2, 0);
   },
   // uOttaType: two carets write in the same document.
   'uottatype-uottahack-7'(p, t) {
@@ -537,7 +646,14 @@ const emblems: Record<string, Emblem> = {
     inside(p, -31, -49, 62, 48, () => {
       for (let k = Math.max(0, Math.floor(now) - 5); k <= now; k++) {
         const done = Math.min(1, (now - k) / 1.4) * width(k);
-        p.rect(-26, top(k), done, 3, k % 2 ? '#8fb4d8' : '#d89ab4');
+        // Words, with a gap after each.
+        let x = 0;
+        while (x < done) {
+          const w = 4 + Math.floor(hash(k, x, 7) * 8);
+          const c = k % 2 ? '#7aa4d0' : '#d888a8';
+          p.rect(-26 + x, top(k), Math.min(w, done - x), 3, c);
+          x += w + 2;
+        }
       }
     });
     for (const who of [0, 1]) {
@@ -568,84 +684,97 @@ const emblems: Record<string, Emblem> = {
       [0, 1],
       [1, 2],
     ] as const;
+    // Every now and then one goes dark, and nothing is sent there.
+    const turn = t / 2.5;
+    const awake = nodes.map((_, i) => {
+      const at = i === Math.floor(turn) % 5 ? turn % 1 : 0;
+      return 1 - span(at, 0.05, 0.2) + span(at, 0.8, 0.95);
+    });
     for (const [a, b] of links)
       p.line(nodes[a][0], nodes[a][1], nodes[b][0], nodes[b][1], '#c89a6a');
     links.forEach(([a, b], i) => {
       const u = (t * 0.6 + i * 0.29) % 1;
       const x = nodes[a][0] + (nodes[b][0] - nodes[a][0]) * u;
       const y = nodes[a][1] + (nodes[b][1] - nodes[a][1]) * u;
-      p.box(x - 3, y - 3, 7, 7, i % 2 ? '#ffd050' : '#8ff0a8', K);
+      const c = i % 2 ? '#ffd050' : '#8ff0a8';
+      p.g.save();
+      p.g.globalAlpha = Math.min(awake[a], awake[b]);
+      p.box(x - 3, y - 3, 7, 7, c, K, '#ffffff');
+      p.g.restore();
     });
     nodes.forEach(([x, y], i) => {
-      const down = i === Math.floor(t / 2.5) % 5;
-      ball(
-        p,
-        x,
-        y,
-        10,
-        7,
-        down
-          ? ['#4a3a3a', '#5a4848', '#6a5656']
-          : ['#6b4128', '#94603a', '#b98a52']
-      );
-      p.ellipse(x, y + 2, 4, 3, down ? '#2a1a1a' : '#ffe08a');
+      burrow(p, x, y + 5);
+      p.g.save();
+      p.g.globalAlpha = awake[i];
+      p.disc(x, y + 2, 3, '#ffb84a');
+      p.rect(x - 3, y + 2, 6, 3, '#ffb84a');
+      p.rect(x - 1, y + 1, 2, 4, '#fff0a8');
+      p.g.restore();
     });
   },
   // Wonderbyte: a camera looks at a plate and the recipe comes out.
   'wonderbyte-alicehacks'(p, t) {
     const u = (t * 0.4) % 1;
-    p.ellipse(-16, -4, 22, 5, K);
-    p.ellipse(-16, -5, 21, 4, CREAM);
-    ball(p, -16, -12, 12, 7, ['#a8481c', '#e07a30', '#ffb060']);
-    for (let i = 0; i < 3; i++)
-      p.rect(
-        -22 + i * 5 + Math.sin(t * 3 + i) * 1.5,
-        -24 - ((t * 9 + i * 4) % 10),
-        1,
-        4,
-        '#e8d8c8'
+    // One stand carries the camera and the printer.
+    p.box(23, -48, 5, 46, '#5a5468', K, '#8d93a6');
+    p.box(-20, -51, 34, 5, '#5a5468', K, '#8d93a6');
+    p.ellipse(-16, -3, 23, 4, K);
+    p.ellipse(-16, -4, 22, 3, '#c8b89a');
+    p.ellipse(-16, -5, 22, 3, CREAM);
+    burger(p, -16, -4);
+    const flash = Math.max(0, 1 - u / 0.14);
+    if (flash) {
+      p.g.save();
+      p.g.globalAlpha = flash * 0.6;
+      p.poly(
+        [
+          [-20, -35],
+          [-12, -35],
+          [6, -3],
+          [-38, -3],
+        ],
+        '#ffffff'
       );
-    if (u < 0.12) p.disc(-16, -14, 26 * (1 - u * 4), 'rgba(255,255,255,0.4)');
-    p.box(-30, -52, 28, 18, '#3a3248', K, '#8d93a6');
-    p.disc(-16, -42, 7, K);
-    p.disc(-16, -42, 5, u < 0.12 ? '#ffffff' : '#5a9af0');
-    p.rect(-19, -45, 2, 2, '#ffffff');
-    // The last one falls out of the slot before the next picture is taken.
-    const out = Math.min(1, Math.max(0, (u - 0.15) * 2.2));
-    const off = Math.max(0, (u - 0.85) / 0.15);
-    p.g.save();
-    p.g.globalAlpha = 1 - off;
-    p.at(0, off * off * 26, () => {
-      p.box(12, -46, 26, 40 * out + 2, CREAM, K);
-      for (let i = 0; i < 6 * out - 0.5; i++)
-        p.rect(16, -40 + i * 6, i % 2 ? 12 : 17, 2, i ? '#9a8a7a' : '#e07a30');
-    });
-    p.g.restore();
-    p.box(9, -52, 32, 8, '#8d93a6', K, '#d7dbe6');
+      p.g.restore();
+    }
+    p.box(-30, -53, 28, 18, '#3a3248', K, '#8d93a6');
+    p.box(-26, -57, 9, 5, '#3a3248', K, '#8d93a6');
+    p.rect(-7, -50, 3, 3, flash ? '#ffffff' : '#ffd050');
+    p.disc(-16, -43, 7, K);
+    p.disc(-16, -43, 6, '#8d93a6');
+    p.disc(-16, -43, 5, flash > 0.3 ? '#ffffff' : '#5a9af0');
+    p.rect(-19, -46, 2, 2, '#ffffff');
+    // The recipe comes down line by line, and drops into the tray.
+    const out = Math.min(1, Math.max(0, (u - 0.16) / 0.44));
+    const off = Math.max(0, (u - 0.82) / 0.16);
+    inside(p, 12, -45, 27, 42, () =>
+      p.at(0, -82 + out * 37 + off * off * 42, () => {
+        p.box(12, 0, 27, 36, CREAM, K, '#ffffff', '#c8b89a');
+        p.rect(16, 4, 17, 2, '#e07a30');
+        for (let i = 0; i < 5; i++) {
+          p.rect(16, 9 + i * 5, 2, 2, '#8ac07a');
+          p.rect(20, 9 + i * 5, i % 2 ? 9 : 14, 2, '#9a8a7a');
+        }
+      })
+    );
+    p.box(9, -53, 33, 10, '#8d93a6', K, '#d7dbe6', '#5a5468');
+    p.rect(13, -46, 25, 2, K);
+    p.rect(35, -50, 3, 2, out > 0 && out < 1 ? '#8ff0a8' : '#5a5468');
+    p.box(8, -7, 35, 7, '#8d93a6', K, '#d7dbe6', '#5a5468');
   },
   // Moonqwake: the moon turns, and rings spread from where it shook.
   'moonqwake-space-apps'(p, t) {
-    p.disc(0, -25, 26, K);
-    p.disc(0, -25, 25, '#8d93a6');
-    p.g.save();
-    p.g.beginPath();
-    p.g.arc(0, -25, 25, 0, 7);
-    p.g.clip();
-    for (let i = 0; i < 9; i++) {
-      const x = ((i * 23 + t * 7) % 74) - 37;
-      const y = -46 + ((i * 17) % 42);
-      p.disc(x, y, 3 + (i % 3) * 2, '#747a90');
-      p.disc(x + 1, y + 1, 2 + (i % 3) * 2, '#a4aabc');
+    const turn = t * 0.06;
+    moonBall(p, 0, -25, 25, turn);
+    // It shakes where somebody looks at it, and that place turns along.
+    for (const k of [0, 1]) {
+      const at = t * 0.4 + k / 2;
+      const n = Math.floor(at);
+      const place = hash(n, k, 5) * 0.2 - 0.02;
+      const from = ((n - k / 2) / 0.4) * 0.06;
+      const lat = hash(n, k, 6) - 0.5;
+      moonQuake(p, 0, -25, 25, [from + place, lat], turn, at - n);
     }
-    for (let k = 0; k < 3; k++) {
-      const u = (t * 0.5 + k / 3) % 1;
-      p.g.globalAlpha = 1 - u;
-      ring(p, -6, -28, u * 30, 2, '#ff7a4a');
-    }
-    p.g.globalAlpha = 0.35;
-    p.disc(16, -15, 30, 'rgba(20,16,40,0.4)');
-    p.g.restore();
-    p.disc(-6, -28, 2, '#ffe08a');
   },
   // LocalEyes: a map pin that looks around.
   'localeyes-maphacks-2'(p, t) {
@@ -699,7 +828,18 @@ const emblems: Record<string, Emblem> = {
     const a = Math.sin(t * 0.9) * 4;
     p.disc(a, -36 + y + Math.cos(t * 1.4) * 2, 5, '#3f8ae0');
     p.disc(a, -36 + y + Math.cos(t * 1.4) * 2, 2.5, K);
-    if (t % 3 < 0.13) p.disc(0, -36 + y, 10, '#c83048');
+    // Lids that meet in the middle.
+    const shut = Math.max(0, 1 - Math.abs((t % 3) - 0.12) / 0.12) * 10;
+    inside(p, -11, -46 + y, 22, shut, () => p.disc(0, -36 + y, 10, '#c83048'));
+    inside(p, -11, -26 + y - shut, 22, shut, () =>
+      p.disc(0, -36 + y, 10, '#c83048')
+    );
+    for (const [a, b] of [
+      [-9, -46],
+      [-11, -44],
+      [-12, -42],
+    ])
+      p.rect(a, b + y, 3, 2, '#ff9a8a');
   },
   // DataDefender: a magnifying glass goes over a page and finds the trackers.
   'datadefender-all-in'(p, t) {
@@ -709,14 +849,28 @@ const emblems: Record<string, Emblem> = {
       p.disc(-32 + i * 6, -43, 2, ['#ff6a5a', '#ffd050', '#8ff0a8'][i]);
     const gx = Math.sin(t * 0.9) * 24;
     const gy = -22 + Math.sin(t * 1.8) * 8;
+    /** Only what is behind the glass, row by row. */
+    const seen = (x: number, y: number, w: number, h: number, c: string) => {
+      for (let j = 0; j < h; j++) {
+        const dy = y + j + 0.5 - gy;
+        const half = Math.sqrt(Math.max(0, 100 - dy * dy));
+        const from = Math.max(x, gx - half);
+        const to = Math.min(x + w, gx + half);
+        if (to > from) p.rect(from, y + j, to - from, 1, c);
+      }
+    };
     for (let i = 0; i < 12; i++) {
       const x = -31 + (i % 4) * 17;
       const y = -34 + Math.floor(i / 4) * 11;
-      const bad = i % 5 === 2;
-      const found = Math.hypot(x + 5 - gx, y + 3 - gy) < 13;
-      p.rect(x, y, 12, 5, bad && found ? '#e23d3d' : '#c8bca8');
-      if (bad && found)
-        p.text('!', x + 6, y - 2, '#ffffff', { align: 'center' });
+      p.rect(x, y, 12, 5, '#c8bca8');
+      // Trackers show themselves there: two eyes in a red face.
+      if (![0, 2, 5, 7, 11].includes(i)) continue;
+      seen(x - 1, y - 2, 14, 9, '#e23d3d');
+      seen(x + 2, y, 3, 3, '#ffffff');
+      seen(x + 7, y, 3, 3, '#ffffff');
+      seen(x + 3, y + 1, 1, 2, K);
+      seen(x + 8, y + 1, 1, 2, K);
+      seen(x + 3, y + 5, 6, 1, K);
     }
     p.g.save();
     p.g.translate(gx, gy);
@@ -758,18 +912,24 @@ const emblems: Record<string, Emblem> = {
       ],
       '#5a5468'
     );
-    dish(p, -26, -20, Math.sin(t * 0.8) * 0.1);
-    for (let i = 0; i < 3; i++) {
-      const u = (t * 0.3 + i / 3) % 1;
-      const y = -52 + u * 34;
-      p.g.globalAlpha = Math.min(1, u * 5);
-      if (u < 0.9) p.box(10, y, 30, 9, CREAM, K);
-      if (u < 0.9) p.rect(13, y + 3, 20 - i * 4, 2, '#5a5468');
-      p.g.globalAlpha = 1;
+    // What it hears flies over as a story, and into the box.
+    let landed = 0;
+    for (let i = 0; i < 2; i++) {
+      const u = (t * 0.45 + i / 2) % 1;
+      const v = Math.min(1, u / 0.8);
+      if (v < 1)
+        letter(p, -26 + v * 51, -19 - 128 * v * (1 - v) + v * 6, v * TURN);
+      landed = Math.max(landed, Math.sin(span(u, 0.76, 0.96) * Math.PI));
     }
+    dish(p, -26, -20, Math.sin(t * 0.8) * 0.1);
+    p.g.save();
+    p.g.translate(0, Math.round(landed * 2));
     p.box(6, -22, 38, 22, '#3f8a5a', K, '#8ff0a8', '#1f5a38');
     p.disc(25, -13, 4, '#ffd050');
-    p.rect(24, -12, 2, 6, K);
+    p.rect(24, -13, 2, 6, K);
+    for (const x of [9, 38]) p.rect(x, -20, 3, 17, '#2c6a44');
+    p.g.restore();
+    p.rect(6, -1, 38, 1, K);
   },
 };
 

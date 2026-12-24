@@ -17,6 +17,7 @@ import {
   moved,
   span,
 } from './parts.ts';
+import { flames } from './machines-projects.ts';
 import { hash, type Pen } from './pix.ts';
 import type { MachineState } from './types.ts';
 
@@ -121,12 +122,16 @@ export function quasi(p: Pen, s: MachineState) {
   // What is being eaten is tossed up in front of everything, comes down, and
   // is behind the teeth for the last bit.
   const v = Math.min(1, u / 0.45);
+  const spot = (i: number) =>
+    [-105 + (i % 3) * 8, -44 + Math.floor(i / 3) * 13] as const;
   const food = () => {
-    const near = 1 + Math.sin(v * Math.PI) * 0.7;
+    // Starts as large as it is on the page, in its own place there.
+    const near = 0.55 + v * 0.45 + Math.sin(v * Math.PI) * 0.8;
+    const [fx, fy] = spot(n);
     p.g.save();
     p.g.translate(
-      p.snap(-96 + 96 * v),
-      p.snap(-42 - Math.sin(v * Math.PI) * 78 + 10 * v * v)
+      p.snap(fx * (1 - v)),
+      p.snap(fy + (-32 - fy) * v * v - Math.sin(v * Math.PI) * 78)
     );
     p.g.rotate(v * 6.28);
     p.g.scale(near, near);
@@ -196,8 +201,14 @@ export function quasi(p: Pen, s: MachineState) {
   p.box(-114, -46, 34, 46, '#645a5e', K, '#9a9084');
   p.box(-111, -52, 28, 34, CREAM, K, '#ffffff');
   src.forEach((c, i) => {
-    if (i > n || (i === n && u < 0.02) || !eating)
-      p.text(c, -106 + (i % 3) * 8, -50 + Math.floor(i / 3) * 13, '#5a3a5a');
+    // The next one is written while it swallows, letter by letter.
+    const ink = eating ? (i > n ? 1 : 0) : (at - 5.2 - i * 0.3) * 5;
+    if (ink <= 0) return;
+    const [x, y] = spot(i);
+    p.text(c, x, y - 6, '#5a3a5a', {
+      align: 'center',
+      alpha: Math.min(1, ink),
+    });
   });
   if (eating && v <= 0.9) food();
   // Swallows, then says what it came to.
@@ -295,7 +306,7 @@ export function basket(p: Pen, s: MachineState) {
   );
   for (let i = 0; i < 6; i++) p.rect(-108 + i * 14, -6, 7, 6, '#f8f0dc');
   p.rect(-116, -4, 88, 1, '#a83a3a');
-  const munch = t > 0.89 || t < 0.04;
+  const munch = t > 0.915 && t < 0.99;
   p.sprite(fox(), -92, -2 + (munch && blink(s.t, 4) ? 1 : 0));
   // Server: a stall with a cook who gets to work when the note arrives.
   const busy = t > 0.4 && t < 0.58;
@@ -344,23 +355,47 @@ export function basket(p: Pen, s: MachineState) {
   const bx = x + sway;
   p.line(x, line - 2, bx - 9, y + 2, '#5a3a1c');
   p.line(x, line - 2, bx + 9, y + 2, '#5a3a1c');
-  const lunch = t > 0.5;
-  if (lunch) {
-    const left = 1 - span(t, 0.9, 0.99);
-    if (left > 0) {
-      const lift = (1 - left) * -8;
-      p.ellipse(bx - 5, y + 1 + lift, 5 * left, 5 * left, '#e0503c');
-      p.ellipse(bx + 4, y + lift, 6 * left, 5 * left, '#e0a050');
-      p.rect(bx + 1, y - 3 + lift, 6 * left, 1, '#fff0b0');
-      p.rect(bx - 6, y - 5 + lift, 1, 2 * left, '#4a7a3a');
+  if (t > 0.47 && t < 0.99) {
+    // Comes up from behind the counter, and at the other end flies out of the
+    // basket into the client's mouth.
+    const up = (1 - span(t, 0.48, 0.54)) * 22;
+    const fly = (from: number): [number, number, number] => {
+      const v = span(t, from, from + 0.05);
+      return [
+        (-88 - bx) * v,
+        up + (-15 - y) * v - Math.sin(v * Math.PI) * 22,
+        1 - span(t, from + 0.03, from + 0.05),
+      ];
+    };
+    const [ax, ay, a] = fly(0.89);
+    if (a > 0) {
+      p.ellipse(bx - 5 + ax, y + 1 + ay, 5 * a, 5 * a, '#e0503c');
+      p.rect(bx - 8 + ax, y - 2 + ay, 2 * a, 2 * a, '#ff9a80');
+      p.rect(bx - 6 + ax, y - 5 + ay, 1, 2 * a, '#4a7a3a');
     }
-  } else {
-    // The note comes out of the client's paw and lies down in the basket.
-    const put = span(t, 0.02, 0.08);
+    const [cx, cy, c] = fly(0.93);
+    if (c > 0) {
+      p.ellipse(bx + 4 + cx, y + cy, 6 * c, 5 * c, '#e0a050');
+      p.rect(bx + 1 + cx, y - 3 + cy, 6 * c, 1, '#fff0b0');
+    }
+  }
+  if (t < 0.5 || t > 0.93) {
+    // The client unfolds a note, which lies down in the basket. At the other
+    // end it is taken out behind the counter.
+    const open = t > 0.5 ? span(t, 0.95, 0.995) : 1;
+    const put = t > 0.5 ? 0 : span(t, 0.02, 0.08);
     const nx = -80 + (bx + 80) * put;
-    const ny = -22 + (y - 6 + 22) * put - Math.sin(put * Math.PI) * 14;
-    p.box(nx - 11, ny - 2, 22, 12, CREAM, K);
-    p.text('GET', nx, ny - 1, '#3568c8', { align: 'center' });
+    const ny =
+      -22 +
+      (y - 6 + 22) * put -
+      Math.sin(put * Math.PI) * 14 +
+      span(t, 0.43, 0.49) * (t < 0.5 ? 22 : 0);
+    const h = Math.round(12 * open);
+    if (h > 1)
+      inside(p, nx - 11, ny + 10 - h, 22, h, () => {
+        p.box(nx - 11, ny + 10 - h, 22, h, CREAM, K);
+        p.text('GET', nx, ny + 11 - h, '#3568c8', { align: 'center' });
+      });
   }
   p.poly(
     [
@@ -397,15 +432,23 @@ export function basket(p: Pen, s: MachineState) {
   p.rect(36, -128, 80, 2, 'rgba(255,255,255,0.4)');
   // A bell for every request.
   const ring = t > 0.4 && t < 0.46;
-  p.rect(50, -32, 9, 1, K);
-  p.ellipse(54, -34, 5, 4, ring && blink(s.t, 8) ? '#fff4b0' : '#ffc93d');
-  p.rect(53, -39, 2, 2, '#d98a1f');
+  const shake = ring ? Math.sin(s.t * 50) : 0;
+  p.ellipse(54 + shake, -34, 7, 6, K);
+  p.ellipse(54 + shake, -34, 6, 5, '#ffc93d');
+  p.rect(51 + shake, -37, 2, 2, '#fff4b0');
+  p.rect(53 + shake, -41, 2, 2, '#d98a1f');
+  p.rect(47, -32, 14, 2, K);
   p.text('server', 76, -20, CREAM, { align: 'center', outline: '#5c3823' });
   p.box(-60, -16, 34, 13, '#dba566', K, '#f0c890');
   p.rect(-45, -4, 3, 4, '#6b4128');
   p.text('client', -43, -15, '#3a2016', { align: 'center' });
-  if (t > 0.6 && t < 0.86)
-    p.text('200', bx, y + 18, '#c8ffce', { align: 'center', outline: K });
+  const ok = span(t, 0.59, 0.63) - span(t, 0.82, 0.86);
+  if (ok)
+    p.text('200', bx, y + 18, '#c8ffce', {
+      align: 'center',
+      outline: K,
+      alpha: ok,
+    });
   lever(p, 14, s);
 }
 
@@ -440,22 +483,27 @@ export function shopify(p: Pen, s: MachineState) {
   // Rack.
   p.rect(32, -84, 78, 84, '#1f3526');
   slots.slice(0, 4).forEach(([sx, sy], i) => {
-    if (loop > i + 0.74) crate(p, sx - 12, sy - 4, 24, colors[i]);
+    // Gone by the time the shutter opens again.
+    if (loop > i + 0.74 && loop < 4.5) crate(p, sx - 12, sy - 4, 24, colors[i]);
   });
   // The load waits in the truck, all of it behind the side, and is lifted out.
   if (carrying && u <= 0.17) crate(p, from - 12, -11, 24, colors[n]);
-  if (held) crate(p, x - 12, y + 24, 24, colors[n]);
-  // Claw.
-  p.rect(x - 1, -106, 1, y + 104, '#8d93a6');
-  p.rect(x + 1, -106, 1, y + 104, '#5a5468');
-  const grip = held ? 13 : 17;
-  p.box(x - 9, y - 9, 18, 6, '#ffc93d', K, '#fff0a8');
-  p.line(x - 8, y - 4, x - grip, y + 3, K, 3);
-  p.line(x + 8, y - 4, x + grip, y + 3, K, 3);
-  p.line(x - 8, y - 4, x - grip, y + 3, '#d7dbe6');
-  p.line(x + 8, y - 4, x + grip, y + 3, '#d7dbe6');
-  p.rect(x - grip, y + 3, 3, 7, '#d7dbe6');
-  p.rect(x + grip - 2, y + 3, 3, 7, '#d7dbe6');
+  const claw = () => {
+    if (held) crate(p, x - 12, y + 24, 24, colors[n]);
+    p.rect(x - 1, -106, 1, y + 104, '#8d93a6');
+    p.rect(x + 1, -106, 1, y + 104, '#5a5468');
+    const shut = carrying ? span(u, 0.14, 0.17) - span(u, 0.74, 0.77) : 0;
+    const grip = 17 - shut * 4;
+    p.box(x - 9, y - 9, 18, 6, '#ffc93d', K, '#fff0a8');
+    p.line(x - 8, y - 4, x - grip, y + 3, K, 3);
+    p.line(x + 8, y - 4, x + grip, y + 3, K, 3);
+    p.line(x - 8, y - 4, x - grip, y + 3, '#d7dbe6');
+    p.line(x + 8, y - 4, x + grip, y + 3, '#d7dbe6');
+    for (const side of [-1, 1])
+      p.box(x + side * grip - 2, y + 2, 4, 9, '#d7dbe6', K);
+  };
+  // Down into the truck behind its side, but down in front of the shelves.
+  if (x < -20) claw();
   // Truck body and cab.
   p.box(-112, -38, 62, 28, '#2e7d4f', K, '#5ec26a', '#1f5a38');
   p.rect(-108, -34, 54, 1, '#1f5a38');
@@ -474,6 +522,7 @@ export function shopify(p: Pen, s: MachineState) {
     for (let k = 0; k < 9; k++) p.rect(sx + 2, -80 + k * 9, 1, 3, K);
   }
   for (const sy of [-3, -41]) p.box(30, sy, 81, 4, '#e07a2c', K, '#ffb070');
+  if (x >= -20) claw();
   // Shutter: down, hides the crates while they leave, and up again.
   if (n === 4) {
     const shut = span(u, 0.05, 0.4) - span(u, 0.62, 0.95);
@@ -516,17 +565,17 @@ export function shopify(p: Pen, s: MachineState) {
     ? ['move 12', 'to Ottawa', 'reorder', 'PO sent'][n]
     : 'done!';
   const bw = p.width(talk) + 12;
-  const left = Math.max(-108, Math.min(28 - bw, x + 22));
+  // On the side with more room, and not while it is on its way.
+  const right = x < -20;
+  const left = right ? x + 22 : x - 22 - bw;
+  const loud = carrying
+    ? right
+      ? span(u, 0.03, 0.08) - span(u, 0.32, 0.38)
+      : span(u, 0.54, 0.6) - span(u, 0.82, 0.88)
+    : span(u, 0.03, 0.1) - span(u, 0.88, 0.96);
   p.g.save();
-  p.g.globalAlpha = Math.min(1, u * 10, (1 - u) * 10);
-  bubble(
-    p,
-    left,
-    -106,
-    bw,
-    16,
-    Math.max(left + 8, Math.min(left + bw - 8, x + 24))
-  );
+  p.g.globalAlpha = loud;
+  bubble(p, left, -106, bw, 16, right ? left + 8 : left + bw - 8);
   p.text(talk, left + bw / 2, -104, '#1f5a38', { align: 'center' });
   p.g.restore();
   lever(p, 8, s);
@@ -571,22 +620,10 @@ export function owl(p: Pen, s: MachineState) {
   const t = moved(s, 1, 12, 1);
   const cx = -72;
   const beat = (t * 0.8) % 1;
-  const gulp = Math.max(0, Math.sin(beat * Math.PI * 2)) * 5;
+  // Opens for every word that gets there.
+  const gulp = Math.max(0, Math.cos(beat * Math.PI * 2 + 0.5)) * 7;
   const flap = hot ? Math.sin(s.t * 18) * 9 : Math.sin(s.t * 1.5) * 1.5;
 
-  // Source flies in from the left and into the beak.
-  const words = ['let', 'fn', 'x*7', '{ }', 'if'];
-  for (let k = 0; k < 3; k++) {
-    const v = (t * 0.8 + k) / 3;
-    const n = Math.floor(v) * 3 + k;
-    const w = v % 1;
-    const x = -128 + (cx + 128) * w;
-    const y = -112 - Math.sin(w * Math.PI) * 14 + 34 * w * w;
-    p.g.save();
-    p.g.globalAlpha = Math.min(1, w * 6, (1 - w) * 14);
-    p.text(words[n % 5], x, y, '#ffe9c4', { align: 'center', outline: K });
-    p.g.restore();
-  }
   // Tail, legs, perch.
   p.box(cx - 34, -9, 72, 9, '#5a3448', K, '#a06a72');
   for (const f of [-14, 10]) {
@@ -660,22 +697,38 @@ export function owl(p: Pen, s: MachineState) {
       p.rect(ex - 10, -74, 20, 1, K);
     }
   }
-  p.poly(
-    [
-      [cx - 6, -70],
-      [cx + 6, -70],
-      [cx, -60 - gulp * 0.3],
-    ],
-    '#ffc93d'
-  );
-  p.poly(
-    [
-      [cx - 4, -64 + gulp],
-      [cx + 4, -64 + gulp],
-      [cx, -58 + gulp],
-    ],
-    '#d98a1f'
-  );
+  const beak = (top: number, half: number, long: number, c: string) => {
+    for (const [grow, color] of [
+      [2, K],
+      [0, c],
+    ] as const)
+      p.poly(
+        [
+          [cx - half - grow, top - grow / 2],
+          [cx + half + grow, top - grow / 2],
+          [cx, top + long + grow],
+        ],
+        color
+      );
+  };
+  if (gulp > 1) p.rect(cx - 5, -67, 10, 4 + gulp, '#5a1c18');
+  beak(-64 + gulp, 5, 6, '#d98a1f');
+  // Source comes in from the left, below the eyes, and goes into the beak.
+  const words = ['let', 'fn', 'x*7', '{ }', 'if'];
+  for (let k = 0; k < 3; k++) {
+    const v = (t * 0.8 + k) / 3;
+    const n = Math.floor(v) * 3 + 3 - k;
+    const w = v % 1;
+    const q = 1 - w;
+    const x = q * q * -124 + 2 * q * w * -122 + w * w * cx;
+    const y = q * q * -116 + 2 * q * w * -46 + w * w * -66;
+    p.g.save();
+    p.g.globalAlpha = Math.min(1, w * 6, (1 - w) * 14);
+    p.text(words[n % 5], x, y, '#ffe9c4', { align: 'center', outline: K });
+    p.g.restore();
+  }
+  beak(-70, 6, 10 - gulp * 0.3, '#ffc93d');
+  p.rect(cx - 4, -69, 5, 1, '#fff0a8');
 
   // Bits tumble down the slide.
   const slide = (x: number) => -52 + (x + 48) * 0.1;
@@ -766,10 +819,17 @@ export function owl(p: Pen, s: MachineState) {
   });
   p.line(15, -40, 25, -74, 'rgba(255,255,255,0.18)', 2);
   p.box(14, -24, 38, 18, K, '#8a4a10');
-  for (let k = 0; k < 6; k++) {
-    const h = 5 + Math.abs(Math.sin(s.t * 9 + k * 2)) * (hot ? 9 : 5);
-    p.rect(16 + k * 6, -7 - h, 4, h, k % 2 ? '#ffe08a' : '#f0662e');
-  }
+  const f = Math.floor(s.t * (hot ? 14 : 9));
+  for (let k = 0; k < 3; k++)
+    flames[(f + k * 3) % 4](
+      p,
+      22 + k * 11,
+      -7,
+      0,
+      k % 2 ? -1 : 1,
+      (hot ? 1.4 : 1.1) - (k % 2) * 0.2
+    );
+  for (const x of [23, 32, 41]) p.rect(x, -23, 2, 16, '#8a4a10');
   // Gold hops out and stays where it lands. The heap sinks as slowly as it
   // grows, down into the box.
   p.rect(80, -40, 36, 34, '#3a2230');
@@ -848,9 +908,10 @@ export function wary(p: Pen, s: MachineState) {
   p.rect(38, deck, 36, 18, '#0e0f12');
   inside(p, -103, -90, 206, 90, () => {
     for (const { v, ok, i, x } of queue) {
-      const seen = x > 4 || (x > 2 && known);
+      const leaving = u < 0.2;
+      const seen = x > 4 || (x > 2 && (known || leaving));
       const fall = !ok && x > 54 && x < 56 ? falling : 0;
-      if (!ok && x > 56) continue;
+      if (!ok && (x > 56 || (x > 54 && leaving))) continue;
       // Hangs there for a moment before it goes.
       const y = deck - 24 + Math.max(0, fall - 0.05) ** 2 * 700;
       if (y > 0) continue;
@@ -935,7 +996,7 @@ export function wary(p: Pen, s: MachineState) {
   if (verdict !== undefined) {
     const up = span(u, 0.8, 0.88);
     p.g.save();
-    p.g.globalAlpha = up;
+    p.g.globalAlpha = up - span(u, 0.94, 1);
     p.text(
       verdict ? 'valid' : 'nope',
       3,
@@ -1003,12 +1064,18 @@ function sliceAt(dx: number, dy: number) {
   const off = Math.min(at % 1, 1 - (at % 1)) * Math.hypot(dx, dy) * 1.25;
   return { n: Math.floor(at), line: off < 0.8 };
 }
-const label = (p: Pen, i: number) => {
-  const a = (i / 5) * Math.PI * 2;
-  p.text(formats[i][0], 40 + Math.sin(a) * 23, 40 - Math.cos(a) * 20 - 5, K, {
+const labels: Point[] = [
+  [0, -25],
+  [18, -11],
+  [12.5, 11],
+  [-13, 11],
+  [-17, -11],
+];
+const label = (p: Pen, i: number, x = 40, y = 40, outline?: string) =>
+  p.text(formats[i][0], x + labels[i][0], y + labels[i][1], K, {
     align: 'center',
+    outline,
   });
-};
 const face = (p: Pen, only?: number) => {
   for (let y = -33; y <= 33; y++)
     for (let x = -33; x <= 33; x++) {
@@ -1069,11 +1136,28 @@ export function axum(p: Pen, s: MachineState) {
   const angle = (n - 1 + turn) * 2 * slice + settle * 0.16;
   const locked = u > 0.4;
 
-  // The value on its way through the pipe under the dial.
-  p.box(-112, -24, 224, 14, '#345a9c', K, '#7aa4e0', '#1a2f60');
-  for (const x of [-96, -62, 52, 86])
-    p.box(x, -27, 6, 20, '#26407a', K, '#5080c0');
-  for (const x of [-104, 96]) p.box(x, -10, 8, 10, '#1a2348', K);
+  // The value on its way through the pipe under the dial; it never changes.
+  p.box(-112, -26, 224, 18, '#345a9c', K, '#7aa4e0', '#1a2f60');
+  p.rect(-110, -23, 220, 12, '#16224a');
+  for (const [from, to, a, b] of [
+    [-120, -30, 0.02, 0.4],
+    [30, 120, 0.4, 0.78],
+  ] as const) {
+    if (u < a || u > b) continue;
+    const x = from + (to - from) * ((u - a) / (b - a));
+    inside(p, -112, -26, 224, 18, () => {
+      p.ellipse(x, -17, 9, 6, K);
+      p.ellipse(x, -17, 8, 5, '#ffe08a');
+      p.rect(x - 5, -21, 6, 1, '#fff8dc');
+      p.text('7', x, -22, K, { align: 'center' });
+    });
+  }
+  // Glass, held by rings.
+  p.rect(-110, -22, 220, 1, 'rgba(190,220,255,0.45)');
+  for (const x of [-90, -62, 56, 84])
+    p.box(x, -28, 6, 22, '#26407a', K, '#5080c0');
+  for (const x of [-116, 104]) p.box(x, -30, 12, 26, '#26407a', K, '#5080c0');
+  for (const x of [-115, 105]) p.box(x, -5, 10, 5, '#1a2348', K);
   // Cabinet.
   p.box(-42, -104, 84, 104, '#2c4a8c', K, '#7aa4e0', '#16285a');
   p.box(-36, -12, 72, 8, '#1a2348', K);
@@ -1089,6 +1173,8 @@ export function axum(p: Pen, s: MachineState) {
   dial(p, 0, -60);
   if (locked) slices[pick](p, 0, -60);
   needle(p, 0, -60, angle);
+  // Its name stays readable under the hand.
+  if (locked) label(p, pick, -0.5, -60.5, c);
   // The question goes in on the left.
   const ask = span(u, 0, 0.12) - span(u, 0.86, 0.97);
   p.box(-54, -84, 12, 40, '#26407a', K, '#5080c0');
@@ -1109,18 +1195,5 @@ export function axum(p: Pen, s: MachineState) {
     p.rect(x + 1, -77, w - 2, 5, c);
     p.text(body, x + w / 2, -68, '#26304a', { align: 'center' });
   });
-  // What goes round inside never changes.
-  for (const [from, to, a, b] of [
-    [-116, -34, 0.02, 0.4],
-    [34, 116, 0.4, 0.78],
-  ] as const) {
-    if (u < a || u > b) continue;
-    const x = from + (to - from) * ((u - a) / (b - a));
-    inside(p, from < 0 ? -112 : 42, -40, 70, 40, () => {
-      p.ellipse(x, -17, 9, 6, K);
-      p.ellipse(x, -17, 8, 5, '#ffe08a');
-      p.text('7', x, -22, K, { align: 'center' });
-    });
-  }
   lever(p, 70, s);
 }
