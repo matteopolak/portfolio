@@ -21,6 +21,7 @@ export interface Scene {
 }
 
 const STEP = 1 / 60;
+const START = 1.2;
 
 export class Screen {
   readonly canvas: HTMLCanvasElement;
@@ -50,7 +51,18 @@ export class Screen {
    * How fast this device is: pictures drawn since the last look, the time that
    * took, and how many pixels a pixel of the art may be wide at the most.
    */
-  private readonly pace = { n: 0, time: 0, slow: 0, finest: 99 };
+  private readonly pace = {
+    /** The first seconds say nothing: everything is still being made. */
+    time: -START,
+    n: 0,
+    slow: 0,
+    finest: 99,
+    /** What it was before the last change, and how long a picture took then. */
+    before: undefined as { finest: number; each: number } | undefined,
+    /** Pictures that were quick in a row, and how many it takes to go back up. */
+    quick: 0,
+    patience: 600,
+  };
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -68,6 +80,7 @@ export class Screen {
       this.old = { picture, left: 1 };
     }
     this.scene = scene;
+    Object.assign(this.pace, { time: -START, n: 0 });
     this.last = performance.now();
     this.clock = 0;
     // One picture right away: a link to the log book pauses the game at once.
@@ -113,21 +126,47 @@ export class Screen {
     g.restore();
   }
 
-  /** Draws fewer pixels where they take too long. Never goes back up. */
+  /**
+   * Draws fewer pixels where they take too long, and more again once there is
+   * time for them. Where fewer do not help, something else is slow, or the
+   * screen only asks for so many pictures: then it goes back to all of them.
+   */
   private watch(dt: number) {
     const { pace } = this;
     // A single long one is something else: another tab, or a new room,
     // so it does not count for more than this.
-    pace.time += Math.min(0.2, dt);
+    pace.time += Math.min(0.1, dt);
+    if (pace.time < 0) return;
     pace.n++;
     if (pace.n < 40 && (pace.time < 1.2 || pace.n < 6)) return;
-    // Under 28 pictures in a second, twice in a row. Phones that save power
-    // only ask for 30, and are not slow.
-    pace.slow = pace.time / pace.n > 1 / 28 ? pace.slow + 1 : 0;
+    const each = pace.time / pace.n;
+    pace.quick = each < 1 / 57 ? pace.quick + pace.n : 0;
     pace.n = pace.time = 0;
-    if (pace.slow < 2 || pace.finest === 1) return;
-    pace.slow = 0;
-    pace.finest = this.pen.fine > 2 ? 2 : 1;
+    const { before } = pace;
+    if (before) {
+      pace.before = undefined;
+      if (each > before.each * 0.88) {
+        pace.slow = -40;
+        this.refine(before.finest);
+      }
+      return;
+    }
+    // Under 50 pictures in a second, twice in a row.
+    pace.slow = each > 1 / 50 ? pace.slow + 1 : Math.min(0, pace.slow);
+    if (pace.slow >= 2 && this.pen.fine > 1) {
+      pace.slow = 0;
+      pace.before = { finest: pace.finest, each };
+      this.refine(this.pen.fine > 2 ? 2 : 1);
+    } else if (pace.finest < 99 && pace.quick > pace.patience) {
+      // Takes longer to be tried again every time.
+      pace.quick = 0;
+      pace.patience *= 3;
+      this.refine(pace.finest === 1 ? 2 : 99);
+    }
+  }
+
+  private refine(finest: number) {
+    this.pace.finest = finest;
     this.resize();
   }
 

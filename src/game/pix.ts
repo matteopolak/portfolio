@@ -102,12 +102,35 @@ interface Label {
 }
 /** Text with an outline is written nine times, so it is kept as a picture. */
 const labels = new Map<string, Label>();
-function outlined(
+/** Whether what is written with it now is right for good. A worker has its own fonts. */
+const settled = (font: string, text: string) =>
+  (typeof document === 'undefined'
+    ? (self as unknown as { fonts: FontFaceSet })
+    : document
+  ).fonts.check(font, text);
+
+const widths = new Map<string, number>();
+/** Setting a font is slow, so this only does it for what is new. */
+function measure(g: CanvasRenderingContext2D, text: string, font: string) {
+  const key = `${text}|${font}`;
+  let wide = widths.get(key);
+  if (wide === undefined) {
+    g.save();
+    g.font = font;
+    wide = g.measureText(text).width;
+    g.restore();
+    if (widths.size > 2000) widths.clear();
+    if (settled(font, text)) widths.set(key, wide);
+  }
+  return wide;
+}
+
+function drawn(
   text: string,
   font: string,
   wide: number,
   color: string,
-  outline: string,
+  outline: string | undefined,
   fine: number
 ): Label {
   const up = Math.ceil(parseFloat(font)) + 2;
@@ -118,10 +141,12 @@ function outlined(
   const g = context(picture);
   g.scale(fine, fine);
   g.font = font;
-  g.fillStyle = outline;
-  for (let dx = -1; dx <= 1; dx++)
-    for (let dy = -1; dy <= 1; dy++)
-      if (dx || dy) g.fillText(text, 2 + dx, up + dy);
+  if (outline) {
+    g.fillStyle = outline;
+    for (let dx = -1; dx <= 1; dx++)
+      for (let dy = -1; dy <= 1; dy++)
+        if (dx || dy) g.fillText(text, 2 + dx, up + dy);
+  }
   g.fillStyle = color;
   g.fillText(text, 2, up);
   return { picture, wide, up };
@@ -219,17 +244,36 @@ export class Pen {
     color: string,
     size = 1
   ) {
+    const { g, fine } = this;
     const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+    const off = (size - 1) / 2;
+    const flat = Math.abs(x1 - x0) >= Math.abs(y1 - y0);
+    const thick = Math.round(size * fine) / fine;
+    g.fillStyle = color;
+    // What is next to each other in a row, or in a column, is drawn at once.
+    let from = 0;
+    let to = 0;
+    let across = NaN;
+    const put = () => {
+      if (Number.isNaN(across)) return;
+      if (flat) g.fillRect(from, across, to - from + thick, thick);
+      else g.fillRect(across, from, thick, to - from + thick);
+    };
     for (let i = 0; i <= steps; i++) {
       const t = i / steps;
-      this.rect(
-        x0 + (x1 - x0) * t - (size - 1) / 2,
-        y0 + (y1 - y0) * t - (size - 1) / 2,
-        size,
-        size,
-        color
-      );
+      const x = this.snap(x0 + (x1 - x0) * t - off);
+      const y = this.snap(y0 + (y1 - y0) * t - off);
+      const [along, beside] = flat ? [x, y] : [y, x];
+      if (beside === across) {
+        from = Math.min(from, along);
+        to = Math.max(to, along);
+      } else {
+        put();
+        from = to = along;
+        across = beside;
+      }
     }
+    put();
   }
 
   /** A hanging cable between two points. */
@@ -322,42 +366,34 @@ export class Pen {
     }: { align?: Align; outline?: string; alpha?: number }
   ) {
     const { g, fine } = this;
-    g.save();
-    if (alpha !== undefined) g.globalAlpha = alpha;
-    g.font = font;
-    g.textBaseline = 'alphabetic';
-    const key = outline && `${text}|${font}|${color}|${outline}|${fine}`;
-    const known = key ? labels.get(key) : undefined;
-    const w = known ? known.wide : g.measureText(text).width;
-    const left = this.snap(
-      align === 'center' ? x - w / 2 : align === 'right' ? x - w : x
-    );
-    const y = this.snap(base);
-    if (!key || !outline) {
-      g.fillStyle = color;
-      g.fillText(text, left, y);
-    } else {
-      const label = known ?? outlined(text, font, w, color, outline, fine);
-      if (!known && document.fonts.check(font, text)) {
-        // Numbers that go up would fill it for ever.
-        if (labels.size > 400) labels.clear();
-        labels.set(key, label);
-      }
-      const { picture, up } = label;
-      g.drawImage(
-        picture,
-        left - 2,
-        y - up,
-        picture.width / fine,
-        picture.height / fine
-      );
+    const key = `${text}|${font}|${color}|${outline ?? ''}|${fine}`;
+    let label = labels.get(key);
+    if (!label) {
+      const wide = measure(g, text, font);
+      label = drawn(text, font, wide, color, outline, fine);
+      // Numbers that go up would fill it for ever.
+      if (labels.size > 600) labels.clear();
+      if (settled(font, text)) labels.set(key, label);
     }
-    g.restore();
+    const { picture, up, wide } = label;
+    const left = this.snap(
+      align === 'center' ? x - wide / 2 : align === 'right' ? x - wide : x
+    );
+    const before = g.globalAlpha;
+    if (alpha !== undefined) g.globalAlpha = alpha;
+    g.drawImage(
+      picture,
+      left - 2,
+      this.snap(base) - up,
+      picture.width / fine,
+      picture.height / fine
+    );
+    g.globalAlpha = before;
   }
 
   width(text: string, head = 0) {
-    this.g.font = head ? `${HEAD_SIZE * head}px "Dig Head"` : TEXT_FONT;
-    return Math.round(this.g.measureText(text).width);
+    const font = head ? `${HEAD_SIZE * head}px "Dig Head"` : TEXT_FONT;
+    return Math.round(measure(this.g, text, font));
   }
 
   /** Draws a sprite with its feet at (x, y), centred on x. */

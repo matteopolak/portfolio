@@ -98,11 +98,13 @@ export class Title implements Scene {
         mail: 0,
         touch: this.touch,
         pad: false,
+        left: x - ex,
+        right: x - ex + w,
       })
     );
     this.terrain.draw(g, 'front', x, y, w, h);
     const me = { x: ex + camp.start, y: GROUND };
-    this.darkness.draw(g, x, y, surface.dusk, [
+    this.darkness.draw(g, x, y, t, surface.dusk, [
       lampAt(me, save.items.includes('lamp')),
     ]);
     this.drawn();

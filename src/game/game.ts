@@ -1232,6 +1232,20 @@ export class Game implements Scene {
 
   /** Art is made when it is first drawn. This makes some of it ahead of time. */
   private prepareArt() {
+    if (this.preparing) return;
+    this.preparing = true;
+    const work = () => {
+      this.preparing = false;
+      if (!this.paused) this.prepareSome();
+    };
+    // Where the browser can tell, only while it has nothing else to do.
+    if ('requestIdleCallback' in window)
+      requestIdleCallback(work, { timeout: 400 });
+    else work();
+  }
+  private preparing = false;
+
+  private prepareSome() {
     const until = performance.now() + 2;
     while (performance.now() < until)
       if (!makeOne()) {
@@ -4211,11 +4225,13 @@ export class Game implements Scene {
           mail: this.flag.up,
           touch: this.touch,
           pad: this.pad,
+          left: x - this.ex,
+          right: x - this.ex + w,
         })
       );
     for (const kind of Object.keys(exhibits) as HallKind[])
       for (const e of exhibits[kind]) {
-        if (!seen(e.x, e.y - 60, 140) || lost(e.x, e.y - 40)) continue;
+        if (!seen(e.x, e.y - 60, e.w / 2 + 30) || lost(e.x, e.y - 40)) continue;
         const near =
           Math.abs(me.x - e.x) < e.w / 2 && Math.abs(me.y - e.y) < 40;
         this.yielding(this.gone(e.x, e.y, e.w / 2), () =>
@@ -4397,7 +4413,7 @@ export class Game implements Scene {
         color: [255, 240, 220],
         power: 0.5,
       });
-    if (y + h > GROUND) this.darkness.draw(g, x, y, this.ambient, lights);
+    if (y + h > GROUND) this.darkness.draw(g, x, y, t, this.ambient, lights);
     if (this.jump && this.away) this.smear(this.jump);
     this.fight?.drawMarks(pen, x, y, t);
     if (!this.riding) {
