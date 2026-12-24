@@ -12,6 +12,7 @@ import {
   K,
   art,
   belt,
+  column,
   crate,
   hatch,
   inside,
@@ -20,7 +21,6 @@ import {
   moved,
   shelf,
   windowGrid,
-  panel,
 } from './parts.ts';
 import type { Region } from './types.ts';
 
@@ -43,10 +43,31 @@ const basketball = art(18, 18, 9, 9, (p) => {
 });
 
 /** The judge: a screen for a face, brass for a name, and a wig in curls. */
-const judgeHead = art(72, 60, 36, 56, (p) => {
-  panel(p, 10, 8, 52, 48, ['#3c5070', '#5d7699', '#b9cbdc'], false);
-  p.box(17, 15, 38, 22, '#26324a', K);
-  p.box(14, 38, 44, 14, '#d9a040', K, '#ffe08a', '#8a5a1c');
+const judgeHead = art(72, 64, 36, 60, (p) => {
+  // Shoulders of a black robe, with a white collar.
+  p.round(8, 42, 56, 22, 10, K);
+  p.round(9, 43, 54, 24, 9, '#3a2c50');
+  p.rect(18, 44, 36, 1, '#6a5488');
+  for (const x of [14, 20, 51, 57]) p.rect(x, 50, 1, 14, '#241a36');
+  p.poly(
+    [
+      [28, 44],
+      [44, 44],
+      [40, 60],
+      [32, 60],
+    ],
+    '#fff4dc'
+  );
+  p.rect(35, 46, 2, 14, '#c8b89a');
+  // A round head with a visor.
+  p.round(14, 6, 44, 42, 15, K);
+  p.round(15, 7, 42, 40, 14, '#3c5070');
+  p.round(15, 7, 38, 36, 14, '#5d7699');
+  p.round(19, 9, 18, 5, 2, '#b9cbdc');
+  p.round(19, 16, 34, 21, 9, K);
+  p.round(20, 17, 32, 19, 8, '#16283c');
+  p.round(23, 18, 14, 2, 1, '#34506e');
+  p.round(30, 40, 12, 3, 1, '#26324a');
   const curl = (x: number, y: number, r: number) => {
     p.disc(x, y, r + 1, K);
     p.disc(x, y, r, '#c8c4d4');
@@ -54,16 +75,22 @@ const judgeHead = art(72, 60, 36, 56, (p) => {
     p.rect(x - 1, y, 2, 1, '#a8a2b8');
   };
   for (const side of [-1, 1])
-    for (let i = 3; i >= 0; i--) curl(36 + side * 29, 16 + i * 9, 5);
-  for (const x of [14, 22, 50, 58]) curl(x, 9, 5);
+    for (let i = 3; i >= 0; i--)
+      curl(36 + side * (26 - (i === 0 ? 2 : 0)), 15 + i * 9, 5);
+  for (const x of [17, 24, 48, 55]) curl(x, 9, 5);
   for (const x of [30, 42, 36]) curl(x, 7, 6);
 });
 /** A stamp of turned wood; it stands on its rubber. */
 const gavel = art(28, 22, 14, 22, (p) => {
-  p.box(9, 0, 10, 6, '#d9a040', K, '#ffe08a', '#8a5a1c');
-  p.box(3, 5, 22, 12, '#8a5432', K, '#c98a54', '#5a321c');
-  p.rect(5, 9, 18, 1, '#6e4128');
-  p.rect(6, 7, 6, 1, '#e8b080');
+  p.round(8, 0, 12, 7, 3, K);
+  p.round(9, 1, 10, 5, 2, '#d9a040');
+  p.rect(11, 1, 5, 1, '#ffe08a');
+  p.rect(10, 7, 8, 3, K);
+  p.rect(11, 7, 6, 3, '#a86a3c');
+  p.round(2, 9, 24, 9, 4, K);
+  p.round(3, 10, 22, 8, 3, '#8a5432');
+  p.rect(6, 11, 13, 1, '#d8a068');
+  p.rect(4, 14, 20, 1, '#6e4128');
   p.box(4, 16, 20, 6, '#c42a30', K, '#ff8078', '#7a1420');
 });
 
@@ -164,8 +191,7 @@ export const regions: readonly Region[] = [
       });
       // Everything hangs from a beam between the two hatches.
       for (const x of [-104, 104]) {
-        p.box(x - 4, -118, 8, 66, '#44587a', K, '#7d97b5');
-        p.rect(x - 3, -116, 2, 62, '#5d7699');
+        column(p, x, -119, 68, ['#2f4060', '#5d7699', '#b9cbdc'], 8);
       }
       p.box(-110, -126, 220, 9, '#5d7699', K, '#b9cbdc', '#44587a');
       for (let x = -104; x < 108; x += 16) p.rect(x, -122, 2, 2, '#26324a');
@@ -190,8 +216,6 @@ export const regions: readonly Region[] = [
         ])
           p.rect(a, b, 2, 2, '#fff4dc');
       judgeHead(p, 0, -68);
-      p.rect(-16, -106, 32, 18, '#122030');
-      p.rect(-16, -106, 32, 1, '#0a1420');
       // Looks down at the paper as the stamp falls.
       const eye = Math.min(1, drop * 3) * 3;
       const shut = drop > 0.6 || s.t % 4 < 0.12;
@@ -199,7 +223,8 @@ export const regions: readonly Region[] = [
         p.rect(side, -103 + eye + (shut ? 3 : 0), 6, shut ? 2 : 7, '#7ad3e8');
         if (!shut) p.rect(side + 1, -102 + eye, 2, 2, '#e8fbff');
       }
-      p.text('judge', 0, -85, '#4a2f1e', { align: 'center' });
+      p.box(-20, -84, 40, 13, '#d9a040', K, '#ffe08a', '#8a5a1c');
+      p.text('judge', 0, -82, '#4a2f1e', { align: 'center' });
       monitor(p, 42, -110, 56, 44, '#10243a');
       for (let k = 0; k < 3; k++) p.rect(45, -99 + k * 10, 50, 1, '#1a3450');
       const push = Math.min(1, s.run / 0.5, Math.max(0, 6.5 - s.run) / 0.5);
@@ -329,13 +354,7 @@ export const regions: readonly Region[] = [
           for (let i = 0; i < 4; i++)
             if (r() > 0.25) {
               const z = 12 + Math.floor(r() * 3) * 3;
-              crate(
-                p,
-                x + 3 + i * 18,
-                y,
-                z,
-                ['#a9713f', '#b98a52', '#94643a'][Math.floor(r() * 3)]
-              );
+              crate(p, x + 3 + i * 18, y, z, Math.floor(r() * 8));
             }
         }
         p.rect(x - 2, 58, 4, 166, '#2f5a7a');

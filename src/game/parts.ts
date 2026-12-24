@@ -1,6 +1,7 @@
 /* Pieces that machines and scenes share. */
 import {
   context,
+  corner,
   makeCanvas,
   makeSprite,
   Pen,
@@ -70,19 +71,48 @@ export function panel(
   [dark, mid, light]: Tone,
   rivets = true
 ) {
-  p.rect(x + 1, y, w - 2, h, K);
-  p.rect(x, y + 1, w, h - 2, K);
-  p.rect(x + 1, y + 1, w - 2, h - 2, mid);
-  p.rect(x + w - 3, y + 2, 2, h - 3, dark);
-  p.rect(x + 1, y + h - 4, w - 2, 3, dark);
-  p.rect(x + 1, y + 1, w - 3, 1, light);
-  p.rect(x + 1, y + 1, 1, h - 5, light);
+  const r = corner(w, h);
+  p.round(x, y, w, h, r, K);
+  p.round(x + 1, y + 1, w - 2, h - 2, Math.max(0, r - 1), dark);
+  p.round(x + 1, y + 1, w - 4, h - 5, Math.max(0, r - 1), mid);
+  p.rect(x + r, y + 1, w - 3 - r, 1, light);
+  p.rect(x + 1, y + r, 1, h - 4 - r, light);
   if (!rivets) return;
   for (const rx of [x + 4, x + w - 6])
     for (const ry of [y + 4, y + h - 8]) {
       p.rect(rx, ry + 1, 2, 1, dark);
       p.rect(rx, ry, 2, 1, light);
     }
+}
+/**
+ * A turned post, `w` wide in the middle of `x`: a round shaft between two
+ * collars, with a cap on top and a foot under it.
+ */
+export function column(
+  p: Pen,
+  x: number,
+  y: number,
+  h: number,
+  [dark, mid, light]: Tone,
+  w = 7
+) {
+  const left = x - (w + 1) / 2;
+  p.rect(left, y, w + 1, h, K);
+  p.rect(left + 1, y, w - 1, h, mid);
+  p.rect(left + 2, y, 1, h, light);
+  p.rect(left + w - 2, y, 2, h, dark);
+  const ring = (at: number, out: number, high: number) => {
+    p.round(left - out, at, w + 1 + out * 2, high, 1, K);
+    p.rect(left - out + 1, at + 1, w - 1 + out * 2, high - 2, mid);
+    p.rect(left - out + 1, at + 1, w - 1 + out * 2, 1, light);
+    p.rect(left + w + out - 2, at + 1, 2, high - 2, dark);
+  };
+  if (h > 34) {
+    ring(y + 7, 1, 4);
+    ring(y + h - 11, 1, 4);
+  }
+  ring(y, 2, 5);
+  ring(y + h - 5, 3, 5);
 }
 /** The box a belt comes out of or runs into. */
 export function hatch(
@@ -92,12 +122,14 @@ export function hatch(
   c: string,
   light: string
 ) {
-  panel(p, x - 10, top, 20, -top, ['#33456a', c, light], false);
-  for (let k = 0; k < 3; k++) {
-    p.rect(x - 5, top + 5 + k * 4, 10, 2, '#26324a');
-    p.rect(x - 5, top + 7 + k * 4, 10, 1, light);
-  }
-  p.box(x - 12, -5, 24, 5, '#33456a', K, c);
+  p.round(x - 11, top, 22, -top, 9, K);
+  p.round(x - 10, top + 1, 20, -top - 1, 8, '#33456a');
+  p.round(x - 10, top + 1, 17, -top - 1, 8, c);
+  p.rect(x - 8, top + 7, 1, -top - 12, light);
+  p.rect(x - 5, top + 3, 7, 1, light);
+  p.round(x - 6, top + 9, 12, 14, 3, K);
+  for (let k = 0; k < 3; k++) p.rect(x - 4, top + 12 + k * 4, 8, 1, light);
+  p.box(x - 13, -6, 26, 6, '#33456a', K, c);
 }
 /** The lever that shows a machine can be hit. */
 export function lever(p: Pen, x: number, s: MachineState) {
@@ -123,10 +155,8 @@ export function belt(p: Pen, x: number, y: number, w: number, t: number) {
     p.rect(x + i - 2, y + 9, 4, -y - 9, '#241d33');
     roller(p, x + i, y + 9, t * 5 + i);
   }
-  for (const side of [x + 4, x + w - 11]) {
-    p.box(side, y + 9, 7, -y - 9, '#4a4458', K, '#8d87a0', '#2c2838');
-    p.box(side - 2, -4, 11, 4, '#4a4458', K, '#8d87a0');
-  }
+  for (const side of [x + 8, x + w - 8])
+    column(p, side, y + 8, -y - 8, ['#2c2838', '#4a4458', '#8d87a0'], 6);
 }
 /** Under a belt; its two marks show that it turns. */
 export function roller(p: Pen, x: number, y: number, a: number) {
@@ -169,11 +199,138 @@ export function windowGrid(
   p.rect(x + w / 2 - 1, y, 2, h, frame);
   p.rect(x, y + h / 2 - 1, w, 2, frame);
 }
-export function crate(p: Pen, x: number, y: number, s = 16, c = '#b57a42') {
-  p.box(x, y - s, s, s, c, '#5c3823', '#dba566');
-  p.rect(x + 2, y - s + 3, s - 4, 1, '#8a5a34');
-  p.rect(x + 2, y - 4, s - 4, 1, '#8a5a34');
-  p.rect(x + s / 2 - 2, y - s + 1, 4, 5, '#e6d2a6');
+/** Everything that gets sent: `kind` picks one, `s` is about how wide it is. */
+export function crate(p: Pen, x: number, y: number, s = 16, kind = 0) {
+  const n = Math.floor(kind) % 8;
+  const tape = '#e8d2a0';
+  const text = (tx: number, ty: number, w: number) => {
+    p.rect(tx, ty, w, 5, CREAM);
+    p.rect(tx + 1, ty + 1, w - 2, 1, '#8a7a70');
+    p.rect(tx + 1, ty + 3, w - 4, 1, '#8a7a70');
+  };
+  if (n === 1 || n === 5) {
+    // Wood: planks in a frame, with a brace across.
+    const [dark, mid, light] =
+      n === 1
+        ? ['#6b4128', '#a9713f', '#dba566']
+        : ['#4a4a38', '#7a7a54', '#b0b080'];
+    p.rect(x, y - s, s, s, '#3b2218');
+    p.rect(x + 1, y - s + 1, s - 2, s - 2, mid);
+    for (let k = 4; k < s - 2; k += 4) p.rect(x + 1, y - s + k, s - 2, 1, dark);
+    for (let k = 2; k < s - 2; k++) p.rect(x + k, y - 1 - k, 2, 1, light);
+    for (const side of [x + 1, x + s - 3])
+      p.rect(side, y - s + 1, 2, s - 2, light);
+    p.rect(x + 1, y - s + 1, s - 2, 2, light);
+    p.rect(x + 1, y - 3, s - 2, 2, dark);
+    for (const nx of [x + 1, x + s - 2])
+      for (const ny of [y - s + 1, y - 2]) p.rect(nx, ny, 1, 1, '#3b2218');
+    return;
+  }
+  if (n === 3) {
+    // A plastic tote with a lid.
+    const h = Math.round(s * 0.72);
+    p.round(x + 1, y - h + 2, s - 2, h - 2, 2, '#17304a');
+    p.round(x + 2, y - h + 3, s - 4, h - 4, 1, '#3a78a8');
+    p.rect(x + 2, y - 3, s - 4, 1, '#245478');
+    for (let k = 4; k < s - 4; k += 4)
+      p.rect(x + k, y - h + 5, 1, h - 9, '#2c628c');
+    p.round(x, y - h, s, 4, 1, '#17304a');
+    p.rect(x + 1, y - h + 1, s - 2, 1, '#8ac4e8');
+    p.rect(x + 1, y - h + 2, s - 2, 1, '#5a9cc8');
+    if (s > 13) text(x + s / 2 - 4, y - h + 6, 8);
+    return;
+  }
+  if (n === 6) {
+    // A tube of posters, lying on its side.
+    const h = Math.round(s * 0.46);
+    p.round(x, y - h, s, h, Math.floor(h / 2), '#3b2218');
+    p.round(x + 1, y - h + 1, s - 2, h - 2, Math.floor(h / 2) - 1, '#d8b888');
+    p.rect(x + 3, y - h + 2, s - 6, 1, '#f6e2bc');
+    p.rect(x + 3, y - 3, s - 6, 1, '#a88858');
+    for (const side of [x + 2, x + s - 4])
+      p.rect(side, y - h + 1, 2, h - 2, '#c84a44');
+    return;
+  }
+  // Cardboard: a cube, a flat one, a tall one, and a present in brown paper.
+  const [w, h] =
+    n === 2
+      ? [s, Math.round(s * 0.62)]
+      : n === 4
+        ? [Math.round(s * 0.74), s]
+        : [s, s - (n === 7 ? 1 : 0)];
+  const left = x + Math.floor((s - w) / 2);
+  const top = y - h;
+  const [dark, mid, light] = [
+    ['#7c4e28', '#b57a42', '#dba566'],
+    ['', '', ''],
+    ['#8a6038', '#c99a62', '#ecc690'],
+    ['', '', ''],
+    ['#6e4426', '#a0683a', '#c88c54'],
+    ['', '', ''],
+    ['', '', ''],
+    ['#8a6a48', '#c0a078', '#e0c8a0'],
+  ][n];
+  p.round(left, top, w, h, 1, '#3b2218');
+  p.rect(left + 1, top + 1, w - 2, h - 2, mid);
+  p.rect(left + 1, top + 1, w - 2, 2, light);
+  p.rect(left + 1, top + 3, w - 2, 1, dark);
+  p.rect(left + w - 2, top + 4, 1, h - 5, dark);
+  p.rect(left + 1, y - 2, w - 2, 1, dark);
+  const mid2 = left + Math.floor(w / 2);
+  if (n === 7) {
+    p.rect(mid2 - 1, top + 1, 2, h - 2, '#c84a44');
+    p.rect(left + 1, top + Math.floor(h / 2), w - 2, 2, '#c84a44');
+    p.rect(mid2 - 4, top - 2, 3, 3, '#e06a5c');
+    p.rect(mid2 + 1, top - 2, 3, 3, '#e06a5c');
+    return;
+  }
+  p.rect(mid2 - 2, top + 1, 4, n === 2 ? 3 : 5, tape);
+  if (n === 4) {
+    // This way up.
+    for (const ax of [mid2 - 3, mid2 + 2]) {
+      p.rect(ax, top + 9, 1, 4, '#3b2218');
+      p.rect(ax - 1, top + 9, 3, 1, '#3b2218');
+    }
+  } else if (s > 13) text(left + 2, y - (n === 2 ? 7 : 8), 7);
+}
+/** Cloth on a rod: `lean` is how far the hem is pushed, folds go after it. */
+export function curtain(
+  p: Pen,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  lean: number,
+  t: number,
+  [dark, mid, light]: Tone
+) {
+  const folds = Math.round(w / 4);
+  for (let k = 0; k < h; k += 2) {
+    const d = k / h;
+    const wide = w * (0.88 + d * 0.16) + Math.sin(d * 5 + t) * 0.4;
+    const left =
+      x - wide / 2 + lean * d ** 1.6 + Math.sin(d * 4 - t * 1.4) * d * 0.8;
+    const high = Math.min(2, h - k);
+    p.rect(left - 1, y + k, wide + 2, high, K);
+    p.rect(left, y + k, wide, high, mid);
+    for (let i = 0; i < folds; i++) {
+      const at =
+        left + (wide * (i + 0.5)) / folds + Math.sin(d * 3 + i * 2) * 0.7;
+      p.rect(at - 1.5, y + k, 1, high, light);
+      p.rect(at + 0.8, y + k, 1.2, high, dark);
+    }
+    if (h - k <= 5 && h - k > 3) p.rect(left, y + k, wide, 1, light);
+  }
+  // The hem hangs in little waves.
+  const wide = w * 1.04;
+  for (let i = 0; i < folds; i++) {
+    const at = x - wide / 2 + lean + (wide * i) / folds;
+    p.rect(at, y + h, wide / folds - 1, 1, dark);
+    p.rect(at, y + h + 1, wide / folds - 1, 1, K);
+  }
+  p.round(x - w / 2 - 3, y - 2, w + 6, 4, 1, K);
+  p.rect(x - w / 2 - 2, y - 1, w + 4, 1, '#ffe08a');
+  p.rect(x - w / 2 - 2, y, w + 4, 1, '#c8862c');
 }
 export function monitor(
   p: Pen,

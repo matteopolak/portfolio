@@ -1,5 +1,6 @@
 /* More machines, by the same rules as machines.ts. */
 import {
+  column,
   art,
   blink,
   CREAM,
@@ -401,7 +402,8 @@ const dishes = [
 
 export function crave(p: Pen, s: MachineState) {
   // Hood over the pot, on two posts, that the cards leave through.
-  for (const x of [-37, 33]) p.box(x, -106, 5, 106, '#6e3424', K, '#a85a3c');
+  for (const x of [-37, 33])
+    column(p, x + 2.5, -106, 106, ['#4e2016', '#7e3c28', '#b8684a'], 5);
   p.box(-17, -123, 34, 5, '#a85a3c', K, '#e08a5c', '#6e3424');
   p.poly(
     [

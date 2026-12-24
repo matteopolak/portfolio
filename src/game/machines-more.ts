@@ -1,6 +1,7 @@
 /* The last of the machines, by the same rules as machines.ts. */
 import { land } from './machines-projects.ts';
 import {
+  column,
   art,
   blink,
   CREAM,
@@ -47,7 +48,7 @@ const slip = (p: Pen, text: string, bin: number, w: number, known: number) => {
     p.rect(-w / 2 + 7, 0, w - 13, 1, ink);
     return;
   }
-  inside(p, -w / 2 + 6, -5, w - 8, 10, () => p.text(text, -w / 2 + 8, -6, ink));
+  inside(p, -w / 2 + 6, -5, w - 7, 10, () => p.text(text, -w / 2 + 8, -6, ink));
 };
 /** How many of the first `n` lines went to `bin`. */
 const sorted = (n: number, bin: number) => {
@@ -800,7 +801,8 @@ export function statpixel(p: Pen, s: MachineState) {
     p.disc(98, y, 3, Math.floor(s.t * 2) % 3 === i ? '#ffc93d' : '#6a3a1c');
   }
   p.box(12, -76, 92, 7, '#3a1a10', K);
-  for (const x of [10, 98]) p.box(x, -70, 9, 70, '#7a3a1c', K, '#c4703c');
+  for (const x of [10, 98])
+    column(p, x + 4.5, -70, 70, ['#5a2810', '#8a4420', '#c4703c'], 8);
   // Down out of the slot while it is printed, then off into the box.
   const out = span(u, 0.1, 0.62);
   const drop = span(u, 0.84, 0.97);
@@ -1006,7 +1008,8 @@ export function nameIndex(p: Pen, s: MachineState) {
     p.rect(x - 1, -101, 2, 5, '#8d93a6');
     p.rect(x + 19, -101, 2, 5, '#8d93a6');
   }
-  for (const x of [-84, 74]) p.box(x, -66, 10, 66, '#54362a', K, '#8a6246');
+  for (const x of [-84, 74])
+    column(p, x + 5, -66, 66, ['#3a241a', '#5e3e30', '#8a6246'], 9);
   // Its card comes out of the drawers, is stamped, and goes back in.
   const out = span(u, 0.5, 0.6) - span(u, 0.88, 0.97);
   const down = span(u, 0.62, 0.68) - span(u, 0.74, 0.82);

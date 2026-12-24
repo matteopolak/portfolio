@@ -9,7 +9,9 @@ import {
   ball,
   blink,
   CREAM,
+  column,
   crate,
+  curtain,
   ease,
   figure,
   inside,
@@ -293,7 +295,7 @@ export function basket(p: Pen, s: MachineState) {
 
   // Two posts and the line between them.
   for (const px of [-74, 92]) {
-    p.box(px - 3, -106, 7, 106, '#6b4128', K, '#a9713f');
+    column(p, px + 0.5, -106, 106, ['#4a2c1a', '#8a5a34', '#c08a50'], 6);
     p.rect(px - 1, -104, 1, 100, '#8a5a34');
   }
   // Blanket, client.
@@ -316,7 +318,7 @@ export function basket(p: Pen, s: MachineState) {
   for (let i = 0; i < 7; i++) p.rect(46, -103 + i * 13, 60, 1, '#6b4440');
   // Corner posts, behind the line and what hangs from it.
   for (const px of [40, 107]) {
-    p.box(px, -116, 6, 90, '#8a5a34', K, '#c08a50', '#5c3823');
+    column(p, px + 3, -116, 90, ['#5c3823', '#8a5a34', '#c08a50'], 5);
     p.rect(px + 2, -110, 1, 30, '#6b4128');
     p.rect(px + 3, -72, 1, 22, '#6b4128');
     p.rect(px + 2, -44, 1, 12, '#a9713f');
@@ -540,7 +542,7 @@ export function shopify(p: Pen, s: MachineState) {
     [52, -38],
     [90, -38],
   ];
-  const colors = ['#b57a42', '#c98f52', '#a56a38', '#c07f4a'];
+  const kinds = [0, 1, 7, 5];
   const carrying = n < 4;
   const [tx, floor] = slots[Math.min(3, n)];
   const from = -76;
@@ -560,12 +562,12 @@ export function shopify(p: Pen, s: MachineState) {
   p.rect(32, -84, 78, 84, '#1f3526');
   slots.slice(0, 4).forEach(([sx, sy], i) => {
     // Gone by the time the shutter opens again.
-    if (loop > i + 0.74 && loop < 4.5) crate(p, sx - 12, sy - 4, 24, colors[i]);
+    if (loop > i + 0.74 && loop < 4.5) crate(p, sx - 12, sy - 4, 24, kinds[i]);
   });
   // The load waits in the truck, all of it behind the side, and is lifted out.
-  if (carrying && u <= 0.17) crate(p, from - 12, -11, 24, colors[n]);
+  if (carrying && u <= 0.17) crate(p, from - 12, -11, 24, kinds[n]);
   const claw = () => {
-    if (held) crate(p, x - 12, y + 24, 24, colors[n]);
+    if (held) crate(p, x - 12, y + 24, 24, kinds[n]);
     p.rect(x - 1, -106, 1, y + 104, '#8d93a6');
     p.rect(x + 1, -106, 1, y + 104, '#5a5468');
     const shut = carrying ? span(u, 0.14, 0.17) - span(u, 0.74, 0.77) : 0;
@@ -1106,20 +1108,21 @@ export function wary(p: Pen, s: MachineState) {
     p.rect(side > 0 ? -17 : 1, -1, 16, 3, '#ffc93d');
     p.g.restore();
   }
+  // Whoever walks through pushes the curtains along; then they swing, each
+  // time a bit less, until the next one comes.
+  const after = Math.exp(-0.6 * 5.5);
+  const swing =
+    u < 0.4
+      ? after + (1 - after) * span(u, 0, 0.3)
+      : Math.exp(-(u - 0.4) * 5.5);
   for (const x of [-104, 104]) {
-    for (let k = 0; k < 4; k++) {
-      const sway = walk ? Math.sin(s.t * 9 + k) * 1.5 : 0;
-      p.poly(
-        [
-          [x - 8 + k * 4, -62],
-          [x - 5 + k * 4, -62],
-          [x - 5 + k * 4 + sway, -20],
-          [x - 8 + k * 4 + sway, -20],
-        ],
-        k % 2 ? '#8fb0a0' : '#6d8a7e'
-      );
-    }
-    p.rect(x - 6, -68, 12, 3, '#7af08a');
+    const lean =
+      Math.sin(go * Math.PI) * 5 + Math.sin(s.t * 6.5 + x) * swing * 3.5;
+    curtain(p, x, -64, 20, 43, lean, s.t * 1.5 + x, [
+      '#8a2f3c',
+      '#c04a50',
+      '#e88878',
+    ]);
   }
   lever(p, -64, s);
 }

@@ -76,6 +76,11 @@ const HEAD_SIZE = 56 / 3;
 
 type Align = 'left' | 'center' | 'right';
 
+/** How round the corners of a box of that size are. */
+export const corner = (w: number, h: number) => {
+  const small = Math.min(w, h);
+  return small < 6 ? 0 : small < 13 ? 1 : small < 26 ? 2 : 3;
+};
 export class Pen {
   readonly g: CanvasRenderingContext2D;
   /** How many positions there are in one pixel. */
@@ -113,6 +118,16 @@ export class Pen {
     this.g.fillRect(left, top, this.snap(x + w) - left, this.snap(y + h) - top);
   }
 
+  /** A rectangle with round corners, `r` pixels deep. */
+  round(x: number, y: number, w: number, h: number, r: number, c: string) {
+    if (r < 1) return this.rect(x, y, w, h, c);
+    this.rect(x, y + r, w, h - r * 2, c);
+    for (let i = 0; i < r; i++) {
+      const cut = Math.round(r - Math.sqrt(r * r - (r - i - 0.5) ** 2));
+      this.rect(x + cut, y + i, w - cut * 2, 1, c);
+      this.rect(x + cut, y + h - 1 - i, w - cut * 2, 1, c);
+    }
+  }
   /** A filled box with an outline, a light top edge and a dark bottom edge. */
   box(
     x: number,
@@ -124,14 +139,16 @@ export class Pen {
     light?: string,
     dark?: string
   ) {
-    this.rect(x, y, w, h, line);
-    this.rect(x + 1, y + 1, w - 2, h - 2, fill);
+    const r = corner(w, h);
+    this.round(x, y, w, h, r, line);
+    this.round(x + 1, y + 1, w - 2, h - 2, Math.max(0, r - 1), fill);
     // Big ones are bevelled all the way round.
     const big = light && dark && w > 17 && h > 9;
-    if (dark) this.rect(x + 1, y + h - 2, w - 2, 1, dark);
-    if (big) this.rect(x + w - 2, y + 2, 1, h - 3, dark);
-    if (light) this.rect(x + 1, y + 1, w - 2, 1, light);
-    if (big) this.rect(x + 1, y + 2, 1, h - 4, light);
+    const in2 = Math.max(1, r);
+    if (dark) this.rect(x + in2, y + h - 2, w - in2 * 2, 1, dark);
+    if (big) this.rect(x + w - 2, y + in2, 1, h - in2 * 2, dark);
+    if (light) this.rect(x + in2, y + 1, w - in2 * 2, 1, light);
+    if (big) this.rect(x + 1, y + in2, 1, h - in2 * 2, light);
   }
 
   ellipse(cx: number, cy: number, rx: number, ry: number, color: string) {
