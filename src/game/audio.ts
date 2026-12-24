@@ -66,6 +66,13 @@ export class Sound {
     osc.stop(start + seconds);
   }
 
+  /** One clean note, for tunes. */
+  pitch = (
+    hertz: number,
+    seconds: number,
+    volume: number,
+    wave: OscillatorType = 'square'
+  ) => this.tone(wave, hertz, hertz, seconds, volume);
   jump = () => this.tone('square', 210, 420, 0.13, 0.25);
   land = () => this.tone('noise', 500, 120, 0.06, 0.3);
   swing = () => this.tone('noise', 2400, 700, 0.07, 0.25);

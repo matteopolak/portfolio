@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { Action, Game, Save } from '../../game/game.ts';
+  import { direction } from '../../game/menu.ts';
   import GameMap from './GameMap.svelte';
   import LogBook, { type LogSection } from './LogBook.svelte';
 
@@ -18,6 +19,7 @@
   let map = $state<ReturnType<Game['map']>>();
   let muted = $state(false);
   let touch = $state(false);
+  let play = $state(false);
   let px = $state(2);
   let save = $state<Save>();
   let sketch = $state<typeof import('../../game/sketch.ts').drawSketch>();
@@ -50,7 +52,7 @@
     try {
       const value: unknown = JSON.parse(localStorage.getItem(STORE) ?? 'null');
       if (!value || typeof value !== 'object') return;
-      const { commits, items, seen, run, trophies, merged, seed, known } =
+      const { commits, items, seen, run, trophies, merged, seed, known, won } =
         value as Save;
       if (![items, seen, run, trophies].every(Array.isArray)) return;
       return {
@@ -60,6 +62,7 @@
         run,
         trophies,
         merged: merged === true,
+        won: Array.isArray(won) ? won : [],
         // An older save has no cave of its own yet.
         ...(Number.isInteger(seed) && typeof known === 'string'
           ? { seed, known }
@@ -115,10 +118,40 @@
       ['Space', 'Enter'].includes(event.code)
     )
       return;
+    if (game.play) return playing(event, down);
     if (down && !event.repeat && event.code === 'KeyL') return show();
     if (down && !event.repeat && event.code === 'KeyM') return unfold();
     if (down && !event.repeat && event.code === 'KeyN') return mute();
     const action = keys[event.code];
+    if (!action) return;
+    event.preventDefault();
+    if (!down) game.release(action);
+    else if (!event.repeat) game.press(action);
+  }
+
+  /** In a minigame the menu keys steer, and everything else is the button. */
+  function playing(event: KeyboardEvent, down: boolean) {
+    if (!game) return;
+    if (event.code === 'Escape') {
+      if (down) game.quit();
+      return;
+    }
+    if (down && !event.repeat && event.code === 'KeyN') return mute();
+    const [x, y] = direction(event) ?? [0, 0];
+    const action: Action | undefined =
+      x < 0
+        ? 'left'
+        : x > 0
+          ? 'right'
+          : y < 0
+            ? 'up'
+            : y > 0
+              ? 'down'
+              : ['Space', 'Enter', 'KeyX', 'KeyZ', 'KeyC', 'KeyE'].includes(
+                    event.code
+                  )
+                ? 'jump'
+                : undefined;
     if (!action) return;
     event.preventDefault();
     if (!down) game.release(action);
@@ -168,6 +201,7 @@
             },
             log: show,
             map: unfold,
+            play: (on) => (play = on),
           },
           stored
         );
@@ -217,6 +251,14 @@
     canvas.addEventListener(
       'pointerdown',
       (event) => {
+        if (
+          game?.point(
+            event.offsetX / canvas.clientWidth,
+            event.offsetY / canvas.clientHeight,
+            true
+          )
+        )
+          return canvas.setPointerCapture(event.pointerId);
         drag = { x: event.clientX, y: event.clientY };
         canvas.setPointerCapture(event.pointerId);
       },
@@ -225,7 +267,7 @@
     canvas.addEventListener(
       'pointermove',
       (event) => {
-        if (game && event.pointerType === 'mouse')
+        if (game && (event.pointerType === 'mouse' || game.play))
           game.cursor = {
             x: event.offsetX / canvas.clientWidth,
             y: event.offsetY / canvas.clientHeight,
@@ -241,7 +283,18 @@
       { signal }
     );
     for (const type of ['pointerup', 'pointercancel'] as const)
-      canvas.addEventListener(type, () => (drag = undefined), { signal });
+      canvas.addEventListener(
+        type,
+        (event) => {
+          drag = undefined;
+          game?.point(
+            event.offsetX / canvas.clientWidth,
+            event.offsetY / canvas.clientHeight,
+            false
+          );
+        },
+        { signal }
+      );
 
     return () => {
       gone = true;
@@ -311,7 +364,7 @@
     aria-label={`A cave with ${regions} regions, one for every job and project. The log book has all of it as text.`}
   ></canvas>
   <h1>{name}</h1>
-  <nav aria-label="Primary navigation">
+  <nav aria-label="Primary navigation" class:hidden={play}>
     {#if ready}
       <button type="button" onclick={unfold}>Map</button>
     {/if}
@@ -447,6 +500,9 @@
     right: calc(var(--px) * 9);
     display: flex;
     gap: calc(var(--px) * 9);
+  }
+  nav.hidden {
+    visibility: hidden;
   }
   nav button {
     padding: 0;
