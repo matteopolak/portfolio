@@ -40,6 +40,8 @@ export type HallKind = keyof typeof HALL_ROWS;
 export const lairs = ['bug', 'leak', 'daemon'] as const;
 export type Lair = (typeof lairs)[number];
 const LAIR_ROW = 11;
+/** The bay behind the last door: its strip, and what is open of it. */
+const BAY = { row: 1, x: 196, w: 40 };
 /** Inside of a lair, in tiles. */
 const LAIR_W = 40;
 /** Strips of the cave, the halls and the lairs together. */
@@ -118,7 +120,11 @@ export interface Place {
   wide: -1 | 1;
   hall?: HallKind;
   lair?: Lair;
+  /** Where the way out starts. */
+  bay?: true;
 }
+/** A room of the cave itself, that can be walked to. */
+export const isRoom = ({ hall, lair, bay }: Place) => !hall && !lair && !bay;
 
 export interface World {
   seed: number;
@@ -728,6 +734,30 @@ function attempt(seed: number): World | undefined {
     });
   });
 
+  // Beside the hall of the jobs, too far to be seen from there.
+  {
+    const y = SKY + (ROWS + BAY.row) * REGION_H;
+    const floor = y + 14;
+    const [x, w] = [BAY.x - 4, MAP_W - BAY.x + 4];
+    parts.push({ place: places.length, x, y, w, h: REGION_H, floor });
+    for (let ty = y; ty < y + REGION_H; ty++)
+      owner.fill(parts.length, at(x, ty), at(x + w, ty));
+    for (let ty = y + 2; ty < floor; ty++)
+      tiles.fill(Tile.air, at(BAY.x, ty), at(BAY.x + BAY.w, ty));
+    const machine = BAY.x + BAY.w / 2 + 3;
+    places.push({
+      id: 'bay',
+      x,
+      y,
+      w,
+      h: REGION_H,
+      machine,
+      floor,
+      wide: 1,
+      bay: true,
+    });
+  }
+
   // Only what still hangs, stands or flies in the open.
   const kept = things.filter(({ x, y }) => tiles[at(x, y)] === Tile.air);
   return { seed, tiles, places, parts, owner, things: kept, runs, entrance };
@@ -785,11 +815,10 @@ export function reachable(world: World) {
 export const missing = (world: World) => {
   const seen = reachable(world);
   return world.places.filter(
-    ({ hall, lair, machine, floor }) =>
-      !hall &&
-      !lair &&
+    (place) =>
+      isRoom(place) &&
       ![-3, -2, -1, 0, 1, 2, 3].some((dx) =>
-        seen.has(at(machine + dx, floor - 1))
+        seen.has(at(place.machine + dx, place.floor - 1))
       )
   );
 };

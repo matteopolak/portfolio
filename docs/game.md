@@ -21,6 +21,8 @@ The home page is a platformer: a cave with a region for every job and nearly eve
 | `hero.ts`                                                             | The robot, put together from pixel parts, in every pose                                           |
 | `machines.ts`, `machines-projects.ts`, `machines-more.ts`, `parts.ts` | The machine of every region, and the shared pieces they are made of                               |
 | `play.ts`, `plays-a.ts`, `plays-b.ts`, `plays-wins.ts`, `songs.ts`    | The minigames' frame, those of the rooms, those of the hackathon wins, and tunes for the jukebox  |
+| `wreck.ts`                                                            | A machine that whirls apart into its game, and how every lost game breaks down                    |
+| `escape.ts`                                                           | The way out: the hangar, the big drill and the ride into the sky                                  |
 | `props.ts`, `buttons.ts`                                              | What minigames stand on; mouse and controller in hints                                            |
 | `halls.ts`, `lettering.ts`                                            | Shrines and exhibits; every name in letters of its own                                            |
 | `strip.ts`                                                            | The walk through the cave on top of the other pages (`CaveStrip.svelte`)                          |
@@ -30,7 +32,7 @@ The home page is a platformer: a cave with a region for every job and nearly eve
 | `platforms.ts`                                                        | What the `X` tiles do in each region (`Gimmick`)                                                  |
 | `foes.ts`, `pets.ts`, `shots.ts`                                      | Creatures, animals that can be tamed, and everything that flies through the air                   |
 | `bosses/`, `lairs.ts`                                                 | The big fights, one file each on top of `boss.ts`, and where they happen                          |
-| `items.ts`, `market.ts`                                               | What the shop sells, and the shop that comes to him                                               |
+| `items.ts`, `goods.ts`, `market.ts`                                   | What the shop sells, how that looks up close, and the shop that comes to him                      |
 | `surface.ts`, `camp.ts`, `sky.ts`                                     | The surface: camp, shop and mailbox, and what goes on in the sky                                  |
 | `signs.ts`, `sprites.ts`, `sketch.ts`, `audio.ts`, `pix.ts`           | Signs, sprites, log book pictures, sounds, pixel drawing                                          |
 
@@ -46,7 +48,7 @@ Down rolls when he runs (`tumble`), dives when he is in the air and moving, and 
 
 ### Danger, tools and animals
 
-Creatures in the first rows of rooms only bump into him. From the row `DANGER` on they are tougher, shoot and charge after a "!", and he can die; the corner shows a skull there. Hearts grow back above that row. Tools (`tools` in `items.ts`) are thrown at the pointer. The pick sends shots back when it hits them in time. The dog, the cat, the rabbit and the duck follow him once they have been stroked, and stay in the save.
+Creatures in the first rows of rooms only bump into him. From the row `DANGER` on they are tougher, shoot and charge after a "!", and he can die; the corner shows a skull there. Hearts grow back above that row. Tools (`tools` in `items.ts`) are thrown at the pointer: he reaches back first, and what leaves his hand is the same picture that flies (`toss`, `letGo`, `drawThrown`). The pick sends shots back when it hits them in time. The dog, the cat, the rabbit and the duck follow him once they have been stroked, and stay in the save.
 
 ### Bosses
 
@@ -56,9 +58,13 @@ An attack is a generator that yields once a tick (`moves` lists them for the sta
 
 In development `dig.visit('bug')`, `'leak'` and `'daemon'` go to the lairs.
 
+### The way out
+
+Behind the merge conflict a door leads to the bay, a room beside the hall of the jobs (`bay` in `generate.ts`), where the big drill stands. `Ride` in `escape.ts` is all of it, one phase after the other: he climbs in, it starts, it digs up wherever it is steered, overheats and steers itself to the surface next to the camp, spins until it falls apart, and throws him into the sky. There (`ending` in `game.ts`) the page shows the contact links, until he is sent back down on a parachute. The ride takes tiles out of the real map and keeps them in `cut`; `restore` puts them back when he lands, and nothing of it is saved. Whatever stands on a tile in `cut` is not drawn meanwhile. For a look at it in development set `dig.save.merged = true` and use `dig.warp('core')`.
+
 ### Minigames
 
-Using a machine, or its display in a hall, starts its game right there (the last room has the merge conflict instead). `Play` in `play.ts` goes through the phases: the machine sinks into the floor and the game's things rise in its place, the banner waits for a key, one go (`Match`), the result, and back. A game has 240 by 140 pixels to stand in, with the floor at y = 140, and gets directions, one button (Space, Enter, X, a click or a tap) and the pointer. Rules with `chamber` need more room: a hidden door opens next to the machine, and the game paints the whole picture behind it (`View` says how far that goes).
+Using a machine, or its display in a hall, starts its game right there (the last room has the merge conflict instead). `Play` in `play.ts` goes through the phases: the machine whirls apart and comes back as the game (`drawSwirl` in `wreck.ts`), the banner waits for a key, one go (`Match`), its end, and back. A lost game breaks down in a way of its own (`ends` in `wreck.ts`; a new game gets a line there, or it just blows up), and the words for it fall into the scene (`drawFate`). A game has 240 by 140 pixels to stand in, with the floor at y = 140, and gets directions, one button (Space, Enter, X, a click or a tap) and the pointer. Rules with `chamber` need more room: a hidden door opens next to the machine, and the game paints the whole picture behind it (`View` says how far that goes).
 
 The hero is part of it: `hero` in a `Round` says where he is and what he does; without it he stands at `stand` and works a desk whose stick and button follow the keys (`drawDesk`). Hearts and commits in the corner show the game's lives and score.
 
@@ -73,7 +79,7 @@ The page has no `ClientRouter`, so leaving it is a full load and always ends the
 **Add a job or project.** `pnpm test:game` fails until it has a region:
 
 1. Add its id to a row of `strata` in `generate.ts`; rows go from top to bottom. The id is the job's `id` or the project's file name; if they differ, add it to `regionIds` in `log-book.ts`.
-2. Add a `Region` with that id to `regions.ts`. `scene` paints the 640 by 256 back wall once (the floor is at y = 224). `machine` is drawn every frame, standing on (0, 0), and may use about 200 by 130 pixels; `state.run` is the time since it was last hit. It should loop without a jump, and nothing in it should appear out of nowhere.
+2. Add a `Region` with that id to `regions.ts`. `scene` paints the 640 by 256 back wall once (the floor is at y = 224): one or two things on each side of the machine and no more, or it is hard to see what can be stood on. `machine` is drawn every frame, standing on (0, 0), and may use about 200 by 130 pixels; `state.run` is the time since it was last hit. It should loop without a jump, and nothing in it should appear out of nowhere.
 3. Add a game for it to `plays` in `plays-b.ts`, and letters for its name to `styles` in `lettering.ts` if you like. Names of projects are lowercase, those of companies are not.
 
 **Add a hackathon win.** Add its trophy to `state.ts`, an emblem to `halls.ts` and a game to `winPlays` in `plays-wins.ts`.

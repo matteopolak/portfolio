@@ -659,7 +659,7 @@ const photo: Rules = {
     let recipe: { kind: Dish; t: number } | undefined;
     const speed = () => 1 + s.score * 0.13;
     const miss = (text: string) => {
-      s.bad(MID, 40, text);
+      s.bad(MID, 66, text);
     };
     return {
       step({ hit, click }) {
@@ -697,7 +697,7 @@ const photo: Rules = {
         near.done = true;
         if (off > 11) return miss('cut off');
         recipe = { kind: want, t: 0 };
-        s.good(MID, 40);
+        s.good(MID, 66);
         want = s.pick(kinds.filter((kind) => kind !== want));
         // One that is already half past does not count as missed.
         for (const one of belt) if (one.x < MID + 30) one.done = true;

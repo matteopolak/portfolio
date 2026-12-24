@@ -1114,7 +1114,7 @@ export const regions: readonly Region[] = [
     platform: ['#ffb070', '#c8503c', '#5a2430'],
     signs: [{ medium: 'stone', lines: ['Make them run', 'into each other'] }],
     scene: scenes.core,
-    // The way out: contact, once the conflict is resolved.
+    // The way out, once the conflict is resolved.
     machine: last.core,
     output: { glyphs: ['merged', 'main', '✓'], color: '#ffc93d' },
   },
