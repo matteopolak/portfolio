@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { parse } from 'smol-toml';
-import { Conflict, makeBoss } from '../src/game/bosses.ts';
+import { Conflict, makeBoss } from '../src/game/bosses/index.ts';
 import {
   at,
   generate,

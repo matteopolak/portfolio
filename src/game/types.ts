@@ -26,7 +26,7 @@ export type Gimmick =
   | 'reveal'
   | 'ledge';
 
-export type Medium = 'wood' | 'screen' | 'stencil' | 'neon' | 'paper' | 'stone';
+type Medium = 'wood' | 'screen' | 'stencil' | 'neon' | 'paper' | 'stone';
 
 export interface Sign {
   medium: Medium;

@@ -15,7 +15,7 @@ import type { Region } from './types.ts';
 /** In game pixels: the roof, the rooms, and the ground with its ragged edge. */
 const ROOF = 10;
 const FLOOR = ROOF + HIGH;
-export const STRIP = FLOOR + 30;
+const STRIP = FLOOR + 30;
 const WALL = 26;
 const STEP = WIDE + WALL;
 const SPEED = 62;

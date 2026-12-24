@@ -341,7 +341,7 @@ export const keeper = figure(
   }
 );
 
-export interface Ware {
+interface Ware {
   price: number;
   x: number;
   sprite: HTMLCanvasElement;

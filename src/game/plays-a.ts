@@ -1,5 +1,6 @@
 /* Minigames for the jobs and half of the projects. */
 import {
+  arrow,
   art,
   CREAM,
   ease,
@@ -1796,10 +1797,8 @@ export const sorter: Rules = {
           p.rect(x - 32, y + 2, 64, 3, c);
           p.box(x - 25, y + 10, 50, 16, '#1c1e24', K, '#6b7076');
           p.text(name, x, y + 11, c, { align: 'center' });
-          p.text('←↓→'[i], x, 77 + Math.sin(s.t / 12) * 1.5, c, {
-            align: 'center',
-            outline: K,
-          });
+          arrow(p, x + 1, y + 34 + Math.sin(s.t / 12), [0, 2, 3][i], K);
+          arrow(p, x, y + 33 + Math.sin(s.t / 12), [0, 2, 3][i], c);
         });
       },
     };
@@ -2160,12 +2159,7 @@ export const plate: Rules = {
           });
         if (lid > 0.02) {
           const y = 70 - (1 - lid) * 130;
-          p.disc(50, y, 47, K);
-          p.disc(50, y, 46, '#a8adb8');
-          p.disc(42, y - 10, 30, '#c4c9d4');
-          p.disc(34, y - 20, 10, '#f0f4ff');
-          p.disc(50, y, 6, K);
-          p.disc(50, y, 5, '#ffc93d');
+          cloche(p, 50, y);
         }
         toppings.forEach(([name, draw], i) => {
           const { x, y } = cell(i);
@@ -2312,6 +2306,40 @@ const ARROW = [
   '.........k.........',
 ];
 /** Left, down, up and right, in any colour. */
+/** The lid over the pizza from above: a rolled rim, and a bar to lift it. */
+const cloche = art(96, 96, 48, 48, (p) => {
+  for (const [r, c] of [
+    [47, K],
+    [46, '#7d8494'],
+    [44, '#e8ecf4'],
+    [42, '#9aa1b0'],
+    [40, '#b8bfcc'],
+    [30, '#c8ced9'],
+    [18, '#d8dde6'],
+  ] as const)
+    p.disc(48, 48, r, c);
+  // Light from the top left, and its last bit on the far side.
+  for (let i = 0; i < 60; i++) {
+    const a = -2.75 + (i / 60) * 1.15;
+    for (const [r, n] of [
+      [34, 4],
+      [25, 2],
+    ] as const)
+      p.rect(48 + Math.cos(a) * r, 48 + Math.sin(a) * r, n, n, '#ffffff');
+    const b = a + Math.PI;
+    p.rect(48 + Math.cos(b) * 36, 48 + Math.sin(b) * 36, 2, 2, '#8d94a4');
+  }
+  // Screws, and the bar with its shadow.
+  p.round(31, 47, 36, 9, 3, '#9aa1b0');
+  for (const x of [30, 58]) {
+    p.disc(x + 4, 48, 6, K);
+    p.disc(x + 4, 48, 5, '#d98a1f');
+    p.disc(x + 3, 47, 2, '#ffe08a');
+  }
+  p.round(33, 44, 30, 8, 3, K);
+  p.rect(34, 45, 28, 6, '#8a4a2a');
+  p.rect(35, 45, 26, 2, '#c8805a');
+});
 const arrows = [0, -Math.PI / 2, Math.PI / 2, Math.PI].map((turn) => {
   const made = new Map<string, () => HTMLCanvasElement>();
   return (p: Pen, x: number, y: number, c: string) => {

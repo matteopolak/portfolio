@@ -3,7 +3,7 @@
  * `note length` in eighths; a note is a letter, an optional # and an octave,
  * and `-` is a rest.
  */
-export interface Song {
+interface Song {
   title: string;
   by: string;
   /** Eighths a minute. */

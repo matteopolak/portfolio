@@ -1,5 +1,5 @@
 /* What lies over the picture: pain, a boss's health, and the shopkeeper's words. */
-import type { Boss } from './bosses.ts';
+import type { Boss } from './bosses/index.ts';
 import { art, ease, K } from './parts.ts';
 import type { Pen } from './pix.ts';
 

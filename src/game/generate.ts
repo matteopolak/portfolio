@@ -63,9 +63,8 @@ export const Tile = {
   /** Put down by the player. */
   plank: 8,
 } as const;
-export type TileId = (typeof Tile)[keyof typeof Tile];
 
-export type ThingKind =
+type ThingKind =
   | 'walk'
   | 'fly'
   | 'hop'

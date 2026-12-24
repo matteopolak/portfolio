@@ -33,8 +33,8 @@ import { regionById } from './regions.ts';
 import { texture } from './textures.ts';
 import type { Region } from './types.ts';
 
-export const CHUNK_W = 320;
-export const CHUNK_H = 256;
+const CHUNK_W = 320;
+const CHUNK_H = 256;
 const TOP = SKY * T;
 /** A scene is this big, and repeats sideways. Its ground is at 224. */
 const SCENE_W = 640;
@@ -166,13 +166,16 @@ export class Terrain {
     };
   }
 
-  /** The region a pixel is painted in; ragged near borders. */
-  private lookAt(px: number, py: number, back: boolean) {
+  /** Whether the last pixel that `lookAt` had is in the soil on top. */
+  private topsoil = false;
+
+  /** The region behind a pixel; ragged near borders. */
+  private lookAt(px: number, py: number) {
     const wx =
       px + noise(px / 21, py / 17, 31) * 26 + (hash(px, py, 5) - 0.5) * 9;
     const wy =
       py + noise(px / 23, py / 15, 47) * 17 + (hash(px, py, 6) - 0.5) * 7;
-    if (!back && wy < TOP + 22) return this.soil;
+    this.topsoil = wy < TOP + 22;
     const tx = Math.max(0, Math.min(MAP_W - 1, Math.floor(wx / T)));
     const ty = Math.max(SKY, Math.min(MAP_H - 1, Math.floor(wy / T)));
     const part = this.world.owner[at(tx, ty)];
@@ -215,13 +218,14 @@ export class Terrain {
       for (let x = 0; x < CHUNK_W; x++) {
         const px = x0 + x;
         const i = y * CHUNK_W + x;
-        const f = this.lookAt(px, py, false);
+        const behind = this.lookAt(px, py);
+        const f = this.topsoil ? this.soil : behind;
         const front = this.looks[f];
         looks[i] = f;
         const step = Math.max(0, Math.min(4, Math.round(front.rockAt(px, py))));
         rock.set(front.rock[step], i * 3);
         if (py < TOP) continue;
-        const b = this.looks[this.lookAt(px, py, true)];
+        const b = this.looks[behind];
         const c =
           b.back[Math.max(0, Math.min(4, Math.round(b.backAt(px, py))))];
         let [cr, cg, cb] = c;
@@ -467,7 +471,10 @@ export class Terrain {
             yield [cx + dx, cy + dy];
   }
 
-  /** Spends up to `ms` on the closest rooms that are not painted yet. */
+  /**
+   * Spends up to `ms` on the closest rooms that are not painted yet. True once
+   * there is nothing left to paint.
+   */
   prepare(x: number, y: number, ms: number) {
     // Forgets what is far away.
     if (this.chunks.size > 48) {
@@ -487,7 +494,7 @@ export class Terrain {
           }
         // With nothing else to do, the rough pictures of all the rest.
         if (!this.job) {
-          if (this.sketched >= WIDE * (DEEP + 1)) return;
+          if (this.sketched >= WIDE * (DEEP + 1)) return true;
           const n = this.sketched++;
           this.rough(n % WIDE, Math.floor(n / WIDE));
           continue;
@@ -498,6 +505,33 @@ export class Terrain {
         this.chunks.set(this.job.key, step.value);
         this.job = undefined;
       }
+    }
+    return false;
+  }
+
+  /** Rough pictures of all that a view of w by h flies past, until `end`. */
+  sketch(
+    from: { x: number; y: number },
+    to: { x: number; y: number },
+    w: number,
+    h: number,
+    ms: number
+  ) {
+    const end = performance.now() + ms;
+    const steps = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / 80) || 1;
+    for (let i = 0; i <= steps; i++) {
+      const x = from.x + ((to.x - from.x) * i) / steps;
+      const y = from.y + ((to.y - from.y) * i) / steps;
+      for (const px of [x, x + w])
+        for (const py of [y, y + h]) {
+          const cx = Math.floor(px / CHUNK_W);
+          const cy = Math.floor((py - TOP) / CHUNK_H) + 1;
+          if (cx < 0 || cy < 0 || cx >= WIDE || cy > DEEP) continue;
+          const key = this.key(cx, cy);
+          if (this.roughs.has(key) || this.chunks.has(key)) continue;
+          if (performance.now() > end) return;
+          this.rough(cx, cy);
+        }
     }
   }
 
@@ -518,8 +552,9 @@ export class Terrain {
         const o = (y * w + x) * 4;
         const [tx, ty] = [Math.floor(px / T), Math.floor(py / T)];
         const tile = this.tile(tx, ty);
+        const behind = this.lookAt(px, py);
         if (isSolid(tile)) {
-          const look = this.looks[this.lookAt(px, py, false)];
+          const look = this.looks[this.topsoil ? this.soil : behind];
           const open = !isSolid(this.tile(tx, ty - 1)) && py % T < ROUGH;
           const near = this.depth(tx, ty);
           const c = open
@@ -533,7 +568,7 @@ export class Terrain {
           f.data.set([140, 92, 50, 255], o);
         }
         if (py < TOP || py >= MAP_H * T) continue;
-        const look = this.looks[this.lookAt(px, py, true)];
+        const look = this.looks[behind];
         let c: ArrayLike<number> =
           look.back[Math.max(0, Math.min(4, Math.round(look.backAt(px, py))))];
         const scene = this.sceneOf(look);

@@ -16,6 +16,7 @@ import {
   ticker,
   panel,
   fire,
+  type Tone,
 } from './parts.ts';
 import { context, hash, makeCanvas, type Pen } from './pix.ts';
 import { songs } from './songs.ts';
@@ -1193,15 +1194,18 @@ export function stock(p: Pen, s: MachineState) {
     p.rect(x, top, 1, Math.max(2, Math.abs(a - b)), up ? '#c0ffd0' : '#ffc0b0');
   };
   // The tape of candles runs in from the left.
-  panel(p, -116, -108, 70, 64, ['#0e1812', '#1c2c24', '#5a7a68'], false);
-  p.rect(-113, -105, 64, 58, '#0c1a14');
-  inside(p, -113, -105, 64, 58, () => {
+  const green: Tone = ['#1c4a34', '#3a7a58', '#8ad0a8'];
+  column(p, -81, -46, 40, green, 11);
+  monitor(p, -116, -110, 70, 64, '#0c1a14');
+  inside(p, -113, -107, 64, 58, () => {
     for (let y = 0; y < 5; y++) p.rect(-113, -100 + y * 12, 64, 1, '#173026');
     for (let i = -1; i < 9; i++)
       candle(-115 + (i + 1 - off) * 8, k0 + i - 8, -76, 5);
   });
-  panel(p, -92, -44, 22, 44, ['#12301f', '#24583c', '#5a9a78'], false);
-  for (let i = 0; i < 3; i++) p.rect(-87, -36 + i * 9, 12, 3, '#12301f');
+  // Its foot counts along.
+  panel(p, -102, -12, 42, 12, ['#12301f', '#24583c', '#5a9a78'], false);
+  for (let i = 0; i < 6; i++)
+    p.rect(-97 + i * 6, -7, 3, 2, i === k0 % 6 ? '#ffe08a' : '#12301f');
   // Three cells; each has a gate that opens as much as it wants to remember.
   p.rect(-46, -81, 88, 12, K);
   p.rect(-46, -79, 88, 8, '#173026');
@@ -1224,11 +1228,20 @@ export function stock(p: Pen, s: MachineState) {
     p.text(['old', 'new', 'out'][i], x, -103, '#eafff0', { align: 'center' });
     p.box(x - 13, -60, 26, 11, '#3a7a58', K, '#8ad0a8', '#1c4a34');
     p.rect(x - 7, -56, 14 * open, 2, '#ffe08a');
-    p.box(x - 4, -50, 8, 38, '#3a7a58', K, '#8ad0a8');
+    column(p, x, -50, 36, green, 9);
     p.rect(x - 2, -49 + ((s.t * 14 + i * 9) % 32), 3, 3, '#ffe08a');
   }
   // The memory they share goes round below.
-  panel(p, -46, -16, 88, 16, ['#12301f', '#24583c', '#5a9a78'], false);
+  panel(p, -46, -17, 88, 17, ['#12301f', '#24583c', '#5a9a78'], false);
+  for (const x of [-37, 33]) {
+    const turn = run * 0.8;
+    p.disc(x, -8, 6, K);
+    p.disc(x, -8, 5, '#8ad0a8');
+    for (let n = 0; n < 3; n++) {
+      const a = turn + (n * TAU) / 3;
+      p.rect(x - 1 + Math.cos(a) * 3, -9 + Math.sin(a) * 3, 2, 2, '#12301f');
+    }
+  }
   p.text('memory', -2, -14, '#ffe08a', { align: 'center' });
   // The guess hangs in a ball of glass and settles before every close.
   const [bx, by] = [78, -72];

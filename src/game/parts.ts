@@ -114,6 +114,21 @@ export function column(
   ring(y, 2, 5);
   ring(y + h - 5, 3, 5);
 }
+/** An arrow of big pixels, pointing left, up, down or right. */
+export const arrow = (p: Pen, x: number, y: number, way: number, c: string) => {
+  for (let i = 0; i < 5; i++) {
+    const [w, off] = [i * 2 + 2, i - 5];
+    if (way === 0) p.rect(x + off, y - i - 1, 1, w, c);
+    if (way === 1) p.rect(x - i - 1, y + off, w, 1, c);
+    if (way === 2) p.rect(x - i - 1, y - off - 1, w, 1, c);
+    if (way === 3) p.rect(x - off - 1, y - i - 1, 1, w, c);
+  }
+  if (way === 0) p.rect(x, y - 2, 5, 4, c);
+  if (way === 1) p.rect(x - 2, y, 4, 5, c);
+  if (way === 2) p.rect(x - 2, y - 5, 4, 5, c);
+  if (way === 3) p.rect(x - 5, y - 2, 5, 4, c);
+};
+
 /** The box a belt comes out of or runs into. */
 export function hatch(
   p: Pen,
@@ -182,22 +197,6 @@ export function shelf(
 ) {
   p.rect(x, y, w, 3, c);
   p.rect(x, y + 3, w, 2, d);
-}
-export function windowGrid(
-  p: Pen,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  sky: readonly string[],
-  frame: string
-) {
-  p.rect(x - 2, y - 2, w + 4, h + 4, frame);
-  sky.forEach((c, i) =>
-    p.rect(x, y + (h / sky.length) * i, w, Math.ceil(h / sky.length), c)
-  );
-  p.rect(x + w / 2 - 1, y, 2, h, frame);
-  p.rect(x, y + h / 2 - 1, w, 2, frame);
 }
 /** Everything that gets sent: `kind` picks one, `s` is about how wide it is. */
 export function crate(p: Pen, x: number, y: number, s = 16, kind = 0) {
