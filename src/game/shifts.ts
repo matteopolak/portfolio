@@ -3,7 +3,7 @@
  * way in and its own way out. The two pictures are painted aside first; all
  * of a way follows from `u`, which goes from 0, all old, to 1, all new.
  */
-import { ease, K } from './parts.ts';
+import { art, ease, K } from './parts.ts';
 import { hash, noise, type Pen } from './pix.ts';
 
 interface Put {
@@ -323,45 +323,57 @@ const ball: Way = (scene) => {
   g.restore();
 };
 
+const COG = 45;
+const cogs = ['#8a5a2c', '#6f7890', '#b8842c', '#4f5a78', '#a0703a'].map((c) =>
+  art(COG * 2 + 6, COG * 2 + 6, COG + 3, COG + 3, (p) => {
+    const m = COG + 3;
+    for (const [grow, color] of [
+      [1.5, K],
+      [0, c],
+    ] as const)
+      p.poly(
+        Array.from({ length: 40 }, (_, k) => {
+          const out = (k % 4 < 2 ? COG : COG * 0.84) + grow;
+          const a = (k / 40) * Math.PI * 2;
+          return [m + Math.cos(a) * out, m + Math.sin(a) * out] as const;
+        }),
+        color
+      );
+    // Dished, with holes and a hub, all around one middle.
+    p.disc(m, m, COG * 0.7, 'rgb(20 12 30 / 0.35)');
+    for (let k = 0; k < 5; k++) {
+      const a = (k / 5) * Math.PI * 2;
+      p.disc(m + Math.cos(a) * 20, m + Math.sin(a) * 20, 7, K);
+    }
+    p.disc(m, m, 9, K);
+    p.disc(m, m, 7, c);
+    p.disc(m, m, 2.7, K);
+  })
+);
 /** Gears grow all over it until nothing is left of it, and shrink again. */
 const gears: Way = ({ p, old, young, u }) => {
   (u < 0.5 ? old : young)(L, T, W, H);
-  const metal = ['#8a5a2c', '#6f7890', '#b8842c', '#4f5a78', '#a0703a'];
+  const { g } = p;
   for (let i = 0; i < 26; i++) {
     const x = ((i % 7) - 3) * 50 + (hash(i, 5) - 0.5) * 18;
     const y = -14 - Math.floor(i / 7) * 52 - (i % 2) * 18;
     const from = hash(i, 6) * 0.22;
     const size = u < 0.5 ? part(u, from, from + 0.24) : part(1 - u, from, 0.46);
-    const r = 45 * back(size) * Number(size > 0);
-    if (r < 2) continue;
-    const turn = u * 7 * (i % 2 ? 1 : -1) + i;
-    const c = metal[i % metal.length];
-    const tooth = (grow: number, color: string) => {
-      const pts = Array.from({ length: 40 }, (_, k) => {
-        const out = k % 4 < 2 ? r + grow : r * 0.84 + grow;
-        const a = turn + (k / 40) * Math.PI * 2;
-        return [x + Math.cos(a) * out, y + Math.sin(a) * out] as const;
-      });
-      p.poly(pts as unknown as [number, number][], color);
-    };
-    tooth(1.5, K);
-    tooth(0, c);
-    // Dished, with spokes and a hub, all around one middle.
-    p.disc(x, y, r * 0.7, 'rgb(20 12 30 / 0.35)');
-    for (let k = 0; k < 5; k++) {
-      const a = turn + (k / 5) * Math.PI * 2;
-      const [cx, cy] = [Math.cos(a) * r * 0.44, Math.sin(a) * r * 0.44];
-      p.disc(x + cx, y + cy, r * 0.16, K);
-    }
-    p.disc(x, y, r * 0.2, K);
-    p.disc(x, y, r * 0.16, c);
-    p.disc(x, y, r * 0.06, K);
+    const s = size > 0 ? back(size) : 0;
+    if (s < 0.05) continue;
+    g.save();
+    g.translate(x, y);
+    g.scale(s, s);
+    g.rotate(u * 7 * (i % 2 ? 1 : -1) + i);
+    cogs[i % cogs.length](p, 0, 0);
+    g.restore();
     // Light from the upper left stays where it is.
-    for (let k = 0; k < 9; k++) {
-      const a = Math.PI + 0.2 + k * 0.14;
+    for (let k = 0; k < 6; k++) {
+      const a = Math.PI + 0.3 + k * 0.17;
+      const r = COG * 0.78 * s;
       p.rect(
-        x + Math.cos(a) * r * 0.78,
-        y + Math.sin(a) * r * 0.78,
+        x + Math.cos(a) * r,
+        y + Math.sin(a) * r,
         2,
         2,
         'rgb(255 244 220 / 0.5)'
@@ -394,7 +406,35 @@ const scan: Way = ({ p, old, young, u, glow }) => {
   }
 };
 
-const PAINTS = ['#e2574a', '#ffb52e', '#4fb8e8', '#7ad05a', '#e86ab0'];
+const BLOB = 46;
+const splats = ['#e2574a', '#ffb52e', '#4fb8e8', '#7ad05a', '#e86ab0'].map(
+  (c, i) =>
+    art(BLOB * 3 + 8, BLOB * 3 + 8, BLOB * 1.5 + 4, BLOB * 1.5 + 4, (p) => {
+      const m = BLOB * 1.5 + 4;
+      for (const [grow, color] of [
+        [1.5, K],
+        [0, c],
+      ] as const) {
+        p.disc(m, m, BLOB - 4 + grow, color);
+        // Arms that shot out of it, each with a drop at its end.
+        for (let k = 0; k < 13; k++) {
+          const a = ((k + hash(i, k) * 0.5) / 13) * Math.PI * 2;
+          const far = BLOB * (1.04 + hash(k, i, 3) * 0.34);
+          const thick = 5 + hash(k, i) * 9;
+          for (let n = 0; n < 6; n++)
+            p.disc(
+              m + Math.cos(a) * (BLOB - 6 + ((far - BLOB + 6) * n) / 5),
+              m + Math.sin(a) * (BLOB - 6 + ((far - BLOB + 6) * n) / 5),
+              thick * (n === 5 ? 0.62 : 0.8 - n * 0.13) + grow,
+              color
+            );
+        }
+      }
+      // Wet, but flat.
+      p.line(m - 27, m - 5, m - 14, m - 25, '#fff4dc', 3);
+      p.disc(m - 2, m - 31, 2, '#fff4dc');
+    })
+);
 /** Thrown at it from everywhere, and then it all runs down. */
 const splash: Way = ({ p, old, young, u }) => {
   (u < 0.5 ? old : young)(L, T, W, H);
@@ -417,27 +457,13 @@ const splash: Way = ({ p, old, young, u }) => {
     // The last ones fill what is left.
     const x = i < 35 ? ((i * 5) % 7) * 48 - 144 + hash(i, 7) * 22 - 11 : 0;
     const y = i < 35 ? -20 - ((i * 3) % 5) * 44 + hash(i, 8) * 20 : -70;
-    const r = (34 + hash(i, 9) * 12) * back(v);
-    const c = PAINTS[(i * 3) % 5];
-    for (const [grow, color] of [
-      [1.5, K],
-      [0, c],
-    ] as const) {
-      p.disc(x, y, r + grow, color);
-      for (let k = 0; k < 7; k++) {
-        const a = k * 0.9 + i;
-        const far = r * (1.05 + hash(i, k) * 0.35);
-        p.disc(
-          x + Math.cos(a) * far,
-          y + Math.sin(a) * far,
-          r * (0.12 + hash(k, i) * 0.14) + grow,
-          color
-        );
-      }
-    }
-    // Wet, but flat.
-    p.line(x - r * 0.6, y - r * 0.1, x - r * 0.3, y - r * 0.55, '#fff4dc', 3);
-    p.disc(x - r * 0.05, y - r * 0.68, 2, '#fff4dc');
+    const size = (0.75 + hash(i, 9) * 0.28) * back(v);
+    if (size < 0.05) continue;
+    g.save();
+    g.translate(x, y);
+    g.scale(size, size);
+    splats[(i * 3) % 5](p, 0, 0);
+    g.restore();
   }
   g.restore();
 };
