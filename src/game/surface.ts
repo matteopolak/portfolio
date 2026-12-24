@@ -208,7 +208,7 @@ export class Surface {
     const k = camp.keys;
     p.rect(k - 32, -20, 3, 20, '#6b4128');
     p.rect(k + 29, -20, 3, 20, '#6b4128');
-    p.box(k - 44, -62, 88, 44, '#dba566', '#17111f', '#f0c890', '#a9713f');
+    p.box(k - 44, -76, 88, 58, '#dba566', '#17111f', '#f0c890', '#a9713f');
     const key = (x: number, y: number, label: string) => {
       const w = p.width(label) + 6;
       p.box(x, y, w, 11, '#fff4dc', '#17111f', '#ffffff', '#c8b89a');

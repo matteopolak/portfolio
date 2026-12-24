@@ -11,6 +11,8 @@ import {
   placeAt,
   strata,
 } from '../src/game/generate.ts';
+import { Match } from '../src/game/play.ts';
+import { plays } from '../src/game/plays-b.ts';
 import { regionById, regions } from '../src/game/regions.ts';
 import { ROOM_H, ROOM_W, landmarks, rooms } from '../src/game/rooms.ts';
 
@@ -89,5 +91,31 @@ test('every job and project has a region', () => {
     const slug = file.replace(/\.md$/, '');
     if (logOnly.has(slug)) continue;
     assert.ok(regionById.has(renamed[slug] ?? slug), slug);
+  }
+});
+
+test('every machine has a game, and every game can be won and lost', () => {
+  assert.deepEqual(
+    Object.keys(plays).sort(),
+    strata
+      .flat()
+      .filter((id) => id !== 'core')
+      .sort()
+  );
+  for (const [id, rules] of Object.entries(plays)) {
+    const ends: string[] = [];
+    for (let seed = 1; seed < 13; seed++) {
+      const match = new Match(rules, seed * 977);
+      let t = 0;
+      // Two minutes at most.
+      while (!match.over && t++ < 7200) match.auto();
+      ends.push(match.over ?? 'never ends');
+    }
+    assert.ok(!ends.includes('never ends'), `${id}: ${ends}`);
+    assert.ok(ends.filter((end) => end === 'won').length > 8, `${id}: ${ends}`);
+    const idle = new Match(rules, 5);
+    for (let t = 0; t < 10800 && !idle.over; t++)
+      idle.step({ held: new Set(), hit: new Set(), click: false });
+    assert.notEqual(idle.over, 'won', id);
   }
 });

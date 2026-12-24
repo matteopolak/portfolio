@@ -3,6 +3,8 @@
  * low resolution and is scaled up by whole pixels. The page around it (log
  * book, links, touch buttons) talks to it through `Events` and `Game`.
  */
+import { PH, Play, PW, type Key } from './play.ts';
+import { plays } from './plays-b.ts';
 import { Sound } from './audio.ts';
 import {
   Conflict,
@@ -76,6 +78,13 @@ export type Action =
   | 'dig'
   | 'use';
 
+const playKey = (action: Action): Key | undefined =>
+  action === 'run'
+    ? undefined
+    : action === 'jump' || action === 'dig' || action === 'use'
+      ? 'go'
+      : action;
+
 export interface Save {
   commits: number;
   items: Fixture[];
@@ -83,6 +92,8 @@ export interface Save {
   seen: string[];
   run: string[];
   trophies: string[];
+  /** Regions whose game has been won. */
+  won: string[];
   merged: boolean;
   /** Which cave it is, and what has been seen of it, for the map. */
   seed: number;
@@ -94,6 +105,8 @@ export interface Events {
   /** Opens the log book, at an entry if there is one. */
   log(entry?: string): void;
   map(): void;
+  /** A minigame opens or closes. */
+  play?(on: boolean): void;
 }
 
 const newSave = (): Save => ({
@@ -102,6 +115,7 @@ const newSave = (): Save => ({
   seen: [],
   run: [],
   trophies: [],
+  won: [],
   merged: false,
   seed: Math.floor(Math.random() * 1e6),
   known: '',
@@ -383,6 +397,8 @@ export class Game {
   };
   private note?: { text: string; t: number };
   private hint = '';
+  /** The machine here can be played again. */
+  private game = false;
   private near = -1;
   private cam = { x: 0, y: 0 };
   /** What the camera follows: trails a few pixels behind the hero. */
@@ -687,7 +703,8 @@ export class Game {
       this.clock += dt;
       let steps = 0;
       while (this.clock >= 1 / 60 && steps++ < 6) {
-        this.step();
+        if (this.play) this.stepPlay(this.play);
+        else this.step();
         this.clock -= 1 / 60;
       }
       if (steps >= 6) this.clock = 0;
@@ -729,6 +746,13 @@ export class Game {
 
   press(action: Action) {
     this.sound.wake();
+    if (this.play) {
+      const key = playKey(action);
+      if (!key) return;
+      this.keys.add(key);
+      this.keysHit.add(key);
+      return;
+    }
     if (action === 'left' || action === 'right') {
       // Twice in a row runs, or dashes in the air.
       if (this.tap.action === action && this.ticks - this.tap.at < 18) {
@@ -743,11 +767,15 @@ export class Game {
   }
 
   release(action: Action) {
+    const key = playKey(action);
+    if (key) this.keys.delete(key);
     this.held.delete(action);
     if (action === 'left' || action === 'right') this.me.run = false;
   }
 
   releaseAll() {
+    this.keys.clear();
+    this.finger = false;
     this.held.clear();
   }
 
@@ -1231,6 +1259,11 @@ export class Game {
       machine.since += 1 / 60;
       if (machine.cooldown > 0) machine.cooldown--;
     }
+    if (this.soon && --this.soon.left <= 0) {
+      const { id } = this.soon;
+      this.soon = undefined;
+      if (!me.dead && !this.jump) this.openPlay(id);
+    }
     this.pressed.clear();
     if (this.shake > 0) this.shake--;
     if (this.tint.left > 0) this.tint.left--;
@@ -1622,7 +1655,12 @@ export class Game {
       me.swing--;
       if (me.swing === 9) this.strike();
     }
-    if (held.has('dig') && me.swing === 0 && !stunned) {
+    // A quick tap can be over before this tick.
+    if (
+      (held.has('dig') || this.pressed.has('dig')) &&
+      me.swing === 0 &&
+      !stunned
+    ) {
       me.swing = 15;
       me.dir = held.has('down')
         ? [0, 1]
@@ -1672,6 +1710,130 @@ export class Game {
     }
   }
 
+  /** The minigame on the screen, if there is one. */
+  play?: Play;
+  /** Ticks until the machine just started lets the player in. */
+  private soon?: { id: string; left: number };
+  private readonly keys = new Set<Key>();
+  private readonly keysHit = new Set<Key>();
+  private finger = false;
+  private tapped = false;
+
+  /** Where the screen of a minigame is, and how big. */
+  private get screen() {
+    const { fine } = this.pen;
+    const k =
+      Math.floor(
+        Math.max(
+          0.5,
+          Math.min((this.w - 8) / (PW + 20), (this.h - 8) / (PH + 36))
+        ) * fine
+      ) / fine;
+    return {
+      k,
+      x: this.pen.snap((this.w - PW * k) / 2),
+      // Above the buttons on a phone held upright.
+      y: this.pen.snap(
+        (this.h - (PH - 14) * k) * (this.h > this.w ? 0.3 : 0.5)
+      ),
+    };
+  }
+
+  private spot() {
+    const { cursor } = this;
+    if (!cursor) return;
+    const { x, y, k } = this.screen;
+    return { x: (cursor.x * this.w - x) / k, y: (cursor.y * this.h - y) / k };
+  }
+
+  /** A click or a finger, in shares of the picture. True if a game took it. */
+  point(x: number, y: number, down: boolean) {
+    if (!this.play) return false;
+    this.sound.wake();
+    this.cursor = { x, y };
+    if (!down) {
+      this.finger = false;
+      return true;
+    }
+    const at = this.spot();
+    if (at && Play.cross(at)) this.quit();
+    else this.finger = this.tapped = true;
+    return true;
+  }
+
+  /** Closes the minigame. */
+  quit() {
+    if (this.play) this.play.closing = true;
+  }
+
+  private openPlay(id: string) {
+    const rules = plays[id];
+    const machine = this.machines.find(({ region }) => region.id === id);
+    if (!rules || !machine) return;
+    this.releaseAll();
+    this.banner = undefined;
+    this.events.play?.(true);
+    this.play = new Play(id, rules, machine.region.cloth, this.sound, (won) => {
+      if (!won) return this.sound.boom();
+      this.sound.find();
+      const first = !this.save.won.includes(id);
+      if (first) this.save.won.push(id);
+      // Falls out of the machine once the screen is gone.
+      this.prize = { id, first };
+      this.events.save(this.save);
+    });
+  }
+  private prize?: { id: string; first: boolean };
+
+  private stepPlay(play: Play) {
+    play.step({
+      held: this.finger ? new Set<Key>([...this.keys, 'go']) : this.keys,
+      hit: this.keysHit,
+      mouse: this.spot(),
+      click: this.tapped,
+    });
+    this.keysHit.clear();
+    this.tapped = false;
+    if (!play.closing || play.shown > 0.03) return;
+    this.play = undefined;
+    this.releaseAll();
+    this.pressed.clear();
+    this.events.play?.(false);
+    const { prize } = this;
+    this.prize = undefined;
+    const machine = this.machines.find(({ region }) => region.id === prize?.id);
+    if (!prize || !machine) return;
+    this.drop(
+      machine.x,
+      machine.y - 60,
+      prize.first ? 14 : 4,
+      machine.region.output
+    );
+    if (prize.first)
+      this.say(
+        `${this.save.won.length} of ${Object.keys(plays).length} games won`
+      );
+  }
+
+  private drawPlay(play: Play) {
+    const { g, pen } = this;
+    const { x, y, k } = this.screen;
+    const { fine } = pen;
+    g.save();
+    g.globalAlpha = play.shown * 0.72;
+    pen.rect(0, 0, this.w, this.h, '#0c0812');
+    g.globalAlpha = 1;
+    // Comes up from below.
+    const rise = this.calm ? 0 : (1 - play.shown) * this.h;
+    if (this.calm) g.globalAlpha = play.shown;
+    g.translate(x, pen.snap(y + rise));
+    g.scale(k, k);
+    pen.fine = fine * k;
+    play.draw(pen, this.touch);
+    pen.fine = fine;
+    g.restore();
+  }
+
   private crank() {
     const { me } = this;
     for (const machine of this.machines) {
@@ -1681,6 +1843,12 @@ export class Game {
       )
         continue;
       this.sound.clink();
+      // Lets go of the lever, then the game comes up.
+      if (plays[machine.region.id] && !this.soon)
+        this.soon = {
+          id: machine.region.id,
+          left: machine.cooldown > 0 ? 14 : 48,
+        };
       if (
         machine.cooldown > 0 ||
         (machine.region.id === 'core' && !this.save.merged)
@@ -1745,6 +1913,7 @@ export class Game {
   private reach() {
     const { me, pressed } = this;
     this.hint = '';
+    this.game = false;
     this.near = -1;
     const use = pressed.has('use');
     if (Math.abs(me.y - GROUND) < 4) {
@@ -1804,6 +1973,7 @@ export class Game {
       if (id === 'core' ? this.save.merged : this.save.run.includes(id)) {
         this.hint = id === 'core' ? 'Say hi' : 'Read more';
         if (use) this.events.log(id === 'core' ? 'contact' : id);
+        this.game = id !== 'core';
         if (use || this.blocks === 0) return;
       } else if (id !== 'core') this.hint = 'dig';
     }
@@ -2527,39 +2697,45 @@ export class Game {
       me.y - y + (shrine ? -18 : this.place?.hall && this.exhibit() ? 46 : 0);
     const talk =
       this.note?.text ?? (this.hint && this.hint !== 'dig' ? this.hint : '');
-    if (!me.dead && (talk || this.hint)) {
-      const key = this.touch
-        ? ''
-        : this.hint === 'dig'
-          ? 'X'
-          : this.note || this.hint.startsWith('Fossil')
-            ? ''
-            : 'C';
-      const label = talk;
-      const kw = key ? 13 : 0;
-      const lw = label ? pen.width(label) : 0;
-      const left = Math.max(4, Math.min(w - kw - lw - 8, px - (kw + lw) / 2));
-      if (key) {
-        const press = Math.floor(this.ticks / 24) % 2;
-        pen.box(
-          left,
-          py - 40 + press,
-          11,
-          13 - press,
-          '#fff4dc',
-          inks.k,
-          '#ffffff',
-          '#c8b89a'
-        );
-        pen.text(key, left + 5.5, py - 39 + press, inks.k, { align: 'center' });
-      }
-      if (label)
-        pen.text(label, left + kw + 2, py - 38, '#fff4dc', {
+    if (!me.dead && !this.play && (talk || this.hint)) {
+      const { touch } = this;
+      const play = this.hint === 'dig' || (this.game && !this.note);
+      const plain = this.note || this.hint.startsWith('Fossil');
+      const parts: [key: string, label: string][] = [];
+      if (play) parts.push(touch ? ['', 'dig to play'] : ['X', 'Play']);
+      if (talk && !(play && touch))
+        parts.push([touch || plain ? '' : 'C', talk]);
+      const wide = parts.map(
+        ([key, label]) => (key ? 13 : 0) + pen.width(label) + 2
+      );
+      const all = wide.reduce((a, b) => a + b, (parts.length - 1) * 9);
+      let left = Math.max(4, Math.min(w - all - 6, px - all / 2));
+      const press = Math.floor(this.ticks / 24) % 2;
+      parts.forEach(([key, label], i) => {
+        if (key) {
+          pen.box(
+            left,
+            py - 40 + press,
+            11,
+            13 - press,
+            '#fff4dc',
+            inks.k,
+            '#ffffff',
+            '#c8b89a'
+          );
+          pen.text(key, left + 5.5, py - 39 + press, inks.k, {
+            align: 'center',
+          });
+        }
+        pen.text(label, left + (key ? 15 : 2), py - 38, '#fff4dc', {
           outline: '#17111f',
         });
+        left += wide[i] + 9;
+      });
     }
 
     if (this.banner) this.drawBanner(this.banner);
+    if (this.play) this.drawPlay(this.play);
   }
 
   /** A cloth that unrolls from the top of the picture, and rolls up again. */
