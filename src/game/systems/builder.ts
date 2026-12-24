@@ -1,14 +1,14 @@
 /* Furnishes a new world: machines, signs, shrines, creatures and friends. */
-import { makePlatforms } from '../platforms.ts';
-import { PH, PW, Match } from '../play.ts';
-import { Ahead } from '../ahead.ts';
-import { rockOf } from '../textures.ts';
-import { NEAR } from '../actors.ts';
-import { extras, loadExtras } from '../extras.ts';
-import { Ride } from '../escape.ts';
-import { wayBack, gates } from '../lairs.ts';
-import { makePet, petHomes, petKinds } from '../pets.ts';
-import { makeFoe } from '../foes.ts';
+import { makePlatforms } from '../world/platforms.ts';
+import { PH, PW, Match } from '../games/play.ts';
+import { Ahead } from '../engine/ahead.ts';
+import { rockOf } from '../world/textures.ts';
+import { NEAR } from '../cast/actors.ts';
+import { extras, loadExtras } from '../games/extras.ts';
+import { Ride } from '../cast/escape.ts';
+import { wayBack, gates } from '../world/lairs.ts';
+import { makePet, petHomes, petKinds } from '../cast/pets.ts';
+import { makeFoe } from '../cast/foes.ts';
 import {
   at,
   isSolid,
@@ -22,16 +22,16 @@ import {
   type HallKind,
   type Lair,
   type Place,
-} from '../generate.ts';
-import { context, makeCanvas, Pen, T } from '../pix.ts';
-import { drawMachine } from '../machinery.ts';
-import { logos } from '../logos.ts';
-import { paintSign } from '../signs.ts';
-import { camp } from '../surface.ts';
+} from '../world/generate.ts';
+import { context, makeCanvas, Pen, T } from '../engine/pix.ts';
+import { drawMachine } from '../machines/machinery.ts';
+import { logos } from '../art/logos.ts';
+import { paintSign } from '../art/signs.ts';
+import { camp } from '../art/surface.ts';
 import { fossils, type Machine, type Wall } from '../state.ts';
-import { wayOut, drawExhibit, exhibits, hallOf } from '../halls.ts';
-import type { Fixture, Region } from '../types.ts';
-import { isLair, GROUND } from '../measures.ts';
+import { wayOut, drawExhibit, exhibits, hallOf } from '../machines/halls.ts';
+import type { Fixture, Region } from '../world/types.ts';
+import { isLair, GROUND } from '../world/measures.ts';
 import { System, type Frame } from './system.ts';
 
 /** Where the board starts in the picture of a sign, below its hooks. */

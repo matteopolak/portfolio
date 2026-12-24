@@ -8,9 +8,9 @@ import {
   halo,
   seam,
 } from './art-daemon-conflict.ts';
-import { ease, fire, K } from '../parts.ts';
-import type { Pen } from '../pix.ts';
-import { makeShot } from '../shots.ts';
+import { ease, fire, K } from '../engine/parts.ts';
+import type { Pen } from '../engine/pix.ts';
+import { makeShot } from '../cast/shots.ts';
 import { type Script, type Arena, wait, Boss } from './boss.ts';
 
 interface Bone {

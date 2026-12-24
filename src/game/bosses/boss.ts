@@ -4,12 +4,12 @@
  * and says where it will hit with a `Mark`. When its health passes a mark on
  * the bar, the boss drops what it is doing, changes, and gets new attacks.
  */
-import { art, ease, fire, K } from '../parts.ts';
+import { art, ease, fire, K } from '../engine/parts.ts';
 import { crest, roller } from './art-daemon-conflict.ts';
-import { hash, type Pen } from '../pix.ts';
-import type { Shot } from '../shots.ts';
-import type { Foe } from '../foes.ts';
-import type { FoeSprite } from '../types.ts';
+import { hash, type Pen } from '../engine/pix.ts';
+import type { Shot } from '../cast/shots.ts';
+import type { Foe } from '../cast/foes.ts';
+import type { FoeSprite } from '../world/types.ts';
 
 export type Script = Generator<void, void, void>;
 

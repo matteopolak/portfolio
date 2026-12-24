@@ -1,4 +1,4 @@
-import type { Light } from '../light.ts';
+import type { Light } from '../engine/light.ts';
 import type { Game } from '../game.ts';
 
 /** A picture being drawn. */

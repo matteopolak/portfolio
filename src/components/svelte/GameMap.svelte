@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { Game } from '../../game/game.ts';
-  import { drawParchment } from '../../game/chart.ts';
-  import { direction } from '../../game/menu.ts';
+  import { drawParchment } from '../../game/world/chart.ts';
+  import { direction } from '../../game/engine/menu.ts';
   import Pixels from './Pixels.svelte';
 
   const {

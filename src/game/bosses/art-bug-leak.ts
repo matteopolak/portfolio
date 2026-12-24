@@ -1,7 +1,7 @@
 /* What the bug and the memory leak are made of. */
-import { painted } from '../easel.ts';
-import { art, K } from '../parts.ts';
-import { context, hash, makeCanvas, Pen } from '../pix.ts';
+import { painted } from '../engine/easel.ts';
+import { art, K } from '../engine/parts.ts';
+import { context, hash, makeCanvas, Pen } from '../engine/pix.ts';
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 

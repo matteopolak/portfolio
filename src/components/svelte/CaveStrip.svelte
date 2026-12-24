@@ -8,7 +8,7 @@
     let stop: (() => void) | undefined;
     let gone = false;
     void Promise.all([
-      import('../../game/strip.ts'),
+      import('../../game/art/strip.ts'),
       document.fonts.load('10px "Dig Text"'),
       document.fonts.load('20px "Dig Head"'),
     ]).then(([{ runStrip }]) => {

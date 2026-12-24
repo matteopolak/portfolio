@@ -1,13 +1,13 @@
 <script lang="ts">
-  import { openStudio } from '../../game/studio.ts';
+  import { openStudio } from '../../game/world/studio.ts';
   import { onMount } from 'svelte';
   import { fade, scale } from 'svelte/transition';
   import type { Game } from '../../game/game.ts';
-  import type { HallKind } from '../../game/generate.ts';
+  import type { HallKind } from '../../game/world/generate.ts';
   import type { Title } from '../../game/title.ts';
   import type { Action, Save } from '../../game/state.ts';
-  import { watchPad } from '../../game/gamepad.ts';
-  import { direction } from '../../game/menu.ts';
+  import { watchPad } from '../../game/engine/gamepad.ts';
+  import { direction } from '../../game/engine/menu.ts';
   import GameMap from './GameMap.svelte';
   import Pixels from './Pixels.svelte';
   import LogBook, { type LogSection } from './LogBook.svelte';
@@ -65,7 +65,7 @@
   let sky = $state(true);
   let title: HTMLElement;
   let save = $state<Save>();
-  let sketch = $state<typeof import('../../game/sketch.ts').drawSketch>();
+  let sketch = $state<typeof import('../../game/art/sketch.ts').drawSketch>();
 
   const STORE = 'dig-save';
   const keys: Record<string, Action> = {
@@ -344,10 +344,10 @@
     const boot = async () => {
       const [{ Screen }, { Title }, { drawDigging, DIG_W, DIG_H }, { Pen }] =
         await Promise.all([
-          import('../../game/screen.ts'),
+          import('../../game/engine/screen.ts'),
           import('../../game/title.ts'),
-          import('../../game/digging.ts'),
-          import('../../game/pix.ts'),
+          import('../../game/art/digging.ts'),
+          import('../../game/engine/pix.ts'),
           document.fonts.load('10px "Dig Text"'),
           document.fonts.load('20px "Dig Head"'),
         ]);
@@ -446,7 +446,7 @@
       restart = () => void begin(newSave());
       wish?.();
       wish = undefined;
-      sketch = (await import('../../game/sketch.ts')).drawSketch;
+      sketch = (await import('../../game/art/sketch.ts')).drawSketch;
     };
     void boot();
 

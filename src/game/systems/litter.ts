@@ -1,8 +1,8 @@
 /* Small things that fly about: sparks, chips and commits to pick up. */
-import { drawBlob } from '../shots.ts';
-import { isSolid } from '../generate.ts';
+import { drawBlob } from '../cast/shots.ts';
+import { isSolid } from '../world/generate.ts';
 import { trophyNames, type Bit } from '../state.ts';
-import type { Fixture } from '../types.ts';
+import type { Fixture } from '../world/types.ts';
 import { System, type Frame } from './system.ts';
 
 export class Litter extends System {

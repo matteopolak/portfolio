@@ -4,11 +4,11 @@
  */
 
 const parts = [
-  () => import('./machinery.ts'),
-  () => import('./halls.ts'),
-  () => import('./escape.ts'),
-  () => import('./party.ts'),
-  () => import('./shifts.ts'),
+  () => import('./machines/machinery.ts'),
+  () => import('./machines/halls.ts'),
+  () => import('./cast/escape.ts'),
+  () => import('./games/party.ts'),
+  () => import('./games/shifts.ts'),
 ];
 
 /** Tells how much of it is here, from 0 to 1, whenever a part has arrived. */

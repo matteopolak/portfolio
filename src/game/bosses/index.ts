@@ -1,4 +1,4 @@
-import type { Lair } from '../generate.ts';
+import type { Lair } from '../world/generate.ts';
 import type { Boss, Ring } from './boss.ts';
 import { Bug } from './bug.ts';
 import { Conflict } from './conflict.ts';

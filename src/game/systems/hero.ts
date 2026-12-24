@@ -1,16 +1,16 @@
 /* How he moves: walks, climbs, jumps, rolls, dives and falls. */
-import { DOOR } from '../play.ts';
-import { drawJump, drawBook } from '../actors.ts';
-import { items } from '../items.ts';
-import { drawThrown } from '../shots.ts';
-import { isSolid, MAP_W, Tile } from '../generate.ts';
-import { T } from '../pix.ts';
-import { BEAT, hot, type Platform } from '../platforms.ts';
-import { ease } from '../parts.ts';
-import { inks } from '../sprites.ts';
-import { Doll, drawJet, ROOM, type Pose } from '../hero.ts';
-import type { Fixture } from '../types.ts';
-import { INTO, SHUT, still, HALF, TALL, CAN_JUMP } from '../measures.ts';
+import { DOOR } from '../games/play.ts';
+import { drawJump, drawBook } from '../cast/actors.ts';
+import { items } from '../cast/items.ts';
+import { drawThrown } from '../cast/shots.ts';
+import { isSolid, MAP_W, Tile } from '../world/generate.ts';
+import { T } from '../engine/pix.ts';
+import { BEAT, hot, type Platform } from '../world/platforms.ts';
+import { ease } from '../engine/parts.ts';
+import { inks } from '../art/sprites.ts';
+import { Doll, drawJet, ROOM, type Pose } from '../art/hero.ts';
+import type { Fixture } from '../world/types.ts';
+import { INTO, SHUT, still, HALF, TALL, CAN_JUMP } from '../world/measures.ts';
 import { System, type Frame } from './system.ts';
 
 /** Ticks for which a picture of him in a dash stays. */

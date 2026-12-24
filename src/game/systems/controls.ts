@@ -1,7 +1,7 @@
 /* What the player does, from keys, a pointer, a finger or a controller. */
-import { type Key } from '../play.ts';
-import { isSolid } from '../generate.ts';
-import { T } from '../pix.ts';
+import { type Key } from '../games/play.ts';
+import { isSolid } from '../world/generate.ts';
+import { T } from '../engine/pix.ts';
 import { type Action } from '../state.ts';
 import { System } from './system.ts';
 

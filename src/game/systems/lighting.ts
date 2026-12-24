@@ -1,7 +1,7 @@
 /* How dark it is, and what shines. */
-import { GROUND } from '../measures.ts';
-import { T, type Rgb } from '../pix.ts';
-import { lampAt, Darkness } from '../light.ts';
+import { GROUND } from '../world/measures.ts';
+import { T, type Rgb } from '../engine/pix.ts';
+import { lampAt, Darkness } from '../engine/light.ts';
 import { System, type Frame } from './system.ts';
 
 export class Lighting extends System {

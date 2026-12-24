@@ -11,7 +11,7 @@ import {
   type Key,
   Match,
   type View,
-} from '../play.ts';
+} from '../games/play.ts';
 import {
   aside,
   drawFate,
@@ -20,19 +20,19 @@ import {
   lossOf,
   stands,
   tidy,
-} from '../wreck.ts';
-import { drawCover, drawShift } from '../shifts.ts';
-import { rockOf } from '../textures.ts';
-import { extras } from '../extras.ts';
-import { bangs, drawParty } from '../party.ts';
-import { BANNER } from '../banner.ts';
-import { type Light } from '../light.ts';
-import { hash, noise, rgb } from '../pix.ts';
-import { ease, inside } from '../parts.ts';
-import { inks } from '../sprites.ts';
-import { drawDesk } from '../props.ts';
-import { type Pose } from '../hero.ts';
-import { still } from '../measures.ts';
+} from '../games/wreck.ts';
+import { drawCover, drawShift } from '../games/shifts.ts';
+import { rockOf } from '../world/textures.ts';
+import { extras } from '../games/extras.ts';
+import { bangs, drawParty } from '../games/party.ts';
+import { BANNER } from '../art/banner.ts';
+import { type Light } from '../engine/light.ts';
+import { hash, noise, rgb } from '../engine/pix.ts';
+import { ease, inside } from '../engine/parts.ts';
+import { inks } from '../art/sprites.ts';
+import { drawDesk } from '../art/props.ts';
+import { type Pose } from '../art/hero.ts';
+import { still } from '../world/measures.ts';
 import { System, type Frame } from './system.ts';
 
 export class Arcade extends System {

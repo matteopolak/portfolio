@@ -1,12 +1,12 @@
 /* What lies over the picture: hints, hearts, notes, and the boss. */
-import { APART } from '../actors.ts';
-import { BANNER, drawBanner, type Banner } from '../banner.ts';
-import { drawBossBar, redEdge, skull } from '../hud.ts';
-import { items, pause } from '../items.ts';
-import { drawButton } from '../buttons.ts';
-import { inks } from '../sprites.ts';
-import { camp } from '../surface.ts';
-import { INTO, SHUT, GROUND } from '../measures.ts';
+import { APART } from '../cast/actors.ts';
+import { BANNER, drawBanner, type Banner } from '../art/banner.ts';
+import { drawBossBar, redEdge, skull } from '../art/hud.ts';
+import { items, pause } from '../cast/items.ts';
+import { drawButton } from '../art/buttons.ts';
+import { inks } from '../art/sprites.ts';
+import { camp } from '../art/surface.ts';
+import { INTO, SHUT, GROUND } from '../world/measures.ts';
 import { System } from './system.ts';
 
 export class Hud extends System {
