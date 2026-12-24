@@ -58,7 +58,10 @@ export type Fixture =
   | 'heart'
   | 'drill'
   | 'dash'
-  | 'jets';
+  | 'jets'
+  | 'boomerang'
+  | 'blaster'
+  | 'bombs';
 
 export interface MachineState {
   /** Seconds since the world started. */
@@ -76,7 +79,7 @@ export interface MachineState {
 
 export interface Region {
   id: string;
-  kind: 'job' | 'project' | 'win' | 'core' | 'hall' | 'cave';
+  kind: 'job' | 'project' | 'win' | 'core' | 'hall' | 'lair' | 'cave';
   /** On the banner. */
   name: string;
   line: string;

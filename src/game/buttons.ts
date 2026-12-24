@@ -30,7 +30,7 @@ export function drawButton(p: Pen, x: number, y: number, name: string) {
   p.rect(x, y + 2, w, 7, K);
   p.rect(x + 2, y + 1, w - 4, 9, c);
   p.rect(x + 1, y + 2, w - 2, 7, c);
-  p.text(name, x + w / 2, y - 1, K, { align: 'center' });
+  p.text(name, x + w / 2, y, K, { align: 'center' });
   return w;
 }
 

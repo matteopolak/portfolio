@@ -306,7 +306,7 @@ const awning = art(SHOP + 22, 24, 11, 23, (p) => {
   }
 });
 /** Only the upper half can be seen: a mole with glasses and an apron. */
-const keeper = figure(
+export const keeper = figure(
   [
     '....yyyyyy....',
     '...yYYyyyyy...',
@@ -346,22 +346,25 @@ export interface Ware {
   x: number;
   sprite: HTMLCanvasElement;
   sold: boolean;
-  near: boolean;
 }
-export function shop(p: Pen, t: number, wares: readonly Ware[]) {
+export function shop(
+  p: Pen,
+  t: number,
+  wares: readonly Ware[],
+  /** The keeper is on the plank with the rest of the wares. */
+  out: boolean
+) {
   stall(p, 0, 0);
   // He breathes, and looks over the counter.
-  const who = keeper();
-  p.g.drawImage(who, 11, p.snap(-34 + Math.sin(t * 2) * 0.7));
+  if (!out) p.g.drawImage(keeper(), 11, p.snap(-34 + Math.sin(t * 2) * 0.7));
   counter(p, 30, 0);
   p.box(8, -20, 23, 21, wood[2], K, wood[4]);
   p.rect(9, -14, 21, 1, wood[1]);
   p.rect(9, -7, 21, 1, wood[1]);
-  for (const { price, x, sprite, sold, near } of wares) {
+  for (const { price, x, sprite, sold } of wares) {
     if (!sold) {
-      const up = near ? 3 + Math.sin(t * 5) : 0;
       p.rect(x - 4, -22, 9, 1, 'rgba(23,17,31,0.4)');
-      p.sprite(sprite, x, -22 - up);
+      p.sprite(sprite, x, -22);
     }
     // A tag on the front of the counter.
     const text = sold ? 'sold' : String(price);

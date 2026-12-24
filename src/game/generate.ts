@@ -36,8 +36,14 @@ export const strata: readonly (readonly string[])[] = [
  */
 export const HALL_ROWS = { jobs: [1], projects: [4, 5], wins: [8] } as const;
 export type HallKind = keyof typeof HALL_ROWS;
-/** Strips of the cave and the halls together. */
-export const DEEP = ROWS + 10;
+/** The lairs of the big ones, side by side in one strip under the halls. */
+export const lairs = ['bug', 'leak', 'daemon'] as const;
+export type Lair = (typeof lairs)[number];
+const LAIR_ROW = 11;
+/** Inside of a lair, in tiles. */
+const LAIR_W = 40;
+/** Strips of the cave, the halls and the lairs together. */
+export const DEEP = ROWS + 13;
 export const MAP_H = SKY + DEEP * REGION_H + 2;
 /** The last row of tiles a room may use. */
 const BOTTOM = SKY + ROWS * REGION_H - 3;
@@ -112,6 +118,7 @@ export interface Place {
   /** The side with more room beside the machine. */
   wide: -1 | 1;
   hall?: HallKind;
+  lair?: Lair;
 }
 
 export interface World {
@@ -689,6 +696,39 @@ function attempt(seed: number): World | undefined {
     });
   }
 
+  lairs.forEach((lair, i) => {
+    const wide = MAP_W / lairs.length;
+    const y = SKY + (ROWS + LAIR_ROW) * REGION_H;
+    const x = wide * i + (wide - LAIR_W) / 2;
+    const floor = y + 14;
+    for (let ty = y; ty < y + REGION_H; ty++)
+      owner.fill(parts.length + 1, at(wide * i, ty), at(wide * (i + 1), ty));
+    for (let ty = y + 2; ty < floor; ty++)
+      tiles.fill(Tile.air, at(x, ty), at(x + LAIR_W, ty));
+    // Ledges on both sides, to get out of the way or up to its head.
+    for (const lx of [x + 6, x + LAIR_W - 13])
+      tiles.fill(Tile.ledge, at(lx, floor - 3), at(lx + 7, floor - 3));
+    parts.push({
+      place: places.length,
+      x: wide * i,
+      y,
+      w: wide,
+      h: REGION_H,
+      floor,
+    });
+    places.push({
+      id: `lair-${lair}`,
+      x: x - 3,
+      y,
+      w: LAIR_W + 6,
+      h: REGION_H,
+      machine: x + LAIR_W / 2,
+      floor,
+      wide: 1,
+      lair,
+    });
+  });
+
   // Only what still hangs, stands or flies in the open.
   const kept = things.filter(({ x, y }) => tiles[at(x, y)] === Tile.air);
   return { seed, tiles, places, parts, owner, things: kept, runs, entrance };
@@ -746,8 +786,9 @@ export function reachable(world: World) {
 export const missing = (world: World) => {
   const seen = reachable(world);
   return world.places.filter(
-    ({ hall, machine, floor }) =>
+    ({ hall, lair, machine, floor }) =>
       !hall &&
+      !lair &&
       ![-3, -2, -1, 0, 1, 2, 3].some((dx) =>
         seen.has(at(machine + dx, floor - 1))
       )
