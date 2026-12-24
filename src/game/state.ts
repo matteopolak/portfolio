@@ -52,6 +52,8 @@ export interface Events {
   play?(on: boolean): void;
   /** After every picture, for what the page itself shows over it. */
   drawn?(): void;
+  /** How many pixels of the page one of the art is, after a pinch. */
+  zoomed?(size: number): void;
 }
 
 export const newSave = (): Save => ({

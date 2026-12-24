@@ -40,6 +40,11 @@ export interface Pet {
   joy: number;
   work: number;
   air: boolean;
+  /** On a ladder, and how upright it is by now. */
+  climb: boolean;
+  up: number;
+  /** The place on the trail it goes to next. */
+  next: number;
 }
 
 export const makePet = (
@@ -65,6 +70,9 @@ export const makePet = (
   joy: 0,
   work: 400,
   air: false,
+  climb: false,
+  up: 0,
+  next: -1,
 });
 
 /** Returns true when that has won it over. */
@@ -76,7 +84,182 @@ export function stroke(pet: Pet) {
   return true;
 }
 
+type How = 'walk' | 'air' | 'climb';
+interface Ride {
+  x: number;
+  y: number;
+  w: number;
+  /** How far it went this tick. */
+  dx: number;
+}
+interface Step {
+  x: number;
+  y: number;
+  how: How;
+  /** What moves under it. */
+  on?: Ride;
+}
+
+/**
+ * Where the hero went, a few pixels at a time. Following it needs no search
+ * for a way: every ladder, jump and tunnel in it has been taken already.
+ */
+export class Trail {
+  private steps: Step[] = [];
+  /** How many have been forgotten: a place on the trail keeps its number. */
+  private first = 0;
+
+  clear() {
+    this.first += this.steps.length;
+    this.steps = [];
+  }
+
+  add(x: number, y: number, how: How, on?: Ride) {
+    const step = on ? { x: x - on.x, y: y - on.y, how, on } : { x, y, how };
+    const last = this.steps.at(-1);
+    if (
+      last &&
+      last.on === on &&
+      Math.hypot(last.x - step.x, last.y - step.y) < 3
+    ) {
+      // Landed, or let go, in the same place.
+      if (last.how !== how) Object.assign(last, step);
+      return;
+    }
+    this.steps.push(step);
+    if (this.steps.length > 900) this.first += this.steps.splice(0, 300).length;
+  }
+
+  get end() {
+    return this.first + this.steps.length - 1;
+  }
+
+  at(i: number) {
+    const step = this.steps[i - this.first];
+    if (!step) return;
+    const { x, y, how, on } = step;
+    return { x: x + (on?.x ?? 0), y: y + (on?.y ?? 0), how, rides: on };
+  }
+
+  /** Where to join in from (x, y): as far along as can be. */
+  join(x: number, y: number, by: number) {
+    for (let i = this.end; i >= this.first; i--) {
+      const step = this.at(i);
+      if (
+        step &&
+        step.how !== 'air' &&
+        Math.abs(step.x - x) <= by &&
+        Math.abs(step.y - y) <= (step.how === 'climb' ? 4 : 2)
+      )
+        return i;
+    }
+    return -1;
+  }
+
+  /** The last place to stop that is `gap` behind him, or the nearest to that. */
+  behind(gap: number) {
+    let far = 0;
+    let best = this.end;
+    let last = this.at(this.end);
+    // On a ladder only while he is on one.
+    const climbs = last?.how === 'climb';
+    for (let i = this.end; i >= this.first; i--) {
+      const step = this.at(i);
+      if (!step || !last) break;
+      far += Math.hypot(step.x - last.x, step.y - last.y);
+      last = step;
+      if (step.how === 'walk' || (climbs && step.how === 'climb')) best = i;
+      if (far >= gap) break;
+    }
+    return best;
+  }
+}
+
+/** Along the trail; false if it has lost it. */
+function track(pet: Pet, on: Around, gap: number) {
+  const { trail, me } = on;
+  // Cuts off every detour that ends where it is.
+  const here = trail.join(pet.x, pet.y, pet.climb ? 4 : 7);
+  if (here > pet.next && !pet.air) pet.next = here;
+  if (pet.next < 0) pet.next = trail.join(pet.x, pet.y, 60);
+  if (pet.next < 0 || !trail.at(pet.next)) return false;
+  const goal = trail.behind(gap);
+  let far = 0;
+  let last: { x: number; y: number } = pet;
+  for (let i = pet.next; i <= goal; i++) {
+    const step = trail.at(i);
+    if (!step) break;
+    far += Math.hypot(step.x - last.x, step.y - last.y);
+    last = step;
+  }
+  // Rests until he is a few steps ahead, then runs as fast as it takes.
+  // Beside him already is as good.
+  const beside =
+    !pet.air &&
+    !pet.climb &&
+    Math.abs(me.y - pet.y) < 2 &&
+    Math.abs(me.x - pet.x) < gap;
+  // Never halfway onto the floor.
+  const level = Math.abs(last.y - pet.y) < 1;
+  const rests = beside || (level && (far < 5 || (pet.idle > 0 && far < 14)));
+  const { x, y } = pet;
+  if (rests) {
+    const step = trail.at(pet.next);
+    const under = beside ? trail.at(trail.end)?.rides : undefined;
+    // Rides along with what moves, and not over its edge.
+    if (under) {
+      pet.x += under.dx;
+      const inside = Math.max(
+        under.x + 6,
+        Math.min(under.x + under.w - 6, pet.x)
+      );
+      pet.x += Math.max(-0.8, Math.min(0.8, inside - pet.x));
+      pet.y = me.y;
+    } else if (step?.rides && !beside) {
+      pet.x += Math.max(-4, Math.min(4, step.x - pet.x));
+      pet.y += Math.max(-4, Math.min(4, step.y - pet.y));
+    }
+    if (beside && !under && me.air === 0)
+      pet.y += Math.max(-0.5, Math.min(0.5, me.y - pet.y));
+    // Makes room if it ended up right where he is.
+    if (beside && !under && Math.abs(me.x - pet.x) < 11 && me.air === 0) {
+      const way = pet.x === me.x ? -me.facing : Math.sign(pet.x - me.x);
+      const ahead = pet.x + way * 6;
+      if (on.floor(ahead, pet.y + 1) && !on.solid(ahead, pet.y - 4))
+        pet.x += way * 0.7;
+    }
+    pet.air = false;
+    pet.idle++;
+  } else {
+    pet.idle = 0;
+    let left = Math.min(pet.climb ? 3.4 : 5.4, 1 + far * 0.045);
+    while (left > 0 && pet.next <= goal) {
+      const step = trail.at(pet.next);
+      if (!step) break;
+      const [dx, dy] = [step.x - pet.x, step.y - pet.y];
+      const by = Math.hypot(dx, dy);
+      pet.climb = step.how === 'climb';
+      pet.air = step.how === 'air';
+      if (by > left) {
+        pet.x += (dx / by) * left;
+        pet.y += (dy / by) * left;
+        break;
+      }
+      pet.x = step.x;
+      pet.y = step.y;
+      left -= by;
+      if (pet.next === goal) break;
+      pet.next++;
+    }
+  }
+  pet.vx += (pet.x - x - pet.vx) * 0.4;
+  pet.vy = pet.y - y;
+  if (!rests && Math.abs(pet.x - x) > 0.4) pet.facing = Math.sign(pet.x - x);
+  return true;
+}
+
 export interface Around {
+  trail: Trail;
   me: { x: number; y: number; air: number; facing: number };
   /** Which one it is, so that they do not all stand in one place. */
   n: number;
@@ -103,12 +286,22 @@ export function stepPet(pet: Pet, on: Around) {
     pet.y =
       pet.from.y + (me.y - pet.from.y) * soft - Math.sin(u * Math.PI) * 18;
     if (pet.light === 0) {
-      Object.assign(pet, { vx: 0, vy: 0, lost: 0, idle: 0 });
+      Object.assign(pet, { vx: 0, vy: 0, lost: 0, idle: 0, next: -1 });
       pet.y = me.y;
     }
     return;
   }
   const far = Math.hypot(me.x - pet.x, me.y - pet.y);
+  pet.up += ((pet.climb ? 1 : 0) - pet.up) * 0.2;
+  if (pet.tame && !on.prey && far < 420) {
+    if (track(pet, on, 20 + on.n * 13)) {
+      if (pet.idle > 30 && pet.idle < 34 && !pet.climb)
+        pet.facing = Math.sign(me.x - pet.x) || pet.facing;
+      pet.lost = 0;
+      return;
+    }
+  } else pet.next = -1;
+  pet.climb = false;
   const side = pet.x < me.x ? -1 : 1;
   let goal = pet.home + Math.sin(pet.t / 210) * 26;
   let speed = 0.5;
@@ -328,9 +521,10 @@ export function drawPet(p: Pen, pet: Pet, x: number, y: number) {
     return;
   }
   const look = looks[kind];
-  const going = Math.abs(pet.vx) > 0.25;
-  const sleeps = pet.idle > 900;
-  const sits = pet.idle > 150 && !sleeps && kind !== 'duck';
+  const going =
+    Math.abs(pet.vx) > 0.25 || (pet.climb && Math.abs(pet.vy) > 0.25);
+  const sleeps = pet.idle > 900 && !pet.climb;
+  const sits = pet.idle > 150 && !sleeps && kind !== 'duck' && !pet.climb;
   const low = sleeps ? look.leg : sits ? look.leg * 0.5 : 0;
   const stride = t * (Math.abs(pet.vx) > 2 ? 0.55 : 0.36);
   const bob = going && !pet.air ? Math.abs(Math.sin(stride)) * 1.4 : 0;
@@ -338,6 +532,11 @@ export function drawPet(p: Pen, pet: Pet, x: number, y: number) {
   g.save();
   g.translate(p.snap(x), p.snap(y));
   g.scale(pet.facing, 1);
+  // Paws to the rungs, nose to where it is going.
+  if (pet.up > 0.02) {
+    g.translate(3 * pet.up, -7 * pet.up);
+    g.rotate(-1.35 * pet.up);
+  }
   // Tail first: it is behind everything.
   const wag =
     kind === 'dog'

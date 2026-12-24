@@ -2,10 +2,20 @@
 import { fire, mailbox, shop, tent } from './camp.ts';
 import { drawButton, drawMouse, drawPad } from './buttons.ts';
 import { SKY } from './generate.ts';
-import { items, wares } from './items.ts';
 import { art, inside } from './parts.ts';
-import { BAYER, context, hash, makeCanvas, noise, Pen, rgb, T } from './pix.ts';
+import {
+  BAYER,
+  context,
+  hash,
+  makeCanvas,
+  noise,
+  Pen,
+  rgb,
+  type Sprite,
+  T,
+} from './pix.ts';
 import { drawSky } from './sky.ts';
+import { trophyIds } from './state.ts';
 import type { Sprites } from './sprites.ts';
 
 const GROUND = SKY * T;
@@ -31,14 +41,6 @@ export const camp = {
   pets: { dog: -34, cat: 290 },
   shrines: { jobs: 322, projects: 366, wins: 410 },
 };
-/** On the counter; the rest is on the plank that comes to him. */
-const counter = [
-  { item: 'heart', x: 46 },
-  { item: 'lamp', x: 62 },
-  { item: 'drill', x: 78 },
-  { item: 'paint', x: 94 },
-] as const;
-
 /** The board with the keys on it: a plank for every row, on two posts. */
 const ROW = 13;
 const board = art(132, 98, 66, 97, (p) => {
@@ -128,7 +130,11 @@ function cup(
 export class Surface {
   private sky = makeCanvas(1, 1);
 
-  resize(w: number) {
+  /** The size of the picture without any zoom: the name goes by that. */
+  private room = { w: 480, h: 270 };
+
+  resize(w: number, room: { w: number; h: number }) {
+    this.room = room;
     this.sky = makeCanvas(w, GROUND + 24);
     const g = context(this.sky);
     const image = g.createImageData(w, GROUND + 24);
@@ -159,11 +165,13 @@ export class Surface {
   ) {
     if (camY > GROUND + 40) return;
     const { g } = p;
+    // Zoomed out there is more above.
+    if (camY < 0) p.rect(0, 0, w, 1 - camY, bands[0][1]);
     g.drawImage(this.sky, 0, -camY);
     const base = GROUND - camY;
     const far = p.snap(camX * 0.15);
     const near = p.snap(camX * 0.4);
-    drawSky(p, camX, w, h, base, t);
+    drawSky(p, camX, w, this.room.h, base, t);
     const sun = Math.round(w * 0.37);
     p.disc(sun, base - 62, 24, '#ffe9a8');
     p.disc(sun, base - 62, 20, '#fff6d6');
@@ -194,7 +202,7 @@ export class Surface {
       p.rect(x - 1, base - 1, 2, 6, '#4a2d58');
     }
     const tx = ex - camX + camp.start;
-    const { scale, top } = this.name(w, h);
+    const { scale, top } = this.name();
     const ty = base - top;
     p.head(name, tx, ty + 3, '#3b2350', {
       align: 'center',
@@ -213,8 +221,9 @@ export class Surface {
   }
 
   /** How big the name is, and how far over the ground it starts and ends. */
-  name(w: number, h: number) {
-    const scale = w >= 340 ? 3 : 2;
+  name() {
+    const { w, h } = this.room;
+    const scale = w >= 340 && h >= 250 ? 3 : 2;
     const top = h > 330 ? 186 : 160;
     return { scale, top, end: top - scale * 10 - 27 };
   }
@@ -225,8 +234,8 @@ export class Surface {
     sprites: Sprites,
     t: number,
     state: {
-      trophies: readonly boolean[];
-      stock: ReadonlySet<string>;
+      /** What the shop still has. */
+      goods: readonly (Sprite | undefined)[];
       /** How far the flag of the mailbox is up. */
       mail: number;
       /** The shopkeeper came to him, and is not in the shop. */
@@ -238,10 +247,8 @@ export class Surface {
   ) {
     const s = camp.trophies;
     cabinet(p, s, 0);
-    state.trophies.forEach((won, i) => {
-      if (won)
-        cup(p, sprites, s - 23.5 + (i % 4) * 16, i < 4 ? -28 : -10, t, i);
-    });
+    for (let i = 0; i < trophyIds.length; i++)
+      cup(p, sprites, s - 23.5 + (i % 4) * 16, i < 4 ? -28 : -10, t, i);
     p.at(camp.tent, 0, () => tent(p, t));
     p.at(camp.fire, 0, () => fire(p, t));
     // How to play, painted on a board.
@@ -256,11 +263,11 @@ export class Surface {
     const rows = [0, 1, 2, 3, 4].map((i) => i * ROW - 88);
     if (state.touch) {
       const lines = [
-        'Hold to dig,',
-        'or to aim a throw.',
-        'Swipe to look',
-        'around. Down while',
-        'running: roll',
+        'Drag to walk,',
+        'further to run.',
+        'Down then: roll.',
+        'Hold still to dig,',
+        'or to aim a throw',
       ];
       lines.forEach((line, i) =>
         p.text(line, k, rows[i], '#4a2a1c', { align: 'center' })
@@ -299,19 +306,7 @@ export class Surface {
         drawPad(p, k + 30, rows[4]);
       }
     }
-    p.at(camp.shop, 0, () =>
-      shop(
-        p,
-        t,
-        counter.map(({ item, x }) => ({
-          price: wares.find((ware) => ware.item === item)?.price ?? 0,
-          x,
-          sprite: sprites[items[item].art],
-          sold: !state.stock.has(item),
-        })),
-        state.out
-      )
-    );
+    p.at(camp.shop, 0, () => shop(p, t, state.goods, state.out));
     p.at(camp.mail, 0, () => mailbox(p, state.mail));
     // Makes room for the hint.
     p.text('contact', camp.mail, -58, '#fff4dc', {

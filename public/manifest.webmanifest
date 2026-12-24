@@ -3,7 +3,7 @@
   "short_name": "Matthew Polak",
   "description": "Portfolio, projects and blog of Matthew Polak, software engineer.",
   "start_url": "/",
-  "display": "browser",
+  "display": "standalone",
   "background_color": "#fdf7e5",
   "theme_color": "#fdf7e5",
   "icons": [
