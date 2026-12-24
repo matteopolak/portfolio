@@ -227,6 +227,15 @@ for (const [, target] of llms.matchAll(
 if (sitemap.includes('.md</loc>'))
   errors.push('sitemap.xml: markdown variants must not be listed');
 
+// Component styles end up in scripts as they are, where a relative picture
+// leads nowhere (see docs/svelte-islands.md).
+for (const name of await readdir(join(dist, '_astro')))
+  if (
+    name.endsWith('.js') &&
+    /url\(['"]?\.\.?\/[^)]*\.png/u.test(await read(`_astro/${name}`))
+  )
+    errors.push(`_astro/${name}: a style with a relative picture`);
+
 if (errors.length) {
   console.error(
     `SEO check failed (${errors.length}):\n- ${errors.join('\n- ')}`

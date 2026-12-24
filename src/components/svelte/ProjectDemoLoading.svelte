@@ -1,4 +1,5 @@
 <script lang="ts">
+  import backPicture from '../../assets/site/back.png?url';
   import { onMount } from 'svelte';
   import Stage from './Stage.svelte';
 
@@ -19,6 +20,7 @@
 
 <div
   class="project-demo-loading"
+  style={`--pic-back:url(${backPicture});`}
   data-project-demo-loading
   data-state="loading"
   aria-live="polite"
@@ -60,8 +62,7 @@
     /* Follow the frame it covers (demo panel, playground embed). */
     border-radius: inherit;
     color: var(--ink);
-    background: url('../../assets/site/back.png') 50% 0 / 518px 480px
-      var(--paper);
+    background: var(--pic-back) 50% 0 / 518px 480px var(--paper);
     font:
       20px / 26px 'Dig Text',
       monospace;

@@ -1,4 +1,8 @@
 <script lang="ts" module>
+  import bookPicture from '../../assets/site/book.png?url';
+  import leatherPicture from '../../assets/site/leather.png?url';
+  import paperPicture from '../../assets/site/paper.png?url';
+  import stampsPicture from '../../assets/site/stamps.png?url';
   export interface LogEntry {
     id: string;
     title: string;
@@ -295,7 +299,7 @@
 <section
   id="log"
   class={['log', { game: ready, open, closing }]}
-  style={`--px:${px}px`}
+  style={`--px:${px}px; --pic-book:url(${bookPicture}); --pic-leather:url(${leatherPicture}); --pic-paper:url(${paperPicture}); --pic-stamps:url(${stampsPicture});`}
   aria-label="Log book"
   role={ready ? 'dialog' : undefined}
   aria-modal={ready ? 'true' : undefined}
@@ -678,7 +682,7 @@
     bottom: 0;
     background: var(--page);
     border: 0 solid;
-    border-image: url('../../assets/site/book.png') 22 / calc(var(--px) * 22) /
+    border-image: var(--pic-book) 22 / calc(var(--px) * 22) /
       calc(var(--px) * 14) round;
     image-rendering: pixelated;
     content: '';
@@ -714,7 +718,7 @@
     place-content: center;
     justify-items: center;
     pointer-events: none;
-    background: url('../../assets/site/leather.png') 0 0 / calc(var(--px) * 64);
+    background: var(--pic-leather) 0 0 / calc(var(--px) * 64);
     border: var(--px) solid #17111f;
     box-shadow:
       inset calc(var(--px) * -1) var(--px) 0 #9c5e44,
@@ -805,8 +809,8 @@
     scrollbar-width: thin;
     scrollbar-color: #b89a78 transparent;
     /* Ruled paper: the text sits on the lines. */
-    background: url('../../assets/site/paper.png') 0 calc(var(--px) * -2) /
-      calc(var(--px) * 128) local;
+    background: var(--pic-paper) 0 calc(var(--px) * -2) / calc(var(--px) * 128)
+      local;
     image-rendering: pixelated;
   }
   /* The pages bend down into the spine. */
@@ -931,7 +935,7 @@
     margin: 0 calc(var(--px) * 3);
   }
   .game .left i:is(.known, .run) {
-    background: url('../../assets/site/stamps.png') 0 0 / calc(var(--px) * 18);
+    background: var(--pic-stamps) 0 0 / calc(var(--px) * 18);
   }
   .game .left i.run {
     background-position-x: calc(var(--px) * -9);
