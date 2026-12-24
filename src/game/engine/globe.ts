@@ -29,8 +29,6 @@ export interface Ground {
   high: number;
   /** More than 0 is a cloud, up to 1 where it is thick. */
   cloud: number;
-  /** Whether somebody has left the lights on. */
-  lamp: boolean;
 }
 
 export interface World {
@@ -58,7 +56,6 @@ export class Globe {
   private readonly tone: Float32Array;
   private readonly high: Float32Array;
   private readonly cloud: Float32Array;
-  private readonly lamp: Uint8Array;
   private readonly east: Float32Array;
   private readonly south: Float32Array;
   private row = 0;
@@ -77,7 +74,6 @@ export class Globe {
     this.tone = new Float32Array(all);
     this.high = new Float32Array(all);
     this.cloud = new Float32Array(all);
-    this.lamp = new Uint8Array(all);
     this.east = new Float32Array(all);
     this.south = new Float32Array(all);
     this.joint = new Joint().roll(world.lean ?? 0).pitch(world.tilt ?? 0);
@@ -88,7 +84,7 @@ export class Globe {
     if (this.ready) return true;
     const { w, h, r } = this;
     const end = performance.now() + ms;
-    const to: Ground = { kind: 0, tone: 0, high: 0, cloud: 0, lamp: false };
+    const to: Ground = { kind: 0, tone: 0, high: 0, cloud: 0 };
     while (this.row < h) {
       const lat = ((this.row + 0.5) / h - 0.5) * Math.PI;
       const wide = Math.cos(lat);
@@ -96,7 +92,6 @@ export class Globe {
         const long = (i / w) * TURN;
         const k = this.row * w + i;
         to.kind = to.tone = to.high = to.cloud = 0;
-        to.lamp = false;
         this.world.paint(
           to,
           Math.sin(long) * wide,
@@ -107,7 +102,6 @@ export class Globe {
         this.tone[k] = to.tone;
         this.high[k] = to.high;
         this.cloud[k] = to.cloud;
-        this.lamp[k] = to.lamp ? 1 : 0;
       }
       this.row++;
       if (performance.now() > end) return false;
@@ -203,7 +197,7 @@ export class Globe {
     this.bake();
     const { view } = this;
     if (!view) return;
-    const { w, kind, tone, east, south, cloud, lamp, world } = this;
+    const { w, kind, tone, east, south, cloud, world } = this;
     const step = Math.floor(turn * w * 3);
     if (step !== this.step) {
       this.step = step;
@@ -223,10 +217,6 @@ export class Globe {
             dim = lit[i] + 0.9 - c * 1.4;
           } else if (cloud[row[i] + (Math.floor(col[i] + sky + w - 3) % w)] > 0)
             dim += 0.8;
-          else if (lamp[k] && dim > 4.6) {
-            dots[at[i]] = LAMP;
-            continue;
-          }
         }
         dots[at[i]] = inks[ink + (dim < 0 ? 0 : dim > 5 ? 5 : dim | 0)];
       }
@@ -246,4 +236,3 @@ export class Globe {
     );
   }
 }
-const LAMP = word('#ffd070') ?? 0;

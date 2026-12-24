@@ -137,7 +137,8 @@ export class Voyage extends System {
                 dx: 0,
                 dy: 0,
               })
-            )
+            ),
+          { still: since > 4 }
         ),
         since + 12,
         { l: -24, r: PW + 24, top: -80 },

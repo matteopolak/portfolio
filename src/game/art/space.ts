@@ -18,7 +18,7 @@ const earth = new Globe(58, {
     ['#c8f0ff', '#62b4e8', '#3a86cc', '#2a62a8', '#1c3f7c', '#101d48'],
     ['#e0fcf0', '#8adce0', '#54b0d0', '#3a82b4', '#24508a', '#12224c'],
     ['#d8f49a', '#92d068', '#5fa852', '#3c8050', '#24544a', '#14283c'],
-    ['#fff0c0', '#ecca84', '#c89c60', '#987050', '#604848', '#2a2440'],
+    ['#fff4d0', '#ead8a4', '#c4b084', '#8c8464', '#50565c', '#222a42'],
     ['#ffffff', '#f0f8ff', '#c8daf0', '#90a4cc', '#5a6a9c', '#242c58'],
   ],
   tilt: 0.3,
@@ -36,10 +36,9 @@ const earth = new Globe(58, {
       to.high = 1.5;
     } else if (land > 0.06) {
       const dry = at3(x, y, z, 2.6, 6) - Math.abs(warm - 0.3) * 1.6;
-      to.kind = dry > 0 ? 3 : 2;
+      to.kind = dry > 0.1 ? 3 : 2;
       to.high = 0.8 + (land - 0.06) * 7;
       to.tone = warm > 0.6 ? 0.2 : at3(x, y, z, 6, 2) > 0.2 ? 0.7 : 0;
-      to.lamp = hash(Math.round(x * 48), Math.round(z * 48), 5) > 0.84;
     } else {
       to.kind = land > -0.05 ? 1 : 0;
       to.tone = 0.35;

@@ -39,8 +39,9 @@ export class Joint {
     return new Joint(this.m, this.spot(x, y, z));
   }
   private mix(a: number, b: number, angle: number) {
-    const [c, s] = [Math.cos(angle), Math.sin(angle)];
-    const m = [...this.m];
+    const c = Math.cos(angle);
+    const s = Math.sin(angle);
+    const m = this.m.slice();
     for (let i = 0; i < 3; i++) {
       m[a * 3 + i] = this.m[a * 3 + i] * c + this.m[b * 3 + i] * s;
       m[b * 3 + i] = this.m[b * 3 + i] * c - this.m[a * 3 + i] * s;
@@ -69,6 +70,13 @@ export type Mark = (x: number, y: number, z: number) => number;
 
 export const LIGHT: Three = [-0.5, -0.66, 0.56];
 const line = word(K) ?? 0;
+
+const inks = new WeakMap<Ramp, readonly number[]>();
+const wordsOf = (ramp: Ramp) => {
+  let made = inks.get(ramp);
+  if (!made) inks.set(ramp, (made = ramp.map((c) => word(c) ?? 0)));
+  return made;
+};
 
 export class Solid {
   private readonly w: number;
@@ -117,27 +125,32 @@ export class Solid {
     tone = 0
   ) {
     const { w, h, deep, size } = this;
-    const [rx, ry, rz] = radii.map((r) => r * size);
-    const id = this.ramps.push(ramp.map((c) => word(c) ?? 0)) - 1;
+    const rx = radii[0] * size;
+    const ry = radii[1] * size;
+    const rz = radii[2] * size;
+    const id = this.ramps.push(wordsOf(ramp)) - 1;
     this.teams[id] = team;
-    const [X, Y, Z] = [joint.axis(0), joint.axis(1), joint.axis(2)];
-    const [ix, iy, iz] = [1 / rx ** 2, 1 / ry ** 2, 1 / rz ** 2];
+    const X = joint.axis(0);
+    const Y = joint.axis(1);
+    const Z = joint.axis(2);
+    const ix = 1 / rx ** 2;
+    const iy = 1 / ry ** 2;
+    const iz = 1 / rz ** 2;
     // Its surface is where this, times a place twice, is 1.
     const q = (i: number, k: number) =>
       X[i] * X[k] * ix + Y[i] * Y[k] * iy + Z[i] * Z[k] * iz;
-    const [a, b, c, d, e, f] = [
-      q(0, 0),
-      q(1, 1),
-      q(2, 2),
-      q(0, 1),
-      q(0, 2),
-      q(1, 2),
-    ];
+    const a = q(0, 0);
+    const b = q(1, 1);
+    const c = q(2, 2);
+    const d = q(0, 1);
+    const e = q(0, 2);
+    const f = q(1, 2);
     const wide = (i: number) => Math.hypot(X[i] * rx, Y[i] * ry, Z[i] * rz);
     const cx = joint.at[0] * size + w / 2;
     const cy = joint.at[1] * size + h / 2;
     const cz = joint.at[2] * size;
-    const [ex, ey] = [wide(0), wide(1)];
+    const ex = wide(0);
+    const ey = wide(1);
     const right = Math.min(w - 2, Math.ceil(cx + ex));
     const bottom = Math.min(h - 2, Math.ceil(cy + ey));
     for (let y = Math.max(1, Math.floor(cy - ey)); y <= bottom; y++)
@@ -158,7 +171,7 @@ export class Solid {
         const nz = e * dx + f * dy + c * dz;
         const lit =
           (nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]) /
-          (Math.hypot(nx, ny, nz) || 1);
+          (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
         let at = (1.02 - lit) * 3.4 + tone;
         if (mark)
           at += mark(
@@ -182,10 +195,9 @@ export class Solid {
         continue;
       }
       // Behind the edge of another part there is a line, too.
-      let edge = false;
-      for (const k of [i - 1, i + 1, i - w, i + w])
-        if (from[k] && teams[from[k]] !== teams[id] && deep[k] - deep[i] > 1)
-          edge = true;
+      const over = (k: number) =>
+        from[k] && teams[from[k]] !== teams[id] && deep[k] - deep[i] > 1;
+      const edge = over(i - 1) || over(i + 1) || over(i - w) || over(i + w);
       const dim =
         tone[i] +
         (BAYER[(Math.floor(i / w) % 4) * 4 + ((i % w) % 4)] - 0.5) * 0.4;

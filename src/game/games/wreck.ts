@@ -19,7 +19,12 @@ export interface Sheet extends Box {
   by: number;
   /** The tick it was painted at. */
   at: number;
+  /** Whether it stays like that. */
+  still?: boolean;
+  /** Which of its squares of `CELL` have anything on them, once it is still. */
+  full?: { across: number; dots: Uint8ClampedArray };
 }
+const CELL = 4;
 const sheets = new Map<string, Sheet>();
 /** More than that nobody sees in something that falls to pieces. */
 const FINEST = 3;
@@ -31,8 +36,8 @@ const FINEST = 3;
 const EVERY = 3;
 const turns: Record<string, number> = { before: 1, after: 2 };
 
-function sheetFor(pen: Pen, name: string, box: Box) {
-  const by = Math.min(FINEST, pen.fine);
+function sheetFor(pen: Pen, name: string, box: Box, finest = FINEST) {
+  const by = Math.min(finest, pen.fine);
   const [width, height] = [Math.ceil(box.w * by), Math.ceil(box.h * by)];
   let sheet = sheets.get(name);
   if (
@@ -48,18 +53,22 @@ function sheetFor(pen: Pen, name: string, box: Box) {
 
 /**
  * Paints what `draw` does on a sheet of its own, which shows `box`. `tick`
- * counts up, by one from call to call as long as it is the same thing.
+ * counts up, by one from call to call as long as it is the same thing. While
+ * it is `still` it is not painted again.
  */
 export function aside(
   pen: Pen,
   name: string,
   box: Box,
   tick: number,
-  draw: () => void
+  draw: () => void,
+  { still = false, finest = FINEST } = {}
 ): Sheet {
-  const sheet = sheetFor(pen, name, box);
+  const sheet = sheetFor(pen, name, box, finest);
   const age = tick - sheet.at;
-  if (age >= 0 && age < EVERY) return sheet;
+  if (still ? sheet.still : age >= 0 && age < EVERY) return sheet;
+  sheet.still = still;
+  sheet.full = undefined;
   // For the first time, so it has to wait for its turn from now on.
   const fresh = age < 0 || age > EVERY;
   sheet.at = fresh
@@ -77,12 +86,55 @@ export function aside(
   pen.fine = fine;
   return sheet;
 }
-/** Lets go of the sheets once nothing breaks any more. */
-export const tidy = () => sheets.clear();
+/** For when nothing breaks any more. The sheets are kept for the next time. */
+export const tidy = () => {
+  for (const sheet of sheets.values()) sheet.still = false;
+  // Those of the drill are many.
+  for (const name of sheets.keys())
+    if (name.startsWith('game ')) sheets.delete(name);
+};
+
+/** Finds out where there is nothing on a sheet that stays as it is. */
+function filled(sheet: Sheet) {
+  if (!sheet.still) return;
+  if (!sheet.full) {
+    const across = Math.ceil(sheet.w / CELL);
+    const down = Math.ceil(sheet.h / CELL);
+    // In ordinary memory, as it is read.
+    const small = context(makeCanvas(across, down), true);
+    small.imageSmoothingEnabled = true;
+    small.imageSmoothingQuality = 'high';
+    const size = CELL * sheet.by;
+    small.drawImage(
+      sheet.g.canvas,
+      0,
+      0,
+      across * size,
+      down * size,
+      0,
+      0,
+      across,
+      down
+    );
+    const { data } = small.getImageData(0, 0, across, down);
+    sheet.full = { across, dots: data };
+  }
+  return sheet.full;
+}
 
 /** Puts pieces of a sheet elsewhere; all in the space that `p` is in. */
 function cutter({ g }: Pen, sheet: Sheet) {
   const { by, l, t } = sheet;
+  const full = filled(sheet);
+  const empty = (x: number, y: number, w: number, h: number) => {
+    if (!full) return false;
+    const { across, dots } = full;
+    const right = Math.min(across, Math.ceil((x + w - l) / CELL));
+    for (let j = Math.floor((y - t) / CELL); j < (y + h - t) / CELL; j++)
+      for (let i = Math.floor((x - l) / CELL); i < right; i++)
+        if (dots[(j * across + i) * 4 + 3]) return false;
+    return true;
+  };
   /** The piece at (x, y) with its middle moved to (cx, cy), turned. */
   return (
     x: number,
@@ -97,7 +149,7 @@ function cutter({ g }: Pen, sheet: Sheet) {
     const sy = Math.round(by * (y - t));
     const sw = Math.round(by * (x + w - l)) - sx;
     const sh = Math.round(by * (y + h - t)) - sy;
-    if (sw <= 0 || sh <= 0) return;
+    if (sw <= 0 || sh <= 0 || empty(x, y, w, h)) return;
     const { canvas } = sheet.g;
     if (!turn) {
       g.drawImage(
@@ -187,6 +239,12 @@ export const breaks = (title: string) => gone[endOf(title)[0]];
 /** Whether it still stands, only broken. */
 export const stands = (title: string) => endOf(title)[0] === 'jam';
 
+/** From when on it does not matter what still moves on the pieces. */
+export const stiff = (title: string, t: number) => {
+  const [way] = endOf(title);
+  return way !== 'glitch' && t >= (gone[way] ?? Infinity);
+};
+
 /** All of it has come to rest by then. */
 export const WRECKED = 96;
 const FLOOR = 140;
@@ -212,8 +270,45 @@ function tumble(
     vy = vy > 1.3 ? vy * -0.34 : 0;
     vx *= 0.6;
     spin *= vy ? 0.6 : 0.3;
+    if (!vy && Math.abs(vx) < 0.01) break;
   }
   return [x, y, turn] as const;
+}
+
+/** Where pieces end up; what flies further is drawn on its own. */
+const PILE = { l: -130, t: 108, w: 500, h: 48 };
+/**
+ * All of a sheet in squares, each where `place` says. Once they are at rest
+ * they are painted together, and only once.
+ */
+function pieces(
+  p: Pen,
+  sheet: Sheet,
+  size: number,
+  resting: boolean,
+  place: (x: number, y: number) => readonly [number, number, number]
+) {
+  const each = (shown: (x: number) => boolean) => {
+    const cut = cutter(p, sheet);
+    for (let y = -76; y < FLOOR; y += size)
+      for (let x = -24; x < 264; x += size) {
+        const to = place(x, y);
+        if (shown(to[0])) cut(x, y, size, size, ...to);
+      }
+  };
+  if (!resting) {
+    const pile = sheets.get('pile');
+    if (pile) pile.still = false;
+    each(() => true);
+    return;
+  }
+  const near = (x: number) => x > PILE.l + size && x < PILE.l + PILE.w - size;
+  const pile = aside(p, 'pile', PILE, 0, () => each(near), {
+    still: true,
+    finest: Infinity,
+  });
+  p.g.drawImage(pile.g.canvas, PILE.l, PILE.t, PILE.w, PILE.h);
+  each((x) => !near(x));
 }
 
 const puff = (p: Pen, x: number, y: number, age: number, seed: number) => {
@@ -373,26 +468,19 @@ export function drawWreck(
       }
     } else {
       const since = t - FUSE;
-      for (let y = -76; y < FLOOR; y += 12)
-        for (let x = -24; x < 264; x += 12) {
-          const [dx, dy] = [x + 6 - mx, y + 6 - my];
-          const far = Math.hypot(dx, dy) + 14;
-          const push = (3 + hash(x, y) * 4) * (40 / (far * 0.5 + 24));
-          cut(
-            x,
-            y,
-            12,
-            12,
-            ...tumble(
-              x + 6,
-              y + 6,
-              (dx / far) * push,
-              (dy / far) * push - 2.4,
-              Math.min(WRECKED, since),
-              FLOOR - 4 - hash(x, y, 3) * 9
-            )
-          );
-        }
+      pieces(p, sheet, 12, since >= WRECKED, (x, y) => {
+        const [dx, dy] = [x + 6 - mx, y + 6 - my];
+        const far = Math.hypot(dx, dy) + 14;
+        const push = (3 + hash(x, y) * 4) * (40 / (far * 0.5 + 24));
+        return tumble(
+          x + 6,
+          y + 6,
+          (dx / far) * push,
+          (dy / far) * push - 2.4,
+          Math.min(WRECKED, since),
+          FLOOR - 4 - hash(x, y, 3) * 9
+        );
+      });
       if (since < 26) {
         const v = since / 26;
         for (let i = 0; i < 26; i++) {
@@ -413,26 +501,19 @@ export function drawWreck(
         smoke(p, 24 + i * 24, 122 - hash(i, 6) * 26, since, 8 + (i % 4) * 7);
     }
   } else if (way === 'crumble') {
-    for (let y = -76; y < FLOOR; y += 14)
-      for (let x = -24; x < 264; x += 14) {
-        // The bottom goes first, or the top would fall through it.
-        const wait = 6 + (FLOOR - y) * 0.13 + hash(x, y) * 16;
-        const age = Math.max(0, t - wait);
-        cut(
-          x,
-          y,
-          14,
-          14,
-          ...tumble(
-            x + 7 + (age ? 0 : shiver(Math.min(1.2, t / 10))),
-            y + 7,
-            (hash(x, y, 1) - 0.5) * 1.6,
-            0,
-            age,
-            FLOOR - 5 - hash(x, y, 3) * 11
-          )
-        );
-      }
+    pieces(p, sheet, 14, t >= WRECKED + 50, (x, y) => {
+      // The bottom goes first, or the top would fall through it.
+      const wait = 6 + (FLOOR - y) * 0.13 + hash(x, y) * 16;
+      const age = Math.max(0, t - wait);
+      return tumble(
+        x + 7 + (age ? 0 : shiver(Math.min(1.2, t / 10))),
+        y + 7,
+        (hash(x, y, 1) - 0.5) * 1.6,
+        0,
+        age,
+        FLOOR - 5 - hash(x, y, 3) * 11
+      );
+    });
     for (let i = 0; i < 12; i++)
       puff(p, i * 22, 134 - hash(i, 3) * 8, (t - 26 - (i % 5) * 7) / 34, i);
   } else if (way === 'swallow') {

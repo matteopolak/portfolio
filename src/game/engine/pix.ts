@@ -231,6 +231,9 @@ function sheetOf(color: string) {
   return it.canvas;
 }
 
+/** Where the edges of a shape cross a row, for `poly`. */
+const crossed: number[] = [];
+
 export class Pen {
   /** Where it draws; swapped for a while by what paints on a sheet aside. */
   g: CanvasRenderingContext2D;
@@ -358,29 +361,33 @@ export class Pen {
     const flat = Math.abs(x1 - x0) >= Math.abs(y1 - y0);
     const thick = Math.round(size * fine) / fine;
     // What is next to each other in a row, or in a column, is drawn at once.
+    // No little arrays or functions in here: there are thousands of these a
+    // second, and a browser stops everything to clear them away.
     let from = 0;
     let to = 0;
     let across = NaN;
-    const put = () => {
-      if (Number.isNaN(across)) return;
-      if (flat) this.fill(from, across, to - from + thick, thick, color);
-      else this.fill(across, from, thick, to - from + thick, color);
-    };
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps;
-      const x = this.snap(x0 + (x1 - x0) * t - off);
-      const y = this.snap(y0 + (y1 - y0) * t - off);
-      const [along, beside] = flat ? [x, y] : [y, x];
-      if (beside === across) {
-        from = Math.min(from, along);
-        to = Math.max(to, along);
-      } else {
-        put();
-        from = to = along;
-        across = beside;
+    for (let i = 0; i <= steps + 1; i++) {
+      let along = 0;
+      let beside = Infinity;
+      if (i <= steps) {
+        const x = this.snap(x0 + (x1 - x0) * (i / steps) - off);
+        const y = this.snap(y0 + (y1 - y0) * (i / steps) - off);
+        along = flat ? x : y;
+        beside = flat ? y : x;
       }
+      if (beside === across) {
+        if (along < from) from = along;
+        if (along > to) to = along;
+        continue;
+      }
+      const long = to - from + thick;
+      if (!Number.isNaN(across)) {
+        if (flat) this.fill(from, across, long, thick, color);
+        else this.fill(across, from, thick, long, color);
+      }
+      from = to = along;
+      across = beside;
     }
-    put();
   }
 
   /** A hanging cable between two points. */
@@ -406,22 +413,29 @@ export class Pen {
   }
 
   poly(points: readonly (readonly [number, number])[], color: string) {
-    const ys = points.map((p) => p[1]);
-    const first = Math.min(...ys);
+    let first = Infinity;
+    let last = -Infinity;
+    for (let i = 0; i < points.length; i++) {
+      first = Math.min(first, points[i][1]);
+      last = Math.max(last, points[i][1]);
+    }
     const start = this.fine === 1 ? Math.floor(first) : this.snap(first);
-    for (let y = start; y < Math.max(...ys); y++) {
-      const cross: number[] = [];
+    for (let y = start; y < last; y++) {
+      const m = y + 0.5;
+      let n = 0;
       for (let i = 0; i < points.length; i++) {
-        const [ax, ay] = points[i];
-        const [bx, by] = points[(i + 1) % points.length];
-        const m = y + 0.5;
-        if (ay <= m !== by <= m)
-          cross.push(ax + ((m - ay) / (by - ay)) * (bx - ax));
+        const a = points[i];
+        const b = points[i + 1 < points.length ? i + 1 : 0];
+        if (a[1] <= m === b[1] <= m) continue;
+        const x = a[0] + ((m - a[1]) / (b[1] - a[1])) * (b[0] - a[0]);
+        // Sorted right away; there are hardly ever more than two.
+        let k = n++;
+        for (; k && crossed[k - 1] > x; k--) crossed[k] = crossed[k - 1];
+        crossed[k] = x;
       }
-      cross.sort((a, b) => a - b);
-      for (let i = 0; i + 1 < cross.length; i += 2) {
-        const left = this.snap(cross[i]);
-        this.rect(left, y, this.snap(cross[i + 1]) - left, 1, color);
+      for (let i = 0; i + 1 < n; i += 2) {
+        const left = this.snap(crossed[i]);
+        this.rect(left, y, this.snap(crossed[i + 1]) - left, 1, color);
       }
     }
   }
