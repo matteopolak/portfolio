@@ -133,6 +133,15 @@ export const regions: readonly Region[] = [
           }
         }
       });
+      // Everything hangs from a beam between the two hatches.
+      for (const x of [-104, 104]) {
+        p.box(x - 4, -118, 8, 66, '#44587a', K, '#7d97b5');
+        p.rect(x - 3, -116, 2, 62, '#5d7699');
+      }
+      p.box(-110, -126, 220, 9, '#5d7699', K, '#b9cbdc', '#44587a');
+      for (let x = -104; x < 108; x += 16) p.rect(x, -122, 2, 2, '#26324a');
+      for (const x of [-90, -44, -14, 12, 54, 88])
+        p.rect(x, -117, 3, 13, '#8d93a6');
       hatch(p, -104, -54, '#5d7699', '#b9cbdc');
       hatch(p, 104, -54, '#5d7699', '#b9cbdc');
       const y = Math.round(drop * 17);
@@ -151,23 +160,22 @@ export const regions: readonly Region[] = [
       p.box(-26, -116, 52, 48, '#5d7699', K, '#b9cbdc', '#44587a');
       p.rect(-18, -109, 36, 20, '#122030');
       // Looks down at the paper as the stamp falls.
-      const eye = drop > 0 ? 3 : 0;
+      const eye = Math.min(1, drop * 3) * 3;
       p.rect(-11, -104 + eye, 6, 7, '#7ad3e8');
       p.rect(5, -104 + eye, 6, 7, '#7ad3e8');
       p.text('judge', 0, -85, CREAM, { align: 'center' });
-      monitor(p, 44, -108, 56, 44, '#10243a');
-      [18, 23, 27, 30].forEach((h, i) =>
-        p.rect(
-          50 + i * 11,
-          -70 - h * (s.run < 6 ? 1 : 0.7),
-          8,
-          h * (s.run < 6 ? 1 : 0.7),
-          i === 3 ? '#5ec26a' : '#3c8fb5'
-        )
-      );
-      p.text('215', -84, -104, '#a8d8ff');
-      p.text('paired evals', -98, -92, '#a8d8ff');
-      p.rect(-100, -80, 62, 1, '#5d7699');
+      monitor(p, 42, -110, 56, 44, '#10243a');
+      for (let k = 0; k < 3; k++) p.rect(45, -99 + k * 10, 50, 1, '#1a3450');
+      const push = Math.min(1, s.run / 0.5, Math.max(0, 6.5 - s.run) / 0.5);
+      const tall = 0.7 + 0.3 * push * push * (3 - 2 * push);
+      [18, 23, 27, 30].forEach((h, i) => {
+        const y = -71 - h * tall;
+        p.rect(49 + i * 11, y, 8, -71 - y, i === 3 ? '#5ec26a' : '#3c8fb5');
+        p.rect(49 + i * 11, y, 8, 1, i === 3 ? '#c0f0c0' : '#a8d8ff');
+      });
+      monitor(p, -99, -110, 66, 34, '#10243a');
+      p.head('215', -66, -105, '#ffffff', { align: 'center' });
+      p.text('paired evals', -66, -92, '#a8d8ff', { align: 'center' });
       lever(p, -88, s);
     },
     output: { glyphs: ['ok', 'pass', '+1'], color: '#5ec26a' },
@@ -270,11 +278,11 @@ export const regions: readonly Region[] = [
     fly: 'drone',
     signs: [
       {
-        medium: 'stencil',
+        medium: 'wood',
         lines: ['AI tools that move stock', 'for thousands of merchants'],
       },
       {
-        medium: 'stencil',
+        medium: 'wood',
         lines: ['Fixed: 30% of workflows', 'broken in the mobile app'],
       },
     ],
@@ -874,7 +882,7 @@ export const regions: readonly Region[] = [
     trophy: 'wonderbyte-alicehacks',
     signs: [
       {
-        medium: 'neon',
+        medium: 'wood',
         lines: ['Show it a plate,', 'it lists what is inside'],
       },
       {
@@ -1152,7 +1160,7 @@ export const regions: readonly Region[] = [
       }
       p.rect(0, 219, 640, 2, '#8d93a6');
       for (let x = 0; x < 640; x += 12) p.rect(x, 221, 7, 3, '#5a3622');
-      for (const x of [90, 390, 560]) {
+      for (const x of [66, 540]) {
         // The heap first, then the side of the cart in front of it.
         const coins = Array.from({ length: 34 }, () => {
           const u = r() * 2 - 1;

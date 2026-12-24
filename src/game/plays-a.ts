@@ -2,7 +2,7 @@
 import { art, CREAM, ease, figure, inside, K } from './parts.ts';
 import { hash, type Pen } from './pix.ts';
 import { board, gantry, housings, posts } from './props.ts';
-import { PH, PW, type Key, type Rules } from './play.ts';
+import { PH, PW, type Key, type Rules, type View } from './play.ts';
 import { songs } from './songs.ts';
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -112,8 +112,10 @@ export const judge: Rules = {
             gone && said === way ? ease(gone / 7) - ease((gone - 11) / 8) : 0;
           const sx = PW / 2 + way * (96 - down * (96 - MARK));
           const sy = 26 + down * 47;
-          p.rect(sx - 4, -10, 8, sy + 10, '#8d93a6');
-          p.rect(sx - 4, -10, 2, sy + 10, '#d7dbe6');
+          p.rect(sx - 4, 2, 8, sy - 2, K);
+          p.rect(sx - 3, 2, 6, sy - 2, '#8d93a6');
+          p.rect(sx - 3, 2, 2, sy - 2, '#d7dbe6');
+          p.box(sx - 11, -3, 22, 8, '#4a5064', K, '#8d93a6');
           p.disc(sx, sy, 9, K);
           p.disc(sx, sy, 8, cs(way));
           p.box(sx - 19, sy + 5, 38, 16, cs(way), K, '#ffffff');
@@ -178,10 +180,17 @@ export const claw: Rules = {
       belt.push({ x: 60 + i * 44, kind: s.pick(kinds) });
     let drop = 0;
     let got: Good | undefined;
+    // The order that was there before turns over to the new one.
+    let old = want;
+    let turn = 0;
+    let sent = 0;
+    let away: Good | undefined;
     const speed = () => 0.75 + s.score * 0.07;
     const FALL = 16;
     return {
       step({ hit, click }) {
+        if (turn) turn--;
+        if (away && ++sent > 26) away = undefined;
         for (const item of belt) item.x -= speed();
         belt = belt.filter(({ x }) => x > -30);
         const last = Math.max(...belt.map(({ x }) => x));
@@ -204,8 +213,13 @@ export const claw: Rules = {
           if (drop === FALL * 2 && got) {
             if (got === want) {
               s.good(120, 44);
+              old = want;
+              turn = 16;
               want = s.pick(kinds.filter((kind) => kind !== want));
             } else s.bad(120, 44, 'wrong one');
+            away = got;
+            got = undefined;
+            sent = 0;
           }
           if (drop > FALL * 2 + 10) {
             drop = 0;
@@ -225,9 +239,16 @@ export const claw: Rules = {
           ? ['go']
           : [],
       draw(p) {
-        p.box(0, 108, PW, 32, '#3a3248', K, '#8d93a6');
-        for (let i = 0; i < 9; i++)
-          p.rect(PW - ((s.t * speed() + i * 30) % 270), 120, 12, 2, '#6a6478');
+        posts(p, [20, 116, PW - 28], 118);
+        p.box(0, 108, PW, 12, '#3a3248', K, '#8d93a6');
+        const ran = (s.t * speed()) % 20;
+        for (let i = 0; i < 13; i++)
+          p.rect(PW - ran - i * 20, 110, 10, 2, '#6a6478');
+        for (let i = 0; i < 12; i++) {
+          p.disc(12 + i * 20, 115, 3, K);
+          p.disc(12 + i * 20, 115, 2, '#8d93a6');
+          p.rect(11 + i * 20 + ((ran / 5) & 1), 114, 1, 2, K);
+        }
         const crate = (x: number, y: number, kind: Good) => {
           p.box(x - 13, y - 24, 26, 24, '#b57a42', K, '#dba566', '#7c4e28');
           p.box(x - 9, y - 21, 18, 17, '#f0dcb8', '#7c4e28');
@@ -245,6 +266,19 @@ export const claw: Rules = {
         p.box(106, 5, 28, 13, '#3a4a5a', K, '#8aa4ba');
         p.rect(119, 18, 2, y - 14, '#8d93a6');
         if (got) crate(120, y + 32, got);
+        if (away) {
+          // Off to the packing hatch, hanging from the beam.
+          const x = 120 + ease(sent / 26) * 100;
+          p.rect(x - 6, 14, 1, 16, '#d7dbe6');
+          p.rect(x + 5, 14, 1, 16, '#d7dbe6');
+          p.box(x - 8, 12, 16, 5, '#3a4a5a', K, '#8aa4ba');
+          crate(x, 52, away);
+        }
+        p.box(202, 14, 34, 44, '#4a5064', K, '#8d93a6', '#2c3040');
+        p.box(206, 18, 26, 14, '#2c3040', K);
+        p.text('pack', 219, 18, '#ffc93d', { align: 'center' });
+        for (let i = 0; i < 5; i++)
+          p.rect(206 + i * 6, 50, 3, 5, i % 2 ? '#2c3040' : '#ffc93d');
         const open = got ? 12 : 16;
         p.box(110, y, 20, 6, '#ffc93d', K, '#fff0a8');
         for (const way of [-1, 1]) {
@@ -252,9 +286,10 @@ export const claw: Rules = {
           p.line(120 + way * 8, y + 5, 120 + way * open, y + 12, '#d7dbe6', 2);
           p.rect(120 + way * open - 1, y + 12, 3, 8, '#d7dbe6');
         }
-        paper(p, 8, 24, 50, 34);
-        p.text('order', 33, 25, '#8a7a6a', { align: 'center' });
-        p.sprite(goods[want](), 33, 51);
+        const wide = Math.abs(Math.cos((turn / 16) * Math.PI));
+        paper(p, 33 - 25 * wide, 24, 2 + 48 * wide, 34);
+        if (wide > 0.8) p.text('order', 33, 25, '#8a7a6a', { align: 'center' });
+        if (wide > 0.4) p.sprite(goods[turn > 8 ? old : want](), 33, 51);
       },
     };
   },
@@ -452,7 +487,7 @@ export const pipes: Rules = {
 /* Ciena: errors scroll by; zap them, and nothing else. */
 export const logs: Rules = {
   title: 'Error hunt',
-  stand: 120,
+  stand: -2,
   how: ['Zap every ERROR before it is gone.', '↑ ↓ to aim, space to zap'],
   goal: 12,
   lives: 3,
@@ -472,8 +507,15 @@ export const logs: Rules = {
       'ERROR disk full',
       'ERROR refused',
     ];
-    let lines: { y: number; text: string; bad: boolean; hit: number }[] = [];
+    // Has been running for a while already.
+    let lines = Array.from({ length: 9 }, (_, i) => ({
+      y: 4 + i * 15,
+      text: s.pick(fine),
+      bad: false,
+      hit: 0,
+    }));
     let aim = 4;
+    let seen = 4;
     let flash = 0;
     let since = 0;
     const speed = () => 0.32 + s.score * 0.025;
@@ -492,6 +534,7 @@ export const logs: Rules = {
     return {
       step({ hit, click, mouse }) {
         if (flash) flash--;
+        seen += (aim - seen) * 0.4;
         for (const line of lines) {
           line.y -= speed();
           if (line.hit) line.hit++;
@@ -552,7 +595,7 @@ export const logs: Rules = {
             p.text(`${(120 - y) | 0}`, 220, y, '#3a4a5a', { align: 'right' });
           }
         });
-        const y = 8 + aim * 15;
+        const y = 8 + seen * 15;
         p.rect(22, y - 1, 200, 1, '#ffc93d');
         p.rect(22, y + 13, 200, 1, '#ffc93d');
         p.poly(
@@ -575,6 +618,76 @@ export const logs: Rules = {
 };
 
 /* Lodestone: stack the layers. */
+/** Everything outside is made of blocks too. */
+const land = (p: Pen, v: View, up: number, t: number) => {
+  const wide = v.r - v.l;
+  const sky = ['#5aa8e4', '#6cb6ea', '#80c4f0', '#98d2f4', '#b4e0f6'];
+  const from = v.t - 10;
+  sky.forEach((c, i) => {
+    const y = i ? from + 26 + i * 28 + up * 0.25 : v.t;
+    p.rect(v.l, y, wide, v.b - y, c);
+    if (i)
+      for (let x = Math.floor(v.l / 8) * 8; x < v.r; x += 16)
+        p.rect(x + (i % 2) * 8, y - 4, 8, 4, c);
+  });
+  p.rect(196, 0 + up * 0.25, 22, 22, '#fff0a8');
+  p.rect(199, 3 + up * 0.25, 16, 16, '#ffd95a');
+  for (let i = 0; i < 9; i++) {
+    const far = i % 3;
+    const cx = v.l - 60 + ((i * 97 + t * (0.05 + far * 0.04)) % (wide + 100));
+    const cy = ((i * 29) % 70) - 24 + up * 0.3;
+    const w = 24 + ((i * 13) % 5) * 6;
+    p.rect(cx, cy + 6, w + 12, 6, '#dcedf8');
+    p.rect(cx, cy, w + 6, 8, '#ffffff');
+    p.rect(cx + 6, cy - 6, w - 10, 6, '#ffffff');
+  }
+  const hill = (x: number, n: number) =>
+    Math.round((Math.sin(x / 47 + n * 9) + Math.sin(x / 19 + n * 4)) * 1.6) * 8;
+  for (const [n, [top, c, side]] of (
+    [
+      [92, '#8fc7b4', '#7ab5a6'],
+      [112, '#6fb45a', '#8a6a48'],
+    ] as const
+  ).entries()) {
+    const y0 = top + up * (0.5 + n * 0.25);
+    for (let x = Math.floor(v.l / 8) * 8; x < v.r; x += 8) {
+      const y = y0 - hill(x, n);
+      p.rect(x, y, 8, v.b - y, side);
+      p.rect(x, y, 8, n ? 5 : 8, c);
+      p.rect(x, y, 8, 1, n ? '#9ad87a' : '#a6d8c6');
+      if (n && hash(x, 5) > 0.6)
+        p.rect(x + 2, y + 9 + hash(x, 6) * 12, 3, 2, '#6e5238');
+      // A tree here and there.
+      if (n && hash(x, 7) > 0.88) {
+        p.rect(x + 2, y - 14, 4, 14, '#6b4128');
+        p.rect(x - 8, y - 26, 24, 12, '#3f8a3a');
+        p.rect(x - 4, y - 32, 16, 8, '#4f9e46');
+        p.rect(x - 4, y - 32, 16, 1, '#7ac866');
+        p.rect(x - 8, y - 15, 24, 1, '#2f6e2e');
+      }
+    }
+  }
+};
+/** Grass on earth, block by block. */
+const ground = (p: Pen, v: View, y: number) => {
+  p.rect(v.l, y, v.r - v.l, v.b - y, '#8a5a38');
+  for (let x = Math.floor(v.l / 12) * 12; x < v.r; x += 12) {
+    for (let k = 0; y + k * 12 < v.b; k++) {
+      p.rect(x, y + k * 12, 1, 12, '#6e452a');
+      p.rect(x, y + k * 12 + 11, 12, 1, '#6e452a');
+      p.rect(
+        x + 3 + hash(x, k) * 6,
+        y + k * 12 + 4 + hash(x, k, 2) * 4,
+        2,
+        2,
+        '#a87048'
+      );
+    }
+    for (let i = 0; i < 4; i++)
+      p.rect(x + i * 3, y, 3, 4 + hash(x, i, 3) * 4, '#6ab04a');
+  }
+  p.rect(v.l, y, v.r - v.l, 1, '#a0e070');
+};
 export const stack: Rules = {
   title: 'World height',
   chamber: true,
@@ -640,47 +753,46 @@ export const stack: Rules = {
         !falling && Math.abs(x - top().x) < speed() * 0.8 ? ['go'] : [],
       hero: () => ({ x: 36, y: 140 + view }),
       draw(p, v) {
-        p.rect(v.l, v.t, v.r - v.l, v.b - v.t, '#7cc4f0');
-        p.rect(v.l, 84 + view * 0.3, v.r - v.l, 200, '#9ad8f4');
-        // Hills far away.
-        for (let x = v.l; x < v.r; x += 2) {
-          const h = 20 + Math.sin(x / 31) * 9 + Math.sin(x / 13) * 4;
-          p.rect(x, 140 + view * 0.6 - h, 2, h + 60, '#8ac88a');
-        }
-        for (let i = 0; i < 9; i++) {
-          const wide = v.r - v.l + 60;
-          const cx = v.l - 40 + ((i * 97 + s.t * 0.12) % wide);
-          p.rect(cx, (i % 4) * 17 - 4 + view * 0.4, 36, 8, '#ffffff');
-          p.rect(cx + 8, (i % 4) * 17 - 10 + view * 0.4, 18, 6, '#ffffff');
-        }
+        land(p, v, view, s.t);
         const layer = (lx: number, y: number, w: number, n: number) => {
-          const [mid, light, dark] = looks[Math.floor(n / 2) % looks.length];
+          const kind = Math.floor(n / 2) % looks.length;
+          const [mid, light, dark] = looks[kind];
           p.box(lx, y, w, 12, mid, K, light, dark);
-          for (let i = 0; i < w - 6; i += 4)
-            if (hash(i, n) > 0.55)
-              p.rect(
-                lx + 3 + i,
-                y + 3 + hash(i, n, 2) * 5,
-                2,
-                2,
-                hash(i, n, 3) > 0.5 ? light : dark
-              );
+          // Blocks of 12, wherever the layer was cut.
+          for (let b = Math.floor(lx / 12); b * 12 < lx + w; b++)
+            for (let i = 0; i < 6; i++) {
+              const x = b * 12 + ((i * 5) % 12);
+              const c = hash(b, n, i) > 0.5 ? light : dark;
+              if (i === 0) {
+                if (x > lx + 1 && x < lx + w - 1) p.rect(x, y + 1, 1, 10, dark);
+              } else if (x > lx + 1 && x + 2 < lx + w - 1)
+                p.rect(x, y + 2 + ((hash(b, i, n) * 7) | 0), 2, 1 + (i & 1), c);
+            }
+          if (kind === 2)
+            for (let x = 1; x < w - 3; x += 3)
+              p.rect(lx + x, y + 1, 3, 2 + hash(x, n) * 2.5, light);
         };
         const base = 128 + view;
-        p.rect(v.l, base + 12, v.r - v.l, 200, '#8a5a38');
-        p.rect(v.l, base + 12, v.r - v.l, 5, '#6ab04a');
-        p.rect(v.l, base + 12, v.r - v.l, 1, '#a0e070');
+        ground(p, v, base + 12);
         layers.forEach((l, n) => layer(l.x, base - n * 12, l.w, n));
         const y = base - layers.length * 12;
         for (const scrap of scraps)
           layer(scrap.x, base - scrap.n * 12 + scrap.y, scrap.w, scrap.n);
-        if (s.score < s.goal && !scraps.some(({ n }) => n === layers.length))
-          layer(
-            x,
-            y - 22 + (falling ? (falling / 7) ** 2 * 22 : 0),
-            top().w,
-            layers.length
-          );
+        if (s.score < s.goal && !scraps.some(({ n }) => n === layers.length)) {
+          const w = top().w;
+          const ly = y - 22 + (falling ? (falling / 7) ** 2 * 22 : 0);
+          // On two ropes, which let go.
+          const up = falling * 3;
+          for (const rx of [
+            x + Math.min(6, w / 4),
+            x + w - Math.min(8, w / 3),
+          ]) {
+            p.rect(rx, v.t, 2, y - 24 - up - v.t, '#6b4128');
+            p.rect(rx, v.t, 1, y - 24 - up - v.t, '#c08a50');
+            p.box(rx - 2, y - 27 - up, 6, 5, '#8d93a6', K, '#d7dbe6');
+          }
+          layer(x, ly, w, layers.length);
+        }
       },
     };
   },
@@ -742,14 +854,19 @@ export const week: Rules = {
     const full = (d: number) => days[d].reduce((sum, { h }) => sum + h, 0);
     let day = 2;
     let fall = 0;
+    let came = 0;
+    let seen = day;
     const col = (d: number) => 46 + d * 30;
     return {
       step({ hit, click, mouse }) {
         const [course] = queue;
+        came++;
+        seen += (day - seen) * 0.45;
         if (!course) return;
         if (fall) {
           if (++fall < 9) return;
           fall = 0;
+          came = 0;
           days[day].push(course);
           queue.shift();
           s.sound.dig();
@@ -816,15 +933,22 @@ export const week: Rules = {
             p.rect(col(day), to, 27, now.h * 17 - 1, '#ffffff');
             p.g.restore();
           }
-          block(col(day), Math.max(y, 2 - now.h * 5), now);
+          // Comes over from the list, and glides from day to day.
+          const u = ease(came / 14);
+          block(
+            206 + (col(fall ? day : seen) - 206) * u,
+            16 + (Math.max(y, 2 - now.h * 5) - 16) * u,
+            now
+          );
         }
         p.text('next', 220, 2, '#c8e0c8', { align: 'center' });
-        let y = 16;
-        for (const course of rest.slice(0, 3)) {
-          if (y + course.h * 17 > 136) break;
-          block(206, y, course);
-          y += course.h * 17 + 3;
-        }
+        inside(p, 205, 15, 29, 106, () => {
+          let y = 16 + (now ? now.h * 17 + 3 : 0) * (1 - ease(came / 14));
+          for (const course of rest.slice(0, 4)) {
+            block(206, y, course);
+            y += course.h * 17 + 3;
+          }
+        });
       },
     };
   },
@@ -858,6 +982,8 @@ export const hoops: Rules = {
       | undefined;
     let net = 0;
     let fresh = false;
+    let back = 20;
+    const seen = { ...hoop };
     const speed = (u: number) => 2.6 + u * 2.7;
     const need = () => {
       const [d, h] = [hoop.x - from.x, from.y - hoop.y];
@@ -867,6 +993,11 @@ export const hoops: Rules = {
     return {
       step({ held }) {
         if (net) net--;
+        back++;
+        if (!ball) {
+          seen.x += (hoop.x - seen.x) * 0.14;
+          seen.y += (hoop.y - seen.y) * 0.14;
+        }
         if (ball) {
           const above = ball.y < hoop.y;
           ball.vy += G;
@@ -902,6 +1033,7 @@ export const hoops: Rules = {
           const scored = ball.in;
           ball = undefined;
           power = 0;
+          back = 0;
           if (scored)
             s.good(hoop.x, hoop.y, s.pick(['swish', 'yes', 'bank it']));
           else s.bad(hoop.x, hoop.y, 'off');
@@ -929,9 +1061,21 @@ export const hoops: Rules = {
         pose: ball && ball.vy < -1 ? 'jump' : 'stand',
       }),
       draw(p) {
-        const { x, y } = hoop;
-        p.rect(x + 26, y - 10, 6, 150 - y, '#5a5468');
-        p.box(x + 18, y - 34, 6, 40, CREAM, K);
+        const { x, y } = seen;
+        p.box(x + 25, y - 12, 8, 152 - y, '#5a5468', K, '#8d87a0');
+        p.box(x + 23, 112, 12, 24, '#c83a34', K, '#ff7a6a', '#8f2a20');
+        p.box(x + 17, 135, 26, 5, '#5a5468', K, '#8d87a0');
+        p.poly(
+          [
+            [x + 24, y - 24],
+            [x + 32, y - 10],
+            [x + 32, y - 4],
+            [x + 24, y - 18],
+          ],
+          '#8d87a0'
+        );
+        p.box(x + 18, y - 34, 6, 40, CREAM, K, '#ffffff', '#c8b89a');
+        p.rect(x + 18, y - 16, 2, 12, '#c83a34');
         p.rect(x + 11, y, 8, 3, '#c83a34');
         const u = power > 1 ? 2 - power : power;
         if (power && !ball) {
@@ -948,10 +1092,12 @@ export const hoops: Rules = {
             );
           }
         }
-        const at = ball ?? { ...from, y: from.y - u * 4 };
+        // The next ball rolls in from the side.
+        const roll = 1 - ease(back / 16);
+        const at = ball ?? { x: from.x - roll * 54, y: from.y - u * 4 };
 
         p.ellipse(x, y, 13, 3, '#8f2a20');
-        ballArt(p, at.x, at.y, s.t * 0.12 * (ball ? 1 : 0));
+        ballArt(p, at.x, at.y, ball ? s.t * 0.12 : -roll * 6);
         for (let i = -3; i < 4; i++)
           p.line(
             x + i * 4,
@@ -963,6 +1109,7 @@ export const hoops: Rules = {
         for (let i = 0; i < 2; i++)
           p.rect(x - 10 + i * 2, y + 6 + i * 5, 20 - i * 4, 1, '#c8bcc8');
         p.box(x - 14, y + 1, 28, 3, '#f0503c', K, '#ff9a70');
+        p.box(-10, 38, 13, 88, '#5a5468', K, '#8d87a0');
         p.box(-8, 40, 9, 84, '#241320', K);
         p.rect(-7, 123 - u * 82, 7, u * 82, u > 0.8 ? '#ff6a5c' : '#ffc93d');
       },
@@ -1277,16 +1424,31 @@ export const cannon: Rules = {
         posts(p, [108, 212], 116, '#8a5a34');
         p.box(90, 4, 146, 122, '#8a5a34', K, '#c08a50');
         p.box(94, 8, 138, 114, '#f8f0dc', '#8a5a34', '#ffffff');
-        for (const { x, y, r, c } of spots) {
-          p.ellipse(x, y, r, r * 0.8, c);
-          for (let i = 0; i < 5; i++)
-            p.disc(
-              x + Math.cos(i * 1.7 + x) * r * 1.15,
-              y + Math.sin(i * 1.7 + x) * r,
-              2,
-              c
+        inside(p, 95, 9, 136, 112, () => {
+          for (const { x, y, r, c } of spots) {
+            p.ellipse(x, y, r, r * 0.8, c);
+            p.ellipse(
+              x - r * 0.35,
+              y - r * 0.35,
+              r * 0.3,
+              r * 0.14,
+              'rgba(255,255,255,0.35)'
             );
-        }
+            // Runs down a bit.
+            for (const [i, long] of [0.7, 1.1, 0.5].entries()) {
+              const dx = (i - 1) * r * 0.5;
+              const to = Math.min(y + r * (0.55 + long * 0.6), 121);
+              if (to > y) p.rect(x + dx, y, 2, to - y, c);
+            }
+            for (let i = 0; i < 5; i++)
+              p.disc(
+                x + Math.cos(i * 1.7 + x) * r * 1.15,
+                y + Math.sin(i * 1.7 + x) * r,
+                2,
+                c
+              );
+          }
+        });
         const { x, y, c } = goal();
         const pulse = 11 + Math.sin(s.t / 8) * 1.5;
         for (let i = 0; i < 16; i++) {
@@ -1320,7 +1482,10 @@ export const cannon: Rules = {
         p.disc(from.x, from.y, 9, K);
         p.disc(from.x, from.y, 8, '#4a86b4');
         p.disc(from.x - 2, from.y - 3, 3, '#a8dcf8');
-        p.box(from.x - 14, 118, 28, 22, '#7a5634', K, '#c08a50');
+        p.box(from.x - 14, 118, 28, 22, '#7a5634', K, '#c08a50', '#5c3823');
+        p.rect(from.x - 13, 128, 26, 1, '#5c3823');
+        // Says which colour is loaded.
+        p.box(from.x - 5, 124, 10, 10, blob ? '#3b2a20' : c, K, '#ffffff');
         if (blob) {
           p.disc(blob.x, blob.y, 6, K);
           p.disc(blob.x, blob.y, 5, blob.c);
@@ -1483,13 +1648,30 @@ export const plate: Rules = {
       },
       draw(p) {
         board(p, -2, 2, PW + 4, 130, '#8a5a34', '#5c3823');
+        for (let i = 1; i < 8; i++) {
+          p.rect(2, 4 + i * 16, PW - 4, 1, '#744a2a');
+          for (let k = 0; k < 4; k++)
+            p.rect(
+              8 + hash(i, k) * 200,
+              i * 16 - 6 + hash(k, i) * 8,
+              16,
+              1,
+              '#7e502e'
+            );
+        }
         p.disc(50, 70, 46, K);
         p.disc(50, 70, 45, '#f8f0e4');
         p.disc(50, 70, 39, '#c8803c');
         p.disc(50, 70, 35, '#d84a30');
         p.disc(50, 70, 33, '#ffd670');
         const open = show < time() || found.length === 3;
-        if (open)
+        const lid = open
+          ? found.length === 3
+            ? ease((show + 13) / 12)
+            : 1 - ease(show / 8)
+          : ease((show - time()) / 10);
+        // Still there until the lid is all the way down.
+        if (open || lid < 0.98)
           on.forEach((k, n) => {
             for (let i = 0; i < 4; i++) {
               const a = ((i * 3 + n) / 12) * TAU;
@@ -1497,11 +1679,6 @@ export const plate: Rules = {
               toppings[k][1](p, 50 + Math.cos(a) * r, 70 + Math.sin(a) * r);
             }
           });
-        const lid = open
-          ? found.length === 3
-            ? ease((show + 13) / 12)
-            : 1 - ease(show / 8)
-          : ease((show - time()) / 10);
         if (lid > 0.02) {
           const y = 70 - (1 - lid) * 130;
           p.disc(50, y, 47, K);
@@ -1529,8 +1706,8 @@ export const plate: Rules = {
             '#c8b89a'
           );
           if (i === at && !open) p.box(x + 1, y + 1, 60, 26, c, '#c83a34');
-          draw(p, x + 13, y + 14);
-          p.text(name, x + 23, y + 8, '#3a2a2a');
+          draw(p, x + 11, y + 14);
+          p.text(name, x + 21, y + 8, '#3a2a2a');
         });
       },
     };
@@ -1776,17 +1953,36 @@ export const rhythm: Rules = {
       }),
       draw(p) {
         const cs = ['#ff6a8a', '#ffc93d', '#6ac8ff', '#7ae08a'];
-        for (let i = 0; i < 4; i++) {
-          p.rect(
-            X(i) - 13,
-            -4,
-            26,
-            PH + 4,
-            i % 2 ? 'rgba(20,8,34,0.72)' : 'rgba(34,18,54,0.72)'
+        const on = Math.floor(s.t / 12);
+        // The front of a big jukebox: lamps around the lanes, records below.
+        p.box(40, -16, 140, 156, '#8a2f5a', K, '#e06a9a', '#5a1c3a');
+        p.box(46, -10, 128, 150, '#241236', K, '#5a3a7a');
+        for (let i = 0; i < 12; i++)
+          for (const x of [41, 175])
+            p.box(
+              x,
+              -10 + i * 12,
+              4,
+              9,
+              cs[(i + on) % 4],
+              K,
+              'rgba(255,255,255,0.6)'
+            );
+        for (let i = 0; i < 10; i++)
+          p.box(
+            47 + i * 13,
+            -15,
+            9,
+            4,
+            cs[(i + on) % 4],
+            K,
+            'rgba(255,255,255,0.6)'
           );
+        for (let i = 0; i < 4; i++) {
+          p.rect(X(i) - 13, -9, 26, PH + 9, i % 2 ? '#1a0c2a' : '#2a1842');
           p.g.save();
           p.g.globalAlpha = glow[i] * 0.4;
-          p.rect(X(i) - 13, 0, 26, LINE, cs[i]);
+          p.rect(X(i) - 13, -9, 26, LINE + 9, cs[i]);
           p.g.restore();
         }
         p.rect(54, LINE - 1, 112, 2, 'rgba(255,255,255,0.35)');
@@ -1804,7 +2000,7 @@ export const rhythm: Rules = {
         }
         for (const { at, lane: n, state } of chart) {
           const y = LINE - (at - s.t) * 1.35;
-          if (state === 'hit' || y < -12 || y > PH + 12) continue;
+          if (state === 'hit' || y < -4 || y > PH - 5) continue;
           p.box(
             X(n) - 11,
             y - 5,
@@ -1818,26 +2014,28 @@ export const rhythm: Rules = {
         }
         const title = song.title;
         const w = p.width(title);
+        board(p, 181, -10, 64, 120, '#241236', '#8a2f5a');
         p.text(
           w < 60 ? title : `${title.split(' ').slice(-2).join(' ')}`,
-          172,
-          6,
+          213,
+          -3,
           CREAM,
-          { outline: K }
+          { align: 'center' }
         );
-        p.text(song.by.split(' ')[0], 172, 18, '#c8a8e8', { outline: K });
-        p.head(String(combo), 200, 52, combo > 9 ? '#ffc93d' : CREAM, {
+        p.text(song.by.split(' ')[0], 213, 10, '#c8a8e8', { align: 'center' });
+        p.rect(192, 27, 42, 1, '#5a3a7a');
+        p.head(String(combo), 213, 36, combo > 9 ? '#ffc93d' : CREAM, {
           align: 'center',
           scale: 2,
         });
-        p.text('in a row', 200, 78, '#c8a8e8', { outline: K, align: 'center' });
-        p.text(`best ${best}`, 200, 94, '#c8a8e8', {
-          outline: K,
+        p.text('in a row', 213, 66, '#c8a8e8', { align: 'center' });
+        p.text(`best ${best}`, 213, 84, '#c8a8e8', {
           align: 'center',
         });
-        p.box(6, 8, 6, 124, '#1a0c2a', K);
+        p.box(24, 6, 10, 134, '#8a2f5a', K, '#e06a9a', '#5a1c3a');
+        p.box(26, 8, 6, 124, '#1a0c2a', K);
         const u = clamp(s.t / finish, 0, 1);
-        p.rect(7, 9 + 122 * (1 - u), 4, 122 * u, '#b08aff');
+        p.rect(27, 9 + 122 * (1 - u), 4, 122 * u, '#b08aff');
       },
     };
   },

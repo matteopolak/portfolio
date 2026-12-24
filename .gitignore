@@ -1,6 +1,5 @@
 jobs/
 docs/*
-!docs/bauhaus-grid-state.md
 !docs/code-workspace.md
 !docs/game.md
 !docs/jai-formatter.md

@@ -62,7 +62,7 @@ Gotchas:
 - Tables can't round with `border-collapse: collapse`. `.prose table` and the Markdown preview's `.md-table` use separate borders: the frame draws the outer border and radius, cells draw only right/bottom rules.
 - No thick one-sided accent borders (a 3px top rule on a dialog, a fat left bar on a callout). Callouts and blockquotes use a 1px border in their accent at 60% with an 8% tint of it behind, and a plain semibold label. Active markers on rounded elements (the open file tab, the current tree row, pressed group buttons) are straight `::before`/`::after` bars inset by the element's radius: an inset `box-shadow` follows the corner and tapers at the ends.
 - Things that fill the viewport drop the radius: `:fullscreen`, the full-page playground (`.ide--page`) and the phone sheet (`max-width: 42rem`).
-- Deliberately square: the Bauhaus art (`BauhausPattern`, `BauhausField`, `bauhaus.ts`), the nav M mark, page-intro/article/TOC/eyebrow colour bars, and the Lodestone game's own UI.
+- Deliberately square: the Bauhaus art (`BauhausPattern`, `bauhaus.ts`), the nav M mark, page-intro/article/TOC/eyebrow colour bars, and the Lodestone game's own UI.
 
 ## Configuration
 

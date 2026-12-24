@@ -27,11 +27,16 @@ export function paintSign(sign: Sign, glow: string): Sprite {
     for (let y = 12; y < h + 4; y += 2) p.rect(3, y, w - 6, 1, '#122229');
     write(glow, 14);
   } else if (sign.medium === 'neon') {
-    p.g.globalAlpha = 0.18;
-    p.rect(2, 8, w - 4, h, glow);
+    // Tubes on a dark plate, with a rim that glows.
+    p.box(2, 6, w - 4, h, '#1a1424', '#0e0a14');
+    p.g.globalAlpha = 0.14;
+    p.rect(4, 8, w - 8, h - 4, glow);
+    p.g.globalAlpha = 0.55;
+    p.rect(5, 8, w - 10, 1, glow);
+    p.rect(5, h + 3, w - 10, 1, glow);
+    p.rect(4, 9, 1, h - 6, glow);
+    p.rect(w - 5, 9, 1, h - 6, glow);
     p.g.globalAlpha = 1;
-    p.rect(8, 6, w - 16, 1, '#5a5468');
-    p.rect(8, h + 8, w - 16, 1, '#5a5468');
     write(glow, 12, '#1c0f22');
   } else if (sign.medium === 'paper') {
     p.box(2, 6, w - 4, h, '#f4e8cc', '#3a2c30', '#fffaf0', '#cdb48a');

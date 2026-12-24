@@ -111,17 +111,22 @@ const silent = {
 };
 
 /** One go at a game. */
+const IDLE: Input = { held: NONE, hit: NONE, click: false };
+
 export class Match {
   readonly stage: Stage;
   readonly round: Round;
   over?: 'won' | 'lost';
   pops: Pop[] = [];
   shake = 0;
+  private after = 0;
   private last: ReadonlySet<Key> = NONE;
 
   constructor(rules: Rules, seed: number, sound?: Stage['sound']) {
     const rnd = random(seed);
     const shake = () => (this.shake = 14);
+    // Once it is over nothing counts any more.
+    const over = () => !!this.over;
     const show = (pop: Pop) => this.pops.push(pop);
     const finish = (won: boolean) => (this.over ??= won ? 'won' : 'lost');
     this.stage = {
@@ -134,12 +139,14 @@ export class Match {
       goal: rules.goal,
       lives: rules.lives,
       good(x, y, text = '+1') {
+        if (over()) return;
         this.score++;
         this.sound.commit();
         this.pop(x, y, text, '#8fe06a');
         if (this.score >= this.goal) this.end(true);
       },
       bad(x, y, text = 'no!') {
+        if (over()) return;
         this.lives--;
         this.sound.hurt();
         this.pop(x, y, text, '#ff7a6a');
@@ -160,9 +167,13 @@ export class Match {
     for (const pop of this.pops) pop.t++;
     this.pops = this.pops.filter(({ t }) => t < 45);
     if (this.shake > 0) this.shake--;
-    if (this.over) return;
+    // Afterwards all that still moves slows down, and stops.
+    if (this.over) {
+      const t = ++this.after;
+      if (t > 90 || t % Math.ceil((t + 1) / 24)) return;
+    }
     this.stage.t++;
-    this.round.step(input);
+    this.round.step(this.over ? IDLE : input);
   }
 
   /** Plays by itself for one tick. */

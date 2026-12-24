@@ -188,7 +188,7 @@ a:hover {
   grid-template-columns: minmax(0, 1fr);
   justify-items: start;
   gap: var(--page-title-gap);
-  margin: clamp(6rem, 13vw, 9.5rem) 0 2.75rem;
+  margin: clamp(3rem, 7vw, 5rem) 0 2.75rem;
   padding-bottom: 0.5rem;
 }
 

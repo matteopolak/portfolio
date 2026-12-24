@@ -110,6 +110,10 @@ test('every machine has a game, and every game can be won and lost', () => {
       // Two minutes at most.
       while (!match.over && t++ < 7200) match.auto();
       ends.push(match.over ?? 'never ends');
+      // Things come to rest afterwards, and nothing counts any more.
+      const { score, lives } = match.stage;
+      for (let after = 0; after < 100; after++) match.auto();
+      assert.deepEqual([match.stage.score, match.stage.lives], [score, lives]);
     }
     assert.ok(!ends.includes('never ends'), `${id}: ${ends}`);
     assert.ok(ends.filter((end) => end === 'won').length > 8, `${id}: ${ends}`);
