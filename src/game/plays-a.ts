@@ -1,26 +1,106 @@
 /* Minigames for the jobs and half of the projects. */
 import {
+  bigStamp,
+  inkMark,
+  sheet,
+  paperBall,
+  modelHead,
+  desktop,
+  rotor,
+  goodsKinds,
+  crates,
+  goodsAlone,
+  truck,
+  tunnel,
+  beltPart,
+  beltWheel,
+  beltLeg,
+  craneBack,
+  craneFront,
+  railPart,
+  bubble,
+  TILE,
+  pipePlate,
+  pipeArt,
+  publisher,
+  mailbox,
+  flag,
+  letter,
+  pipeWall,
+  logArt,
+  sawBlade,
+  sawLift,
+  sawPost,
+  millTop,
+  trough,
+  chainLink,
+  CUBE,
+  cubes,
+  cubeBalloon,
+  HOUR,
+  DAY,
+  book,
+  bookcase,
+  dayLid,
+  bookBox,
+  basketball,
+  hoopFoot,
+  hoopPole,
+  hoopBoard,
+  fans,
+  boarding,
+  powerTube,
+  owlBody,
+  owlWing,
+  miceArt,
+  mouseFoot,
+  codeSign,
+  stump,
+  capsule,
+  glassTube,
+  glassShine,
+  tubeRing,
+  slide,
+  chests,
+  foodNames,
+  foods,
+  foodBits,
+  pizza,
+  foodHook,
+  cafeTable,
+  bearBody,
+  bearHead,
+  pantry,
+  FORMATS,
+  WHEEL,
+  wheelRim,
+  formatWheel,
+  wheelHub,
+  wheelStand,
+  planes,
+  planeTags,
+  jukebox,
+  neon,
+  vinyl,
+  toneArm,
+  pads,
+  speakerBox,
+  speakerCone,
+  tuneSign,
+  type Good,
+} from './art-a.ts';
+import {
   arrow,
-  art,
   CREAM,
   ease,
   figure,
   inside,
   K,
-  panel,
   span,
   ticker,
 } from './parts.ts';
-import { hash, type Pen } from './pix.ts';
-import {
-  board,
-  drawCannon,
-  drawTarget,
-  gantry,
-  magnet,
-  housings,
-  posts,
-} from './props.ts';
+import { blend, hash, type Pen } from './pix.ts';
+import { drawCannon, drawTarget, magnet, posts } from './props.ts';
 import { SALVOS, salvoAngle } from './party.ts';
 import { PH, PW, type Key, type Rules, type View } from './play.ts';
 import { songs } from './songs.ts';
@@ -28,344 +108,435 @@ import { songs } from './songs.ts';
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const TAU = Math.PI * 2;
 
-const paper = (p: Pen, x: number, y: number, w: number, h: number) => {
-  p.box(x, y, w, h, CREAM, K, '#ffffff', '#c8b89a');
-};
-const bar = (p: Pen, u: number, y = 4, x = 40, w = PW - 80) => {
-  p.box(x, y, w, 6, '#241d33', K);
-  p.rect(
-    x + 1,
-    y + 1,
-    (w - 2) * clamp(u, 0, 1),
-    4,
-    u < 0.3 ? '#ff6a5c' : '#ffc93d'
-  );
-};
-
-/** The tick on which the stamp hits the paper, and how far off the middle. */
-const HIT = 11;
-const MARK = 34;
-/** Of the two stamps: the ink, and the paint in its shades. */
-const INK = [
-  ['#c83a34', '#ff9a90', '#7a1c20'],
-  ['#2f9a4a', '#9af0a0', '#1c5a30'],
+/* Microsoft AI: of all that a model answers, one is right. */
+/** The sheets on the desk, and where the stamp waits behind them. */
+const SHEET = { x: 36, step: 56, y: 117 };
+const REST = 99;
+/** Things that models like to get wrong. */
+const COUNTS = [
+  ['r', 'strawberry', 3],
+  ['a', 'banana', 3],
+  ['s', 'mississippi', 4],
+  ['e', 'bookkeeper', 3],
+  ['l', 'parallel', 3],
+  ['p', 'apple pie', 3],
+  ['o', 'chocolate', 2],
 ] as const;
-/** A rubber stamp: a turned wooden handle, a painted block, wet rubber. */
-const stamps = INK.map(([ink, light, dark]) =>
-  art(46, 46, 23, 45, (p) => {
-    // The knob, and a neck that widens into the block.
-    p.disc(23, 9, 9, K);
-    p.disc(23, 9, 8, '#8a5432');
-    p.disc(22, 8, 6, '#b07040');
-    p.ellipse(20, 5, 3, 2, '#e8b080');
-    const neck = [4, 3, 3, 3, 4, 5, 7, 10];
-    neck.forEach((half, i) => {
-      p.rect(23 - half - 1, 16 + i, half * 2 + 2, 1, K);
-      p.rect(23 - half, 16 + i, half * 2, 1, '#8a5432');
-      p.rect(23 - half + 1, 16 + i, Math.max(1, half - 1), 1, '#b07040');
-    });
-    p.box(17, 17, 12, 4, '#d9a040', K, '#ffe08a', '#a87020');
-    p.round(3, 23, 40, 18, 3, K);
-    p.round(4, 24, 38, 16, 2, dark);
-    p.round(4, 24, 38, 14, 2, ink);
-    p.rect(6, 24, 34, 1, light);
-    // The rubber, with ink on it.
-    p.rect(5, 40, 36, 5, K);
-    p.rect(6, 41, 34, 3, '#4a2430');
-    p.rect(6, 43, 34, 1, light);
-  })
-);
-/** What it leaves: a frame and a word, not quite straight or even. */
-const mark = (p: Pen, x: number, y: number, way: number) => {
-  const [ink] = INK[way < 0 ? 0 : 1];
-  p.g.save();
-  p.g.translate(p.snap(x), p.snap(y));
-  p.g.rotate(way * -0.07);
-  p.rect(-18, -8, 36, 2, ink);
-  p.rect(-18, 6, 36, 2, ink);
-  p.rect(-18, -8, 2, 16, ink);
-  p.rect(16, -8, 2, 16, ink);
-  p.text(way < 0 ? 'fail' : 'pass', 0, -7, ink, { align: 'center' });
-  for (let i = 0; i < 16; i++)
-    p.rect(-17 + hash(i, 2) * 34, -8 + hash(i, 3) * 15, 1, 1, CREAM);
-  p.g.restore();
-};
-
-/* Microsoft AI: is the model's answer right? */
 export const judge: Rules = {
   title: 'Be the judge',
-  stand: 120,
-  how: ['A model answers. Is it right?', '← fail     pass →'],
-  goal: 12,
+  how: ['Stamp the answer that is right.', '← → hops, space stamps'],
+  goal: 8,
   lives: 3,
   start: (s) => {
-    let slide = 0;
-    let time = 0;
-    let gone = 0;
-    let said = 0;
-    let sum = { text: '', right: true };
-    const next = () => {
-      const [a, b] = [s.int(3, 12), s.int(2, 9)];
-      const right = s.random() < 0.5;
-      const kind = s.int(0, 2);
-      const real = kind === 0 ? a + b : kind === 1 ? a * b : a * 2 - b;
-      const off = s.pick([-10, -2, -1, 1, 2, 10]);
-      const shown = right ? real : real + off;
-      sum = {
-        text: `${kind === 2 ? `${a} x 2 - ${b}` : `${a} ${kind ? 'x' : '+'} ${b}`} = ${shown}`,
-        right,
-      };
-      slide = 0;
-      time = 0;
-      gone = 0;
+    let counted = -1;
+    const make = () => {
+      const kind =
+        s.score && s.random() < 0.3 ? 3 : s.int(0, s.score > 3 ? 2 : 1);
+      let small = '';
+      let big: string;
+      let right: number;
+      let off = [-10, -2, -1, 1, 2, 10];
+      if (kind === 3) {
+        counted = (counted + s.int(1, COUNTS.length - 1)) % COUNTS.length;
+        const [letter, word, n] = COUNTS[counted < 0 ? 0 : counted];
+        [small, big, right] = [`how many ${letter}`, word, n];
+        off = [-1, 1, 2, 3];
+      } else {
+        const [a, b] = [s.int(3, 12), s.int(2, 9)];
+        right = [a + b, a * b, a * 2 - b][kind];
+        big = [`${a} + ${b}`, `${a} x ${b}`, `${a} x 2 - ${b}`][kind];
+      }
+      const wrong = off
+        .filter((by) => right + by >= 0)
+        .sort(() => s.random() - 0.5)
+        .slice(0, 3);
+      const good = s.int(0, 3);
+      const says = wrong.map((by) => right + by);
+      says.splice(good, 0, right);
+      return { small, big, good, says };
     };
-    next();
-    const limit = () => 230 - s.score * 9;
-    const say = (pass: boolean) => {
-      said = pass ? 1 : -1;
-      gone = 1;
+    let asked = make();
+    let t = 0;
+    let time = 0;
+    /** Ticks since he jumped to stamp, or since the time ran out. */
+    let gone = 0;
+    let late = false;
+    let at = 1;
+    let x = SHEET.x + SHEET.step;
+    let from = x;
+    let hop = 99;
+    /** Pressed too early: does it as soon as he has landed. */
+    let next = false;
+    const spot = (n: number) => SHEET.x + n * SHEET.step;
+    const DOWN = 15;
+    const DEAL = 26;
+    const HOP = 11;
+    const limit = () => 420 - s.score * 20;
+    const right = () => at === asked.good && !late;
+    const go = (to: number) => {
+      if (to < 0 || to > 3 || to === at) return;
+      at = to;
+      from = x;
+      hop = 0;
+      s.sound.swing();
+    };
+    /** Where the stamp is: its foot, and how stretched it is. */
+    const stamp = () => {
+      let [y, tall] = [REST, 1 + Math.sin(s.t / 13) * 0.015];
+      if (hop < HOP) {
+        const u = hop / HOP;
+        y -= Math.sin(u * Math.PI) * 13;
+        tall += Math.sin(u * Math.PI * 2) * 0.1;
+      } else if (hop < HOP + 9)
+        tall -= Math.sin(((hop - HOP) / 9) * Math.PI) * 0.16;
+      if (gone && !late) {
+        // Ducks, leaps, hits, and hops back when the ink has had a moment.
+        const up = span(gone, 4, 10) - (Math.max(0, gone - 9) / 6) ** 2;
+        if (gone <= 4) tall = 1 - (gone / 4) * 0.2;
+        else if (gone < DOWN) {
+          y = REST - Math.max(0, up) * 17;
+          if (gone > 9) y += ((gone - 9) / 6) ** 2 * (SHEET.y + 9 - REST);
+          tall = 1.14;
+        } else if (gone < 34) {
+          y = SHEET.y + 9;
+          const since = gone - DOWN;
+          tall = 1 - Math.cos(since * 0.55) * 0.34 * Math.exp(-since / 5);
+        } else if (gone < 46) {
+          const u = (gone - 34) / 12;
+          y = SHEET.y + 9 + (REST - SHEET.y - 9) * ease(u);
+          y -= Math.sin(u * Math.PI) * 16;
+          tall = 1 + Math.sin(u * Math.PI * 2) * 0.08;
+        }
+      }
+      return { y, tall };
     };
     return {
+      mark: () => ({ x: PW / 2, y: 10 }),
       step({ hit, click, mouse }) {
-        slide = Math.min(1, slide + 0.07);
+        t++;
+        hop++;
+        x = from + (spot(at) - from) * ease(hop / HOP);
+        if (t < 24 && t % 6 === 2) s.sound.clink();
         if (gone) {
           gone++;
-          if (gone === HIT && said) {
+          if (gone === DOWN && !late) {
             s.sound.dig();
             s.sound.boom();
-            s.thud(12);
-            if (said > 0 === sum.right) s.good(PW / 2, 32);
-            else s.bad(PW / 2, 32, sum.right ? 'was right' : 'was wrong');
+            s.thud(14);
+            if (right()) s.good(x, 60);
+            else s.bad(x, 60, 'not that one');
           }
-          if (gone > 39) next();
+          if (gone > 74) {
+            asked = make();
+            t = time = gone = 0;
+            late = false;
+          }
           return;
         }
-        if (++time > limit()) {
-          said = 0;
+        if (t > DEAL && ++time > limit()) {
+          late = true;
           gone = 1;
-          return s.bad(PW / 2, 32, 'too slow');
+          return s.bad(PW / 2, 60, 'too slow');
         }
-        if (slide < 0.7) return;
-        if (hit.has('left') || (click && mouse && mouse.x < PW / 2)) say(false);
-        else if (hit.has('right') || (click && mouse)) say(true);
+        if (click && mouse) {
+          go(clamp(Math.round((mouse.x - SHEET.x) / SHEET.step), 0, 3));
+          next = true;
+        } else {
+          go(at + Number(hit.has('right')) - Number(hit.has('left')));
+          if (hit.has('go') || hit.has('down')) next = true;
+        }
+        if (!next || hop < HOP || t < DEAL) return;
+        next = false;
+        gone = 1;
       },
-      bot: () => (gone || time < 34 ? [] : [sum.right ? 'right' : 'left']),
+      bot() {
+        if (gone || t < DEAL + 22 || hop < HOP + 3) return [];
+        return [at === asked.good ? 'go' : at < asked.good ? 'right' : 'left'];
+      },
+      hero: () => {
+        const { y, tall } = stamp();
+        return {
+          x,
+          y: y - 41 * tall + 1,
+          pose:
+            gone && !late && gone < DOWN
+              ? gone < 5
+                ? 'crouch'
+                : 'jump'
+              : gone >= DOWN && gone < DOWN + 7 && !late
+                ? 'crouch'
+                : 'stand',
+        };
+      },
       draw(p) {
-        gantry(p);
-        posts(p, [14, PW - 22], 110);
-        p.box(0, 98, PW, 12, '#3a3248', K, '#8d93a6');
-        for (let i = 0; i < 13; i++)
-          p.rect(
-            ((i * 20 + slide * 40) % (PW + 20)) - 10,
-            103,
-            8,
-            2,
-            '#8d93a6'
-          );
-        // Only once the stamp is off it does the paper leave.
-        const out = ease((gone - 25) / 14);
-        const x = -80 + ease(slide) * (PW / 2 + 80) + out * (said || 1) * 190;
-        // The blow presses it down, and it springs back.
-        const hit = said ? Math.max(0, 1 - (gone - HIT) / 12) : 0;
-        const dip = gone >= HIT ? Math.cos((gone - HIT) * 0.9) * hit * 3 : 0;
-        p.at(x, dip, () => {
-          paper(p, -60, 38, 120, 60);
-          // A corner folded over, and lines to write on.
-          for (let i = 0; i < 9; i++) {
-            p.rect(50 + i, 38, 1, 9 - i, '#c8b89a');
-            p.rect(50, 38 + i, 9 - i, 1, i ? '#e8d8b8' : K);
+        // The model hangs from the ceiling and thinks.
+        const shock = gone >= (late ? 1 : DOWN) ? gone - (late ? 1 : DOWN) : -1;
+        const bob =
+          Math.sin(s.t / 24) * 1.5 +
+          (shock >= 0 ? Math.sin(shock * 0.5) * 5 * Math.exp(-shock / 9) : 0);
+        const hx = PW / 2;
+        const hy = -28 + bob;
+        // Two rotors, seen from the side, so they only get narrow and wide.
+        for (const side of [-1, 1])
+          rotor(p, hx + side * 32, hy - 5, 0, Math.cos(s.t * 0.7 + side), 1);
+        modelHead(p, hx, hy);
+        const happy = shock >= 0 && right();
+        const sad = shock >= 0 && !right();
+        // It looks where he is.
+        // Beside a long question there is less room for its eyes.
+        const [apart, wide] = asked.small ? [38, 2.6] : [34, 4];
+        const look = clamp((x - hx) / 28, 1 - wide, wide - 1);
+        const shut = s.t % 170 < 6;
+        for (const side of [-1, 1]) {
+          const ex = hx + side * apart;
+          if (happy) {
+            p.line(ex - wide, hy + 15, ex, hy + 11, '#8fffe0', 2);
+            p.line(ex, hy + 11, ex + wide, hy + 15, '#8fffe0', 2);
+          } else if (sad) {
+            p.line(ex - 3, hy + 10, ex + 3, hy + 16, '#ff8a80', 2);
+            p.line(ex + 3, hy + 10, ex - 3, hy + 16, '#ff8a80', 2);
+          } else {
+            p.ellipse(ex + look, hy + 14, wide, shut ? 1 : 5, '#8fffe0');
+            if (!shut) p.rect(ex + look - 2, hy + 11, 2, 2, '#ffffff');
           }
-          p.rect(-50, 74, 100, 1, '#c8d8e8');
-          p.text('answer', -54, 40, '#a89a90');
-          p.head(sum.text, 0, 58, '#3a2a3a', { align: 'center' });
-          if (gone >= HIT && said) mark(p, said * MARK, 86, said);
-        });
-        // Two stamps hang at the sides. One goes over its mark, up, and down.
-        for (const way of [-1, 1]) {
-          const mine = gone && said === way;
-          const over = mine ? ease(gone / 6) - ease((gone - 24) / 10) : 0;
-          const lift = mine ? span(gone, 0, 6) - span(gone, 7, HIT) : 0;
-          const fall = mine
-            ? Math.max(0, Math.min(1, (gone - 7) / (HIT - 7))) ** 2 -
-              ease((gone - 18) / 8)
-            : 0;
-          const sway = mine ? 0 : Math.sin(s.t / 22 + way) * 1.2;
-          const sx = PW / 2 + way * (96 - over * (96 - MARK));
-          const foot = 56 + sway - lift * 9 + fall * 40;
-          const flat = mine && gone >= HIT ? hit * (gone < 18 ? 1 : 0) : 0;
-          // The rod it slides on, out of a trolley on the beam.
-          p.box(sx - 3, 2, 6, foot - 38, '#8d93a6', K);
-          p.rect(sx - 1, 3, 1, foot - 40, '#d7dbe6');
-          panel(
-            p,
-            sx - 12,
-            -4,
-            24,
-            10,
-            ['#2c3040', '#4a5064', '#8d93a6'],
-            false
+        }
+        if (asked.small) {
+          p.text(asked.small, hx, hy + 8, '#7ac8b8', { align: 'center' });
+          p.head(asked.big, hx, hy + 24, '#fff4dc', { align: 'center' });
+        } else p.head(asked.big, hx, hy + 20, '#fff4dc', { align: 'center' });
+        // Its lamps go out as the time runs out.
+        const left = 1 - time / limit();
+        for (let i = 0; i < 6; i++) {
+          const on = left * 6 > i && (left > 0.34 || s.t % 16 < 10);
+          const lx = hx - 25 + i * 10;
+          p.disc(lx, hy + 43, 3, K);
+          p.disc(
+            lx,
+            hy + 43,
+            2,
+            on ? (left > 0.34 ? '#8fe06a' : '#ff6a5c') : '#403a52'
           );
+          if (on) p.rect(lx - 1, hy + 41, 1, 1, '#ffffff');
+        }
+
+        desktop(p, PW / 2, 91);
+        asked.says.forEach((n, i) => {
+          // Out of the slot one after another; it lands flat.
+          const came = clamp((t - i * 5) / 13, 0, 1);
+          if (!came) return;
+          const u = ease(came);
+          let px = hx + (spot(i) - hx) * u;
+          let py = hy + 50 + (SHEET.y - hy - 50) * u * u;
+          let turn = Math.sin(came * Math.PI) * (i < 2 ? 0.7 : -0.7);
+          let size = 0.35 + 0.65 * u;
+          const land = t - i * 5 - 13;
+          if (land > 0 && land < 8) size += Math.sin((land / 8) * 3.1) * 0.05;
+          const best = i === asked.good;
+          const done = gone - (best && !happy ? 40 : 34) - (i % 3) * 3;
+          if (best && sad) turn += Math.sin(gone * 0.8) * 0.06;
+          if (done > 0 && best && happy) {
+            // Goes back up as an example.
+            const v = ease(done / 22);
+            px += (hx - px) * v;
+            py += (hy + 50 - py) * v * v - Math.sin(v * 3.1) * 8;
+            size = 1 - v * 0.75;
+            turn = Math.sin(v * 3.1) * 0.5;
+            if (done > 22) return;
+          } else if (done > 0) {
+            // Crumples, and bounces off the desk.
+            const way = i < 2 ? -1 : 1;
+            const pop = 1 + Math.max(0, 1 - done / 7) * 0.9;
+            const fly = Math.max(0, done - 5);
+            const jump = Math.abs(Math.sin(fly / 7)) * 14 * Math.exp(-fly / 40);
+            paperBall(p, px + way * fly * 5.4, py - jump, (way * fly) / 6, pop);
+            return;
+          }
+          // The one he stands behind is up a bit.
+          if (i === at && !gone && land > 8) py -= 2;
+          // Pressed down by the blow, and the others jump.
+          if (shock >= 0 && shock < 14 && !late && i !== at)
+            py -= Math.sin((shock / 14) * Math.PI) * 4;
+          sheet(p, px, py, turn, size);
           p.g.save();
-          p.g.translate(p.snap(sx), p.snap(foot));
-          p.g.scale(1 + flat * 0.12, 1 - flat * 0.16);
-          stamps[way < 0 ? 0 : 1](p, 0, 0);
-          p.text(way < 0 ? '← fail' : 'pass →', 0, -17, CREAM, {
+          p.g.translate(p.snap(px), p.snap(py));
+          p.g.rotate(turn);
+          p.g.scale(size, size);
+          const picked = i === at && gone >= DOWN && !late;
+          p.head(`${n}`, 0, -6, best && sad ? '#2f9a4a' : '#3a2a3a', {
             align: 'center',
           });
+          if (picked) inkMark(p, 1, 0, -0.1, 1, 0.9);
           p.g.restore();
+        });
+        // Where it would hit.
+        if (!gone && t > DEAL) {
+          const lift = Math.sin(s.t / 9) * 1.5;
+          for (const side of [-1, 1])
+            for (let i = 0; i < 4; i++)
+              p.rect(
+                spot(at) + side * (31 + lift - i) - 1,
+                SHEET.y - 4 + i,
+                2,
+                8 - i * 2,
+                '#ffd75c'
+              );
         }
+        const { y, tall } = stamp();
+        const low = gone >= 10 && gone < 40 && !late;
+        p.g.globalAlpha = 0.3;
+        p.ellipse(x, low ? SHEET.y + 9 : REST, 20, 4, K);
+        p.g.globalAlpha = 1;
+        bigStamp(p, x, y, 0, 2 - tall, tall);
         // Ink and dust fly out from under it.
-        const after = gone - HIT;
-        if (said && after >= 0 && after < 18)
-          for (let i = 0; i < 14; i++) {
+        if (shock >= 0 && shock < 22 && !late)
+          for (let i = 0; i < 18; i++) {
             const side = i % 2 ? 1 : -1;
-            const far = after * (0.8 + hash(i, 4) * 1.6);
+            const far = shock * (0.9 + hash(i, 4) * 1.9);
+            const size = shock > 14 ? 1 : i % 3 ? 2 : 3;
             p.rect(
-              PW / 2 + said * MARK + side * (18 + far),
-              92 - after * (0.6 + hash(i, 6) * 1.8) + after * after * 0.13,
-              i % 3 ? 2 : 3,
-              2,
-              i % 3 ? INK[said < 0 ? 0 : 1][0] : '#d8ccb8'
+              x + side * (20 + far),
+              SHEET.y +
+                8 -
+                shock * (0.5 + hash(i, 6) * 2.2) +
+                shock ** 2 * 0.12,
+              size,
+              size,
+              i % 3 ? (happy ? '#58bc5c' : '#e44c44') : '#fff4dc'
             );
           }
-        housings(p, 30);
-        bar(p, 1 - time / limit(), 101);
       },
     };
   },
 };
 
-/* Shopify: a magnet that picks what was ordered off a belt. */
-const goods = {
-  shirt: figure(
-    [
-      'bb...bb',
-      'bbbbbbb',
-      'bbbbbbb',
-      '.bbbbb.',
-      '.bbbbb.',
-      '.bbbbb.',
-      '.bbbbb.',
-    ],
-    { b: '#6ab0ff' }
-  ),
-  mug: figure(
-    [
-      'wwwww..',
-      'wwwwwww',
-      'wrrrw.w',
-      'wrrrw.w',
-      'wrrrwww',
-      'wwwww..',
-      'wwwww..',
-    ],
-    { w: '#fff4dc', r: '#e0503c' }
-  ),
-  shoe: figure(
-    ['ggg....', 'gggg...', 'ggggg..', 'ggggggg', 'ggggggg', 'wwwwwww'],
-    { g: '#5ec26a', w: '#ffffff' }
-  ),
-  hat: figure(['..yyy..', '.yyyyy.', '.yyyyy.', '.kkkkk.', 'yyyyyyy'], {
-    y: '#ffc93d',
-    k: '#6b4128',
-  }),
-};
-type Good = keyof typeof goods;
+/* Shopify: a crane with a magnet that loads what was ordered. */
 export const claw: Rules = {
   title: 'Pick and pack',
-  stand: 206,
-  how: ['← → to move, space to lift.', 'Drop it in the pack box'],
+  how: ['Load what the driver wants.', '← → moves, space grabs and drops'],
   goal: 6,
   lives: 3,
   start: (s) => {
-    const kinds = Object.keys(goods) as Good[];
     const HIGH = 14;
-    const LOW = 71;
+    const LOW = 78;
     /** From the magnet down to the bottom of a crate in it. */
-    const HANG = 37;
-    const PACK = 214;
-    let want = s.pick(kinds);
+    const HANG = 42;
+    const BELT = 120;
+    const BED = 126;
+    /** Where the truck stands, and the last place it can be loaded from. */
+    const PACK = 204;
+    const END = 146;
+    let want = s.pick(goodsKinds);
     let belt: { x: number; kind: Good; bounce: number }[] = [];
-    for (let i = 0; i < 6; i++)
-      belt.push({ x: 60 + i * 44, kind: s.pick(kinds), bounce: 0 });
+    for (let i = 0; i < 4; i++)
+      belt.push({ x: 122 - i * 44, kind: s.pick(goodsKinds), bounce: 0 });
     /** The trolley, and the magnet on its cable; `on` is its current. */
     const arm = { x: 90, vx: 0, y: HIGH, turn: 0, spin: 0, on: 0 };
     let state: 'move' | 'down' | 'shut' | 'up' = 'move';
     let wait = 0;
     let got: { kind: Good; dx: number } | undefined;
-    /** Let go of: on its way into the box, or back to the belt. */
-    let loose:
-      | {
-          x: number;
-          y: number;
-          vx: number;
-          vy: number;
-          kind: Good;
-          off: number;
-        }
-      | undefined;
-    // The order that was there before turns over to the new one.
-    let old = want;
-    let turn = 0;
-    let thump = 0;
+    interface Loose {
+      x: number;
+      y: number;
+      vx: number;
+      vy: number;
+      kind: Good;
+      off: number;
+    }
+    /** Let go of: on its way into the truck, or back to the belt. */
+    let loose: Loose | undefined;
+    /** The truck: ticks since it came, since it was loaded, and its springs. */
+    const car = { came: 40, left: 0, paint: s.int(0, 3), press: 0, v: 0 };
+    let load: Good | undefined;
+    /** The wrong one is thrown out again. */
+    let anger = 0;
     let aim: number | undefined;
     let seen: number | undefined;
     const speed = () => 0.6 + s.score * 0.06;
-    const FALL = 24;
-    const packed = (kind: Good) => {
-      thump = 12;
+    const FALL = 22;
+    const COME = 44;
+    const carX = () =>
+      PACK +
+      (1 - ease(car.came / COME)) * 120 +
+      (car.left > 14 ? ((car.left - 14) / 6) ** 2 * 3.4 : 0);
+    const ready = () => car.came >= COME && !car.left;
+    const packed = (it: Loose) => {
+      car.v = 2.4;
       s.sound.bounce();
-      if (kind !== want) return s.bad(PACK, 44, 'wrong one');
-      s.good(PACK, 44);
-      old = want;
-      turn = 16;
-      want = s.pick(kinds.filter((each) => each !== want));
+      s.thud(8);
+      if (it.kind !== want) {
+        // The springs of the truck send it flying.
+        anger = 50;
+        Object.assign(it, { y: BED - 2, vy: -4.6, vx: 1.6, off: 0.01 });
+        loose = it;
+        return s.bad(PACK, 44, 'wrong one');
+      }
+      load = it.kind;
+      loose = undefined;
+      car.left = 1;
+      s.good(PACK, 60);
     };
-    const land = (it: NonNullable<typeof loose>) => {
+    const land = (it: Loose) => {
       it.vy += 0.32;
+      const was = it.y;
       it.y += it.vy;
       it.x += it.vx;
-      it.off += it.off ? 0.12 : 0;
+      it.off += it.off ? 0.14 : 0;
       if (it.off) {
-        if (it.y > PH + 40) loose = undefined;
+        if (it.y > PH + 60) loose = undefined;
         return;
       }
-      if (Math.abs(it.x - PACK) < 15) {
-        // Into the box, whose front hides it.
-        it.x += (PACK - it.x) * 0.3;
-        it.vx = 0;
-        if (it.y < 84) return;
-        loose = undefined;
-        return packed(it.kind);
+      if (Math.abs(it.x - PACK) < 20 && ready()) {
+        // Between the sides of the bed.
+        if (it.y > 92) it.x += (PACK - it.x) * 0.4;
+        it.vx *= 0.9;
+        if (it.y >= BED) packed(it);
+        return;
       }
-      if (it.y < 108) return;
+      if (it.y < BELT || was > BELT + 6) {
+        if (it.y > PH) {
+          it.off = 0.01;
+          it.vy = -2.4;
+          it.vx = -0.8;
+        }
+        return;
+      }
+      if (it.x > END) return;
       s.sound.clink();
-      if (belt.every(({ x }) => Math.abs(x - it.x) > 26)) {
-        belt.push({ x: it.x, kind: it.kind, bounce: 8 });
+      if (belt.every(({ x }) => Math.abs(x - it.x) > 30)) {
+        belt.push({ x: it.x, kind: it.kind, bounce: 9 });
         loose = undefined;
         return;
       }
       // No room there: it topples off the belt.
       it.off = 0.01;
-      it.vy = -2;
+      it.vy = -2.4;
       it.vx = 0.8;
     };
     return {
+      mark: () => ({ x: carX(), y: 90 }),
       step({ held, hit, click, mouse }) {
-        if (turn) turn--;
-        if (thump) thump--;
+        if (anger) anger--;
+        car.came++;
+        car.v += -car.press * 0.16;
+        car.v *= 0.86;
+        car.press += car.v;
+        if (car.left && ++car.left > 62 && !s.won) {
+          want = s.pick(goodsKinds.filter((each) => each !== want));
+          load = undefined;
+          Object.assign(car, { came: 0, left: 0, paint: car.paint + 1 });
+        }
         for (const item of belt) {
-          item.x -= speed();
+          item.x += speed();
           if (item.bounce) item.bounce--;
         }
-        belt = belt.filter(({ x }) => x > -30);
-        const last = Math.max(0, ...belt.map(({ x }) => x));
-        if (last < PW + 10) {
+        belt = belt.filter(({ x }) => x < 182);
+        const first = Math.min(PW, ...belt.map(({ x }) => x));
+        if (first > 6) {
           // What is wanted comes by often enough.
-          const due = !belt.some(({ x, kind }) => x > 130 && kind === want);
+          const due = !belt.some(({ x, kind }) => x < 80 && kind === want);
           belt.push({
-            x: Math.max(last + 44, PW + 20),
-            kind: due && s.random() < 0.6 ? want : s.pick(kinds),
+            x: Math.min(first - 40, -40),
+            kind: due && s.random() < 0.6 ? want : s.pick(goodsKinds),
             bounce: 0,
           });
         }
@@ -383,7 +554,7 @@ export const claw: Rules = {
         if (state !== 'move') push = 0;
         arm.vx = clamp(arm.vx + push, -2.7, 2.7);
         if (!push || state !== 'move') arm.vx *= state === 'move' ? 0.84 : 0.6;
-        const x = clamp(arm.x + arm.vx, 22, PACK);
+        const x = clamp(arm.x + arm.vx, 16, PACK + 6);
         if (x !== arm.x + arm.vx) arm.vx = 0;
         arm.x = x;
         // It hangs, so it swings: against every push, and longer when low.
@@ -406,25 +577,27 @@ export const claw: Rules = {
             got = undefined;
             wait = 14;
             s.sound.clink();
-          } else if (!wait) {
+          } else if (!wait && !loose) {
             state = 'down';
             wait = 0;
             s.sound.swing();
           }
         } else if (state === 'down') {
           wait++;
-          arm.y = HIGH + ease(wait / FALL) * (LOW - HIGH);
+          arm.y = HIGH + (wait / FALL) ** 2 * (LOW - HIGH);
           if (wait >= FALL) {
             state = 'shut';
             wait = 0;
-            const under = belt.findIndex((it) => Math.abs(it.x - arm.x) < 14);
-            if (under >= 0) {
+            const under = belt.findIndex((it) => Math.abs(it.x - arm.x) < 16);
+            if (under >= 0 && arm.x < END) {
               const [it] = belt.splice(under, 1);
               got = { kind: it.kind, dx: it.x - arm.x };
-              s.sound.clink();
+              s.sound.dig();
+              s.thud(5);
             }
           }
         } else if (state === 'shut') {
+          arm.y = LOW + Math.sin((wait / 9) * Math.PI) * (got ? -2 : 2);
           if (++wait > 9) {
             state = 'up';
             wait = 0;
@@ -439,7 +612,8 @@ export const claw: Rules = {
           }
         }
         if (state === 'move' && wait) wait--;
-        arm.on = got || state === 'down' || state === 'shut' ? 1 : 0;
+        const on = got || state === 'down' || state === 'shut' ? 1 : 0;
+        arm.on += (on - arm.on) * 0.3;
         if (got) got.dx *= 0.8;
       },
       bot() {
@@ -448,111 +622,94 @@ export const claw: Rules = {
           arm.x < x - 2 ? ['right'] : arm.x > x + 2 ? ['left'] : [];
         const still = Math.abs(arm.vx) < 0.4;
         if (got) {
-          if (got.kind === want) return arm.x < PACK - 5 ? ['right'] : ['go'];
-          return arm.x > 150 ? ['left'] : still ? ['go'] : [];
+          if (got.kind === want)
+            return arm.x < PACK - 5 ? ['right'] : ready() ? ['go'] : [];
+          return arm.x > 130 ? ['left'] : still ? ['go'] : [];
         }
         // Where the next good one will be once the magnet is down.
         const spot = belt
           .filter(({ kind }) => kind === want)
-          .map(({ x }) => x - speed() * FALL)
-          .filter((x) => x > 30 && x < 200)
+          .map(({ x }) => x + speed() * FALL)
+          .filter((x) => x > 22 && x < END - 8)
           .toSorted((a, b) => Math.abs(a - arm.x) - Math.abs(b - arm.x))[0];
-        if (spot === undefined) return to(140);
-        return Math.abs(spot - arm.x) < 7 && still ? ['go'] : to(spot - 4);
+        if (spot === undefined) return to(70);
+        return Math.abs(spot - arm.x) < 7 && still ? ['go'] : to(spot + 4);
       },
+      hero: () => ({ x: arm.x - 1, y: -5, flip: arm.vx < -0.3 }),
+      front: (p) => craneFront(p, arm.x, 3),
       draw(p) {
-        posts(p, [20, 116, PW - 28], 118);
-        p.box(0, 108, PW, 12, '#3a3248', K, '#8d93a6');
-        const ran = (s.t * speed()) % 20;
-        for (let i = 0; i < 13; i++)
-          p.rect(PW - ran - i * 20, 110, 10, 2, '#6a6478');
-        for (let i = 0; i < 12; i++) {
-          p.disc(12 + i * 20, 115, 3, K);
-          p.disc(12 + i * 20, 115, 2, '#8d93a6');
-          p.rect(11 + i * 20 + ((ran / 5) & 1), 114, 1, 2, K);
-        }
-        const crate = (x: number, y: number, kind: Good) => {
-          p.box(x - 13, y - 24, 26, 24, '#b57a42', K, '#dba566', '#7c4e28');
-          p.box(x - 9, y - 21, 18, 17, '#f0dcb8', '#7c4e28');
-          p.sprite(goods[kind](), x, y - 8);
-        };
+        for (let x = -24; x < PW + 24; x += 24) railPart(p, x, -44);
+        // The belt, on legs with wheels between them.
+        for (const x of [6, 64, 122]) beltLeg(p, x, BELT + 6);
+        const ran = s.t * speed();
+        for (let x = -24; x < 168; x += 24) beltPart(p, x, BELT - 1);
+        for (let x = -18; x < 160; x += 14)
+          beltWheel(p, x, BELT + 7, ran / 4.5);
+        for (let i = 0; i < 12; i++)
+          p.rect(-24 + ((ran + i * 16) % 184), BELT + 1, 7, 1, '#6f6884');
         for (const { x, kind, bounce } of belt)
-          crate(x, 108 - Math.sin((bounce / 8) * Math.PI) * 4, kind);
-        posts(p, [-2, PW - 6], 12);
-        housings(p, 78);
-
-        // The pack box, open at the top, held by the housing on the right.
-        const ready = got && Math.abs(arm.x - PACK) < 15;
-        const shut = Math.sin((thump / 12) * Math.PI) * 2;
-        const top = 58 + shut;
-        p.box(PACK - 19, top, 38, 6, '#2c2030', K);
-        if (loose && !loose.off && Math.abs(loose.x - PACK) < 15) {
-          const it = loose;
-          inside(p, PACK - 40, -20, 80, top + 24, () =>
-            crate(it.x, it.y, it.kind)
+          crates[kind](
+            p,
+            x,
+            BELT - Math.abs(Math.sin((bounce / 9) * 6.28)) * bounce * 0.7,
+            0,
+            1 + (bounce > 6 ? 0.08 : 0),
+            1 - (bounce > 6 ? 0.1 : 0)
           );
+        tunnel(p, 164, PH);
+
+        // The truck, whose driver says what it came for.
+        const cx = carX();
+        const rumble = car.left > 14 || car.came < COME ? s.t % 4 < 2 : false;
+        const fallsIn =
+          loose && !loose.off && Math.abs(loose.x - PACK) < 20 && ready();
+        truck(p, cx, PH, car.paint, car.press - (rumble ? 1 : 0), () => {
+          if (load) crates[load](p, cx, BED);
+          if (fallsIn && loose) crates[loose.kind](p, loose.x, loose.y);
+        });
+        if (rumble)
+          for (let i = 0; i < 4; i++) {
+            const u = ((s.t + i * 5) % 20) / 20;
+            const r = 2 + u * 4;
+            p.disc(
+              cx - 28 - u * 18,
+              PH - 6 - u * 9,
+              r,
+              `rgba(216,208,200,${0.7 - u * 0.7})`
+            );
+          }
+        const says = ease((car.came - COME) / 8) * (1 - ease(car.left / 8));
+        if (says > 0.05) {
+          const wag = anger
+            ? Math.sin(anger) * 0.12
+            : Math.sin(s.t / 26) * 0.03;
+          const by = 78 + car.press * 0.5;
+          bubble(p, cx + 42, by, wag, says);
+          p.g.save();
+          p.g.translate(p.snap(cx + 42), p.snap(by));
+          p.g.rotate(wag);
+          goodsAlone[want](p, 0, -22 * says, 0, says);
+          p.g.restore();
         }
-        p.box(PACK - 19, top + 4, 38, 20, '#c98f52', K, '#f0c890', '#8a5a34');
-        p.rect(PACK - 2, top + 5, 4, 18, '#e8d2a0');
-        p.poly(
-          [
-            [PACK - 19, top + 4],
-            [PACK - 25, top + 1],
-            [PACK - 25, top + 5],
-            [PACK - 19, top + 9],
-          ],
-          '#a86f3a'
-        );
-        p.poly(
-          [
-            [PACK + 19, top + 4],
-            [PACK + 25, top + 1],
-            [PACK + 25, top + 5],
-            [PACK + 19, top + 9],
-          ],
-          '#a86f3a'
-        );
-        p.box(PACK - 14, top + 8, 28, 12, '#fff4dc', K);
-        p.text('pack', PACK, top + 8, K, { align: 'center' });
-        // An arrow shows where to take it.
-        if (got && !ready) {
-          const y = 40 + Math.round(Math.sin(s.t / 8) * 2);
-          p.rect(PACK - 1, y, 3, 6, '#ffc93d');
-          for (let i = 0; i < 4; i++)
-            p.rect(PACK - 3 + i, y + 6 + i, 7 - i * 2, 1, '#ffc93d');
+        if (s.won) {
+          // Off it goes with everything.
+          for (let i = 0; i < 3; i++)
+            p.rect(cx - 40 - i * 9, 112 + i * 7, 12, 1, '#fff4dc');
         }
 
-        // Rail, trolley and cable.
-        p.box(-6, 4, PW + 12, 7, '#ffc93d', K, '#fff0a8', '#c8962c');
-        for (let i = 0; i < 20; i++) p.rect(i * 13, 6, 5, 3, '#3a3248');
+        // Cab, cable and magnet.
         const { x, y } = arm;
-        const hang = y - 8;
-        const [gx, gy] = [
-          x - Math.sin(arm.turn) * hang,
-          8 + Math.cos(arm.turn) * hang,
-        ];
-        for (const side of [-1, 1])
-          p.line(
-            x + side,
-            10,
-            gx + side,
-            gy + 1,
-            side < 0 ? '#d7dbe6' : '#6a6478'
-          );
-        p.box(x - 14, 0, 28, 11, '#3a4a5a', K, '#8aa4ba', '#26323e');
+        craneBack(p, x, -3);
         for (const side of [-1, 1]) {
-          p.disc(x + side * 8, 2, 3, K);
-          p.disc(x + side * 8, 2, 2, '#d7dbe6');
-          const roll = x / 3;
-          p.rect(
-            x + side * 8 + Math.cos(roll) * 1.4 - 0.5,
-            1.5 + Math.sin(roll) * 1.4,
-            1,
-            1,
-            K
-          );
+          beltWheel(p, x + side * 14, -37, x / 5);
+          p.line(x + side * 14, -33, x + side * 14, -30, K, 4);
+          p.line(x + side * 14, -33, x + side * 14, -30, '#98a0b4', 2);
         }
-        p.rect(x - 2, 5, 4, 3, ready ? '#5ec26a' : got ? '#ffc93d' : '#ff6a5a');
+        const hang = y - 6;
+        const gx = x - Math.sin(arm.turn) * hang;
+        const gy = 6 + Math.cos(arm.turn) * hang;
+        p.line(x, 8, gx, gy, K, 4);
+        p.line(x, 8, gx, gy, '#c4cad8', 2);
         const it = got;
         magnet(
           p,
@@ -561,21 +718,18 @@ export const claw: Rules = {
           arm.on,
           s.t / 60,
           arm.turn,
-          it && (() => crate(it.dx, HANG, it.kind))
+          it && (() => crates[it.kind](p, it.dx, HANG))
         );
-        if (loose && (loose.off || Math.abs(loose.x - PACK) >= 15)) {
+        if (loose && !fallsIn) {
           const it2 = loose;
-          p.at(it2.x, it2.y - 12, () => {
+          p.at(it2.x, it2.y - 13, () => {
             p.g.rotate(it2.off);
-            crate(0, 12, it2.kind);
+            crates[it2.kind](p, 0, 13);
           });
         }
-
-        for (const dx of [16, 48]) p.rect(dx, 10, 1, 15, '#d7dbe6');
-        const wide = Math.abs(Math.cos((turn / 16) * Math.PI));
-        paper(p, 33 - 25 * wide, 24, 2 + 48 * wide, 34);
-        if (wide > 0.8) p.text('order', 33, 25, '#8a7a6a', { align: 'center' });
-        if (wide > 0.4) p.sprite(goods[turn > 8 ? old : want](), 33, 51);
+        // Points at the truck while he carries what it wants.
+        if (got?.kind === want && x < PACK - 18 && ready())
+          arrow(p, PACK, 70 + Math.sin(s.t / 7) * 3, 2, '#ffd75c');
       },
     };
   },
@@ -595,14 +749,14 @@ const turned = (mask: number, by: number) => {
 };
 export const pipes: Rules = {
   title: 'Connect everyone',
-  stand: -2,
+  stand: -10,
   how: ['Turn the pipes until the mail', 'gets to all three. space turns one'],
   goal: 3,
   lives: 1,
   start: (s) => {
     const [C, R] = [7, 4];
-    const size = 28;
-    const [ox, oy] = [22, 14];
+    const size = TILE;
+    const [ox, oy] = [22, 6];
     const open = new Array<number>(C * R).fill(0);
     const from = s.int(1, 2);
     const ends = [0, s.int(1, 2), 3];
@@ -634,30 +788,36 @@ export const pipes: Rules = {
         spin: 0,
       };
     });
+    const shape = (i: number) => turned(cells[i].mask, cells[i].turns);
     let at = [2, 1];
     let lit = new Set<number>();
+    /** How far each pipe is from the start, for the order they fill in. */
+    let far = new Map<number, number>();
     const LIMIT = 90 * 60;
     const flow = () => {
       lit = new Set();
-      const mask = (i: number) => turned(cells[i].mask, cells[i].turns);
+      far = new Map([[from * C, 0]]);
+      const mask = shape;
       const queue = mask(from * C) & 8 ? [from * C] : [];
       while (queue.length) {
-        const i = queue.pop() as number;
+        const i = queue.shift() as number;
         if (lit.has(i)) continue;
         lit.add(i);
         for (const [dx, dy, a, b] of SIDES) {
           const [x, y] = [(i % C) + dx, Math.floor(i / C) + dy];
           if (!(mask(i) & a) || x < 0 || y < 0 || x >= C || y >= R) continue;
-          if (mask(y * C + x) & b) queue.push(y * C + x);
+          const to = y * C + x;
+          if (!(mask(to) & b)) continue;
+          queue.push(to);
+          if (!far.has(to)) far.set(to, (far.get(i) ?? 0) + 1);
         }
       }
+      const had = s.score;
       s.score = ends.filter(
         (y) => lit.has(y * C + C - 1) && mask(y * C + C - 1) & 2
       ).length;
-      if (s.score === 3) {
-        s.sound.commit();
-        s.end(true);
-      }
+      if (s.score > had) s.sound.commit();
+      if (s.score === 3) s.end(true);
     };
     flow();
     // Already done by luck: one turn too many.
@@ -667,16 +827,121 @@ export const pipes: Rules = {
       cell.turns++;
       cell.spin = 1;
       s.sound.clink();
+      for (const it of mail)
+        if (!it.lost && it.i === at[1] * C + at[0] && it.u > 0.1 && it.u < 0.9)
+          Object.assign(it, { lost: 1, vx: s.random() - 0.5, vy: -1.8 });
       flow();
     };
     let wait = 0;
+    /** A drop of light runs into every pipe that gets connected. */
+    const full = cells.map(() => 0);
+    interface Mail {
+      /** The tile it is in, the way it goes, and how far through it is. */
+      i: number;
+      way: number;
+      u: number;
+      x: number;
+      y: number;
+      vx: number;
+      vy: number;
+      /** Ticks since it fell out of an open end. */
+      lost: number;
+    }
+    let mail: Mail[] = [];
+    /** Ticks since each box got one, and since each was connected. */
+    const fed = [99, 99, 99];
+    const joined = [0, 0, 0];
+    let push = 0;
+    const post = () => {
+      push = 14;
+      mail.push({
+        i: from * C,
+        way: 1,
+        u: 0,
+        x: ox - 2,
+        y: oy + (from + 0.5) * size,
+        vx: 0,
+        vy: 0,
+        lost: 0,
+      });
+    };
+    const travel = (it: Mail) => {
+      if (it.lost) {
+        it.lost++;
+        it.vy += 0.16;
+        it.x += it.vx;
+        it.y += it.vy;
+        return it.lost < 60;
+      }
+      const drop = () => {
+        const [dx, dy] = SIDES[it.way];
+        Object.assign(it, { lost: 1, vx: dx * 1.2, vy: dy * 1.2 - 0.8 });
+        return true;
+      };
+      const [cx, cy] = [it.i % C, Math.floor(it.i / C)];
+      const was = it.u;
+      it.u += 0.055;
+      if (was === 0 && !(shape(it.i) & SIDES[it.way][3])) return drop();
+      if (was < 0.5 && it.u >= 0.5) {
+        // At a crossing it picks a way that leads somewhere, if there is one.
+        const ways = [0, 1, 2, 3].filter(
+          (n) => shape(it.i) & SIDES[n][2] && n !== (it.way + 2) % 4
+        );
+        if (!ways.length) return drop();
+        const fine = ways.filter((n) => {
+          const [nx, ny] = [cx + SIDES[n][0], cy + SIDES[n][1]];
+          if (nx === C) return ends.includes(ny);
+          return (
+            nx >= 0 && ny >= 0 && ny < R && !!(shape(ny * C + nx) & SIDES[n][3])
+          );
+        });
+        it.way = s.pick(fine.length ? fine : ways);
+      }
+      const [dx, dy] = SIDES[it.way];
+      it.x = ox + (cx + 0.5 + dx * (it.u - 0.5)) * size;
+      it.y = oy + (cy + 0.5 + dy * (it.u - 0.5)) * size;
+      if (it.u < 1) return true;
+      const [nx, ny] = [cx + dx, cy + dy];
+      const end = nx === C ? ends.indexOf(ny) : -1;
+      if (end >= 0) {
+        fed[end] = 0;
+        return false;
+      }
+      if (nx < 0 || ny < 0 || nx >= C || ny >= R) return drop();
+      Object.assign(it, { i: ny * C + nx, u: 0 });
+      return true;
+    };
     /** Where the corners are, on their way to the tile. */
     let mark = [...at];
     const glide = (from: number, to: number) => from + (to - from) * 0.4;
     return {
       step({ hit, click, mouse }) {
-        for (const cell of cells) cell.spin *= 0.72;
+        for (const cell of cells) cell.spin *= 0.76;
         mark = [glide(mark[0], at[0]), glide(mark[1], at[1])];
+        // It fills pipe after pipe, and runs dry all at once.
+        full.forEach((v, i) => {
+          const near = far.get(i) ?? 0;
+          const before =
+            !near ||
+            s.t < 2 ||
+            [...far].some(
+              ([n, d]) =>
+                d === near - 1 &&
+                full[n] > 0.6 &&
+                Math.abs((n % C) - (i % C)) +
+                  Math.abs(Math.floor(n / C) - Math.floor(i / C)) ===
+                  1
+            );
+          full[i] = lit.has(i) ? (before ? Math.min(1, v + 0.16) : v) : v * 0.8;
+        });
+        if (push) push--;
+        if (s.t % 46 === 20) post();
+        mail = mail.filter(travel);
+        ends.forEach((y, n) => {
+          fed[n]++;
+          const on = full[y * C + C - 1] > 0.9 && shape(y * C + C - 1) & 2;
+          joined[n] = on ? joined[n] + 1 : 0;
+        });
         if (s.t > LIMIT) return s.end(false);
         const way = (hit.has('right') ? 1 : 0) - (hit.has('left') ? 1 : 0);
         const up = (hit.has('down') ? 1 : 0) - (hit.has('up') ? 1 : 0);
@@ -701,91 +966,113 @@ export const pipes: Rules = {
         return ['go'];
       },
       draw(p) {
-        board(p, 14, 6, PW - 28, 122, '#0f3038', '#2f7078');
-        cells.forEach(({ mask, turns, spin }, i) => {
-          const x = ox + (i % C) * size;
-          const y = oy + Math.floor(i / C) * size;
-          p.box(x, y, size - 1, size - 1, '#1c4a58', K, '#2f7078', '#0f3038');
-          p.g.save();
-          p.g.translate(x + size / 2 - 0.5, y + size / 2 - 0.5);
-          p.g.rotate(((turns - spin) * Math.PI) / 2);
-          for (const [w, c] of [
-            [12, K],
-            [10, '#2f7078'],
-            [8, '#5aa8a4'],
-            [6, '#2f7078'],
-            [4, lit.has(i) ? '#8fffe0' : '#0f3038'],
-          ] as const) {
-            for (const [dx, dy, a] of SIDES)
-              if (mask & a) {
-                const long = size / 2 - 1;
-                p.rect(
-                  dx ? (dx > 0 ? -w / 2 : -long) : -w / 2,
-                  dy ? (dy > 0 ? -w / 2 : -long) : -w / 2,
-                  dx ? long + w / 2 : w,
-                  dy ? long + w / 2 : w,
-                  c
-                );
-              }
-          }
-          for (const [dx, dy, a] of SIDES)
-            if (mask & a) {
-              const [cx, cy] = [dx * 12, dy * 12];
-              const [w, h] = dx ? [3, 14] : [14, 3];
-              p.rect(cx - w / 2, cy - h / 2, w, h, K);
-              p.rect(
-                cx - w / 2 + (dx ? 0 : 1),
-                cy - h / 2 + (dx ? 1 : 0),
-                dx ? w : w - 2,
-                dx ? h - 2 : h,
-                lit.has(i) ? '#8fdcd0' : '#4a9a98'
-              );
-            }
-          p.g.restore();
+        pipeWall(p, ox + (C * size) / 2, -2);
+        cells.forEach((cell, i) => {
+          const x = ox + ((i % C) + 0.5) * size;
+          const y = oy + (Math.floor(i / C) + 0.5) * size;
+          pipePlate(p, x, y);
         });
+        cells.forEach(({ mask, turns, spin }, i) => {
+          const x = ox + ((i % C) + 0.5) * size - 0.5;
+          const y = oy + (Math.floor(i / C) + 0.5) * size - 0.5;
+          // Lifts off a little, turns too far, and snaps back.
+          const turn =
+            spin > 0.02 ? (-spin + Math.sin(spin * 3.1) * 0.12) * 1.57 : 0;
+          const size2 = 1 + Math.sin(Math.min(1, spin) * 3.1) * 0.14;
+          const [dry, wet] = pipeArt[turned(mask, turns)];
+          if (full[i] < 1) dry(p, x, y, turn, size2);
+          if (full[i] > 0.01) {
+            p.g.save();
+            p.g.globalAlpha = full[i];
+            wet(p, x, y, turn, size2);
+            p.g.restore();
+          }
+        });
+        for (const it of mail) {
+          const u = it.lost / 60;
+          if (it.lost) letter(p, it.x, it.y, it.lost / 5, 1 - u * 0.4);
+          else letter(p, it.x, it.y, Math.sin(s.t / 5) * 0.12, 0.85);
+        }
         // Around the tile, which is a pixel smaller than its place.
+        const beat = Math.sin(s.t / 9) > 0 ? 1 : 0;
         const [cx, cy] = [ox + mark[0] * size, oy + mark[1] * size];
         for (const [grow, long, color] of [
           [2, 9, K],
-          [1, 7, '#ffc93d'],
+          [1, 7, '#ffd75c'],
         ] as const)
           for (const a of [0, 1])
             for (const b of [0, 1]) {
-              const x = a ? cx + size - 1 + grow : cx - grow;
-              const y = b ? cy + size - 1 + grow : cy - grow;
+              const out = grow + beat;
+              const x = a ? cx + size - 1 + out : cx - out;
+              const y = b ? cy + size - 1 + out : cy - out;
               const thick = grow === 2 ? 4 : 2;
               p.rect(a ? x - long : x, b ? y - thick : y, long, thick, color);
               p.rect(a ? x - thick : x, b ? y - long : y, thick, long, color);
             }
-        p.box(4, oy + from * size + 4, 16, 18, '#c8503c', K, '#ff9a7a');
-        p.rect(8, oy + from * size + 9, 8, 2, K);
+        // Whoever has the news blows his horn; the glass shows the time left.
+        const py = oy + (from + 0.5) * size;
+        const blow = Math.sin((push / 14) * Math.PI);
+        const [sx, sy] = [ox - 21, py - 7];
+        publisher(p, sx, sy, 0, 1 + blow * 0.08, 1 - blow * 0.1);
+        const left = 1 - s.t / LIMIT;
+        const deep = Math.round(10 * left);
+        p.rect(
+          sx - 9,
+          sy + 21 - deep,
+          14,
+          deep,
+          left > 0.25 || s.t % 20 < 12 ? '#8fffe0' : '#ff8a80'
+        );
+        p.rect(sx - 9, sy + 21 - deep, 14, 1, '#ffffff');
+        face(p, sx - 3, sy - 2, { blow: push > 4, shut: s.t % 190 < 7 });
         ends.forEach((y, i) => {
-          const on =
-            lit.has(y * C + C - 1) &&
-            turned(cells[y * C + C - 1].mask, cells[y * C + C - 1].turns) & 2;
-          const c = ['#ff8a6a', '#ffd35c', '#8fe0ff'][i];
-          p.box(
-            ox + C * size + 1,
-            oy + y * size + 4,
-            16,
-            18,
-            on ? c : '#1c4a58',
-            K,
-            c
-          );
-          p.rect(ox + C * size + 5, oy + y * size + 9, 8, 2, K);
+          const my = oy + (y + 0.5) * size;
+          const mx = ox + C * size + 20;
+          const gulp = fed[i] < 14 ? Math.sin((fed[i] / 14) * Math.PI) : 0;
+          const hop = s.won ? Math.abs(Math.sin(s.won / 7 + i)) * 5 : 0;
+          const up = Math.min(1, joined[i] / 10);
+          const swing =
+            joined[i] && joined[i] < 26
+              ? Math.sin(joined[i] * 0.7) * 0.4 * (1 - joined[i] / 26)
+              : 0;
+          flag(p, mx + 13, my - 8 - hop, 1.5 * (1 - ease(up)) + swing);
+          mailbox[i](p, mx, my - hop, 0, 1 + gulp * 0.12, 1 - gulp * 0.12);
+          face(p, mx + 1, my - 8 - hop, {
+            happy: joined[i] > 0,
+            shut: (s.t + i * 70) % 210 < 7,
+          });
         });
-        bar(p, 1 - s.t / LIMIT, 130);
       },
     };
   },
 };
+/** Two eyes, and a mouth if there is something to say. */
+const face = (
+  p: Pen,
+  x: number,
+  y: number,
+  { happy = false, blow = false, shut = false }
+) => {
+  for (const side of [-1, 1]) {
+    const ex = x + side * 5;
+    if (happy) {
+      p.rect(ex - 2, y + 1, 1, 2, K);
+      p.rect(ex - 1, y, 2, 1, K);
+      p.rect(ex + 1, y + 1, 1, 2, K);
+    } else if (shut || blow) p.rect(ex - 2, y + 2, 4, 1, K);
+    else {
+      p.rect(ex - 1, y - 1, 3, 5, K);
+      p.rect(ex - 1, y - 1, 1, 2, '#ffffff');
+    }
+  }
+  if (happy) p.rect(x - 2, y + 4, 5, 1, K);
+  else if (blow) p.rect(x - 1, y + 4, 3, 3, K);
+};
 
-/* Ciena: errors scroll by; zap them, and nothing else. */
+/* Ciena: build logs, as logs. One that broke the build must not get by. */
 export const logs: Rules = {
   title: 'Who broke the build?',
-  stand: -2,
-  how: ['Zap what broke the build.', '↑ ↓ to aim, space to zap'],
+  how: ['Saw up what broke the build.', '↑ ↓ picks a log, space saws'],
   goal: 10,
   lives: 3,
   start: (s) => {
@@ -818,105 +1105,209 @@ export const logs: Rules = {
       'stopped after 60 minutes',
       'undefined reference to main',
     ];
+    interface Log {
+      y: number;
+      text: string;
+      bad: boolean;
+      kind: number;
+      /** Ticks since the saw got to it. */
+      cut: number;
+      lost?: boolean;
+    }
+    const STEP = 21;
+    const TOP = -10;
+    const DEEP = 142;
+    const [X, SAW] = [142, 40];
+    const CUT = 13;
+    let logs: Log[] = [];
     const fresh = (list: readonly string[]): string =>
-      s.pick(list.filter((text) => !lines.some((line) => line.text === text)));
+      s.pick(list.filter((text) => !logs.some((log) => log.text === text)));
+    const add = (y: number, bad: boolean) =>
+      logs.push({
+        y,
+        text: fresh(bad ? errors : fine),
+        bad,
+        kind: s.int(0, 2),
+        cut: 0,
+      });
     // Has been running for a while already.
-    let lines: { y: number; text: string; bad: boolean; hit: number }[] = [];
-    for (let i = 0; i < 9; i++)
-      lines.push({ y: 4 + i * 15, text: fresh(fine), bad: false, hit: 0 });
-    let aim = 4;
-    let seen = 4;
-    let flash = 0;
+    for (let i = 0; i < 6; i++) add(16 + i * STEP, false);
+    let aim = logs[2];
+    let lift = aim.y;
+    let speedOfLift = 0;
     let since = 0;
-    const speed = () => 0.24 + s.score * 0.016;
-    const row = (y: number) => Math.round((y - 8) / 15);
-    const zap = () => {
-      flash = 8;
-      s.sound.swing();
-      const line = lines.find(
-        (l) => !l.hit && Math.abs(l.y - (8 + aim * 15)) < 8
+    /** Ticks since the saw was sent off. */
+    let shot = 99;
+    let alarm = 0;
+    const speed = () => 0.24 + s.score * 0.018;
+    const whole = () => logs.filter((log) => !log.cut && log.y < 130);
+    const nearest = (y: number) =>
+      whole().reduce<Log | undefined>(
+        (best, log) =>
+          best && Math.abs(best.y - y) <= Math.abs(log.y - y) ? best : log,
+        undefined
       );
-      if (!line) return;
-      line.hit = 1;
-      if (line.bad) s.good(150, line.y + 8);
-      else s.bad(150, line.y + 8, 'that was fine');
+    const send = () => {
+      if (shot < 20 || aim.cut || Math.abs(lift - aim.y) > 7) return false;
+      aim.cut = 1;
+      shot = 0;
+      s.sound.swing();
+      return true;
     };
+    let wants = false;
     return {
+      mark: () => ({ x: X, y: 60 }),
       step({ hit, click, mouse }) {
-        if (flash) flash--;
-        seen += (aim - seen) * 0.4;
-        for (const line of lines) {
-          line.y -= speed();
-          if (line.hit) line.hit++;
-          if (line.y < -8 && line.bad && !line.hit) {
-            line.hit = 1;
-            s.bad(120, 20, 'that one was bad');
+        shot++;
+        if (alarm) alarm--;
+        for (const log of logs) {
+          log.y -= speed();
+          if (log.cut) {
+            log.cut++;
+            if (log.cut === CUT) {
+              s.sound.dig();
+              s.thud(7);
+              if (log.bad) s.good(X, log.y);
+              else s.bad(X, log.y, 'that was fine');
+            }
+          } else if (log.y < TOP && !log.lost) {
+            log.lost = true;
+            if (log.bad) {
+              alarm = 70;
+              s.sound.boom();
+              s.bad(X, 26, 'that one was bad');
+            }
           }
         }
-        lines = lines.filter(({ y, hit: gone }) => y > -16 && gone < 16);
-        if (!lines.length || Math.max(...lines.map(({ y }) => y)) < PH - 25) {
+        logs = logs.filter(({ y, cut }) => y > TOP - 26 && cut < 60);
+        const last = Math.max(0, ...logs.map(({ y }) => y));
+        if (last < DEEP) {
           const bad = since > 3 || s.random() < 0.3;
           since = bad ? 0 : since + 1;
-          lines.push({
-            y: PH - 10,
-            text: fresh(bad ? errors : fine),
-            bad,
-            hit: 0,
-          });
+          add(last + STEP, bad);
         }
-        aim = clamp(
-          aim + (hit.has('down') ? 1 : 0) - (hit.has('up') ? 1 : 0),
-          0,
-          7
-        );
-        if (click && mouse) {
-          aim = clamp(Math.round((mouse.y - 14) / 15), 0, 7);
-          zap();
-        } else if (hit.has('go')) zap();
+        const step = Number(hit.has('down')) - Number(hit.has('up'));
+        const all = whole();
+        if (step) {
+          const next = all
+            .filter(({ y }) => (y - aim.y) * step > 1)
+            .toSorted((a, b) => (a.y - b.y) * step)[0];
+          if (next) aim = next;
+        }
+        if (click && mouse) aim = nearest(mouse.y) ?? aim;
+        // On to the one above when this one is gone.
+        if ((aim.cut > 12 || aim.lost) && shot > 12)
+          aim = nearest(aim.y) ?? aim;
+        speedOfLift = (speedOfLift + (aim.y - lift) * 0.16) * 0.62;
+        lift += speedOfLift;
+        if (hit.has('go') || click) wants = true;
+        if (wants && send()) wants = false;
       },
       bot() {
-        if (s.t % 5) return [];
-        const line = lines.find((l) => l.bad && !l.hit && l.y < PH - 25);
-        if (!line) return [];
-        const to = clamp(row(line.y), 0, 7);
-        return to === aim ? ['go'] : [to > aim ? 'down' : 'up'];
+        if (s.t % 7) return [];
+        const bad = logs.find((l) => l.bad && !l.cut && !l.lost && l.y < 124);
+        if (!bad || shot < 20) return [];
+        if (bad === aim) return ['go'];
+        return [bad.y > aim.y ? 'down' : 'up'];
       },
+      hero: () => ({
+        x: 2,
+        y: lift + 12,
+        pose: shot < 8 ? 'dash' : 'stand',
+      }),
       draw(p) {
-        board(p, 16, -4, PW - 32, 134, '#0c1420', '#4a4468');
-        inside(p, 18, -2, PW - 36, 130, () => {
-          for (const { y, text, bad, hit: gone } of lines) {
-            if (gone) {
-              for (let i = 0; i < 12; i++)
-                p.rect(
-                  30 + i * 9 + gone * (i - 6) * 0.6,
-                  y + 4 + hash(i, 2) * gone,
-                  4,
-                  2,
-                  bad ? '#ff8a80' : '#7ad3e8'
-                );
+        for (let y = -76; y < PH; y += 24) sawPost(p, 14, y);
+        const ran = -((s.t * 0.3) % 20);
+        for (const x of [X - 74, X + 74])
+          for (let y = -80; y < PH; y += 20) chainLink(p, x, y + ran);
+        inside(p, -23, -80, PW + 46, 80 + 130, () => {
+          for (const log of logs) {
+            const { y, text, kind, cut } = log;
+            const mine = log === aim && !cut;
+            const body = () => {
+              logArt[kind](p, 0, 0);
+              p.text(text, -80, -6, '#4a2a20');
+            };
+            if (!cut) {
+              p.at(X - (mine ? 3 : 0), y, body);
               continue;
             }
-            p.text(text, 28, y, '#9ad8e8');
-            p.text(`${(120 - y) | 0}`, 220, y, '#3a4a5a', { align: 'right' });
+            // Two halves, open behind the saw, which then fly apart.
+            const u = Math.min(1, cut / CUT);
+            const fall = Math.max(0, cut - CUT);
+            for (const half of [-1, 1]) {
+              p.g.save();
+              p.g.translate(
+                p.snap(X + half * fall * -0.7),
+                p.snap(
+                  y +
+                    half * u * 1.5 +
+                    half * fall * 0.9 -
+                    (half < 0 ? fall * 1.6 : 0) +
+                    fall * fall * 0.11
+                )
+              );
+              p.g.rotate(half * fall * -0.012 + half * u * -0.012);
+              inside(p, -104, half < 0 ? -12 : 0, 208, 12, body);
+              if (fall) p.rect(-90, -1, 172, 1, '#f4cf94');
+              p.g.restore();
+            }
+          }
+          // Chips fly off where the saw is, and where it has been.
+          for (const { y, cut, bad } of logs) {
+            if (!cut || cut > 40) continue;
+            const c = bad ? ['#fff0cc', '#dba566'] : ['#ff8a80', '#b83438'];
+            for (let i = 0; i < 26; i++) {
+              const born = (i / 26) * CUT;
+              const age = cut - born;
+              if (age < 0 || age > 26) continue;
+              const out = hash(i, 3) - 0.5;
+              p.rect(
+                SAW + (born / CUT) * 200 - age * (0.6 + hash(i, 5)),
+                y + out * 6 + out * age * 3.4 - age + age * age * 0.07,
+                age > 16 ? 1 : 3,
+                age > 16 ? 1 : 2,
+                c[i % 2]
+              );
+            }
           }
         });
-        const y = 8 + seen * 15;
-        p.rect(22, y - 1, 200, 1, '#ffc93d');
-        p.rect(22, y + 13, 200, 1, '#ffc93d');
-        p.poly(
-          [
-            [8, y],
-            [18, y + 6],
-            [8, y + 12],
-          ],
-          '#ffc93d'
+        trough(p, X, PH);
+        // The mill shakes, blinks and smokes if something bad got into it.
+        const jolt = alarm ? Math.sin(alarm) * (alarm / 30) : 0;
+        millTop(p, X - 4 + jolt, -8);
+        const red = alarm && alarm % 14 < 8;
+        p.disc(X - 4 + jolt, -40, 6, K);
+        p.disc(
+          X - 4 + jolt,
+          -40,
+          5,
+          red ? '#ff5a4a' : s.won ? '#8fe06a' : '#80222e'
         );
-        if (flash) {
-          p.g.save();
-          p.g.globalAlpha = flash / 10;
-          p.rect(22, y, 200, 13, '#fff4b0');
-          p.g.restore();
-        }
+        p.rect(X - 7 + jolt, -43, 2, 2, red || s.won ? '#ffffff' : '#ff7a68');
+        if (alarm)
+          for (let i = 0; i < 5; i++) {
+            const u = (alarm * 0.02 + i / 5) % 1;
+            p.disc(
+              X - 60 + i * 28,
+              -30 - (1 - u) * 34,
+              4 + (1 - u) * 5,
+              `rgba(70,60,84,${u * 0.8})`
+            );
+          }
+        sawLift(p, 4, lift + 12);
+        // The saw goes off along the log; the next one is put on.
+        const spin = s.t * 0.5;
+        if (shot < 16) sawBlade(p, SAW + (shot / CUT) * 204, lift, spin * 2.2);
+        const grow = ease((shot - 9) / 10);
+        if (shot > 9)
+          sawBlade(
+            p,
+            SAW - 14 + grow * 12,
+            lift,
+            spin * 0.4,
+            0.4 + grow * 0.45
+          );
       },
     };
   },
@@ -924,9 +1315,14 @@ export const logs: Rules = {
 
 /* Lodestone: stack the layers. */
 /** Everything outside is made of blocks too. */
-const land = (p: Pen, v: View, up: number, t: number) => {
+const country = (p: Pen, v: View, up: number, t: number) => {
   const wide = v.r - v.l;
-  const sky = ['#5aa8e4', '#6cb6ea', '#80c4f0', '#98d2f4', '#b4e0f6'];
+  // The higher, the darker, until there are stars.
+  const high = clamp(up / 190, 0, 1);
+  const sky = ['#5aa8e4', '#6cb6ea', '#80c4f0', '#98d2f4', '#b4e0f6'].map(
+    (c, i) =>
+      blend(c, ['#0c0c24', '#16143a', '#241c54', '#38286c', '#5a3a80'][i], high)
+  );
   const from = v.t - 10;
   sky.forEach((c, i) => {
     const y = i ? from + 26 + i * 28 + up * 0.25 : v.t;
@@ -935,6 +1331,20 @@ const land = (p: Pen, v: View, up: number, t: number) => {
       for (let x = Math.floor(v.l / 8) * 8; x < v.r; x += 16)
         p.rect(x + (i % 2) * 8, y - 4, 8, 4, c);
   });
+  if (high > 0.4)
+    for (let i = 0; i < 40; i++) {
+      p.g.globalAlpha =
+        (high - 0.4) * 1.6 * (0.5 + Math.sin(t / 20 + i * 2) * 0.4);
+      const size = i % 7 ? 1 : 2;
+      p.rect(
+        v.l + hash(i, 1) * wide,
+        v.t + hash(i, 2) * 150,
+        size,
+        size,
+        '#fff8e0'
+      );
+    }
+  p.g.globalAlpha = 1;
   p.rect(196, 0 + up * 0.25, 22, 22, '#fff0a8');
   p.rect(199, 3 + up * 0.25, 16, 16, '#ffd95a');
   for (let i = 0; i < 9; i++) {
@@ -997,153 +1407,234 @@ export const stack: Rules = {
   title: 'World height',
   chamber: true,
   floor: true,
-  how: ['Drop each layer on the last one.', 'space drops it'],
-  goal: 10,
+  how: ['Build up to the stars.', 'space drops a layer on the last one'],
+  goal: 12,
   lives: 1,
   start: (s) => {
-    const looks = [
-      ['#6a6a74', '#8a8a94', '#54545e'],
-      ['#8a5a38', '#a87048', '#6e452a'],
-      ['#6ab04a', '#8ad060', '#4a8a34'],
-      ['#4a8ad8', '#6ab4f0', '#3a6ab0'],
-      ['#c09a60', '#e0ba80', '#9a7844'],
-    ];
+    const FULL = 80;
+    const FALL = 9;
+    /** How high over the tower the next layer hangs. */
+    const GAP = 27;
+    const BASE = PH - CUBE;
     /** `from` is where its left end was before it was cut. */
-    const layers = [{ x: 80, w: 80, from: 80 }];
-    let falling = 0;
-    let scraps: {
+    const layers = [{ x: 80, w: FULL, from: 80 }];
+    interface Bit {
       x: number;
       y: number;
-      w: number;
-      v: number;
-      n: number;
-      from: number;
-    }[] = [];
-    let [x, way] = [0, 1];
+      vx: number;
+      vy: number;
+      spin: number;
+      turn: number;
+      kind: number;
+    }
+    /** What was cut off, block by block. */
+    let bits: Bit[] = [];
+    let [x, way] = [-FULL, 1];
+    let falling = 0;
+    /** Ticks since the last one landed, and how many fitted in a row. */
+    let landed = 99;
+    let exact = 0;
+    let missed = 0;
+    /** The balloon that let go, on its way up. */
+    let free = { x: 0, t: 99 };
     let view = 0;
-    const speed = () => 1.25 + s.score * 0.11;
+    let standing = 120;
+    const speed = () => 1.25 + s.score * 0.1;
     const top = () => layers[layers.length - 1];
+    const kindOf = (n: number) =>
+      [0, 0, 4, 1, 2, 3, 3, 5, 5, 0, 4, 4, 2][n % 13];
+    const crumble = (left: number, w: number, n: number) => {
+      const away = left < top().x ? -1 : 1;
+      for (let i = 0; i < w; i += CUBE)
+        bits.push({
+          x: left + Math.min(w, i + CUBE / 2),
+          y: BASE - n * CUBE + CUBE / 2,
+          vx: away * (0.6 + s.random() * 1.2),
+          vy: -1 - s.random() * 1.6,
+          spin: away * (0.05 + s.random() * 0.1),
+          turn: 0,
+          kind: kindOf(n),
+        });
+    };
+    const land = () => {
+      const { x: tx, w } = top();
+      const near = Math.abs(x - tx) < 3.4;
+      if (near) x = tx;
+      const left = Math.max(x, tx);
+      const right = Math.min(x + w, tx + w);
+      const n = layers.length;
+      landed = 0;
+      if (right - left < 3) {
+        crumble(x, w, n);
+        missed = 1;
+        s.sound.boom();
+        return s.end(false);
+      }
+      if (!near) crumble(x < tx ? x : right, w - (right - left), n);
+      let wide = right - left;
+      let at = left;
+      exact = near ? exact + 1 : 0;
+      if (near) {
+        // A good one grows back a little.
+        const more = Math.min(6, FULL - wide);
+        wide += more;
+        at -= more / 2;
+        s.sound.pitch(392 * 2 ** (Math.min(exact, 8) / 6), 0.2, 0.2, 'square');
+      }
+      layers.push({ x: at, w: wide, from: near ? at : x });
+      s.sound.dig();
+      s.thud(near ? 9 : 5);
+      s.good(at + wide / 2, 54, near ? 'perfect' : '+1');
+      way = s.random() < 0.5 ? 1 : -1;
+      x = way > 0 ? -wide - 20 : PW + 20;
+    };
     return {
+      mark: () => ({ x: standing, y: BASE - layers.length * CUBE + view }),
       step({ hit, click }) {
-        view += (Math.max(0, layers.length - 4) * 12 - view) * 0.1;
-        for (const scrap of scraps) scrap.y += scrap.v += 0.2;
-        scraps = scraps.filter(({ y }) => y < 300);
-        const { x: tx, w } = top();
+        view += (Math.max(0, layers.length - 3) * CUBE - view) * 0.09;
+        landed++;
+        free.t++;
+        for (const bit of bits) {
+          bit.vy += 0.2;
+          bit.x += bit.vx;
+          bit.y += bit.vy;
+          bit.turn += bit.spin;
+        }
+        bits = bits.filter(({ y }) => y < PH + 120);
+        const mid = top().x + top().w / 2;
+        standing += (mid - standing) * 0.2;
+        if (missed || s.won) return;
         if (falling) {
-          if (++falling < 7) return;
+          if (++falling < FALL) return;
           falling = 0;
-          if (Math.abs(x - tx) < 3.2) x = tx;
-          const left = Math.max(x, tx);
-          const right = Math.min(x + w, tx + w);
-          const n = layers.length;
-          if (right - left < 3) {
-            scraps.push({ x, y: 0, w, v: 0, n, from: x });
-            s.sound.boom();
-            return s.end(false);
-          }
-          if (x !== tx)
-            scraps.push({
-              x: x < tx ? x : right,
-              y: 0,
-              w: w - (right - left),
-              v: 0,
-              n,
-              from: x,
-            });
-          layers.push({ x: left, w: right - left, from: x });
-          s.sound.dig();
-          s.good(left + (right - left) / 2, 60, x === tx ? 'perfect' : '+1');
-          way = s.random() < 0.5 ? 1 : -1;
-          x = way > 0 ? -top().w : PW;
-          return;
+          return land();
         }
         x += way * speed();
         if (x > PW - 20) way = -1;
-        if (x < 20 - w) way = 1;
-        if (hit.has('go') || hit.has('down') || click) falling = 1;
+        if (x < 20 - top().w) way = 1;
+        if (!(hit.has('go') || hit.has('down') || click)) return;
+        falling = 1;
+        free = { x: x + top().w / 2, t: 0 };
+        s.sound.swing();
       },
       bot: () =>
         !falling && Math.abs(x - top().x) < speed() * 0.8 ? ['go'] : [],
-      hero: () => ({ x: 36, y: 140 + view }),
-      draw(p, v) {
-        land(p, v, view, s.t);
-        const layer = (
-          lx: number,
-          y: number,
-          w: number,
-          n: number,
-          from = lx
-        ) => {
-          const kind = Math.floor(n / 2) % looks.length;
-          const [mid, light, dark] = looks[kind];
-          p.box(lx, y, w, 12, mid, K, light, dark);
-          // Blocks of 12 that move along, wherever the layer was cut.
-          for (let b = 0; from + b * 12 < lx + w; b++)
-            for (let i = 0; i < 6; i++) {
-              const x = from + b * 12 + ((i * 5) % 12);
-              const c = hash(b, n, i) > 0.5 ? light : dark;
-              if (i === 0) {
-                if (x > lx + 1 && x < lx + w - 1) p.rect(x, y + 1, 1, 10, dark);
-              } else if (x > lx + 1 && x + 2 < lx + w - 1)
-                p.rect(x, y + 2 + ((hash(b, i, n) * 7) | 0), 2, 1 + (i & 1), c);
-            }
-          if (kind === 2)
-            for (let x = 0; from + x < lx + w - 1; x += 3) {
-              const l = Math.max(from + x, lx + 1);
-              const r = Math.min(from + x + 3, lx + w - 1);
-              if (r > l) p.rect(l, y + 1, r - l, 2 + hash(x, n) * 2.5, light);
-            }
+      hero: () => {
+        // Leaps up while the next layer comes down under him.
+        const u = falling ? falling / FALL : 1 + landed / 9;
+        const hop = u < 2 ? Math.sin((u / 2) * Math.PI) * 13 : 0;
+        const from = layers.length - (falling || landed > 9 || missed ? 0 : 1);
+        const up = falling ? 0 : missed || landed > 9 ? 0 : ease(landed / 9);
+        const cheer = s.won ? Math.abs(Math.sin(s.won / 9)) * 12 : 0;
+        return {
+          x: standing,
+          y: BASE + CUBE - (from + up) * CUBE - hop - cheer + view,
+          pose: hop > 1 || cheer > 2 ? 'jump' : 'stand',
         };
-        const base = 128 + view;
-        ground(p, v, base + 12);
-        layers.forEach((l, n) => layer(l.x, base - n * 12, l.w, n, l.from));
-        const y = base - layers.length * 12;
-        for (const scrap of scraps)
-          layer(
-            scrap.x,
-            base - scrap.n * 12 + scrap.y,
-            scrap.w,
-            scrap.n,
-            scrap.from
-          );
-        if (s.score < s.goal && !scraps.some(({ n }) => n === layers.length)) {
-          const w = top().w;
-          const ly = y - 22 + (falling ? (falling / 7) ** 2 * 22 : 0);
-          // On two ropes, which let go.
-          const up = falling * 3;
-          for (const rx of [
-            x + Math.min(6, w / 4),
-            x + w - Math.min(8, w / 3),
-          ]) {
-            p.rect(rx, v.t, 2, y - 24 - up - v.t, '#6b4128');
-            p.rect(rx, v.t, 1, y - 24 - up - v.t, '#c08a50');
-            p.box(rx - 2, y - 27 - up, 6, 5, '#8d93a6', K, '#d7dbe6');
+      },
+      draw(p, v) {
+        country(p, v, view, s.t);
+        const base = BASE + view;
+        ground(p, v, base + CUBE);
+        // Cut to size, but the blocks stay where they were.
+        const layer = (
+          l: { x: number; w: number; from: number },
+          y: number,
+          n: number
+        ) => {
+          const cube = cubes[kindOf(n)];
+          p.rect(l.x - 1, y - 1, l.w + 2, CUBE + 2, K);
+          inside(p, l.x, y, l.w, CUBE, () => {
+            const start = Math.floor((l.x - l.from) / CUBE);
+            for (let b = start; l.from + b * CUBE < l.x + l.w; b++)
+              cube(p, l.from + b * CUBE + CUBE / 2, y + CUBE / 2);
+          });
+        };
+        layers.forEach((l, n) => {
+          const fresh = n === layers.length - 1 && landed < 10;
+          const dip =
+            fresh && !missed ? Math.sin((landed / 10) * Math.PI) * 2 : 0;
+          layer(l, base - n * CUBE + dip, n);
+          // Its edge lights up if it fitted.
+          if (fresh && exact && !missed) {
+            p.g.globalAlpha = 1 - landed / 10;
+            p.rect(l.x, base - n * CUBE + dip, l.w, CUBE, '#ffffff');
+            p.g.globalAlpha = 1;
           }
-          layer(x, ly, w, layers.length);
+        });
+        if (exact && landed < 26) {
+          const l = top();
+          const y = base - (layers.length - 1) * CUBE + CUBE;
+          for (let i = 0; i < 12; i++) {
+            const side = i % 2 ? 1 : -1;
+            const far = landed * (0.6 + hash(i, 1));
+            const at = side < 0 ? l.x - far : l.x + l.w + far;
+            const c = i % 3 ? '#ffd75c' : '#ffffff';
+            const sy = y - hash(i, 2) * CUBE - landed * 0.7;
+            p.rect(at - 1, sy, landed > 16 ? 1 : 3, 1, c);
+            p.rect(at, sy - 1, 1, landed > 16 ? 1 : 3, c);
+          }
+        } else if (landed < 20)
+          for (let i = 0; i < 10; i++) {
+            const l = top();
+            const side = i % 2 ? 1 : -1;
+            p.disc(
+              (side < 0 ? l.x : l.x + l.w) + side * landed * (0.4 + hash(i, 3)),
+              base - (layers.length - 2) * CUBE - hash(i, 4) * 4 - landed * 0.2,
+              3 - landed / 8,
+              '#e8dcc8'
+            );
+          }
+        for (const bit of bits)
+          cubes[bit.kind](p, bit.x, bit.y + view, bit.turn, 0.9);
+        const y = base - layers.length * CUBE;
+        const balloon = (bx: number, by: number) => {
+          const sway = Math.sin(s.t / 17) * 0.05;
+          const lick = 4 + (s.t % 5);
+          cubeBalloon(p, bx, by, sway);
+          for (const [wide, high, c] of [
+            [5, lick + 3, '#f07f2e'],
+            [3, lick, '#fff0a8'],
+          ] as const)
+            p.rect(bx - wide / 2, by - 11 - high, wide, high, c);
+        };
+        if (free.t < 60)
+          balloon(
+            free.x,
+            y +
+              CUBE * (landed < 60 && !missed ? 1 : 0) -
+              GAP -
+              13 -
+              free.t ** 2 * 0.09
+          );
+        if (missed || s.won) return;
+        const w = top().w;
+        const bob = Math.sin(s.t / 14) * 1.5;
+        const drop = falling ? (falling / FALL) ** 2 * GAP : bob;
+        if (!falling) {
+          // Chains from its basket to both ends of the layer.
+          for (const side of [-1, 1]) {
+            const ax = x + w / 2 + side * Math.min(11, w / 2);
+            const bx = x + w / 2 + side * Math.max(2, w / 2 - 4);
+            p.line(ax, y - GAP - 14 + bob, bx, y - GAP + bob, K, 3);
+            p.line(ax, y - GAP - 14 + bob, bx, y - GAP + bob, '#c4cad8', 1);
+          }
+          balloon(x + w / 2, y - GAP - 13 + bob);
         }
+        layer({ x, w, from: x }, y - GAP + drop, layers.length);
       },
     };
   },
 };
 
-/* uoplan: every course has to fit into the week. */
+/* uoplan: every course has to fit into the week, and every one is a book. */
 export const week: Rules = {
   title: 'Plan the week',
-  stand: 22,
   how: ['Fit in every course.', '← → picks the day, space drops it'],
   goal: 12,
-  lives: 1,
+  lives: 3,
   start: (s) => {
     const [D, H] = [5, 6];
-    const cs = [
-      '#e0855a',
-      '#e3b84d',
-      '#6fb4d8',
-      '#c98ad0',
-      '#8fce7a',
-      '#e8848f',
-      '#7ad0b0',
-    ];
     const names = [
       'CSI',
       'MAT',
@@ -1162,141 +1653,249 @@ export const week: Rules = {
       'LAW',
       'PSY',
     ];
+    interface Course {
+      h: number;
+      day: number;
+      name: string;
+      c: number;
+    }
     // A week that works, taken apart and shuffled.
-    const queue: { h: number; day: number; name: string; c: string }[] = [];
+    const queue: Course[] = [];
     for (let day = 0; day < D; day++) {
       let left = H - (day < 3 ? 1 : 0);
       while (left > 0) {
         const h = Math.min(left, s.int(1, 3));
-        queue.push({ h, day, name: '', c: '' });
+        queue.push({ h, day, name: '', c: 0 });
         left -= h;
       }
     }
-    queue.sort(() => s.random() - 0.5);
+    for (let i = queue.length - 1; i > 0; i--) {
+      const k = s.int(0, i);
+      [queue[i], queue[k]] = [queue[k], queue[i]];
+    }
     queue.forEach((course, i) => {
       course.name = names[i % names.length];
-      course.c = cs[i % cs.length];
+      course.c = i % 7;
     });
     s.goal = queue.length;
-    const days = Array.from({ length: D }, () => [] as typeof queue);
+    const days = Array.from({ length: D }, () => [] as Course[]);
     const full = (d: number) => days[d].reduce((sum, { h }) => sum + h, 0);
+    const FLOOR = 126;
+    const TOP = 34;
+    const HEAD = 22;
+    const COME = 18;
+    const PILE = 226;
+    const col = (d: number) => 100 + (d - 2) * DAY;
     let day = 2;
-    let fall = 0;
+    let x = col(day);
+    let moved = 0;
+    /** Ticks since he got the book he holds, and since he let go of it. */
     let came = 0;
-    let seen = day;
-    const col = (d: number) => 46 + d * 30;
+    let fall = 0;
+    let speed = 0;
+    let y = 0;
+    /** The day it falls into, and how each day still trembles. */
+    let into = 0;
+    const jolt = [0, 0, 0, 0, 0];
+    let wants = false;
+    let seen: number | undefined;
+    const limit = () => 330 - s.score * 9;
+    const fits = (d: number, h: number) => full(d) + h <= H;
+    const release = () => {
+      into = day;
+      fall = 1;
+      speed = -1.6;
+      y = TOP - HEAD;
+      s.sound.swing();
+    };
     return {
+      mark: () => ({ x: 100, y: 20 }),
       step({ hit, click, mouse }) {
         const [course] = queue;
         came++;
-        seen += (day - seen) * 0.45;
+        jolt.forEach((v, i) => (jolt[i] = Math.max(0, v - 1)));
+        const was = x;
+        x += clamp((col(day) - x) * 0.3, -3.4, 3.4);
+        moved = x - was;
         if (!course) return;
         if (fall) {
-          if (++fall < 9) return;
-          fall = 0;
-          came = 0;
-          days[day].push(course);
+          fall++;
+          speed += 0.42;
+          y += speed;
+          const to = FLOOR - full(into) * HOUR;
+          if (!fits(into, course.h)) {
+            // Stands out at the top, and jumps back into his hands.
+            if (speed < 0 || y < TOP + 3) return;
+            fall = 0;
+            came = COME;
+            jolt[into] = 14;
+            s.sound.bounce();
+            s.bad(col(into), 40, 'full');
+            came = 0;
+            return;
+          }
+          if (y < to) return;
+          fall = came = 0;
+          days[into].push(course);
           queue.shift();
+          jolt[into] = 14;
           s.sound.dig();
-          s.good(col(day) + 14, 120 - full(day) * 17);
+          s.thud(3 + course.h * 2);
+          s.good(col(into), to - course.h * HOUR - 4);
           const [next] = queue;
-          if (next && days.every((_, d) => full(d) + next.h > H)) {
+          if (next && days.every((_, d) => !fits(d, next.h))) {
             s.pop(PW / 2, 60, `no room for ${next.name}`, '#ff7a6a');
             s.end(false);
           }
           return;
         }
-        day =
-          (day + (hit.has('right') ? 1 : 0) - (hit.has('left') ? 1 : 0) + D) %
-          D;
-        if (click && mouse)
-          day = clamp(Math.floor((mouse.x - 46) / 30), 0, D - 1);
-        if (!(hit.has('go') || hit.has('down') || click)) return;
-        if (full(day) + course.h > H) {
-          s.sound.clink();
-          s.pop(col(day) + 14, 30, 'full', CREAM);
-        } else fall = 1;
+        const step = Number(hit.has('right')) - Number(hit.has('left'));
+        day = clamp(day + step, 0, D - 1);
+        if (mouse && (click || Math.abs(mouse.x - (seen ?? mouse.x)) > 0.5))
+          day = clamp(Math.round((mouse.x - 100) / DAY) + 2, 0, D - 1);
+        seen = mouse?.x;
+        if (hit.has('go') || hit.has('down') || click) wants = true;
+        if (came < COME || Math.abs(x - col(day)) > 4) return;
+        // Too heavy to hold for ever: then it falls where he stands.
+        if (came > limit()) release();
+        else if (wants) {
+          if (fits(day, course.h)) release();
+          else {
+            jolt[day] = 14;
+            s.sound.clink();
+            s.pop(col(day), 40, 'full', CREAM);
+          }
+        }
+        wants = false;
       },
       bot() {
-        if (!queue.length || fall || s.t % 6) return [];
+        if (!queue.length || fall || s.t % 6 || came < COME) return [];
         const to = queue[0].day;
         return day === to ? ['go'] : [to > day ? 'right' : 'left'];
       },
-      draw(p) {
-        board(p, 40, 26, 158, 114, '#3f5a48', '#8a5a34');
-        board(p, 202, -2, 34, 126, '#3f5a48', '#8a5a34');
-        const block = (
-          x: number,
-          y: number,
-          { h, name, c }: (typeof queue)[number],
-          w = 27
-        ) => {
-          p.box(x, y, w, h * 17 - 1, c, K, '#fff4dc', 'rgba(0,0,0,0.25)');
-          p.text(name, x + w / 2, y + (h * 17) / 2 - 7, K, { align: 'center' });
+      hero: () => {
+        const cheer = s.won ? Math.abs(Math.sin(s.won / 8)) * 10 : 0;
+        const run = Math.abs(moved) > 0.4;
+        return {
+          x,
+          y: TOP - cheer,
+          flip: run ? moved < 0 : false,
+          pose:
+            cheer > 2 || (fall && fall < 9) ? 'jump' : run ? 'run' : 'stand',
+          step: x * 0.09,
         };
-        ['M', 'T', 'W', 'T', 'F'].forEach((d, i) => {
-          p.rect(
-            col(i) - 1,
-            32,
-            29,
-            H * 17 + 2,
-            i === day ? '#4d6e58' : '#36503f'
-          );
-          p.text(d, col(i) + 14, 134 - 6, '#c8e0c8', { align: 'center' });
-          let y = 128;
-          for (const course of days[i])
-            block(col(i), (y -= course.h * 17), course);
-        });
-        const [now, ...rest] = queue;
-        if (now) {
-          const to = 128 - (full(day) + now.h) * 17;
-          const y =
-            -now.h * 6 +
-            (fall
-              ? (fall / 9) ** 2 * (to + now.h * 6)
-              : Math.sin(s.t / 14) * 1.5);
-          if (full(day) + now.h <= H) {
-            p.g.save();
-            p.g.globalAlpha = 0.25;
-            p.rect(col(day), to, 27, now.h * 17 - 1, '#ffffff');
-            p.g.restore();
-          }
-          // Comes over from the list, and glides from day to day.
-          const u = ease(came / 14);
-          block(
-            206 + (col(fall ? day : seen) - 206) * u,
-            16 + (Math.max(y, 2 - now.h * 5) - 16) * u,
-            now
-          );
+      },
+      front(p) {
+        const [now] = queue;
+        if (!now) return;
+        if (fall) {
+          if (y < TOP + now.h * HOUR || !fits(into, now.h))
+            inside(p, -23, -80, PW + 46, 80 + TOP, () =>
+              book(p, col(into), y, now, 0, 0.94, 1.06)
+            );
+          return;
         }
-        p.text('next', 220, 2, '#c8e0c8', { align: 'center' });
-        inside(p, 205, 15, 29, 106, () => {
-          let y = 16 + (now ? now.h * 17 + 3 : 0) * (1 - ease(came / 14));
-          for (const course of rest.slice(0, 4)) {
-            block(206, y, course);
-            y += course.h * 17 + 3;
+        // Over from the pile in an arc; then he holds it, less and less well.
+        const u = ease(came / COME);
+        const tired = clamp((came - limit() * 0.5) / (limit() * 0.5), 0, 1);
+        const shake = Math.sin(s.t * 0.9) * tired * 0.09;
+        const squash =
+          came > COME && came < COME + 8
+            ? Math.sin(((came - COME) / 8) * Math.PI) * 0.1
+            : 0;
+        const tilt = -moved * 0.03 + shake;
+        const from = { x: PILE, y: 30 + now.h * HOUR };
+        book(
+          p,
+          from.x + (x - from.x) * u,
+          from.y +
+            (TOP - HEAD + tired * 2 - from.y) * u -
+            Math.sin(u * Math.PI) * 14,
+          now,
+          tilt + Math.sin(u * Math.PI) * -0.5,
+          1 + squash,
+          1 - squash
+        );
+      },
+      draw(p) {
+        const shook = Math.max(...jolt);
+        bookcase(p, 100 + Math.sin(shook) * shook * 0.06, PH);
+        const [now, ...rest] = queue;
+        'MTWTF'.split('').forEach((letter, i) => {
+          const done = full(i) === H;
+          p.text(letter, col(i), PH - 13, done ? '#ffffff' : '#5a3a1e', {
+            align: 'center',
+            outline: done ? '#2f8a4a' : undefined,
+          });
+          let at = FLOOR;
+          for (const course of days[i]) {
+            const mine = course === days[i][days[i].length - 1];
+            const flat = mine ? Math.sin((jolt[i] / 14) * Math.PI) * 0.12 : 0;
+            book(p, col(i), at, course, 0, 1 + flat * 0.4, 1 - flat);
+            at -= course.h * HOUR;
+          }
+          // Open while he stands on the day, or while a book goes in.
+          if (fall && into === i) return;
+          if (now && fits(i, now.h) && i === day && came >= COME) {
+            // Where it would lie: only its corners.
+            const top = at - now.h * HOUR + 1;
+            const c = s.t % 40 < 26 ? '#ffe08a' : '#b87848';
+            for (const sx of [-1, 1])
+              for (const [cy, way] of [
+                [top, 1],
+                [at - 1, -1],
+              ]) {
+                p.rect(col(i) + sx * 13 - (sx > 0 ? 5 : 0), cy, 5, 1, c);
+                p.rect(
+                  col(i) + sx * 13 - (sx > 0 ? 1 : 0),
+                  way > 0 ? cy : cy - 4,
+                  1,
+                  5,
+                  c
+                );
+              }
           }
         });
+        if (now && fall && y >= TOP && fits(into, now.h))
+          inside(p, -23, TOP + 1, PW + 46, 200, () =>
+            book(p, col(into), y, now, 0, 0.94, 1.06)
+          );
+        for (let i = 0; i < D; i++) {
+          // Swings down for the book, and claps shut behind it.
+          const open = fall && into === i ? ease(fall / 5) : 0;
+          const shut = jolt[i] ? jolt[i] / 14 : 0;
+          dayLid(p, col(i) - 15, TOP + 3, (open || shut ** 2) * 1.45);
+        }
+        // Dust out of the day it fell into.
+        jolt.forEach((v, i) => {
+          if (!v || !days[i].length) return;
+          const age = 14 - v;
+          const at = FLOOR - (full(i) - days[i][days[i].length - 1].h) * HOUR;
+          for (let k = 0; k < 6; k++)
+            p.disc(
+              col(i) + (k % 2 ? 1 : -1) * (6 + age * (0.4 + hash(k, i))),
+              at - 2 - age * hash(k, 3) * 0.8,
+              Math.max(1, 3 - age / 5),
+              'rgba(240,220,190,0.5)'
+            );
+        });
+        // The next ones push up out of their box.
+        inside(p, PILE - 22, -60, 46, 60 + 122, () => {
+          let at = 30 + (now ? now.h * HOUR : 0) * (1 - ease(came / COME));
+          if (fall) at = 30;
+          for (const course of rest) {
+            at += course.h * HOUR;
+            if (at - course.h * HOUR > 130) break;
+            book(p, PILE, at, course);
+          }
+        });
+        bookBox(p, PILE, PH);
       },
     };
   },
 };
 
 /* Bronify: free throws. */
-const ballArt = figure(
-  [
-    '..olkoo..',
-    '.lllkooo.',
-    'ollokoook',
-    'kolokookd',
-    'okkkkkkko',
-    'kooookood',
-    'oooookodk',
-    '.ooookdd.',
-    '..ookod..',
-  ],
-  { o: '#f0822e', l: '#ffb466', d: '#c05a20', k: '#94421a' }
-);
 export const hoops: Rules = {
   title: 'Crunch time',
   how: ['↑ ↓ or the pointer aims.', 'Hold for power, let go to shoot.'],
@@ -1327,13 +1926,30 @@ export const hoops: Rules = {
       hit: boolean;
       t: number;
     }
-    let hoop = { x: 180, y: 82 };
+    /** Where the hoop belongs, where it is, and that with its ups and downs. */
+    let home = { x: 180, y: 82 };
+    const spot = { ...home };
+    const hoop = { ...home };
+    const sway = (t: number) =>
+      s.score < 3 ? 0 : Math.sin(t / 52) * (3 + s.score * 1.5);
+    /** How many in a row; the ball catches fire. */
+    let row = 0;
+    /** Ticks since the last one went in, or did not. */
+    let cheer = 99;
+    let sigh = 99;
+    /** How high he dribbles. */
+    let dribble = 0;
+    const FANS = Array.from({ length: 11 }, (_, i) => ({
+      x: -16 + i * 27 + s.int(-4, 4),
+      kind: (i * 2 + s.int(0, 1)) % 5,
+      beat: s.random() * 6,
+    }));
     let power = 0;
     let balls: Ball[] = [];
     const live = () => balls.find(({ done }) => !done);
     let fresh = false;
     let back = 20;
-    const seen = { ...hoop };
+    const seen = hoop;
     /** The ring gives way and swings back; the board only shakes. */
     let bend = 0;
     let bendBy = 0;
@@ -1470,18 +2086,28 @@ export const hoops: Rules = {
       ball.t = 0;
       power = 0;
       back = 0;
+      if (!ball.in) row = sigh = 0;
+      else {
+        row++;
+        cheer = 0;
+      }
       if (!ball.in)
         return s.bad(hoop.x, hoop.y - 20, ball.hit ? 'so close' : 'air ball');
       s.good(hoop.x, hoop.y - 20, ball.hit ? 'lucky bounce' : 'swish');
       // Far enough away for the ball to come down into it.
       const y = s.int(64, 98);
-      hoop = { x: s.int(38 + (from.y - y) * 2, 200), y };
+      home = { x: s.int(38 + (from.y - y) * 2, 200), y };
     };
     const speed = (u: number) => 2.6 + u * 2.7;
     const need = () => {
       const [ux, uy] = [Math.cos(angle), Math.sin(angle)];
-      const [d, h] = [hoop.x - from.x, from.y - hoop.y];
-      const v = Math.sqrt((G * d * d) / (2 * ux * ux * (d * (uy / ux) - h)));
+      const d = home.x - from.x;
+      let v = 4;
+      // It goes up and down until the ball is there.
+      for (let i = 0; i < 4; i++) {
+        const h = from.y - home.y - sway(s.t + d / (ux * v));
+        v = Math.sqrt((G * d * d) / (2 * ux * ux * (d * (uy / ux) - h)));
+      }
       return (v - 2.6) / 2.7;
     };
     return {
@@ -1500,10 +2126,16 @@ export const hoops: Rules = {
         }
         angle = clamp(angle, LOW, HIGH);
         if (angle !== was) aimed = 0;
+        cheer++;
+        sigh++;
         if (!live()) {
-          seen.x += (hoop.x - seen.x) * 0.14;
-          seen.y += (hoop.y - seen.y) * 0.14;
+          spot.x += (home.x - spot.x) * 0.12;
+          spot.y += (home.y - spot.y) * 0.12;
         }
+        hoop.x = spot.x;
+        hoop.y = spot.y + sway(s.t);
+        const free = !live() && !power && back > 24;
+        dribble += ((free ? 1 : 0) - dribble) * 0.2;
         bendBy = (bendBy - bend * 0.2) * 0.86;
         bend += bendBy;
         if (shake) shake--;
@@ -1536,8 +2168,9 @@ export const hoops: Rules = {
             t: 0,
           });
           fresh = false;
-          s.sound.bounce();
+          s.sound.swing();
         }
+        if (dribble > 0.9 && s.t % 28 === 13) s.sound.bounce();
         if (power > 2) power = 0.01;
       },
       bot: () => (!live() && fresh && power < need() - 0.004 ? ['go'] : []),
@@ -1545,28 +2178,38 @@ export const hoops: Rules = {
         const ball = live();
         return {
           x: from.x - 14,
-          y: 140,
-          pose: ball && ball.vy < -1 && ball.t < 40 ? 'jump' : 'stand',
+          y:
+            140 -
+            (ball && ball.t < 24 ? Math.sin((ball.t / 24) * Math.PI) * 12 : 0) -
+            (s.won ? Math.abs(Math.sin(s.won / 9)) * 12 : 0),
+          pose:
+            ball && ball.vy < -1 && ball.t < 40
+              ? 'jump'
+              : power
+                ? 'crouch'
+                : 'stand',
         };
       },
       draw(p) {
         const { x, y } = seen;
         const jolt = Math.round(Math.sin(shake * 1.6) * (shake / 7));
-        p.box(x + 25, y - 12, 8, 152 - y, '#5a5468', K, '#8d87a0');
-        p.box(x + 23, 112, 12, 24, '#c83a34', K, '#ff7a6a', '#8f2a20');
-        p.box(x + 17, 135, 26, 5, '#5a5468', K, '#8d87a0');
-        p.poly(
-          [
-            [x + 24, y - 24],
-            [x + 32, y - 10],
-            [x + 32, y - 4],
-            [x + 24, y - 18],
-          ],
-          '#8d87a0'
-        );
-        p.box(x + 17 + jolt, y - 34, 6, 42, CREAM, K, '#ffffff', '#c8b89a');
-        p.rect(x + 18 + jolt, y - 18, 2, 13, '#c83a34');
-        p.box(x + RING - 1, y + 1, 8, 4, '#a83028', K, '#f0503c');
+        // The fans jump in a wave when it goes in, and sink when it does not.
+        for (const { x: fx, kind, beat } of FANS) {
+          const wave = cheer - Math.abs(fx - x) / 14;
+          const happy = s.won > 0 || (wave > 0 && cheer < 54);
+          const jump = happy
+            ? Math.abs(Math.sin((s.won ? s.t : wave) / 5.5 + beat * 0.2)) *
+              13 *
+              (s.won ? 1 : 1 - wave / 60)
+            : 0;
+          const low = sigh < 50 ? Math.sin((sigh / 50) * Math.PI) * 7 : 0;
+          const nod = Math.sin(s.t / 16 + beat) * 1.2;
+          fans[kind][happy ? 1 : 0](p, fx, 114 - jump + low + nod);
+        }
+        for (let i = -1; i < 6; i++) boarding(p, i * 48, PH - 25);
+        hoopFoot(p, x + 30, PH);
+        for (let py = PH - 40; py > y - 14; py -= 12) hoopPole(p, x + 30, py);
+        hoopBoard(p, x + 17 + jolt, y);
         const u = power > 1 ? 2 - power : power;
         if (!live() && back > 8) {
           // The first half of the way; faint until he puts power in it.
@@ -1574,17 +2217,22 @@ export const hoops: Rules = {
           const [ux, uy] = [Math.cos(angle), Math.sin(angle)];
           for (let i = 2; i < (power ? 11 : 8); i++) {
             const t = i * 3;
+            const [dx, dy] = [
+              from.x + v * ux * t,
+              from.y - v * uy * t + (G * t * t) / 2,
+            ];
+            p.rect(dx - 2, dy - 2, 4, 4, 'rgba(23,17,31,0.7)');
             p.rect(
-              from.x + v * ux * t - 1,
-              from.y - v * uy * t + (G * t * t) / 2 - 1,
+              dx - 1,
+              dy - 1,
               2,
               2,
               power ? '#ffe08a' : aimed < 30 ? '#ffffff' : '#e8d4d0'
             );
           }
         }
-        // The next ball rolls in from the side.
-        const roll = 1 - ease(back / 16);
+        // The next ball bounces in from the side.
+        const roll = 1 - ease(back / 22);
         const threads = (behind: boolean) => {
           for (let k = 1; k < ROWS; k++)
             for (let i = 0; i < COLS; i++) {
@@ -1614,15 +2262,22 @@ export const hoops: Rules = {
             if (front) p.rect(x + i, at, 1, 1, '#ff9a70');
           }
         };
-        const drawBall = ({ x: bx, y: by, spin, t, done, vy }: Ball) => {
-          const flat = by >= 134 && vy < 0 ? 0.14 : 0;
+        const drawBall = ({ x: bx, y: by, spin, t, done, vx, vy }: Ball) => {
+          const flat = by >= 134 && vy < 0 ? 0.2 : 0;
+          if (row > 1 && !done)
+            for (let i = 6; i > 0; i--) {
+              const lick = Math.sin(s.t * 0.9 + i * 2) * 1.6;
+              p.disc(
+                bx - vx * i * 1.5,
+                by - vy * i * 1.5 + lick,
+                6 - i * 0.7,
+                i > 4 ? '#c8352c' : i > 2 ? '#f07f2e' : '#ffc93d'
+              );
+            }
           const { g } = p;
           g.save();
           g.globalAlpha = done ? Math.min(1, (90 - t) / 20) : 1;
-          g.translate(p.snap(bx), p.snap(by + flat * 5));
-          g.scale(1 + flat, 1 - flat);
-          g.rotate(spin * t);
-          g.drawImage(ballArt(), -ballArt().width / 2, -ballArt().height / 2);
+          basketball(p, bx, by + flat * 5, spin * t, 1 + flat, 1 - flat);
           g.restore();
         };
         for (const ball of balls) if (!ball.in) drawBall(ball);
@@ -1632,45 +2287,38 @@ export const hoops: Rules = {
         threads(false);
         ring(true);
         if (!live()) {
-          const { g } = p;
-          g.save();
-          g.translate(p.snap(from.x - roll * 54), p.snap(from.y - u * 4));
-          g.rotate(-roll * 8);
-          g.drawImage(ballArt(), -ballArt().width / 2, -ballArt().height / 2);
-          g.restore();
+          const drop = Math.abs(Math.cos(((s.t % 28) / 28) * Math.PI)) - 1;
+          const low = drop * -11 * dribble;
+          const flat = low > 10 ? 0.14 : 0;
+          basketball(
+            p,
+            from.x - roll * 62,
+            from.y - Math.abs(Math.sin(roll * 6)) * 16 * roll + low - u * 5,
+            -roll * 8,
+            1 + flat,
+            1 - flat
+          );
         }
         for (const { x: bx, y: by, t } of bits)
           p.rect(bx, by, t > 10 ? 1 : 2, t > 10 ? 1 : 2, '#ffe08a');
-        p.box(-10, 38, 13, 88, '#5a5468', K, '#8d87a0');
-        p.box(-8, 40, 9, 84, '#241320', K);
-        p.rect(-7, 123 - u * 82, 7, u * 82, u > 0.8 ? '#ff6a5c' : '#ffc93d');
+        // Bubbles up while he holds on, and trembles when it is a lot.
+        const hot = u > 0.8 ? Math.sin(s.t * 1.7) : 0;
+        powerTube(p, -9 + hot, PH);
+        const high = Math.round(74 * u);
+        const c = u > 0.8 ? '#ff6a5c' : '#ffc93d';
+        p.rect(-12 + hot, 122 - high, 6, high, c);
+        p.rect(-12 + hot, 122 - high, 2, high, u > 0.8 ? '#ffb0a0' : '#fff0a8');
+        if (u > 0.05) p.rect(-12 + hot, 122 - high, 6, 1, '#ffffff');
       },
     };
   },
 };
 
-const cogwheel = art(23, 23, 11.5, 11.5, (p) => {
-  for (const [r, c] of [
-    [0, K],
-    [1, '#a8adbe'],
-  ] as const)
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * TAU;
-      const [x, y] = [11.5 + Math.cos(a) * 9, 11.5 + Math.sin(a) * 9];
-      p.rect(x - 2.5 + r, y - 2.5 + r, 5 - r * 2, 5 - r * 2, c);
-    }
-  p.disc(11.5, 11.5, 8.5, K);
-  p.disc(11.5, 11.5, 7.5, '#a8adbe');
-  p.disc(10.5, 10.5, 5, '#d7dbe6');
-  p.disc(11.5, 11.5, 3.5, K);
-  p.disc(11.5, 11.5, 2, '#d98a1f');
-});
-/* Owl: smash the code that does nothing. */
+/* Owl: catch the code that does nothing. */
 export const dead: Rules = {
   title: 'Dead code',
-  stand: 120,
-  how: ['Smash code that does nothing,', 'let the rest through. space smashes'],
-  goal: 12,
+  how: ['Catch code that does nothing.', '← → flies, space dives'],
+  goal: 10,
   lives: 3,
   start: (s) => {
     const nothing = ['x + 0', 'x * 1', 'if false', 'x = x', 'x - 0', 'nop'];
@@ -1683,122 +2331,293 @@ export const dead: Rules = {
       'return x',
       'call f',
     ];
-    let items: { x: number; text: string; dead: boolean; flat: number }[] = [];
-    let press = 0;
-    let row = 0;
-    const speed = () => 1.05 + s.score * 0.07;
-    const FALL = 7;
+    interface Mouse {
+      x: number;
+      text: string;
+      dead: boolean;
+      kind: number;
+      /** Ticks since it was caught, and since it was let go again. */
+      held: number;
+      free: number;
+      y: number;
+      vy: number;
+    }
+    const [HOME, HOLE] = [228, 6];
+    const [HIGH, LOW] = [18, 100];
+    /** Ticks from the push to the ground, and until it is up again. */
+    const [DOWN, UP] = [20, 46];
+    let mice: Mouse[] = [];
+    let same = 0;
+    const owl = { x: 90, y: HIGH, vx: 0, turn: 0, flap: 0 };
+    let dive = 0;
+    let gulp = 99;
+    let feathers = 99;
+    let aim: number | undefined;
+    let seen: number | undefined;
+    let wants = 0;
+    let way = 1;
+    /** The same, but it takes a moment to turn around. */
+    let side = 1;
+    const speed = () => 0.8 + s.score * 0.05;
+    const running = (m: Mouse) => !m.held && !m.free;
+    const add = () => {
+      const last = mice[mice.length - 1];
+      let isDead = s.random() < 0.5;
+      if (same > 1) isDead = !last.dead;
+      same = last && isDead === last.dead ? same + 1 : 0;
+      mice.push({
+        x: HOME + 34,
+        text: s.pick(
+          (isDead ? nothing : useful).filter((t) => t !== last?.text)
+        ),
+        dead: isDead,
+        kind: s.int(0, miceArt.length - 1),
+        held: 0,
+        free: 0,
+        y: PH,
+        vy: 0,
+      });
+    };
+    const snatch = () => {
+      const near = mice
+        .filter(
+          (m) => running(m) && m.x < HOME - 14 && Math.abs(m.x - owl.x) < 25
+        )
+        .toSorted((a, b) => Math.abs(a.x - owl.x) - Math.abs(b.x - owl.x))[0];
+      feathers = 0;
+      s.sound.dig();
+      s.thud(near ? 6 : 3);
+      if (!near) return;
+      near.held = 1;
+      if (near.dead) s.good(near.x, 60);
+      else s.bad(near.x, 60, 'needed that');
+    };
     return {
-      step({ hit, click }) {
-        const last = Math.max(0, ...items.map(({ x }) => x));
-        if (!items.length || last < PW + 4) {
-          let isDead = s.random() < 0.5;
-          if (row > 2) isDead = !items[items.length - 1]?.dead;
-          row = isDead === items[items.length - 1]?.dead ? row + 1 : 0;
-          items.push({
-            x: last < 10 ? PW + 30 : last + 72,
-            text: s.pick(isDead ? nothing : useful),
-            dead: isDead,
-            flat: 0,
-          });
-        }
-        for (const item of items) {
-          const was = item.x;
-          item.x -= speed();
-          if (item.flat) item.flat++;
-          if (was >= 66 && item.x < 66 && !item.flat) {
-            if (item.dead) s.bad(66, 60, 'that did nothing');
-            else s.sound.clink();
-          }
-        }
-        items = items.filter(({ x }) => x > -50);
-        if (press) {
-          press++;
-          if (press === FALL) {
-            const under = items.find(
-              (i) => !i.flat && Math.abs(i.x - 120) < 27
-            );
-            s.sound.dig();
-            if (under) {
-              under.flat = 1;
-              if (under.dead) s.good(120, 56);
-              else s.bad(120, 56, 'needed that');
+      mark: () => ({ x: owl.x, y: owl.y }),
+      step({ held, hit, click, mouse }) {
+        gulp++;
+        feathers++;
+        const lead = mice.reduce(
+          (x, m) => Math.max(x, running(m) ? m.x : 0),
+          0
+        );
+        if (lead < HOME - 42) add();
+        for (const m of mice) {
+          if (m.held) {
+            m.held++;
+            // Eaten on the way up, or dropped.
+            if (m.dead && m.held === 24) {
+              gulp = 0;
+              s.sound.bounce();
+            }
+            if (!m.dead && m.held > 9)
+              Object.assign(m, {
+                held: 0,
+                free: 1,
+                x: owl.x,
+                y: owl.y + 40,
+                vy: 0,
+              });
+          } else if (m.free) {
+            m.free++;
+            m.vy += 0.24;
+            m.y = Math.min(PH, m.y + m.vy);
+            if (m.y === PH) m.x -= 2.6;
+          } else {
+            m.x -= speed();
+            if (m.x < HOLE && m.dead) {
+              m.free = 1;
+              s.bad(HOLE + 24, 60, 'that did nothing');
             }
           }
-          if (press > 24) press = 0;
-        } else if (hit.has('go') || hit.has('down') || click) press = 1;
-      },
-      bot: () =>
-        !press &&
-        items.some(
-          (i) => i.dead && !i.flat && Math.abs(i.x - speed() * FALL - 120) < 8
-        )
-          ? ['go']
-          : [],
-      draw(p) {
-        p.box(0, 96, PW, 10, '#3a3248', K, '#8d93a6');
-        for (let i = 0; i < 14; i++)
-          p.rect(
-            PW + 10 - ((s.t * speed() + i * 20) % 270),
-            100,
-            8,
-            2,
-            '#8d93a6'
+        }
+        mice = mice.filter((m) => m.x > HOLE - 40 && !(m.dead && m.held >= 24));
+
+        const keys = Number(held.has('right')) - Number(held.has('left'));
+        if (keys) aim = undefined;
+        else if (mouse && (click || (seen !== undefined && mouse.x !== seen)))
+          aim = mouse.x;
+        seen = mouse?.x;
+        let push = keys * 0.26;
+        if (!keys && aim !== undefined)
+          push = clamp((aim - owl.x) * 0.03 - owl.vx * 0.2, -0.3, 0.3);
+        // In a dive it only steers a bit, towards what is right below it.
+        if (dive) {
+          push *= 0.3;
+          const prey = mice.find(
+            (m) => running(m) && Math.abs(m.x - owl.x) < 26
           );
-        gantry(p);
-        for (const x of [16, 212]) p.box(x, 106, 10, 34, '#241d33', K);
-        for (const { x, text, flat, dead: nothingThere } of items) {
-          if (flat) {
-            p.box(x - 32, 91, 64, 5, nothingThere ? '#8fe06a' : '#ff7a6a', K);
-            continue;
+          if (prey && dive < DOWN)
+            push += clamp((prey.x - owl.x) * 0.01, -0.12, 0.12);
+        }
+        owl.vx = clamp((owl.vx + push) * (push ? 0.97 : 0.9), -2.8, 2.8);
+        owl.x = clamp(owl.x + owl.vx, 8, 232);
+        if (Math.abs(owl.vx) > 0.5) way = Math.sign(owl.vx);
+        side += (way - side) * 0.22;
+        owl.turn += (owl.vx * 0.05 - owl.turn) * 0.2;
+        if (hit.has('go') || hit.has('down')) wants = 12;
+        else if (click) wants = 60;
+        else if (wants) wants--;
+        if (dive) {
+          dive++;
+          if (dive === DOWN) snatch();
+          const down = Math.max(0, dive - 5) / (DOWN - 5);
+          owl.y =
+            dive < 6
+              ? HIGH - Math.sin((dive / 6) * 1.57) * 6
+              : dive <= DOWN
+                ? HIGH - 6 + down * down * (LOW - HIGH + 6)
+                : LOW - ease((dive - DOWN) / (UP - DOWN)) * (LOW - HIGH);
+          if (dive >= UP) dive = 0;
+        } else {
+          owl.y = HIGH + Math.sin(s.t / 15) * 2;
+          const there =
+            !click && (aim === undefined || Math.abs(aim - owl.x) < 9);
+          if (wants && there) {
+            dive = 1;
+            wants = 0;
+            s.sound.swing();
           }
-          panel(p, x - 28, 71, 56, 25, ['#3a1f33', '#6a3c54', '#b87a86']);
-          p.text(text, x, 77, '#ffe9c4', { align: 'center' });
         }
-        const deep = press
-          ? press < FALL
-            ? (press / FALL) ** 2
-            : 1 - ease((press - FALL - 3) / 14)
-          : 0;
-        const y = 14 + deep * 42;
-        for (const side of [-22, 0, 22]) {
-          // Two guides and a ram that slides out of its sleeve.
-          const thick = side ? 6 : 12;
-          p.box(120 + side - thick / 2, -10, thick, y + 14, '#8d93a6', K);
-          p.rect(120 + side - thick / 2 + 2, -10, 1, y + 12, '#d7dbe6');
-          p.box(
-            120 + side - thick / 2 - 2,
-            -2,
-            thick + 4,
-            12,
-            '#4a5064',
-            K,
-            '#8d93a6',
-            '#2c3040'
-          );
+        // Beats its wings harder on the way up, and folds them going down.
+        owl.flap += dive > DOWN ? 0.55 : 0.16 + Math.abs(owl.vx) * 0.05;
+      },
+      bot() {
+        if (dive) return [];
+        const prey = mice.find((m) => running(m) && m.dead && m.x < HOME - 6);
+        if (!prey) return owl.x > 130 ? ['left'] : [];
+        const to = clamp(prey.x - speed() * DOWN, 12, 220);
+        const off = to - owl.x - owl.vx * 9;
+        if (Math.abs(off) < 7) return ['go'];
+        return [off > 0 ? 'right' : 'left'];
+      },
+      hero: () => ({
+        x: owl.x - side * 5,
+        y: owl.y - 7 + (dive > DOWN && dive < DOWN + 8 ? 2 : 0),
+        flip: way < 0,
+        pose: dive && dive < DOWN ? 'crouch' : 'stand',
+      }),
+      draw(p) {
+        stump(p, HOME + 8, PH);
+        p.g.save();
+        p.g.translate(HOLE - 12, PH);
+        p.g.scale(-1, 1);
+        stump(p, 0, 0);
+        p.g.restore();
+        const signed = (m: Mouse, x: number, y: number) => {
+          const calm = running(m);
+          const above = calm && dive > 0 && Math.abs(m.x - owl.x) < 44;
+          const step = s.t * 0.42 + m.kind;
+          const hop = calm ? Math.abs(Math.sin(step)) * 2 : 0;
+          // It shivers with fear once there is a shadow over it.
+          const fear = above ? Math.sin(s.t * 1.9) : 0;
+          const lean = above ? 0.12 : Math.sin(step) * 0.05;
+          const dangle = calm ? 0 : Math.sin(s.t * 0.8) * 0.25;
+          for (const side of [-1, 1])
+            mouseFoot(
+              p,
+              x - 2 + side * 5 + Math.sin(step + side) * 2.5,
+              y - 3 - Math.max(0, Math.cos(step + side)) * 2
+            );
+          p.g.save();
+          p.g.translate(p.snap(x + 5 + fear), p.snap(y - 11 - hop));
+          p.g.rotate(lean + dangle);
+          // Put up once it is outside, and down again before the other hole.
+          const up = calm
+            ? ease((HOME - 16 - x) / 18) * ease((x - 22) / 16)
+            : 1;
+          p.g.scale(up, up);
+          codeSign(p, 0, 0);
+          p.text(m.text, 0, -30, '#4a2a20', { align: 'center' });
+          p.g.restore();
+          miceArt[m.kind](p, x + fear, y - 1 - hop, dangle * 0.5);
+        };
+        for (const m of mice) {
+          if (m.held) continue;
+          // Only the middle of a hole can be seen through.
+          if (m.x > HOME - 18 || m.x < 22)
+            inside(p, HOLE - 14, -80, HOME - HOLE + 24, 80 + PH, () =>
+              signed(m, m.x, m.y)
+            );
+          else signed(m, m.x, m.y);
         }
-        const spin = y / 7;
-        for (const side of [-1, 1])
-          cogwheel(p, 120 + side * 25, y + 5, side * spin);
-        panel(p, 86, y + 1, 68, 19, ['#8a4a10', '#d98a1f', '#ffe08a']);
-        p.text('-O2', 120, y + 3, K, { align: 'center' });
-        // Teeth, blunt and lit from the left.
-        p.box(84, y + 18, 72, 5 + deep, '#6a6f82', K, '#d7dbe6');
-        for (let i = 0; i < 9; i++) {
-          p.rect(86 + i * 8, y + 22 + deep, 5, 3, K);
-          p.rect(87 + i * 8, y + 21 + deep, 3, 3, '#a8adbe');
+        // Its shadow says where it comes down.
+        const deep = clamp((owl.y - HIGH) / (LOW - HIGH), 0, 1);
+        p.g.globalAlpha = 0.18 + deep * 0.2;
+        p.ellipse(owl.x, PH - 1, 12 + deep * 10, 2, K);
+        p.g.globalAlpha = 1;
+
+        const { x, y } = owl;
+        const load = mice.find((m) => m.held);
+        const beat = Math.sin(owl.flap);
+        const fold = dive > 5 && dive < DOWN ? 1 : 0;
+        const wing = (behind: boolean) => {
+          const a = fold ? 0.75 : -0.25 + beat * 0.75;
+          p.g.save();
+          p.g.translate(p.snap(x - side * (behind ? -1 : 5)), p.snap(y - 1));
+          p.g.scale(-side * (behind ? 0.85 : 1), 1);
+          owlWing(p, 0, 0, a, 1, fold ? 0.8 : 0.75 + Math.abs(beat) * 0.35);
+          p.g.restore();
+        };
+        const stretch =
+          dive > 5 && dive < DOWN
+            ? 0.12
+            : dive >= DOWN && dive < DOWN + 8
+              ? -0.2 * (1 - (dive - DOWN) / 8)
+              : 0;
+        const full = gulp < 16 ? Math.sin((gulp / 16) * Math.PI) * 0.16 : 0;
+        wing(true);
+        if (load) {
+          // From its claws up to its beak.
+          const up = ease((load.held - 12) / 12);
+          p.g.save();
+          p.g.translate(p.snap(x + way * 8 * up), p.snap(y + 40 - up * 38));
+          p.g.scale(1 - up * 0.8, 1 - up * 0.8);
+          signed(load, 0, 0);
+          p.g.restore();
         }
-        housings(p, 58);
+        p.g.save();
+        p.g.translate(p.snap(x), p.snap(y));
+        p.g.scale(side, 1);
+        p.g.rotate(Math.abs(owl.turn) * 0.5 + (fold ? 0.35 : 0));
+        owlBody(p, 0, 0, 0, 1 - stretch + full, 1 + stretch + full);
+        // Eyes on what runs below.
+        const wide = fold || gulp < 30 ? 0 : 1;
+        const shut = gulp < 30 || (!fold && s.t % 140 < 6);
+        for (const ex of [6.5, 15.5]) {
+          if (shut) p.rect(ex - 3, -8, 6, 2, '#8e5424');
+          else {
+            p.disc(ex, -7 + wide, 2.6, K);
+            p.rect(ex - 1.5, -9 + wide, 1, 1, '#ffffff');
+          }
+        }
+        p.g.restore();
+        wing(false);
+        // Feathers and dust where it was down.
+        if (feathers < 34)
+          for (let i = 0; i < 10; i++) {
+            const side = i % 2 ? 1 : -1;
+            const out =
+              side * (6 + ease(feathers / 20) * (12 + hash(i, 1) * 22));
+            const fy =
+              PH - 8 - Math.sin((feathers / 34) * 2.6) * (8 + hash(i, 2) * 18);
+            if (i < 4)
+              p.disc(x + out, PH - 3, Math.max(0, 4 - feathers / 7), '#c4a898');
+            else {
+              p.rect(x + out - 2, fy, 5, 2, i % 3 ? '#e8a868' : '#f8dcb0');
+              p.rect(x + out, fy + 1, 2, 1, '#8e4c24');
+            }
+          }
       },
     };
   },
 };
 
-/* wary: three schemas, one stream of values. */
+/* wary: every value goes to its own type, and nothing else gets in. */
 export const sorter: Rules = {
   title: 'Strictly typed',
-  stand: -6,
-  how: ['Send each value to its type.', '← string   ↓ number   → boolean'],
+  stand: -12,
+  how: ['Turn the slide to the right type.', '← string   ↓ number   → boolean'],
   goal: 15,
   lives: 3,
   start: (s) => {
@@ -1818,88 +2637,258 @@ export const sorter: Rules = {
       ['false', 2],
     ];
     const keys: Key[] = ['left', 'down', 'right'];
-    const make = () => {
-      const type = s.int(0, 2);
+    interface Value {
+      text: string;
+      type: number;
+      /** Where the slide sent it, and ticks since then. */
+      to: number;
+      t: number;
+    }
+    let same = 0;
+    let before = -1;
+    const make = (): Value => {
+      let type = s.int(0, 2);
+      if (type === before && same++) type = (type + s.int(1, 2)) % 3;
+      if (type !== before) same = 0;
+      before = type;
       const [text] = s.pick(values.filter(([, t]) => t === type));
       return { text, type, to: -1, t: 0 };
     };
-    let queue = Array.from({ length: 4 }, make);
-    let out: typeof queue = [];
-    let fuse = 0;
-    const limit = () => 150 - s.score * 5;
+    const queue = Array.from({ length: 5 }, make);
+    /** On their way down, and those that were thrown out again. */
+    let out: Value[] = [];
+    const spat: {
+      x: number;
+      y: number;
+      vx: number;
+      vy: number;
+      turn: number;
+      text: string;
+    }[] = [];
+    const [PIVOT, MOUTH] = [36, 106];
+    /** Ticks to the slide, along it, and through the air. */
+    const [DROP, ALONG, FLY] = [13, 9, 17];
+    let next = -30;
+    let to = 1;
+    let turn = 0;
+    let spin = 0;
+    let seen: number | undefined;
+    const col = (n: number) => 34 + n * 86;
+    /** Ticks since each of them ate something good, or something bad. */
+    const ate = [99, 99, 99];
+    const angry = [99, 99, 99];
+    const lids = [0, 0, 0];
+    const gap = () => 86 - s.score * 2.6;
+    const lead = { t: 99 };
     return {
+      mark: () => ({ x: col(1), y: 90 }),
       step({ hit, click, mouse }) {
-        for (const o of out) o.t++;
-        out = out.filter(({ t }) => t < 20);
-        let to = keys.findIndex((key) => hit.has(key));
-        if (click && mouse) to = clamp(Math.floor(mouse.x / 80), 0, 2);
-        const late = ++fuse > limit();
-        if (to < 0 && !late) return;
-        const [now] = queue;
-        queue = [...queue.slice(1), make()];
-        fuse = 0;
-        if (late) return s.bad(PW / 2, 60, 'too slow');
-        now.to = to;
-        out.push(now);
-        if (to === now.type) s.good(40 + to * 80, 92);
-        else s.bad(40 + to * 80, 92, ['string', 'number', 'boolean'][now.type]);
-      },
-      bot: () => (fuse > 16 ? [keys[queue[0].type]] : []),
-      draw(p) {
-        // The values have faces here as well, and hurry along.
-        const value = (x: number, y: number, text: string, run = 0) => {
-          const w = Math.max(24, p.width(text) + 10);
-          for (const side of [-1, 1]) {
-            const kick = Math.sin(run * 14) * 2 * side;
-            p.rect(x + side * 5 - 1 + kick, y + 8, 2, 4, K);
-            p.rect(x + side * 5 - 1 + kick, y + 11, 3, 2, K);
-          }
-          paper(p, x - w / 2, y - 10, w, 19);
-          p.text(text, x, y - 3, '#2a2632', { align: 'center' });
-          const shut = (s.t + text.length * 40) % 150 < 6;
-          for (const side of [-1, 1])
-            p.rect(x + side * 4 - 1, y - 7, 2, shut ? 1 : 3, K);
-        };
-        const next = Math.max(0, 1 - fuse / 9);
-        const down = next * next * 22;
-        // The tube they wait in.
-        p.box(94, -60, 52, 104, '#22282e', K);
-        inside(p, 95, -60, 50, 103, () => {
-          queue
-            .slice(1)
-            .forEach(({ text }, i) => value(120, 31 - i * 24 - down, text));
-          p.rect(98, -60, 3, 103, 'rgba(220,240,255,0.28)');
-          p.rect(103, -60, 1, 103, 'rgba(220,240,255,0.2)');
-          p.rect(140, -60, 2, 103, 'rgba(220,240,255,0.12)');
-        });
-        for (const y of [-12, 40])
-          panel(p, 89, y, 62, 8, ['#a87a1c', '#ffc93d', '#fff0a8'], false);
-        value(120, 58 - down, queue[0].text);
-        // Stands on a flap; the time runs out on its edge.
-        p.box(90, 70, 60, 5, '#4a5058', K, '#9aa0a8');
-        bar(p, 1 - fuse / limit(), 74, 90, 60);
-        const bins = ['string', 'number', 'boolean'].map((name, i) => {
-          const c = ['#ff9a6a', '#6ac8ff', '#8fe06a'][i];
-          const here = out.find(({ to }) => to === i);
-          const gulp = here ? span(here.t, 9, 13) - span(here.t, 13, 19) : 0;
-          return { name, c, gulp, x: 42 + i * 78 };
-        });
-        for (const { x, c } of bins) p.box(x - 27, 94, 54, 8, '#101216', K, c);
-        for (const { text, to, t } of out) {
-          const u = t / 14;
-          if (u >= 1) continue;
-          const x = 120 + (to * 78 + 42 - 120) * ease(u * 1.15);
-          const y = 58 + u * 58 - Math.sin(u * Math.PI) * 26;
-          inside(p, 0, -20, PW, 118, () => value(x, y, text, s.t));
+        next++;
+        lead.t++;
+        const key = keys.findIndex((k) => hit.has(k));
+        const was = to;
+        if (key >= 0) to = key;
+        else if (mouse && (click || (seen !== undefined && mouse.x !== seen)))
+          to = clamp(Math.floor(mouse.x / 80), 0, 2);
+        seen = mouse?.x;
+        if (to !== was) s.sound.clink();
+        // It swings over with a spring, a bit too far.
+        spin = (spin + ((1 - to) * 0.98 - turn) * 0.2) * 0.72;
+        turn += spin;
+        if (next >= gap()) {
+          next = 0;
+          lead.t = 0;
+          const [first] = queue.splice(0, 1);
+          queue.push(make());
+          out.push(first);
         }
-        bins.forEach(({ name, c, gulp, x }, i) => {
-          const y = 98 + gulp * 3;
-          panel(p, x - 34, y, 68, PH - y, ['#24282e', '#4a5058', '#9aa0a8']);
-          p.rect(x - 32, y + 2, 64, 3, c);
-          p.box(x - 25, y + 10, 50, 16, '#1c1e24', K, '#6b7076');
-          p.text(name, x, y + 11, c, { align: 'center' });
-          arrow(p, x + 1, y + 34 + Math.sin(s.t / 12), [0, 2, 3][i], K);
-          arrow(p, x, y + 33 + Math.sin(s.t / 12), [0, 2, 3][i], c);
+        for (const v of out) {
+          v.t++;
+          if (v.t === DROP) {
+            v.to = to;
+            spin += (to - 1) * 0.05;
+            s.sound.bounce();
+          }
+        }
+        const gone = DROP + ALONG + FLY;
+        for (const v of out.filter(({ t }) => t === gone)) {
+          if (v.to === v.type) {
+            ate[v.to] = 0;
+            s.thud(4);
+            s.good(col(v.to), 62);
+          } else {
+            angry[v.to] = 0;
+            s.bad(col(v.to), 62, ['string', 'number', 'boolean'][v.type]);
+            const vx =
+              v.to === 1 ? (s.random() < 0.5 ? -2 : 2) : (v.to - 1) * 1.1;
+            spat.push({
+              x: col(v.to),
+              y: 92,
+              vx,
+              vy: -5,
+              turn: 0,
+              text: v.text,
+            });
+          }
+        }
+        out = out.filter(({ t }) => t < gone);
+        for (const it of spat) {
+          it.vy += 0.22;
+          it.x += it.vx;
+          it.y += it.vy;
+          it.turn += 0.16;
+        }
+        if (spat[0]?.y > PH + 80) spat.shift();
+        for (let i = 0; i < 3; i++) {
+          ate[i]++;
+          angry[i]++;
+          const coming = out.some((v) => v.to === i);
+          const wide = s.won ? 0.3 : coming ? 1 : to === i ? 0.55 : 0.06;
+          lids[i] += (wide - lids[i]) * (coming ? 0.3 : 0.18);
+          if (!ate[i]) lids[i] = 0;
+        }
+      },
+      bot() {
+        const due = out.find(({ to: way }) => way < 0) ?? queue[0];
+        return due.type === to || s.t % 8 ? [] : [keys[due.type]];
+      },
+      draw(p) {
+        const value = (
+          x: number,
+          y: number,
+          text: string,
+          a = 0,
+          wide = 1,
+          tall = wide
+        ) => {
+          p.g.save();
+          p.g.translate(p.snap(x), p.snap(y));
+          p.g.rotate(a);
+          p.g.scale(wide, tall);
+          capsule(p, 0, 0);
+          p.text(text, 0, -6, '#3a2a3a', { align: 'center' });
+          p.g.restore();
+        };
+        for (let y = -82; y < 0; y += 24) glassTube(p, 120, Math.min(y, -12));
+        // They move up, one bumping into the next.
+        const down = Math.max(0, 1 - lead.t / 12);
+        inside(p, 90, -80, 60, 94, () =>
+          queue.forEach(({ text }, i) => {
+            const push = Math.max(0, Math.min(1, down * 1.3 - i * 0.08));
+            const bump =
+              lead.t > 12 && lead.t < 20
+                ? Math.sin((lead.t - 12) * 0.8) * 1.4
+                : 0;
+            value(120, -3 - i * 24 - push ** 2 * 24 - bump, text);
+          })
+        );
+        for (let y = -82; y < 0; y += 24) glassShine(p, 120, Math.min(y, -12));
+        tubeRing(p, 120, -40);
+
+        const names = ['string', 'number', 'boolean'];
+        const chest = (i: number, front: boolean) => {
+          const x =
+            col(i) +
+            (angry[i] < 24 ? Math.sin(angry[i] * 1.4) * (3 - angry[i] / 8) : 0);
+          // Three bites, each a bit smaller.
+          const bite =
+            ate[i] < 30
+              ? Math.abs(Math.sin((ate[i] / 10) * Math.PI)) * (1 - ate[i] / 34)
+              : 0;
+          const land = ate[i] < 8 ? Math.sin((ate[i] / 8) * Math.PI) * 0.1 : 0;
+          const hop = s.won ? Math.abs(Math.sin(s.won / 8 + i)) * 8 : 0;
+          const breath = Math.sin(s.t / 24 + i * 2) * 0.7;
+          const up =
+            lids[i] * 21 +
+            bite * 7 +
+            (angry[i] < 14 ? 22 - angry[i] : 0) +
+            breath +
+            1;
+          const y = PH - hop;
+          const { back, base, lid } = chests[i];
+          if (!front) {
+            back(p, x, y - 21, 0, 1, 1 + up / 40);
+            const tilt = (i - 1) * lids[i] * 0.09;
+            const ly = y - 31 - up;
+            lid(p, x, ly, tilt, 1 + land, 1 - land);
+            // Follows what comes; happy or cross for a while.
+            for (const side of [-1, 1]) {
+              const [ex, ey] = [x + side * 11, ly - 16 + side * tilt * 11];
+              if (ate[i] < 40 || s.won) {
+                p.line(ex - 4, ey + 1, ex, ey - 3, K, 2);
+                p.line(ex, ey - 3, ex + 4, ey + 1, K, 2);
+              } else if (angry[i] < 50) {
+                p.disc(ex, ey + 1, 3, '#c83a34');
+                p.line(
+                  ex - 5,
+                  ey - 3 - side * 2,
+                  ex + 5,
+                  ey - 3 + side * 2,
+                  K,
+                  2
+                );
+              } else if ((s.t + i * 60) % 200 < 7) p.rect(ex - 5, ey, 10, 2, K);
+              else {
+                const look = clamp((120 - x) / 40, -2, 2);
+                p.disc(ex + look, ey - 2, 3.4, K);
+                p.rect(ex + look - 2, ey - 4, 2, 2, '#ffffff');
+              }
+            }
+            return;
+          }
+          base(p, x, y, 0, 1 + land, 1 - land);
+          p.text(names[i], x + 0.5, y - 20, '#3a2a3a', { align: 'center' });
+        };
+        for (const i of [0, 1, 2]) chest(i, false);
+        slide(p, 120, 27, turn);
+        for (const v of out) {
+          const { t, text } = v;
+          let [x, y, a] = [120, -3, 0];
+          let wide = 1;
+          let tall: number;
+          if (t < DROP) {
+            y += (t / DROP) ** 2 * (PIVOT + 2 - y);
+            tall = 1.12;
+            wide = 0.94;
+          } else {
+            const way = v.to - 1;
+            const end = { x: 120 + way * 30, y: PIVOT + (way ? 20 : 28) };
+            const u = (t - DROP) / ALONG;
+            if (u < 1) {
+              x += (end.x - 120) * u;
+              y += PIVOT + 5 + (end.y - PIVOT - 2) * u;
+              a = way * 0.5 * u;
+              tall = 1 - Math.sin(u * Math.PI) * 0.14;
+            } else {
+              const w = (t - DROP - ALONG) / FLY;
+              x = end.x + (col(v.to) - end.x) * w;
+              y =
+                end.y +
+                (MOUTH + 6 - end.y) * w * w -
+                Math.sin(w * Math.PI) * (way ? 15 : 0);
+              a = way * (0.5 - w * 0.7);
+              wide = 1 - w * 0.22;
+              tall = wide;
+            }
+          }
+          value(x, y, text, a, wide, tall);
+        }
+        tubeRing(p, 120, 15);
+        for (const i of [0, 1, 2]) chest(i, true);
+        for (const it of spat) value(it.x, it.y, it.text, it.turn, 0.85);
+        // Crumbs, while it chews.
+        ate.forEach((age, i) => {
+          if (age > 26) return;
+          for (let k = 0; k < 8; k++) {
+            const side = k % 2 ? 1 : -1;
+            p.rect(
+              col(i) + side * (16 + age * (0.4 + hash(k, i))),
+              98 - age * (0.8 + hash(k, 3)) + age * age * 0.08,
+              age > 16 ? 1 : 2,
+              2,
+              k % 3 ? '#fff4dc' : '#ffd75c'
+            );
+          }
         });
       },
     };
@@ -2107,317 +3096,638 @@ export const cannon: Rules = {
   },
 };
 
-/* grill: remember what was on the plate. */
-const toppings: [string, (p: Pen, x: number, y: number) => void][] = [
-  [
-    'tomato',
-    (p, x, y) => {
-      p.disc(x, y, 6, '#a02c20');
-      p.disc(x, y, 5, '#e0503c');
-      p.rect(x - 2, y - 2, 2, 2, '#ffb0a0');
-      p.rect(x + 1, y + 1, 2, 2, '#ffb0a0');
-    },
-  ],
-  [
-    'basil',
-    (p, x, y) => {
-      p.ellipse(x - 2, y, 5, 3, '#2f7a2c');
-      p.ellipse(x + 3, y + 1, 4, 3, '#4fa83e');
-      p.rect(x - 5, y, 10, 1, '#8fe06a');
-    },
-  ],
-  [
-    'cheese',
-    (p, x, y) => {
-      p.poly(
-        [
-          [x - 7, y + 4],
-          [x + 7, y + 4],
-          [x + 3, y - 5],
-        ],
-        '#ffd35c'
-      );
-      p.rect(x, y, 2, 2, '#d8a020');
-      p.rect(x + 3, y + 2, 2, 1, '#d8a020');
-    },
-  ],
-  [
-    'egg',
-    (p, x, y) => {
-      p.ellipse(x, y, 7, 5, '#ffffff');
-      p.disc(x + 1, y, 3, '#ffb030');
-    },
-  ],
-  [
-    'olive',
-    (p, x, y) => {
-      p.disc(x, y, 5, '#3a3a52');
-      p.disc(x, y, 2, '#e0503c');
-    },
-  ],
-  [
-    'shrimp',
-    (p, x, y) => {
-      p.disc(x, y, 6, '#ff9a7a');
-      p.disc(x + 1, y + 2, 3, '#e0a050');
-      p.rect(x - 5, y - 2, 3, 1, '#ffd0c0');
-      p.rect(x - 2, y - 5, 1, 3, '#ffd0c0');
-    },
-  ],
-  [
-    'pepper',
-    (p, x, y) => {
-      p.disc(x, y, 6, '#4fa83e');
-      p.disc(x, y, 3, '#e0a050');
-    },
-  ],
-  [
-    'bacon',
-    (p, x, y) => {
-      for (let i = 0; i < 5; i++)
-        p.rect(
-          x - 7 + i * 3,
-          y - 2 + (i % 2) * 2,
-          3,
-          4,
-          i % 2 ? '#ffb0a0' : '#c83a34'
-        );
-    },
-  ],
-];
+/* grill: a pizza is gone in one bite; make another one just like it. */
+const PIZZA = { x: 88, y: 100 };
+/** Where the k-th of n bits lies on a pizza. */
+const strewn = (k: number, n: number) => {
+  const r = Math.sqrt((k + 0.6) / n);
+  return { x: Math.cos(k * 2.4) * r * 33, y: Math.sin(k * 2.4) * r * 9.5 - 2 };
+};
 export const plate: Rules = {
   title: 'What was in it?',
-  stand: 8,
-  how: ['Look at the pizza, then pick', 'the three things on it.'],
+  stand: -12,
+  how: ['What was on the pizza? Make it again.', '← → picks, space drops it'],
   goal: 12,
   lives: 3,
   start: (s) => {
+    const N = foodNames.length;
+    /** How many toppings each pizza has. */
+    const SIZES = [2, 3, 3, 4];
+    const BITS = 5;
+    const BEAR = { x: 206, y: 106 };
+    let round = 0;
     let on: number[] = [];
-    let found: number[] = [];
-    let wrong: number[] = [];
-    let show = 0;
+    /** What lies on the new one, and ticks since it fell there. */
+    let done: { food: number; t: number }[] = [];
+    /** Shown, on its way into the bear, being made, and eaten again. */
+    let phase: 'show' | 'eat' | 'make' | 'feed' = 'show';
+    let t = 0;
     let at = 0;
-    const next = () => {
-      on = toppings
-        .map((_, i) => i)
-        .sort(() => s.random() - 0.5)
-        .slice(0, 3);
-      found = [];
-      wrong = [];
-      show = 0;
-    };
-    next();
-    const time = () => 110 - s.score * 4;
-    const cell = (i: number) => ({
-      x: 104 + (i % 2) * 66,
-      y: 8 + Math.floor(i / 2) * 31,
-    });
-    const choose = () => {
-      if (found.includes(at) || wrong.includes(at)) return;
-      const { x, y } = cell(at);
-      if (on.includes(at)) {
-        found.push(at);
-        s.good(x + 30, y + 10);
-        if (found.length === 3) show = -30;
-      } else {
-        wrong.push(at);
-        s.bad(x + 30, y + 10);
+    let pos = 0;
+    let speed = 0;
+    let swing = 0;
+    let drop: { food: number; y: number; v: number } | undefined;
+    /** Bounced off, as nobody wants it. */
+    let off: {
+      food: number;
+      x: number;
+      y: number;
+      vx: number;
+      vy: number;
+      turn: number;
+    }[] = [];
+    /** Hooks fill up again from above. */
+    const back = foodNames.map(() => 99);
+    const mood = { chew: 99, yes: 99, no: 99 };
+    let wants = false;
+    const bring = () => {
+      const all = foodNames.map((_, i) => i);
+      const last = on;
+      on = [];
+      while (on.length < SIZES[round % SIZES.length]) {
+        const next = s.pick(all.filter((i) => !on.includes(i)));
+        // Not the same pizza twice in a row.
+        if (last.includes(next) && s.random() < 0.6) continue;
+        on.push(next);
       }
+      done = [];
+      phase = 'show';
+      t = 0;
+    };
+    bring();
+    const time = () => 116 - round * 10 + on.length * 12;
+    const patience = 720;
+    const wrap = (d: number) => ((((d + N / 2) % N) + N) % N) - N / 2;
+    const to = (next: typeof phase) => {
+      phase = next;
+      t = 0;
+    };
+    const fall = (food: number) => {
+      if (on.includes(food)) {
+        done.push({ food, t: 0 });
+        mood.yes = 0;
+        s.sound.dig();
+        s.thud(4);
+        s.good(PIZZA.x, 74);
+        if (done.length === on.length) to('feed');
+        return;
+      }
+      mood.no = 0;
+      s.sound.bounce();
+      off.push({
+        food,
+        x: PIZZA.x,
+        y: PIZZA.y - 8,
+        vx: -1.5,
+        vy: -3.4,
+        turn: 0,
+      });
+      s.bad(PIZZA.x, 74, `no ${foodNames[food]}`);
     };
     return {
+      mark: () => ({ x: PIZZA.x, y: PIZZA.y }),
       step({ hit, click, mouse }) {
-        show++;
-        if (found.length === 3) {
-          if (show >= 0) next();
+        t++;
+        mood.chew++;
+        mood.yes++;
+        mood.no++;
+        back.forEach((v, i) => (back[i] = v + 1));
+        const was = pos;
+        speed = (speed + wrap(at - pos) * 0.11) * 0.66;
+        pos += speed;
+        // They hang, so they swing after it.
+        swing += (-(pos - was) * 2.6 - swing) * 0.2;
+        for (const it of done) it.t++;
+        for (const it of off) {
+          it.vy += 0.2;
+          it.x += it.vx;
+          it.y += it.vy;
+          it.turn -= 0.12;
+        }
+        off = off.filter(({ y }) => y < PH + 60);
+        if (drop) {
+          drop.v += 0.42;
+          drop.y += drop.v;
+          if (drop.y >= PIZZA.y - 6) {
+            const { food } = drop;
+            drop = undefined;
+            fall(food);
+          }
+        }
+        if (phase === 'show' && t > time()) {
+          to('eat');
+          s.sound.swing();
+        }
+        if (
+          (phase === 'eat' || phase === 'feed') &&
+          t === (phase === 'eat' ? 20 : 46)
+        ) {
+          mood.chew = 0;
+          s.sound.dig();
+        }
+        if (phase === 'eat' && t > 44) to('make');
+        if (phase === 'feed' && t > 82 && !s.won) {
+          round++;
+          bring();
+        }
+        const way = Number(hit.has('right')) - Number(hit.has('left'));
+        if (way) {
+          at += way;
+          s.sound.clink();
+        }
+        if (phase !== 'make') {
+          wants = false;
           return;
         }
-        if (show < time()) return;
-        if (show === time()) s.sound.clink();
-        if (hit.has('left') || hit.has('right')) at ^= 1;
-        if (hit.has('down')) at = (at + 2) % 8;
-        if (hit.has('up')) at = (at + 6) % 8;
+        if (t > patience) {
+          t = 60;
+          mood.no = 0;
+          return s.bad(BEAR.x, 40, 'too hungry');
+        }
         if (click && mouse) {
-          const i = toppings.findIndex((_, k) => {
-            const { x, y } = cell(k);
-            return (
-              mouse.x >= x &&
-              mouse.x < x + 62 &&
-              mouse.y >= y &&
-              mouse.y < y + 28
-            );
-          });
-          if (i < 0) return;
-          at = i;
-          choose();
-        } else if (hit.has('go')) choose();
+          // Goes there first, and lets go of it when it hangs over the pizza.
+          // Those at the ends are half hidden, so they are only brought nearer.
+          const d = Math.round((mouse.x - PIZZA.x) / 36);
+          at = Math.round(pos) + clamp(d, -3, 3);
+          wants = Math.abs(d) < 3;
+        } else if (hit.has('go') || hit.has('down')) wants = true;
+        if (!wants || drop || Math.abs(at - pos) > 0.12 || t < 16) return;
+        wants = false;
+        const food = ((at % N) + N) % N;
+        if (back[food] < 20 || done.some((it) => it.food === food)) return;
+        back[food] = 0;
+        drop = { food, y: 34, v: 0.4 };
+        s.sound.swing();
       },
       bot() {
-        if (found.length === 3 || show < time() || s.t % 6) return [];
-        const to = on.find((i) => !found.includes(i)) as number;
-        if (to === at) return ['go'];
-        return [(to ^ at) & 1 ? 'right' : 'down'];
+        if (phase !== 'make' || t < 20 || drop || s.t % 7) return [];
+        const next = on.find((i) => done.every(({ food }) => food !== i));
+        if (next === undefined) return [];
+        const d = wrap(next - at);
+        return d ? [d > 0 ? 'right' : 'left'] : ['go'];
       },
       draw(p) {
-        board(p, -2, 2, PW + 4, 130, '#8a5a34', '#5c3823');
-        for (let i = 1; i < 8; i++) {
-          p.rect(2, 4 + i * 16, PW - 4, 1, '#744a2a');
-          for (let k = 0; k < 4; k++)
-            p.rect(
-              8 + hash(i, k) * 200,
-              i * 16 - 6 + hash(k, i) * 8,
-              16,
-              1,
-              '#7e502e'
+        // The rail, with the pantry at its end.
+        for (let x = -24; x < 170; x += 24) railPart(p, x, -14);
+        for (let i = 0; i < N; i++) {
+          const d = wrap(i - pos);
+          const x = PIZZA.x + d * 36;
+          if (x < -40) continue;
+          const mine = phase === 'make' && Math.abs(d) < 0.5;
+          const grow = 1 + Math.max(0, 1 - Math.abs(d)) * 0.25;
+          p.g.save();
+          p.g.translate(p.snap(x), -10);
+          p.g.rotate(swing + Math.sin(s.t / 22 + i) * 0.04);
+          foodHook(p, 0, 0);
+          if (back[i] >= 14) {
+            const u = Math.min(1, (back[i] - 14) / 10);
+            foods[i](p, 0, 34, 0, grow * (u < 1 ? u * (1.6 - u * 0.6) : 1));
+          }
+          p.g.restore();
+          if (mine)
+            p.text(foodNames[i], x, 44, '#fff4dc', {
+              align: 'center',
+              outline: K,
+            });
+        }
+        pantry(p, BEAR.x + 15, -30);
+
+        // The one who is waiting for it.
+        const { chew, yes, no } = mood;
+        const bite = chew < 44 ? Math.sin(chew * 0.58) * (1 - chew / 60) : 0;
+        const open =
+          phase === 'eat' || phase === 'feed'
+            ? Math.max(
+                0,
+                Math.sin(
+                  (clamp(t - (phase === 'eat' ? 0 : 26), 0, 21) / 21) * Math.PI
+                )
+              )
+            : 0;
+        const late = phase === 'make' ? clamp((t - 420) / 300, 0, 1) : 0;
+        const drum = late ? Math.abs(Math.sin(s.t * 0.3)) * late * 2 : 0;
+        const breath = Math.sin(s.t / 26) * 0.012;
+        const nod =
+          (yes < 24 ? Math.sin(yes * 0.52) * 3 : 0) -
+          open * 5 +
+          bite * 2 -
+          (s.won ? Math.abs(Math.sin(s.won / 8)) * 7 : 0) -
+          drum;
+        const shake = no < 30 ? Math.sin(no * 0.75) * 0.14 * (1 - no / 30) : 0;
+        bearBody(p, BEAR.x, BEAR.y + 6, 0, 1 - breath, 1 + breath * 2);
+        p.g.save();
+        p.g.translate(p.snap(BEAR.x), p.snap(BEAR.y - 34 + nod));
+        p.g.rotate(shake - open * 0.08);
+        bearHead(p, 0, 0, 0, 1 - bite * 0.05, 1 + bite * 0.05);
+        const glad = yes < 34 || chew < 60 || s.won > 0;
+        for (const side of [-1, 1]) {
+          const x = side * 12;
+          if (glad) {
+            p.line(x - 4, -23, x, -27, K, 2);
+            p.line(x, -27, x + 4, -23, K, 2);
+          } else if (no < 40 || late > 0.4) {
+            p.disc(x, -23, 3, K);
+            p.line(x - side * 5, -26, x + side * 5, -30, K, 2);
+          } else if (s.t % 180 < 7) p.rect(x - 3, -24, 7, 2, K);
+          else {
+            const look = phase === 'show' ? -1.6 : 0;
+            p.disc(x + look, -24, 3.4, K);
+            p.rect(x + look - 2, -26, 2, 2, '#ffffff');
+          }
+        }
+        if (open > 0.05) {
+          p.ellipse(0, -7, 13, 2 + open * 11, K);
+          p.ellipse(0, -7 + open * 5, 8, open * 5, '#e0607c');
+        } else {
+          const wide = glad ? 6 : 4;
+          p.rect(-wide, -8, wide * 2, 2, K);
+          const up = no < 40 || late > 0.4 ? -6 : -10;
+          p.rect(-wide - 2, up, 2, 3, K);
+          p.rect(wide, up, 2, 3, K);
+        }
+        if (chew < 40)
+          for (const side of [-1, 1])
+            p.disc(side * 21, -12, 5 + bite * 3, 'rgba(255,140,120,0.45)');
+        p.g.restore();
+
+        cafeTable(p, 144, 104);
+        // The pizza: slides in, waits, and jumps into his mouth.
+        const pie = (
+          u: number,
+          came: number,
+          list: readonly number[],
+          ticks: (n: number) => number
+        ) => {
+          const hop = Math.sin(u * Math.PI) * 34;
+          const x = PIZZA.x - (1 - came) * 150 + (BEAR.x - PIZZA.x) * u;
+          const y = PIZZA.y + (56 - PIZZA.y) * u - hop;
+          const size = 1 - u * 0.62;
+          const jelly = Math.sin(Math.min(1, came) * 9) * (1 - came) * 0.1;
+          p.g.save();
+          p.g.translate(p.snap(x), p.snap(y));
+          p.g.rotate(-u * 0.5 + (1 - came) * 0.06);
+          p.g.scale(size * (1 + jelly), size * (1 - jelly));
+          pizza(p, 0, 0);
+          const n = on.length;
+          for (let i = 0; i < BITS; i++)
+            list.forEach((food, k) => {
+              const end = strewn(i * n + k, n * BITS);
+              const v = clamp(ticks(k) / (8 + i * 2), 0, 1);
+              foodBits[food](
+                p,
+                end.x * ease(v),
+                end.y - Math.sin(v * Math.PI) * (10 + i * 3) - (1 - v) * 4,
+                (i % 2 ? 1 : -1) * (1 - v) * 3
+              );
+            });
+          p.g.restore();
+        };
+        if (phase === 'show' || (phase === 'eat' && t < 21))
+          pie(
+            phase === 'eat' ? ease(t / 21) : 0,
+            phase === 'show' ? ease(t / 20) : 1,
+            on,
+            () => 99
+          );
+        else {
+          const came =
+            phase === 'make' ? ease(t / 16) : phase === 'feed' ? 1 : 0;
+          const u = phase === 'feed' ? ease((t - 26) / 21) : 0;
+          if (u < 1)
+            pie(
+              u,
+              came,
+              done.map(({ food }) => food),
+              (k) => done[k].t
             );
         }
-        p.disc(50, 70, 46, K);
-        p.disc(50, 70, 45, '#f8f0e4');
-        p.disc(50, 70, 39, '#c8803c');
-        p.disc(50, 70, 35, '#d84a30');
-        p.disc(50, 70, 33, '#ffd670');
-        const open = show < time() || found.length === 3;
-        const lid = open
-          ? found.length === 3
-            ? ease((show + 13) / 12)
-            : 1 - ease(show / 8)
-          : ease((show - time()) / 10);
-        // Still there until the lid is all the way down.
-        if (open || lid < 0.98)
-          on.forEach((k, n) => {
-            for (let i = 0; i < 4; i++) {
-              const a = ((i * 3 + n) / 12) * TAU;
-              const r = 12 + ((i + n) % 3) * 7;
-              toppings[k][1](p, 50 + Math.cos(a) * r, 70 + Math.sin(a) * r);
-            }
-          });
-        if (lid > 0.02) {
-          const y = 70 - (1 - lid) * 130;
-          cloche(p, 50, y);
+        if (drop) {
+          const long = Math.min(0.25, drop.v * 0.03);
+          foods[drop.food](p, PIZZA.x, drop.y, 0, 1.2 - long, 1.2 + long);
         }
-        toppings.forEach(([name, draw], i) => {
-          const { x, y } = cell(i);
-          const c = found.includes(i)
-            ? '#8fe06a'
-            : wrong.includes(i)
-              ? '#ff9a8a'
-              : CREAM;
-          p.box(
-            x,
-            y,
-            62,
-            28,
-            c,
-            i === at && !open ? '#c83a34' : K,
-            '#ffffff',
-            '#c8b89a'
-          );
-          if (i === at && !open) p.box(x + 1, y + 1, 60, 26, c, '#c83a34');
-          draw(p, x + 11, y + 14);
-          p.text(name, x + 21, y + 8, '#3a2a2a');
-        });
+        for (const it of off) foods[it.food](p, it.x, it.y, it.turn);
+        // Crumbs of the last bite.
+        if (chew < 30)
+          for (let i = 0; i < 12; i++) {
+            const side = i % 2 ? 1 : -1;
+            p.rect(
+              BEAR.x + side * (10 + chew * (0.3 + hash(i, 7) * 0.9)),
+              64 - chew * (0.8 + hash(i, 8)) + chew * chew * 0.09,
+              chew > 20 ? 1 : 3,
+              2,
+              ['#d89048', '#ffd070', '#e0483c'][i % 3]
+            );
+          }
       },
     };
   },
 };
 
-/* axum-codec: stop the needle on the format that was asked for. */
+/* axum-codec: requests in five formats, and one server that takes them all. */
 export const dial: Rules = {
   title: 'Accept: anything',
-  stand: 44,
-  how: ['Stop the needle on the format', 'that was asked for. space stops it'],
-  goal: 8,
+  how: ['Turn the wheel, so that every', 'request meets its format. ← → turns'],
+  goal: 10,
   lives: 3,
   start: (s) => {
-    const kinds = [
-      ['json', '#ffc93d'],
-      ['yaml', '#6ad08a'],
-      ['toml', '#ff8a7a'],
-      ['cbor', '#7ac0ff'],
-      ['msgpack', '#c89aff'],
-    ] as const;
-    let angle = 0;
-    let way = 1;
-    let want = s.int(0, 4);
-    let hold = 0;
-    const speed = () => (0.042 + s.score * 0.0045) * way;
-    const slot = (a: number) =>
-      Math.floor(((((a / TAU) * 5 + 0.5) % 5) + 5) % 5);
+    const N = FORMATS.length;
+    const SLICE = TAU / N;
+    const [cx, cy] = [PW / 2, 82];
+    interface Plane {
+      kind: number;
+      /** Where it comes from, seen from the middle, and how far off it is. */
+      a: number;
+      far: number;
+      t: number;
+    }
+    /** Mostly from the sides, so that he can stand on top. */
+    const WAYS = [0, Math.PI, -0.62, Math.PI + 0.62, 0.2, Math.PI - 0.2];
+    let coming: Plane[] = [];
+    /** Swallowed ones, their answers, and those that did not fit. */
+    let gone: (Plane & { ok: boolean })[] = [];
+    let turn = s.random() * TAU;
+    let speed = 0;
+    let next = 20;
+    let before = -1;
+    let old = -1;
+    let grab: number | undefined;
+    /** Ticks it still belongs to the pointer. */
+    let dragged = 0;
+    const mood = { good: 99, bad: 99 };
+    const dents = FORMATS.map(() => 99);
+    let step = 0;
+    const wrap = (a: number) => a - TAU * Math.round(a / TAU);
+    const fieldAt = (a: number) =>
+      ((Math.round((a - turn) / SLICE) % N) + N) % N;
+    const pace = () => 1.05 + s.score * 0.07;
+    const send = () => {
+      let way = s.int(0, WAYS.length - 1);
+      if (way === before) way = (way + s.int(1, WAYS.length - 1)) % WAYS.length;
+      before = way;
+      let kind = s.int(0, N - 1);
+      if (kind === old) kind = (kind + s.int(1, N - 1)) % N;
+      old = kind;
+      coming.push({ kind, a: WAYS[way], far: 172, t: 0 });
+      next = 128 - s.score * 5;
+    };
     return {
-      step({ hit, click }) {
-        if (hold) {
-          if (--hold) return;
-          way = s.random() < 0.5 ? 1 : -1;
-          want = (want + s.int(1, 4)) % 5;
-          return;
+      mark: () => ({ x: cx, y: cy }),
+      step({ held, click, mouse }) {
+        mood.good++;
+        mood.bad++;
+        dents.forEach((v, i) => (dents[i] = v + 1));
+        const way = Number(held.has('right')) - Number(held.has('left'));
+        speed = clamp(speed + way * 0.0085, -0.085, 0.085) * (way ? 1 : 0.84);
+        // The pointer drags it around by its rim, and stops it by staying.
+        if (mouse) {
+          const a = Math.atan2(mouse.y - cy, mouse.x - cx);
+          const by = grab === undefined || click ? 0 : wrap(a - grab);
+          const near = Math.hypot(mouse.x - cx, mouse.y - cy) < 8;
+          grab = a;
+          if (by && Math.abs(by) < 0.7 && !near) {
+            speed = clamp(by, -0.25, 0.25);
+            dragged = 8;
+          } else if (dragged > 0) {
+            dragged--;
+            speed *= 0.5;
+          }
+        } else grab = undefined;
+        turn += speed;
+        step -= speed * 5;
+        if (--next < 0 && !s.won) send();
+        for (const it of coming) {
+          it.t++;
+          it.far -= pace();
         }
-        angle += speed();
-        if (!(hit.has('go') || click)) return;
-        hold = 28;
-        s.sound.clink();
-        if (slot(angle) === want) s.good(120, 40, '200 OK');
-        else s.bad(120, 40, '406');
-      },
-      bot: () =>
-        !hold &&
-        slot(angle + speed() * 3) === want &&
-        slot(angle - speed() * 3) === want
-          ? ['go']
-          : [],
-      draw(p) {
-        const [cx, cy, r] = [150, 72, 58];
-        p.box(cx - 24, 126, 48, 14, '#34559a', K, '#7ac0ff');
-        p.disc(cx, cy, r + 6, K);
-        p.disc(cx, cy, r + 5, '#e0a040');
-        p.disc(cx, cy, r + 1, K);
-        for (let y = -r; y < r; y++) {
-          const half = Math.round(Math.sqrt(r * r - (y + 0.5) ** 2));
-          let start = -half;
-          let was = slot(Math.atan2(start, -y));
-          for (let x = -half; x <= half; x++) {
-            const n = x === half ? -1 : slot(Math.atan2(x, -y));
-            if (n === was) continue;
-            p.rect(
-              cx + start,
-              cy + y,
-              x - start,
-              1,
-              was === want ? kinds[was][1] : was % 2 ? '#e8dcc0' : '#f4ecd8'
-            );
-            start = x;
-            was = n;
+        for (const it of coming) {
+          if (it.far > WHEEL + 8) continue;
+          const field = fieldAt(it.a);
+          const ok = field === it.kind;
+          const [x, y] = [cx + Math.cos(it.a) * 60, cy + Math.sin(it.a) * 60];
+          gone.push({ ...it, t: 0, ok });
+          dents[field] = 0;
+          if (ok) {
+            mood.good = 0;
+            s.sound.pitch(330 * 2 ** (it.kind / 5), 0.16, 0.16, 'square');
+            s.good(x, y - 8, '200 OK');
+          } else {
+            mood.bad = 0;
+            speed *= -0.6;
+            s.sound.boom();
+            s.thud(8);
+            s.bad(x, y - 8, '406');
           }
         }
-        kinds.forEach(([name], i) => {
-          const a = (i / 5) * TAU;
-          p.text(
-            name === 'msgpack' ? 'msg' : name,
-            cx + Math.sin(a) * 39,
-            cy - Math.cos(a) * 39 - 6,
-            K,
-            { align: 'center' }
-          );
+        coming = coming.filter(({ far }) => far > WHEEL + 8);
+        for (const it of gone) it.t++;
+        gone = gone.filter(({ t }) => t < 80);
+      },
+      bot() {
+        const [first] = coming;
+        if (!first) return [];
+        const off = wrap(first.a - first.kind * SLICE - turn - speed * 5);
+        if (Math.abs(off) < 0.14) return [];
+        return [off > 0 ? 'right' : 'left'];
+      },
+      hero: () => {
+        const run = Math.abs(speed) > 0.008;
+        const hit = mood.bad < 26;
+        const cheer = s.won ? Math.abs(Math.sin(s.won / 8)) * 13 : 0;
+        return {
+          x: cx + clamp(speed * 90, -7, 7),
+          y:
+            cy -
+            WHEEL +
+            1 -
+            cheer -
+            (hit ? Math.sin((mood.bad / 26) * Math.PI) * 10 : 0),
+          flip: speed > 0,
+          pose: hit ? 'hurt' : cheer > 2 ? 'jump' : run ? 'run' : 'stand',
+          step: Math.abs(step),
+        };
+      },
+      draw(p) {
+        wheelStand(p, cx, PH);
+        const bump =
+          mood.good < 14
+            ? Math.sin((mood.good / 14) * Math.PI) * 0.05
+            : mood.bad < 14
+              ? -Math.sin((mood.bad / 14) * Math.PI) * 0.06
+              : 0;
+        const [ox, oy] = [
+          cx +
+            (mood.bad < 20
+              ? Math.sin(mood.bad * 1.5) * (2 - mood.bad / 10)
+              : 0),
+          cy,
+        ];
+        for (const it of coming) flyer(p, cx, cy, it.a, it.far, it.kind, it.t);
+        // Those that fitted get smaller as they are pulled in.
+        for (const it of gone) {
+          if (it.ok && it.t < 9)
+            plane(
+              p,
+              cx,
+              cy,
+              it.a,
+              WHEEL + 8 - it.t * 3,
+              it.kind,
+              1 - it.t / 10,
+              Math.PI
+            );
+        }
+        wheelRim(p, ox, oy, 0, 1 + bump);
+        formatWheel(p, ox, oy, turn, 1 + bump);
+        wheelHub(p, ox, oy, 0, 1 - bump * 2);
+        FORMATS.forEach(([name], i) => {
+          const a = turn + i * SLICE;
+          const dent = dents[i] < 16 ? Math.sin((dents[i] / 16) * Math.PI) : 0;
+          const [x, y] = [ox + Math.cos(a) * 30, oy + Math.sin(a) * 29];
+          if (dent) {
+            p.g.globalAlpha = dent * 0.6;
+            p.disc(ox + Math.cos(a) * 30, oy + Math.sin(a) * 30, 12, '#ffffff');
+            p.g.globalAlpha = 1;
+          }
+          p.text(name, x, y - 7 - dent * 2, '#ffffff', {
+            align: 'center',
+            outline: K,
+          });
         });
-        needle(p, cx, cy, angle);
-        p.rect(43, 42, 3, 98, '#8d93a6');
-        paper(p, 8, 42, 72, 46);
-        p.rect(9, 43, 5, 44, kinds[want][1]);
-        p.text('Accept:', 20, 46, '#8a7a8a');
-        p.head(kinds[want][0], 20, 66, '#26407a');
+        const glad = mood.good < 40 || s.won > 0;
+        const [near] = coming;
+        const look = near
+          ? { x: Math.cos(near.a) * 2, y: Math.sin(near.a) * 1.6 }
+          : { x: 0, y: 0 };
+        for (const side of [-1, 1]) {
+          const [x, y] = [ox + side * 5, oy - 2];
+          if (glad) {
+            p.line(x - 3, y + 1, x, y - 2, '#8fffe0', 2);
+            p.line(x, y - 2, x + 3, y + 1, '#8fffe0', 2);
+          } else if (mood.bad < 50) {
+            p.line(x - 2, y - 2, x + 2, y + 2, '#ff8a80', 2);
+            p.line(x + 2, y - 2, x - 2, y + 2, '#ff8a80', 2);
+          } else
+            p.ellipse(
+              x + look.x,
+              y + look.y,
+              2.4,
+              s.t % 160 < 6 ? 0.6 : 3.4,
+              '#8fffe0'
+            );
+        }
+        if (glad) p.ellipse(ox, oy + 6, 4, 2.4, '#8fffe0');
+        else
+          p.rect(ox - 3, oy + 6, 6, 1, mood.bad < 50 ? '#ff8a80' : '#8fffe0');
+        for (const { ok, t, a, kind } of gone) {
+          const [x, y] = [
+            cx + Math.cos(a) * (WHEEL + 6),
+            cy + Math.sin(a) * (WHEEL + 6),
+          ];
+          if (ok) {
+            // The answer goes back the way the question came.
+            if (t > 12) {
+              const u = (t - 12) / 14;
+              plane(
+                p,
+                cx,
+                cy,
+                a,
+                WHEEL + 4 + u * u * 34 + u * 16,
+                N,
+                Math.min(1, 0.3 + u),
+                0
+              );
+            }
+          } else {
+            const out = Math.cos(a) * t * 1.3;
+            paperBall(
+              p,
+              x + out,
+              y - t * 2.4 + t * t * 0.09,
+              t * 0.2 * Math.sign(out),
+              1
+            );
+          }
+          if (t < 18)
+            for (let i = 0; i < 10; i++) {
+              const b = a + (hash(i, kind) - 0.5) * 2.6;
+              const r = t * (0.8 + hash(i, 3) * 1.6);
+              const size = t > 11 ? 1 : 2;
+              p.rect(
+                x + Math.cos(b) * r,
+                y + Math.sin(b) * r,
+                size,
+                size,
+                ok
+                  ? i % 2
+                    ? FORMATS[kind][1]
+                    : '#ffffff'
+                  : i % 2
+                    ? '#8d93a6'
+                    : '#e44c44'
+              );
+            }
+        }
       },
     };
   },
 };
-const needle = art(13, 64, 6.5, 53.5, (p) => {
-  for (let y = 0; y < 60; y++) {
-    const half = y < 10 ? Math.floor(y / 2) : 2;
-    p.rect(6 - half - 1, y, half * 2 + 3, 1, K);
-    if (y) p.rect(6 - half, y, half * 2 + 1, 1, '#e23d3d');
+/** A plane at `far` from the middle, `size` big; `way` turns it around. */
+const plane = (
+  p: Pen,
+  cx: number,
+  cy: number,
+  a: number,
+  far: number,
+  kind: number,
+  size: number,
+  way: number,
+  bank = 0
+) => {
+  const turn = a + way + bank;
+  // Never on its back.
+  const over = Math.cos(turn) < 0 ? -1 : 1;
+  planes[kind](
+    p,
+    cx + Math.cos(a) * far,
+    cy + Math.sin(a) * far,
+    turn,
+    size,
+    size * over
+  );
+};
+/** One that comes in, with its tag swinging under it. */
+const flyer = (
+  p: Pen,
+  cx: number,
+  cy: number,
+  a: number,
+  far: number,
+  kind: number,
+  t: number
+) => {
+  const wave = Math.sin(t / 9);
+  const [x, y] = [cx + Math.cos(a) * far, cy + Math.sin(a) * far + wave * 1.5];
+  for (let i = 1; i < 4; i++) {
+    const [tx, ty] = [
+      x + Math.cos(a) * (18 + i * 7),
+      y + Math.sin(a) * (18 + i * 7),
+    ];
+    p.rect(
+      tx - 2,
+      ty - 1 + Math.sin(t / 5 + i) * 2,
+      5 - i,
+      1,
+      'rgba(255,255,255,0.55)'
+    );
   }
-  p.rect(5, 8, 1, 50, '#ff8a80');
-  p.disc(6, 53, 6, K);
-  p.disc(6, 53, 5, '#ffc93d');
-  p.disc(5, 52, 2, '#fff0a8');
-});
+  plane(p, cx, cy + wave * 1.5, a, far, kind, 1, Math.PI, wave * 0.07);
+  const lean = Math.sin(t / 9 + 1) * 0.12;
+  planeTags[kind](p, x + Math.cos(a) * 4, y + 9, lean);
+  p.text(FORMATS[kind][0], x + Math.cos(a) * 4 - lean * 9, y + 10, K, {
+    align: 'center',
+  });
+};
 
 const ARROW = [
   '.........k.........',
@@ -2438,41 +3748,6 @@ const ARROW = [
   '........kdk........',
   '.........k.........',
 ];
-/** Left, down, up and right, in any colour. */
-/** The lid over the pizza from above: a rolled rim, and a bar to lift it. */
-const cloche = art(96, 96, 48, 48, (p) => {
-  for (const [r, c] of [
-    [47, K],
-    [46, '#7d8494'],
-    [44, '#e8ecf4'],
-    [42, '#9aa1b0'],
-    [40, '#b8bfcc'],
-    [30, '#c8ced9'],
-    [18, '#d8dde6'],
-  ] as const)
-    p.disc(48, 48, r, c);
-  // Light from the top left, and its last bit on the far side.
-  for (let i = 0; i < 60; i++) {
-    const a = -2.75 + (i / 60) * 1.15;
-    for (const [r, n] of [
-      [34, 4],
-      [25, 2],
-    ] as const)
-      p.rect(48 + Math.cos(a) * r, 48 + Math.sin(a) * r, n, n, '#ffffff');
-    const b = a + Math.PI;
-    p.rect(48 + Math.cos(b) * 36, 48 + Math.sin(b) * 36, 2, 2, '#8d94a4');
-  }
-  // Screws, and the bar with its shadow.
-  p.round(31, 47, 36, 9, 3, '#9aa1b0');
-  for (const x of [30, 58]) {
-    p.disc(x + 4, 48, 6, K);
-    p.disc(x + 4, 48, 5, '#d98a1f');
-    p.disc(x + 3, 47, 2, '#ffe08a');
-  }
-  p.round(33, 44, 30, 8, 3, K);
-  p.rect(34, 45, 28, 6, '#8a4a2a');
-  p.rect(35, 45, 26, 2, '#c8805a');
-});
 const arrows = [0, -Math.PI / 2, Math.PI / 2, Math.PI].map((turn) => {
   const made = new Map<string, () => HTMLCanvasElement>();
   return (p: Pen, x: number, y: number, c: string) => {
@@ -2561,7 +3836,14 @@ export const rhythm: Rules = {
     const glow = [0, 0, 0, 0];
     const keys: Key[] = ['left', 'down', 'up', 'right'];
     const X = (n: number) => 68 + n * 28;
-    const LINE = 128;
+    const LINE = 106;
+    /** Ticks since each lane was hit, and since the last beat, miss and hit. */
+    const hits = [99, 99, 99, 99];
+    let thump = 99;
+    let slip = 99;
+    let grew = 99;
+    /** How far the record has turned. */
+    let disc = 0;
     let at = X(1.5);
     let hop = 0;
     let goal = at;
@@ -2570,11 +3852,20 @@ export const rhythm: Rules = {
     return {
       step({ hit, click, mouse }) {
         glow.forEach((g, i) => (glow[i] = Math.max(0, g - 0.09)));
+        for (let i = 0; i < 4; i++) {
+          hits[i]++;
+        }
+        thump++;
+        slip++;
+        grew++;
+        // It scratches back when a note gets by.
+        disc += slip < 10 ? -0.16 : 0.07;
         at += (goal - at) * 0.35;
         if (hop) hop--;
         const now = Math.floor((s.t - LEAD) / (each * 2));
         if (now !== tick && s.t >= LEAD && s.t < finish - 40) {
           tick = now;
+          thump = 0;
           const note = bass[Math.floor(now / 2) % bass.length];
           s.sound.pitch(now % 2 ? note * 1.5 : note, 0.22, 0.3, 'triangle');
         }
@@ -2586,6 +3877,7 @@ export const rhythm: Rules = {
           } else if (s.t > note.at + 9) {
             note.state = 'miss';
             combo = 0;
+            slip = 0;
           }
         }
         const lanes = keys.flatMap((key, i) => (hit.has(key) ? [i] : []));
@@ -2601,16 +3893,18 @@ export const rhythm: Rules = {
           if (!note) {
             s.sound.clink();
             combo = 0;
+            slip = 0;
             continue;
           }
           note.state = 'hit';
           play(note, 0.24);
           best = Math.max(best, ++combo);
+          hits[lane] = grew = 0;
           s.score++;
           const off = Math.abs(note.at - s.t);
           s.pop(
             X(lane),
-            LINE - 8,
+            LINE - 14,
             off < 4 ? 'perfect' : 'good',
             off < 4 ? '#ffc93d' : '#8fe06a'
           );
@@ -2621,81 +3915,195 @@ export const rhythm: Rules = {
         chart
           .filter((n) => !n.state && Math.abs(n.at - s.t) < 1)
           .map((n) => keys[n.lane]),
-      hero: () => ({
-        x: at,
-        y: 140 - Math.sin((hop / 10) * Math.PI) * 7,
-        pose: hop ? 'jump' : 'stand',
-      }),
+      hero: () => {
+        const up = Math.sin((hop / 10) * Math.PI) * 9;
+        const cheer = s.won ? Math.abs(Math.sin(s.won / 8)) * 14 : 0;
+        return {
+          x: at,
+          y:
+            131 -
+            up -
+            cheer -
+            (thump < 8 ? Math.sin((thump / 8) * Math.PI) : 0),
+          flip: goal < at - 1,
+          pose: up > 1 || cheer > 2 ? 'jump' : slip < 16 ? 'hurt' : 'stand',
+        };
+      },
       draw(p) {
         const cs = ['#ff6a8a', '#ffc93d', '#6ac8ff', '#7ae08a'];
         const on = Math.floor(s.t / 12);
-        // The front of a big jukebox: lamps around the lanes, records below.
-        p.box(40, -16, 140, 156, '#8a2f5a', K, '#e06a9a', '#5a1c3a');
-        p.box(46, -10, 128, 150, '#241236', K, '#5a3a7a');
-        for (let i = 0; i < 12; i++)
-          for (const x of [41, 175])
-            p.box(
-              x,
-              -10 + i * 12,
-              4,
-              9,
-              cs[(i + on) % 4],
-              K,
-              'rgba(255,255,255,0.6)'
-            );
-        for (let i = 0; i < 10; i++)
-          p.box(
-            47 + i * 13,
-            -15,
-            9,
-            4,
-            cs[(i + on) % 4],
-            K,
-            'rgba(255,255,255,0.6)'
-          );
-        for (let i = 0; i < 4; i++) {
-          p.rect(X(i) - 13, -9, 26, PH + 9, i % 2 ? '#1a0c2a' : '#2a1842');
-          p.g.save();
-          p.g.globalAlpha = glow[i] * 0.4;
-          p.rect(X(i) - 13, -9, 26, LINE + 9, cs[i]);
-          p.g.restore();
-        }
-        p.rect(54, LINE - 1, 112, 2, 'rgba(255,255,255,0.35)');
-        for (let i = 0; i < 4; i++) {
-          const press = glow[i] > 0.6 ? 1 : 0;
-          panel(
+        const beat = thump < 10 ? Math.sin((thump / 10) * Math.PI) : 0;
+        const hot = Math.min(1, combo / 12);
+        const [L, MID] = [54, 110];
+        // Speakers that jump with the bass.
+        speakerBox(p, 1, PH, 0, 1 + beat * 0.03, 1 - beat * 0.03);
+        speakerCone(p, 1, 119, 0, 0.92 + beat * 0.14);
+        speakerCone(p, 1, 91, 0, 0.5 + beat * 0.1);
+        jukebox(p, MID, PH + 1);
+        // The record behind the glass, half of it hidden by the lanes.
+        const top = -7;
+        inside(p, L, -40, 112, 40 + top, () => {
+          vinyl(p, MID, top + 2, disc);
+          const way = clamp(s.t / finish, 0, 1);
+          toneArm(
             p,
-            X(i) - 13,
-            LINE - 10 + press,
-            26,
-            21 - press,
-            ['#241236', glow[i] > 0.2 ? '#6a4a8a' : '#3a2450', cs[i]],
-            false
+            MID + 40,
+            top - 21,
+            0.95 + way * 0.22 + (slip < 10 ? 0.1 : 0)
           );
-          arrows[i](p, X(i), LINE + press, glow[i] > 0.2 ? cs[i] : '#5a3a7a');
+        });
+        // The lanes, on black glass.
+        for (let i = 0; i < 4; i++) {
+          p.rect(X(i) - 13, top, 26, PH - top, i % 2 ? '#1a0c2a' : '#24143a');
+          p.rect(X(i) - 13, top, 1, PH - top, '#3a2450');
+          if (glow[i] > 0) {
+            p.g.globalAlpha = glow[i] * 0.45;
+            for (let k = 0; k < 5; k++)
+              p.rect(
+                X(i) - 13,
+                LINE - k * 22 - 22,
+                26,
+                22 + (k ? 0 : 34),
+                cs[i]
+              );
+            p.g.globalAlpha = 1;
+          }
         }
-        for (const { at, lane: n, state } of chart) {
-          const y = LINE - (at - s.t) * 1.35;
-          if (state === 'hit' || y < -4 || y > PH - 5) continue;
-          arrows[n](p, X(n), y, state ? '#5a4a6a' : cs[n]);
+        p.rect(L, top, 112, 2, '#ffd75c');
+        p.rect(L, top + 2, 112, 1, '#8e5424');
+        // Bubbles in the tubes; more and faster when it goes well.
+        for (const side of [-1, 1]) {
+          const nx = MID + side * 70;
+          neon[side < 0 ? 0 : 1](p, nx, 24);
+          for (let i = 0; i < 7; i++) {
+            const u =
+              (s.t * (0.004 + hot * 0.008) + i / 7 + (side > 0 ? 0.07 : 0)) % 1;
+            p.rect(
+              nx - 2 + Math.sin(u * 20 + i) * 1.4,
+              118 - u * 88,
+              2,
+              2,
+              '#ffffff'
+            );
+          }
         }
-        const title = song.title;
-        board(p, 181, -10, 64, 120, '#241236', '#8a2f5a');
-        ticker(p, title, 185, -3, 56, s.t / 60, CREAM);
-        p.text(song.by.split(' ')[0], 213, 10, '#c8a8e8', { align: 'center' });
-        p.rect(192, 27, 42, 1, '#5a3a7a');
-        p.head(String(combo), 213, 36, combo > 9 ? '#ffc93d' : CREAM, {
+        // Lamps along the arch run around with the beat.
+        for (let i = 0; i < 15; i++) {
+          const a = Math.PI * (1 + i / 14);
+          const lx = MID + Math.cos(a) * 71;
+          const ly = 26 + Math.sin(a) * 57;
+          const lit = (i + on) % 3 === 0 || hot === 1 || s.won > 0;
+          p.disc(lx, ly, 3, K);
+          p.disc(lx, ly, 2, lit ? cs[(i + on) % 4] : '#5a2a48');
+          if (lit) p.rect(lx - 1, ly - 1, 1, 1, '#ffffff');
+        }
+        for (let i = 0; i < 4; i++) {
+          // Rings where the notes have to be, which breathe with the beat.
+          const size = 1 + beat * 0.05 + (glow[i] > 0.6 ? 0.14 : 0);
+          const c = glow[i] > 0.2 ? '#ffffff' : '#7a5a9a';
+          p.g.save();
+          p.g.translate(p.snap(X(i)), LINE);
+          p.g.scale(size, size);
+          p.box(-12, -12, 24, 24, '#160a22', K);
+          for (const sx of [-1, 1])
+            for (const sy of [-1, 1]) {
+              p.rect(sx < 0 ? -11 : 4, sy < 0 ? -11 : 9, 7, 2, c);
+              p.rect(sx < 0 ? -11 : 9, sy < 0 ? -11 : 4, 2, 7, c);
+            }
+          p.g.globalAlpha = 0.4;
+          arrows[i](p, 0, 0, '#5a3a7a');
+          p.g.restore();
+          pads[i][glow[i] > 0.3 ? 1 : 0](
+            p,
+            X(i),
+            124 + (glow[i] > 0.5 ? 2 : 0)
+          );
+        }
+        inside(p, L, top + 3, 112, PH, () => {
+          for (const { at: due, lane: n, state } of chart) {
+            const y = LINE - (due - s.t) * 1.5;
+            if (state === 'hit' || y < -24 || y > PH + 20) continue;
+            if (state) {
+              // Goes out and tumbles away.
+              const u = (y - LINE) / 34;
+              p.g.globalAlpha = Math.max(0, 1 - u);
+              p.g.save();
+              p.g.translate(p.snap(X(n)), p.snap(y));
+              p.g.rotate(u * 1.4);
+              arrows[n](p, 0, 0, '#5a4a6a');
+              p.g.restore();
+              p.g.globalAlpha = 1;
+              continue;
+            }
+            if (hot > 0.6)
+              for (let k = 1; k < 4; k++) {
+                p.g.globalAlpha = 0.3 - k * 0.07;
+                p.rect(X(n) - 7 + k, y - 6 - k * 7, 14 - k * 2, 8, cs[n]);
+              }
+            p.g.globalAlpha = 1;
+            arrows[n](p, X(n), y, cs[n]);
+          }
+        });
+        // What was hit bursts into sparks, and the arrow shoots up.
+        hits.forEach((t, i) => {
+          if (t > 20) return;
+          const u = t / 20;
+          p.g.save();
+          p.g.globalAlpha = 1 - u;
+          p.g.translate(p.snap(X(i)), p.snap(LINE - u * 10));
+          p.g.scale(1 + u * 0.8, 1 + u * 0.8);
+          arrows[i](p, 0, 0, '#ffffff');
+          p.g.restore();
+          for (let k = 0; k < 12; k++) {
+            const a = (k / 12) * TAU + i;
+            const far = 9 + ease(u) * (14 + hash(k, i) * 12);
+            const size = u > 0.6 ? 1 : k % 3 ? 2 : 3;
+            p.rect(
+              X(i) + Math.cos(a) * far,
+              LINE + Math.sin(a) * far,
+              size,
+              size,
+              k % 2 ? cs[i] : '#ffffff'
+            );
+          }
+        });
+        // The tune, and how many in a row; the number jumps with every hit.
+        const sx = 229;
+        tuneSign(p, sx, -30);
+        ticker(p, song.title, sx - 28, -19, 56, s.t / 60, CREAM);
+        p.text(song.by.split(' ')[0], sx, -8, '#c8a8e8', { align: 'center' });
+        const jump = grew < 10 ? Math.sin((grew / 10) * Math.PI) * 0.3 : 0;
+        p.g.save();
+        p.g.translate(
+          p.snap(sx + (slip < 14 ? Math.sin(slip * 1.4) * 2 : 0)),
+          22
+        );
+        p.g.scale(1 + jump, 1 + jump);
+        p.head(String(combo), 0, -11, combo > 9 ? '#ffc93d' : CREAM, {
           align: 'center',
           scale: 2,
+          outline: K,
         });
-        p.text('in a row', 213, 66, '#c8a8e8', { align: 'center' });
-        p.text(`best ${best}`, 213, 84, '#c8a8e8', {
-          align: 'center',
-        });
-        p.box(24, 6, 10, 134, '#8a2f5a', K, '#e06a9a', '#5a1c3a');
-        p.box(26, 8, 6, 124, '#1a0c2a', K);
+        p.g.restore();
+        p.text('in a row', sx, 36, '#c8a8e8', { align: 'center' });
         const u = clamp(s.t / finish, 0, 1);
-        p.rect(27, 9 + 122 * (1 - u), 4, 122 * u, '#b08aff');
+        p.box(sx - 26, 49, 52, 6, '#160a22', K);
+        p.rect(sx - 25, 50, 50 * u, 4, '#b08aff');
+        p.rect(sx - 25, 50, 50 * u, 1, '#e0d0ff');
+        // Two who came to dance.
+        for (const [i, fx] of [212, 243].entries()) {
+          const up = combo > 5 || s.won > 0;
+          const sad = slip < 30 ? Math.sin((slip / 30) * Math.PI) * 5 : 0;
+          const bounce = beat * (up ? 9 : 3);
+          fans[i * 3 + 1][up ? 1 : 0](
+            p,
+            fx + (Math.floor(tick / 2) % 2 ? 1 : -1) * 2,
+            124 - bounce + sad,
+            0,
+            1 + beat * -0.04,
+            1 + beat * 0.05
+          );
+        }
       },
     };
   },
