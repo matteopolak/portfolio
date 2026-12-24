@@ -1,4 +1,5 @@
 /* Minigames for the jobs and half of the projects. */
+import { scanner, truck } from '../art/freight.ts';
 import { drawNearWing, drawOwl, owlSpots, type OwlPose } from '../art/owl.ts';
 import {
   bigStamp,
@@ -12,8 +13,6 @@ import {
   goodsKinds,
   crates,
   goodsAlone,
-  truck,
-  tunnel,
   beltPart,
   beltWheel,
   beltLeg,
@@ -454,7 +453,7 @@ export const claw: Rules = {
     const BELT = 120;
     const BED = 126;
     /** Where the truck stands, and the last place it can be loaded from. */
-    const PACK = 204;
+    const PACK = 210;
     const END = 146;
     let want = s.pick(goodsKinds);
     let belt: { x: number; kind: Good; bounce: number }[] = [];
@@ -685,13 +684,12 @@ export const claw: Rules = {
       draw(p) {
         for (let x = -24; x < PW + 24; x += 24) railPart(p, x, -44);
         // The belt, on legs with wheels between them.
-        for (const x of [6, 64, 122]) beltLeg(p, x, BELT + 6);
+        for (const x of [32, 79, 126]) beltLeg(p, x, BELT + 6);
         const ran = s.t * speed();
-        for (let x = -24; x < 168; x += 24) beltPart(p, x, BELT - 1);
-        for (let x = -18; x < 160; x += 14)
-          beltWheel(p, x, BELT + 7, ran / 4.5);
-        for (let i = 0; i < 12; i++)
-          p.rect(-24 + ((ran + i * 16) % 184), BELT + 1, 7, 1, '#6f6884');
+        for (let x = 0; x < 168; x += 24) beltPart(p, x, BELT - 1);
+        for (let x = 10; x < 160; x += 14) beltWheel(p, x, BELT + 7, ran / 4.5);
+        for (let i = 0; i < 10; i++)
+          p.rect((ran + i * 16) % 160, BELT + 1, 7, 1, '#6f6884');
         const mouths = SCANNERS.map((mouth) => ({
           mouth,
           lean: pushed(
@@ -715,8 +713,8 @@ export const claw: Rules = {
         });
         for (const { mouth, lean } of mouths)
           drawStrips(p, mouth, lean, s.t / 60);
-        tunnel(p, 164, PH);
-        tunnel(p, -6, PH);
+        scanner(p, 164, PH, -1);
+        scanner(p, -6, PH, 1);
 
         // The truck, whose driver says what it came for.
         const cx = carX();

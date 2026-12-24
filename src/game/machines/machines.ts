@@ -3,13 +3,13 @@
  * with their bottom middle at (0, 0), in about 220 by 130 pixels. Whatever
  * moves starts and ends behind something, and loops without a jump.
  */
+import { booth, stakeTruck } from '../art/freight.ts';
 import { drawMouth, drawStrips, pushed, type Mouth } from '../art/strips.ts';
 import {
   awning,
   beacon,
   beaconGreen,
   blanket,
-  booth,
   capsule,
   codec,
   craneHead,
@@ -407,80 +407,6 @@ export function basket(p: Pen, s: MachineState) {
   lever(p, 14, s);
 }
 
-/** Open at the top, so that the crane can reach in; 96 by 47. */
-const truck = art(96, 47, 0, 0, (p) => {
-  const red = ['#7a2038', '#b83a4c', '#e0606a', '#ff9a94'];
-  // Frame, tank and mudguard under the bed.
-  p.box(3, 34, 88, 5, '#3a3548', K, '#6a6480');
-  p.box(33, 36, 14, 7, '#8d93a6', K, '#d7dbe6', '#5a5468');
-  // The bed: planks between steel posts, with a rail on top.
-  p.box(1, 9, 64, 26, '#c98f52', K, '#e8b87a', '#8a5a34');
-  for (const y of [15, 21, 27]) {
-    p.rect(2, y, 62, 1, '#8a5a34');
-    p.rect(2, y + 1, 62, 1, '#dba566');
-  }
-  for (const x of [2, 17, 32, 47, 61]) {
-    p.rect(x, 8, 3, 27, '#5a6478');
-    p.rect(x, 8, 1, 27, '#a8b4c8');
-    p.rect(x + 1, 12, 1, 1, K);
-    p.rect(x + 1, 30, 1, 1, K);
-  }
-  p.box(0, 6, 66, 4, '#7a8498', K, '#c8d0de');
-  p.rect(2, 31, 3, 3, '#ff5a4a');
-  // The cab, rounded, with a slanted windscreen and a short nose.
-  const cab = (grow: number, c: (y: number) => string) => {
-    for (let y = 3 - grow; y < 36 + grow; y++) {
-      const roof = Math.max(0, 3 - (y - 3)) * 1;
-      const front =
-        y < 6 ? 83 - roof : y < 20 ? 83 + (y - 6) * 0.36 : y < 23 ? 91 : 93;
-      const l = 67 + (y < 5 ? 5 - y : 0) - grow;
-      p.rect(
-        Math.round(l),
-        y,
-        Math.round(front) + grow - Math.round(l),
-        1,
-        c(y)
-      );
-    }
-  };
-  cab(1, () => K);
-  cab(0, (y) => (y < 5 ? red[3] : y < 21 ? red[2] : y < 31 ? red[1] : red[0]));
-  // Window and windscreen.
-  p.rect(70, 7, 9, 11, K);
-  p.rect(71, 8, 7, 9, '#5a9ac8');
-  p.rect(71, 8, 7, 3, '#a8dcf4');
-  for (let i = 0; i < 4; i++) p.rect(76 - i, 11 + i, 1, 2, '#e8f8ff');
-  for (let y = 7; y < 18; y++)
-    p.rect(
-      Math.round(81 + (y - 7) * 0.36),
-      y,
-      3,
-      1,
-      y < 10 ? '#a8dcf4' : '#5a9ac8'
-    );
-  // Door, handle, a stripe, headlight, grille and bumper.
-  p.rect(69, 6, 1, 26, red[0]);
-  p.rect(79, 6, 1, 26, red[0]);
-  p.rect(70, 23, 23, 2, CREAM);
-  p.rect(75, 20, 3, 1, CREAM);
-  p.box(89, 25, 5, 5, '#ffd35c', K, '#fff4b0');
-  p.box(84, 33, 12, 5, '#a8b4c8', K, '#e8ecf4');
-  // Mirror and exhaust.
-  p.box(84, 9, 3, 6, '#3a3548', K);
-  for (const x of [15, 78]) {
-    // Wheel arch, tyre, rim and nuts.
-    p.disc(x, 38, 9, K);
-    p.disc(x, 38, 8, '#2c2838');
-    p.disc(x, 38, 6, '#4a4458');
-    p.disc(x, 38, 4, '#c8d0de');
-    p.disc(x, 38, 2, '#7a8498');
-    p.rect(x - 0.5, 34.5, 1, 1, K);
-    p.rect(x - 0.5, 40.5, 1, 1, K);
-    p.rect(x - 3.5, 37.5, 1, 1, K);
-    p.rect(x + 2.5, 37.5, 1, 1, K);
-  }
-});
-
 /* Shopify: the assistant is the crane. It takes stock off the truck, shelves it
  * and pulls the shutter down once the order is complete. */
 export function shopify(p: Pen, s: MachineState) {
@@ -527,7 +453,7 @@ export function shopify(p: Pen, s: MachineState) {
   };
   // Down into the truck behind its side, but down in front of the shelves.
   if (x < -20) hook();
-  truck(p, -117, -47, 0);
+  stakeTruck(p, -118, 0);
   // Rack front.
   for (const sx of [32, 70, 108]) rackPost(p, sx, 0);
   for (const sy of [-3, -41]) rackShelf(p, 71, sy);
@@ -960,7 +886,8 @@ export function wary(p: Pen, s: MachineState) {
   });
 
   for (const { door, lean } of doors) drawStrips(p, door, lean, s.t);
-  for (const x of [-104, 104]) booth(p, x, deck + 2);
+  booth(p, -104, deck + 2, 1);
+  booth(p, 104, deck + 2, -1);
 
   // The arch. Its bar goes down with the beam, then back up without it.
   const bar = deck - 30 + (known ? 1 - rearm : scan) * 28;
