@@ -78,19 +78,30 @@ const stud = art(11, 19, 5.5, 9.5, (p) => {
 });
 
 /** The name, and under it the health: one part for each of its stages. */
-export function drawBossBar(p: Pen, boss: Boss, w: number, y: number) {
+export function drawBossBar(
+  p: Pen,
+  boss: Boss,
+  w: number,
+  y: number,
+  /** Little room: the name goes once it was read, and the bar moves up. */
+  low = false
+) {
   const { state, stages, bar, trail, t } = boss;
   const come = ease(Math.min(1, t / 34));
   const { g } = p;
+  const small = low ? ease(Math.max(0, Math.min(1, (t - 200) / 30))) : 0;
+  y -= p.snap(small * 18);
   g.save();
   g.translate(0, p.snap((1 - come) * -(y + 40)));
   const wide = Math.min(230, w - 56);
   const x = Math.round(w / 2 - wide / 2) + 6;
   const hit = boss.flash > 3 ? Math.sin(t * 2.4) * 1.5 : 0;
+  g.globalAlpha = 1 - small;
   p.head(boss.name, w / 2 + 6, y - 17, '#fff4dc', {
     align: 'center',
     outline: K,
   });
+  g.globalAlpha = 1;
   const top = y + 3 + hit;
   p.rect(x, top, wide, 7, '#3a1424');
   const rage = boss.stage / Math.max(1, stages - 1);

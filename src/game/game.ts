@@ -4964,8 +4964,11 @@ export class Game implements Scene {
       });
     }
 
-    if (this.fight && !this.jump)
-      drawBossBar(pen, this.fight, w, this.h > w ? 74 : 26);
+    if (this.fight && !this.jump) {
+      // Below the links at the top, where they reach that far.
+      const y = this.h > w ? 74 : this.screen.box.w < 1100 ? 44 : 26;
+      drawBossBar(pen, this.fight, w, y, this.h < 230);
+    }
     if (this.market) this.drawMarket(this.market);
     if (this.banner) drawBanner(pen, this.banner, w, this.h, this.calm);
   }
