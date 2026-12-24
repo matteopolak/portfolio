@@ -487,7 +487,8 @@ export class Doll {
       spin = 0,
     }: {
       flip?: boolean;
-      spaced?: boolean;
+      /** In between 0 and 1 the suit is on its way to him. */
+      spaced?: boolean | number;
       back?: boolean;
       blink?: boolean;
       /** Around his middle, in radians; forward is positive. */
@@ -495,6 +496,7 @@ export class Doll {
     } = {}
   ) {
     const { g } = p;
+    const off = 1 - Number(spaced);
     const j = this.now ?? target('stand', 0, 0);
     g.save();
     g.translate(x, y - j.lift);
@@ -528,7 +530,9 @@ export class Doll {
     arm(j.ba, j.be, back ? -3 : -1.4);
     leg(j.bt, j.bk, -wide);
     leg(j.ft, j.fk, wide);
-    if (spaced && !back) hang(p, pack(), neck, j.lean, 5, 0);
+    // The pack comes from the side, the helmet from above.
+    if (spaced && !back)
+      hang(p, pack(), [neck[0] - off * 22, neck[1]], j.lean, 5, 0);
     hang(p, back ? parts.trunkBehind() : parts.trunk(), neck, j.lean, 2.5, 0);
     if (spaced && back) hang(p, pack(), neck, j.lean, 1.5, 0);
     const head = back
@@ -540,7 +544,8 @@ export class Doll {
           : parts.head();
     const top: Point = [neck[0], neck[1] + 0.6 + j.nod];
     hang(p, head, top, j.lean * 0.5, 4.5, 9);
-    if (spaced) hang(p, dome(), top, j.lean * 0.5, 5.8, 10.5);
+    if (spaced)
+      hang(p, dome(), [top[0], top[1] - off * 28], j.lean * 0.5, 5.8, 10.5);
     // The near arm has a line of its own, so that it stands out.
     flush(p);
     arm(j.fa, j.fe, back ? 3 : 0.8);

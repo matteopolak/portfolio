@@ -596,17 +596,17 @@
   const hud = $derived([
     {
       icon: 'home' as const,
-      label: 'Back to the surface',
+      label: 'back to the surface',
       key: 'H',
       act() {
         game?.home();
         refocus();
       },
     },
-    { icon: 'map' as const, label: 'Map', key: 'M', act: unfold },
+    { icon: 'map' as const, label: 'map', key: 'M', act: unfold },
     {
       icon: 'shop' as const,
-      label: 'Shop',
+      label: 'shop',
       key: 'B',
       act() {
         game?.shop();
@@ -615,7 +615,7 @@
     },
     {
       icon: muted ? ('mute' as const) : ('sound' as const),
-      label: muted ? 'Sound on' : 'Sound off',
+      label: muted ? 'sound on' : 'sound off',
       key: 'N',
       act() {
         mute();
@@ -626,7 +626,7 @@
       ? [
           {
             icon: full ? ('shrink' as const) : ('grow' as const),
-            label: full ? 'Leave full screen' : 'Full screen',
+            label: full ? 'leave full screen' : 'full screen',
             key: '',
             act: fill,
           },
@@ -754,7 +754,7 @@
   <nav aria-label="Primary navigation">
     {#if play}
       <button type="button" onclick={() => game?.quit()}
-        >{touch ? 'Leave' : 'Leave (Q)'}</button
+        >{touch ? 'leave' : 'leave (Q)'}</button
       >
     {:else}
       <a
@@ -763,9 +763,9 @@
           if (!ready) return;
           event.preventDefault();
           take();
-        }}>Log book</a
+        }}>log book</a
       >
-      <a href="/blog">Blog</a>
+      <a href="/blog">blog</a>
       <a
         href="/projects"
         onclick={(event) => {
@@ -774,9 +774,9 @@
             return;
           event.preventDefault();
           game?.visit('projects');
-        }}>Projects</a
+        }}>projects</a
       >
-      <a href="/resume.pdf">Résumé</a>
+      <a href="/resume.pdf">résumé</a>
     {/if}
   </nav>
   <div

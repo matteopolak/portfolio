@@ -19,6 +19,8 @@ import {
   drawRing,
   drawShard,
   drawShip,
+  flame,
+  type Guest,
   shards,
   TALL,
   type Puff,
@@ -245,7 +247,15 @@ interface Loose {
   kind: number;
 }
 
-const CLIMB = 84;
+/**
+ * How he gets in: to the ladder, up it, over the sill, around, into his suit,
+ * down into the seat; then the window shuts behind him.
+ */
+const [WALK, TOP, OVER, SUIT, SEAT, SHUT, CLIMB] = [
+  30, 108, 126, 142, 188, 206, 246,
+];
+/** The sill of the window, from the middle of the ship. */
+const SILL = 42;
 const START = 120;
 const FLY = 130;
 /** Where the sky is black, and how high it gets before it fails. */
@@ -282,6 +292,8 @@ export class Ride {
   /** Of the hero, his feet. */
   hero = { x: 0, y: 0, vy: 0, spin: 0, facing: 1 };
   private from = { x: 0, y: 0 };
+  /** Ticks since the new one stands on its pad, for its ladder: 40 to 0. */
+  private settle = 0;
   /** How far the parachute is open. */
   private chute = 0;
   /** What was in the way, to put back. */
@@ -359,6 +371,23 @@ export class Ride {
     if (this.phase === 'spin') return this.vy * Math.max(0, 1 - this.t / 60);
     return this.phase === 'up' || this.phase === 'cruise' ? this.vy : 0;
   }
+  /** In the ship already, before its engines start. */
+  private get guest(): Guest | undefined {
+    const { t } = this;
+    if (this.phase !== 'climb' || t < (TOP + OVER) / 2) return;
+    const part = (a: number, b: number) =>
+      Math.max(0, Math.min(1, (t - a) / (b - a)));
+    const around = part(OVER, SUIT);
+    const suit = part(SUIT + 6, SUIT + 34);
+    return {
+      y: this.hero.y - this.y - SILL + ease(part(SEAT - 6, SEAT + 6)) * 3,
+      back: around < 0.5,
+      wide: Math.abs(Math.cos(around * Math.PI)),
+      // Drops the last bit onto his shoulders.
+      suit: suit ** 2,
+      belt: ease(part(SEAT + 4, SHUT + 4)),
+    };
+  }
   /** About to fail. */
   private get alarm() {
     return (
@@ -369,7 +398,13 @@ export class Ride {
   }
   get pose(): Pose {
     if (this.phase === 'climb')
-      return this.t < 26 ? 'run' : this.t < CLIMB - 8 ? 'climb' : 'jump';
+      return this.t < WALK
+        ? 'run'
+        : this.t < TOP
+          ? 'climb'
+          : this.t < OVER
+            ? 'jump'
+            : 'stand';
     if (this.phase === 'fly') return 'dash';
     if (this.phase === 'drift') return 'fall';
     if (this.phase === 'fall') return this.chute > 0.5 ? 'jump' : 'dive';
@@ -379,6 +414,9 @@ export class Ride {
   /** Where his arms are, forward from hanging down. */
   get reach() {
     if (this.aboard) return 1.05 + this.a * 0.25;
+    // Takes the helmet and puts it on, then the levers.
+    if (this.phase === 'climb' && this.t > SUIT)
+      return this.t < SEAT - 10 ? 2.7 : 1.05;
     return this.phase === 'fall' && this.chute > 0.5 ? 2.9 : undefined;
   }
 
@@ -412,13 +450,24 @@ export class Ride {
     const { t } = this;
     this.glow += ((this.alarm ? 0.6 : 0) - this.glow) * 0.04;
     if (this.phase === 'climb') {
-      const seat = this.y + 8;
+      const sill = this.y + SILL;
       const { from, hero } = this;
-      const walk = ease(Math.min(1, t / 26));
-      const up = ease(Math.max(0, Math.min(1, (t - 26) / (CLIMB - 26))));
+      const walk = Math.min(1, t / WALK);
+      const up = Math.max(0, Math.min(1, (t - WALK) / (TOP - WALK)));
+      const hop = Math.max(0, Math.min(1, (t - TOP) / (OVER - TOP)));
       hero.x = from.x + (this.x - from.x) * walk;
-      hero.y = from.y + (seat - from.y) * up;
-      if (t % 9 === 0 && t > 26) sound.clink();
+      hero.y = from.y + (sill - from.y) * up - Math.sin(hop * Math.PI) * 6;
+      if (t > WALK && t < TOP && t % 11 === 0) sound.clink();
+      if (t === 40 || t === SHUT) sound.swing();
+      if (t === OVER || t === SEAT) sound.land();
+      if (t === SUIT + 34) {
+        sound.clink();
+        this.spark(this.x, this.y + 22, 1, 1);
+      }
+      if (t === SHUT + 28) {
+        sound.stomp();
+        if (!calm) yard.shake(3);
+      }
       if (t >= CLIMB) this.set('start');
     } else if (this.phase === 'start') {
       if (t === 6 || t === 40 || t === 74) sound.warn();
@@ -496,7 +545,7 @@ export class Ride {
     }
     this.stones = this.stones.filter((s) => s.t < 80).slice(-90);
     this.sparks = this.sparks.filter((s) => s.t < 70);
-    this.smoke = this.smoke.filter((s) => s.t < s.life).slice(-190);
+    this.smoke = this.smoke.filter((s) => s.t < s.life).slice(-230);
   }
 
   /** A point of the machine, from its middle, in the world. */
@@ -658,7 +707,8 @@ export class Ride {
 
   /** Another one comes down on the pad, for when he is back. */
   land() {
-    if (this.next) this.next--;
+    if (this.next && --this.next === 0) this.settle = 40;
+    else if (this.settle) this.settle--;
   }
 
   /** The one at the camp. */
@@ -681,7 +731,8 @@ export class Ride {
           hot: 0,
           lamps: 0,
           alarm: false,
-          ladder: !left,
+          ladder: left ? 0 : 1 - ease(this.settle / 40),
+          open: 0,
         })
       );
       if (left && left < 0.3)
@@ -903,9 +954,16 @@ export class Ride {
     const { hero } = this;
     // From that high up it takes a lot of speed to be back soon.
     const top = Math.max(10, Math.min(80, (GROUND - 250 - hero.y) * 0.025));
-    if (hero.vy > 18)
-      for (let k = 0; k < 3; k++)
-        this.fume(hero.x, hero.y - 8 - (hero.vy * k) / 3, 7, 16, 0.8);
+    // The faster, the more of it, so that there are never gaps between.
+    if (hero.vy > 10)
+      for (let up = 0; up < hero.vy; up += 9)
+        this.fume(
+          hero.x + (Math.random() - 0.5) * 8,
+          hero.y - 14 - up,
+          9 + Math.min(5, hero.vy / 14),
+          13,
+          0.85
+        );
     const open = hero.y > GROUND - 250;
     if (open && !this.chute) yard.sound.bounce();
     if (open) this.chute = Math.min(1, this.chute + 0.05);
@@ -977,6 +1035,7 @@ export class Ride {
             ? Math.sin(this.t * 2.6) * this.fuse * 2.5
             : 0;
       const mad = this.alarm;
+      const { guest } = this;
       // Coughs before it is out.
       const spent = this.dead
         ? this.dead < 26 && Math.sin(this.dead * 1.3) > 0
@@ -997,25 +1056,28 @@ export class Ride {
         hot: this.glow > 0.02 ? this.glow + this.fuse * 1.6 : 0,
         lamps: phase === 'start' ? Math.ceil((this.t - 6) / 34) : run ? 3 : 0,
         alarm: mad,
-        ladder: !this.v,
-        doll: this.aboard ? doll : undefined,
-        // He pops up in it.
-        rise: phase === 'start' ? 1 - ease(Math.min(1, this.t / 26)) : 0,
+        ladder:
+          phase === 'rest'
+            ? 1
+            : phase === 'climb'
+              ? 1 - ease(Math.max(0, (this.t - SHUT - 6) / 32))
+              : 0,
+        open:
+          phase === 'climb'
+            ? this.t < SHUT
+              ? ease(Math.min(1, Math.max(0, (this.t - 34) / 30)))
+              : 1 - ease(Math.min(1, (this.t - SHUT) / 28))
+            : 0,
+        doll: this.aboard || guest ? doll : undefined,
+        guest,
       });
       if (this.fuse) drawCracks(p, this.fuse);
       g.restore();
-      if (this.phase === 'climb') {
-        const back = this.t >= 26 && this.t < CLIMB - 8;
-        doll.draw(
-          p,
-          this.hero.x - x,
-          this.hero.y - y + (this.t > 26 ? 27 * ease((this.t - 26) / 58) : 0),
-          {
-            back,
-            flip: this.hero.facing < 0,
-          }
-        );
-      }
+      if (phase === 'climb' && !guest)
+        doll.draw(p, this.hero.x - x, this.hero.y - y, {
+          back: this.t >= WALK,
+          flip: this.hero.facing < 0,
+        });
     }
     // He shoots out of the fire, not over it.
     if (blown) {
@@ -1051,10 +1113,41 @@ export class Ride {
       this.drawHero(p, x, y, t, doll);
   }
 
+  /** The air in front of him glows, and streams past him as one long fire. */
+  private drawBurn(p: Pen, x: number, y: number, t: number) {
+    const { hero } = this;
+    const hot = Math.max(0, Math.min(1, (hero.vy - 8) / 26));
+    if (!hot) return;
+    const { g } = p;
+    g.save();
+    g.translate(p.snap(hero.x - x), p.snap(hero.y - y - 6));
+    g.scale(1, -1);
+    // Two thin ones around a big one.
+    const long = hot * (70 + hero.vy * 1.5);
+    for (const [dx, wide, far] of [
+      [-9, 7, 0.55],
+      [9, 7, 0.62],
+      [0, 15, 1],
+    ])
+      flame(p, dx * hot, -8, wide * (0.5 + hot * 0.5), long * far, t, dx);
+    // The bow of it, under him.
+    for (const [r, c] of [
+      [15, '#ff8a30'],
+      [12.5, '#ffc848'],
+      [10, '#fffbe0'],
+    ] as const)
+      for (let i = -r; i <= r; i++) {
+        const deep = Math.sqrt(r * r - i * i) * 0.72 * hot;
+        p.rect(i, -deep - 3 + Math.sin(t * 40 + i) * 0.6, 1, 2, c);
+      }
+    g.restore();
+  }
+
   private drawHero(p: Pen, x: number, y: number, t: number, doll: Doll) {
     const { hero, chute } = this;
     const { g } = p;
     const sway = chute * Math.sin(t * 1.9) * 0.14;
+    if (this.phase === 'fall') this.drawBurn(p, x, y, t);
     g.save();
     g.translate(p.snap(hero.x - x), p.snap(hero.y - y - 8));
     if (chute) {

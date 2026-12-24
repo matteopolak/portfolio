@@ -3397,7 +3397,7 @@ export class Game {
       !this.me.dead &&
       (this.game ||
         this.blocks > 0 ||
-        (!!this.hint && !this.hint.startsWith('Fossil')))
+        (!!this.hint && !this.hint.startsWith('fossil')))
     );
   }
 
@@ -3424,25 +3424,25 @@ export class Game {
       );
     const wild = near(false);
     if (wild) {
-      this.hint = `Pet the ${wild.kind}`;
+      this.hint = `pet the ${wild.kind}`;
       if (use) this.pet(wild);
       return;
     }
     if (Math.abs(me.y - GROUND) < 4) {
       const at = me.x - this.ex;
       if (at > camp.shop && at < camp.shop + 116) {
-        this.hint = 'Shop';
+        this.hint = 'shop';
         if (use) this.shop();
         return;
       }
       if (this.save.merged && Math.abs(at - camp.pad) < 66) {
-        this.hint = 'Climb on';
+        this.hint = 'climb aboard';
         if (use) this.board(true);
         return;
       }
       if (Math.abs(at - camp.mail) < 16 || Math.abs(at - camp.trophies) < 34) {
         const mail = at > 0;
-        this.hint = mail ? 'Write to me' : 'Hackathon wins';
+        this.hint = mail ? 'write to me' : 'hackathon wins';
         if (use) this.read(mail ? 'contact' : 'wins');
         return;
       }
@@ -3452,7 +3452,7 @@ export class Game {
         (m) => Math.abs(me.x - m.pad) < 10 && Math.abs(me.y - m.y) < 6
       )
     ) {
-      this.hint = 'Teleport';
+      this.hint = 'teleport';
       if (use) this.events.map();
       if (use || this.blocks === 0) return;
     }
@@ -3462,7 +3462,7 @@ export class Game {
     if (shrine) {
       const { kind } = shrine;
       this.hint = shrine.out
-        ? 'Go back'
+        ? 'go back'
         : isLair(kind)
           ? gates[kind].hint
           : hallNames[kind];
@@ -3473,20 +3473,20 @@ export class Game {
     if (this.place?.bay) {
       const { ride, behind } = this;
       if (Math.abs(me.x - behind.x) < 24) {
-        this.hint = 'Go back';
+        this.hint = 'go back';
         const { x, y } = this.machines.find(
           ({ region }) => region.id === 'core'
         ) as Machine;
         if (use) this.pass(behind.x, { x, y });
       } else if (Math.abs(me.x - ride.x) < 70 && me.y > behind.y - 6) {
-        this.hint = 'Climb on';
+        this.hint = 'climb aboard';
         if (use) this.board();
       }
       return;
     }
     const shown = this.exhibit();
     if (shown) {
-      this.hint = 'Read more';
+      this.hint = 'read more';
       this.game = !!this.gameOf(shown.id);
       if (read || (use && (this.touch || !this.game))) this.read(shown.id);
       else if (use) this.show(shown);
@@ -3498,11 +3498,11 @@ export class Game {
     if (machine) {
       const { id } = machine.region;
       if (id === 'core') {
-        if (this.save.merged) this.hint = 'Go through';
+        if (this.save.merged) this.hint = 'go through';
         if (this.hint && use) return this.pass(machine.x, this.behind);
       } else {
         this.game = true;
-        if (this.save.run.includes(id)) this.hint = 'Read more';
+        if (this.save.run.includes(id)) this.hint = 'read more';
         // On a touch screen a tap plays, and the button reads.
         if (this.hint && (read || (use && this.touch))) return this.read(id);
         if (use) return this.crank(machine);
@@ -3511,7 +3511,7 @@ export class Game {
     }
     const friend = near(true);
     if (friend && this.blocks === 0 && friend.idle > 30) {
-      this.hint = `Pet the ${friend.kind}`;
+      this.hint = `pet the ${friend.kind}`;
       if (use) this.pet(friend);
       return;
     }
@@ -4081,7 +4081,7 @@ export class Game {
       )
         continue;
       if (prop.kind === 'fossil') {
-        this.hint = `Fossil: ${prop.what}`;
+        this.hint = `fossil: ${prop.what}`;
         continue;
       }
       prop.done = true;
@@ -4916,9 +4916,9 @@ export class Game {
     );
     // At the camp it goes over the cups, and to where "contact" is.
     const lift =
-      this.hint === 'Hackathon wins' && me.y <= GROUND
+      this.hint === 'hackathon wins' && me.y <= GROUND
         ? -50
-        : this.hint === 'Write to me'
+        : this.hint === 'write to me'
           ? -24
           : shrine
             ? -18
@@ -4936,9 +4936,9 @@ export class Game {
       (talk || plays)
     ) {
       const { touch } = this;
-      const plain = this.note || this.hint.startsWith('Fossil');
+      const plain = this.note || this.hint.startsWith('fossil');
       const parts: [key: string, label: string][] = [];
-      if (plays) parts.push(touch ? ['', 'Tap it to play'] : ['E', 'Play']);
+      if (plays) parts.push(touch ? ['', 'tap it to play'] : ['E', 'play']);
       if (talk && !(plays && touch))
         parts.push([touch || plain ? '' : plays ? 'R' : 'E', talk]);
       if (this.pad)

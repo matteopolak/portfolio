@@ -433,7 +433,7 @@ export function drawPuffs(
 
 const FIRE = ['#d83c24', '#ff8230', '#ffc848', '#fff8d8'];
 /** Fire out of an engine at (x, y), with the knots of light real ones have. */
-function flame(
+export function flame(
   p: Pen,
   x: number,
   y: number,
@@ -464,6 +464,88 @@ function flame(
 
 /* --- Together ---------------------------------------------------------- */
 
+/** How he is in there: `y` is how far below the sill his feet are. */
+export interface Guest {
+  y: number;
+  back: boolean;
+  /** 1 facing us or away, 0 halfway through turning around. */
+  wide: number;
+  /** How much of his suit is on. */
+  suit: number;
+  /** The levers and the belt, 0 to 1. */
+  belt: number;
+}
+const SEATED: Guest = { y: 3, back: false, wide: 1, suit: 1, belt: 1 };
+
+/** The window is a door: a steel ring with thick glass, from both sides. */
+const doors = [false, true].map((inside) =>
+  art(34, 34, 1, 17, (p) => {
+    p.disc(17, 17, 16.4, K);
+    for (let y = -15; y < 15; y++) {
+      const half = Math.round(Math.sqrt(236 - (y + 0.5) ** 2) || 0);
+      for (let x = -half; x < half; x++) {
+        const lit = (x + y) / 22;
+        p.rect(
+          17 + x,
+          17 + y,
+          1,
+          1,
+          STEEL[
+            inside
+              ? lit < 0
+                ? 1
+                : 2
+              : lit < -0.5
+                ? 4
+                : lit < 0.1
+                  ? 3
+                  : lit < 0.7
+                    ? 2
+                    : 1
+          ]
+        );
+      }
+    }
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2 + 0.3;
+      p.rect(16 + Math.cos(a) * 14, 16 + Math.sin(a) * 14, 2, 2, STEEL[0]);
+    }
+    p.disc(17, 17, 13.2, K);
+    for (let y = -12; y < 12; y++) {
+      const half = Math.round(Math.sqrt(149 - (y + 0.5) ** 2) || 0);
+      p.g.clearRect(17 - half, 17 + y, half * 2, 1);
+      p.rect(17 - half, 17 + y, half * 2, 1, 'rgb(122 190 236 / 0.16)');
+    }
+    p.line(8, 14, 14, 6, '#e8f4ff');
+    p.line(8, 15, 14, 7, '#9ac0e8');
+    p.line(10, 19, 16, 11, '#5a80b0');
+    // The handle.
+    p.rect(27, 14, 4, 7, K);
+    p.rect(28, 15, 2, 5, '#e23d3d');
+  })
+);
+/** Where he sits, with lamps and dials around it. */
+const cabin = art(32, 32, 16, 16, (p) => {
+  p.disc(16, 16, 15.6, '#1c2236');
+  p.rect(2, 9, 28, 1, '#2c3654');
+  p.rect(1, 20, 30, 1, '#2c3654');
+  for (const [x, y, c] of [
+    [4, 12, '#7af0a0'],
+    [4, 15, '#ffcf50'],
+    [27, 12, '#ff6a5a'],
+    [27, 15, '#7ad3e8'],
+  ] as const) {
+    p.rect(x - 1, y - 1, 3, 3, K);
+    p.rect(x, y, 1, 1, c);
+  }
+  // A padded seat.
+  p.round(7, 6, 18, 27, 5, K);
+  p.round(8, 7, 16, 26, 4, '#7a1c30');
+  p.round(9, 8, 13, 24, 4, '#b02c38');
+  p.rect(10, 9, 9, 2, '#dc4840');
+  for (const y of [14, 20, 26]) p.rect(9, y, 14, 1, '#7a1c30');
+});
+
 export interface Looks {
   /** Ticks, and seconds. */
   tick: number;
@@ -480,11 +562,12 @@ export interface Looks {
   /** Lamps that are on, and whether they blink. */
   lamps: number;
   alarm: boolean;
-  /** The way up is folded out. */
-  ladder: boolean;
-  /** Who sits in it, and how far down he still is. */
+  /** How far the way up is folded out, and the window open, 0 to 1. */
+  ladder: number;
+  open: number;
+  /** Who is in it. */
   doll?: Doll;
-  rise?: number;
+  guest?: Guest;
 }
 
 /** With its middle at the origin. */
@@ -496,28 +579,45 @@ export function drawShip(p: Pen, s: Looks) {
       flame(p, x, 74, 8, s.side * 44, t, x);
   if (s.main > 0) flame(p, 0, 85, 17, s.main * 62, t, 5);
   frame(p, s.lost);
-  p.disc(0, 26, 15.4, '#141a2a');
-  p.ellipse(0, 36, 13, 5, '#232c44');
-  if (s.doll) {
+  cabin(p, 0, 26);
+  const { doll, guest = SEATED } = s;
+  if (doll) {
     g.save();
     g.beginPath();
-    g.rect(-15, 10, 30, 31);
+    g.rect(-15, 8, 30, 33);
     g.clip();
-    s.doll.draw(p, 0, 43 + (s.rise ?? 0) * 26, {
+    g.save();
+    if (guest.wide !== 1) g.scale(Math.max(0.12, guest.wide), 1);
+    doll.draw(p, 0, 42 + guest.y, {
       blink: s.tick % 90 < 6,
-      spaced: true,
+      back: guest.back,
+      spaced: guest.suit,
     });
-    for (const x of [-9, 9]) {
-      p.line(x, 41, x * 0.9, 33, K, 3);
-      p.disc(x * 0.9, 32, 2, '#e23d3d');
+    g.restore();
+    // The levers come up to him, and the belt goes over his lap.
+    const up = (1 - guest.belt) * 12;
+    if (guest.belt > 0) {
+      p.rect(-7 * guest.belt, 38, 14 * guest.belt, 2, '#ffcf50');
+      for (const x of [-10, 10]) {
+        p.line(x, 42 + up, x * 0.9, 34 + up, K, 3);
+        p.disc(x * 0.9, 33 + up, 2, '#e23d3d');
+      }
     }
     g.restore();
   }
   hull(p, 0, -2);
-  // Light on the glass.
-  p.line(-10, 23, -4, 15, '#e8f4ff');
-  p.line(-10, 24, -4, 16, '#9ac0e8');
-  p.line(-8, 28, -2, 20, '#5a80b0');
+  // Swings out to the left around its hinge.
+  const door = Math.cos(s.open * 2.3);
+  g.save();
+  g.translate(-16, 26);
+  if (Math.abs(door) < 0.12) {
+    p.rect(-2, -16, 4, 33, K);
+    p.rect(-1, -15, 2, 31, STEEL[3]);
+  } else {
+    g.scale(door, 1 + Math.sin(s.open * 2.3) * 0.06);
+    doors[door < 0 ? 1 : 0](p, 0, 0);
+  }
+  g.restore();
   // Lamps count down, on the ring under the window.
   for (let k = 0; k < 3; k++) {
     const x = (k - 1) * 9;
@@ -527,11 +627,19 @@ export function drawShip(p: Pen, s: Looks) {
     p.disc(x, y, 2, on ? (s.alarm ? '#ff4a3a' : '#7af0a0') : '#5a3a20');
     if (on) p.rect(x - 1, y - 1, 1, 1, '#ffffff');
   }
-  if (s.ladder)
-    for (let k = 0; k < 6; k++) {
-      p.rect(-7, 58 + k * 5, 14, 3, K);
-      p.rect(-6, 59 + k * 5, 12, 1, GOLD[3]);
+  if (s.ladder > 0) {
+    // Slides out from under the window, one rung after the other.
+    const down = s.ladder * 40;
+    for (const x of [-8, 6]) {
+      p.rect(x, 47, 3, down, K);
+      p.rect(x + 1, 47, 1, down, GOLD[1]);
     }
+    for (let y = down; y > 0; y -= 6) {
+      p.rect(-7, 45 + y, 14, 4, K);
+      p.rect(-6, 46 + y, 12, 1, GOLD[3]);
+      p.rect(-6, 47 + y, 12, 1, GOLD[1]);
+    }
+  }
   g.drawImage(bit(Math.floor(s.turn)), -52, -TALL - 1);
   if (s.hot > 0) {
     g.save();
