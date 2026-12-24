@@ -1090,7 +1090,7 @@
   h1 {
     position: absolute;
     top: calc(
-      var(--floor) - var(--art) * (var(--top, 186) + var(--scale, 3) * 3)
+      var(--floor) - var(--art) * (var(--top, 186) + var(--scale, 3) * 4)
     );
     left: 0;
     width: 100%;

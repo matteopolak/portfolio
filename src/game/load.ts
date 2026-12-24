@@ -2,6 +2,8 @@
  * The rest of the game, in parts that arrive on their own, so that there is
  * something to show for it on a slow connection.
  */
+import { loadExtras } from './extras.ts';
+
 const parts = [
   () => import('./machinery.ts'),
   () => import('./halls.ts'),
@@ -21,5 +23,7 @@ export async function loadGame(progress: (share: number) => void) {
     import('./game.ts').then(count),
     ...parts.map((load) => load().then(count)),
   ]);
+  // The first pictures come first.
+  setTimeout(() => void loadExtras(), 400);
   return Game;
 }
