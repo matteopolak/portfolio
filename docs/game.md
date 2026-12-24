@@ -109,6 +109,8 @@ No packages. Two pixel fonts are in `src/assets/fonts/`, both under the SIL Open
 - `engine/screen.ts` looks at the time between pictures. Under 50 a second it draws as many pixels as should fit in that time; the browser stretches the rest. What it found is kept in `localStorage` under `dig-pixels`. Screens faster than 60 Hz only draw when the game has moved.
 - Whatever falls to pieces is painted aside first (`aside` in `wreck.ts`). Those sheets only show the stage, at no more than three pixels for one of the art, and are painted again every third tick. Do not cut hundreds of pieces out of a canvas as big as the screen: a browser that paints with the graphics card hands all of it over again and again, and that takes most of a frame.
 - `Pen.disc` takes discs from a sheet with all sizes of that color, once the color is asked for often: smoke would be thousands of rectangles in every picture. A sheet is never changed once something was drawn from it, as the browser then copies all of it.
+- A teleport puts its streaks together on small canvases with one dot per pixel of the game (`smear` in `trips.ts`), and paints the screen once.
+- Do not make new arrays, functions or canvases in what runs for every picture: the browser stops for a moment to clear them away. That is why `Pen.line`, `Pen.poly` and `Solid.blob` look the way they do.
 - The font of the other pages is not preloaded here (`textFont` in `Head.astro`), and speculation rules fetch a page as soon as its link is pointed at.
 
 ### Measuring it

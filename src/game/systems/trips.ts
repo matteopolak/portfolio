@@ -253,46 +253,58 @@ export class Trips extends System {
     }
   }
 
-  /** The last picture of a trip, and what was seen before the middle. */
-  private readonly trail = [makeCanvas(1, 1), makeCanvas(1, 1)];
+  /**
+   * The last picture of a trip, what was seen before the middle, and the
+   * streaks. With one dot per pixel of the game: finer ones are not seen at
+   * that speed, and it is several times as many to paint.
+   */
+  private readonly trail = [0, 1, 2].map(() => context(makeCanvas(1, 1)));
 
   /** Streaks along the way of a trip, which also hide the part left out. */
   smear(jump: Jump) {
-    const { g, trail } = this;
+    const { g } = this;
     const { canvas } = this.game.screen;
     const { fine } = this.pen;
     const { vx, vy, path } = jump;
     const speed = Math.hypot(vx, vy);
     if (!path || speed < 5) return;
-    const [now, old] = trail;
-    for (const each of trail)
-      if (each.width !== canvas.width || each.height !== canvas.height)
-        Object.assign(each, { width: canvas.width, height: canvas.height });
+    const [now, old, all] = this.trail;
+    const [w, h] = [
+      Math.ceil(canvas.width / fine),
+      Math.ceil(canvas.height / fine),
+    ];
+    for (const { canvas: each } of this.trail)
+      if (each.width !== w || each.height !== h)
+        Object.assign(each, { width: w, height: h });
+    const keep = (to: CanvasRenderingContext2D) => {
+      to.imageSmoothingEnabled = false;
+      to.clearRect(0, 0, w, h);
+      to.drawImage(canvas, 0, 0, canvas.width / fine, canvas.height / fine);
+    };
     const past = jump.gone - Math.ceil(jump.trip / 2);
     // What was drawn last on the near side stays for a moment.
-    if (past < 0) {
-      context(old).clearRect(0, 0, old.width, old.height);
-      context(old).drawImage(canvas, 0, 0);
-    }
+    if (past < 0) keep(old);
     g.save();
-    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.setTransform(fine, 0, 0, fine, 0, 0);
+    g.imageSmoothingEnabled = false;
     if (past >= 0 && past < 8) {
       g.globalAlpha = 1 - (past + 1) / 9;
-      g.drawImage(old, -vx * fine * (past + 1), -vy * fine * (past + 1));
+      g.drawImage(old.canvas, -vx * (past + 1), -vy * (past + 1));
+      g.globalAlpha = 1;
     }
-    context(now).clearRect(0, 0, now.width, now.height);
-    context(now).drawImage(canvas, 0, 0);
-    // Each copy a little further back, by whole pixels.
+    keep(now);
+    // Each copy a little further back, by whole pixels. They are put together
+    // first, so the screen itself is painted only once.
+    all.clearRect(0, 0, w, h);
     const step = Math.min(7, speed / 6) / speed;
-    for (let i = 1; i < 6; i++)
-      for (const way of [-1, 1]) {
-        g.globalAlpha = 0.6 / (i + 1);
-        g.drawImage(
-          now,
-          Math.round(vx * step * i * way) * fine,
-          Math.round(vy * step * i * way) * fine
-        );
-      }
+    for (let i = 1; i < 6; i++) {
+      all.globalAlpha = 0.6 / (i + 1);
+      const x = Math.round(vx * step * i);
+      const y = Math.round(vy * step * i);
+      all.drawImage(now.canvas, -x, -y);
+      all.drawImage(now.canvas, x, y);
+    }
+    g.drawImage(all.canvas, 0, 0);
     g.restore();
   }
 
