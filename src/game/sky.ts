@@ -29,9 +29,18 @@ const cloud = (n: number, w: number) =>
       }
       return Math.min(22, Math.round(high));
     };
-    for (let x = 0; x < w; x++) {
-      const high = top(x);
-      for (let y = 0; y < high; y++) {
+    // Only the big one in the middle; crumbs beside it look like mistakes.
+    const tops = Array.from({ length: w }, (_, x) => top(x));
+    const middle = tops.indexOf(Math.max(...tops));
+    const from = tops.lastIndexOf(0, middle) + 1;
+    const end = tops.indexOf(0, middle);
+    const to = end < 0 ? w : end;
+    for (let x = from; x < to; x++) {
+      const high = tops[x];
+      // Its base is a little ragged, and round at the ends.
+      const side = Math.min(x - from, to - 1 - x);
+      const low = side < 2 ? 2 : side < 5 || noise(x / 5, 9, n) > 0.62 ? 1 : 0;
+      for (let y = low; y < high; y++) {
         const v = y / high;
         const wave = noise(x / 6, y / 4, n) * 0.35;
         p.rect(
@@ -39,7 +48,7 @@ const cloud = (n: number, w: number) =>
           23 - y,
           1,
           1,
-          y < 2
+          y < low + 2
             ? '#ffd9b0'
             : v + wave < 0.5
               ? '#f3a9a4'

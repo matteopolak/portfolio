@@ -4,7 +4,14 @@
  * one pose to the next. It looks right; the game mirrors it.
  */
 import { K } from './parts.ts';
-import { makeSprite, rgb, type Palette, type Pen } from './pix.ts';
+import {
+  context,
+  makeCanvas,
+  makeSprite,
+  Pen,
+  rgb,
+  type Palette,
+} from './pix.ts';
 
 export type Pose =
   | 'stand'
@@ -18,6 +25,8 @@ export type Pose =
   /** Tucked in; the game turns him around his middle. */
   | 'roll'
   | 'dive'
+  /** Flies ahead, one fist in front. */
+  | 'dash'
   | 'slam'
   /** Slides down a wall in front of him. */
   | 'wall';
@@ -246,6 +255,21 @@ function target(pose: Pose, step: number, t: number): Joints {
       lift: -1,
       nod: -0.6,
     };
+  if (pose === 'dash')
+    return {
+      ...base,
+      ft: -0.75 + Math.sin(t * 34) * 0.2,
+      fk: 0.95,
+      bt: -1.5 - Math.sin(t * 34) * 0.2,
+      bk: 0.12,
+      fa: 1.62,
+      fe: 0,
+      ba: -1.15,
+      be: -0.2,
+      lean: 1.05,
+      lift: 0,
+      nod: -0.4,
+    };
   if (pose === 'slam')
     return {
       ...base,
@@ -309,7 +333,53 @@ function target(pose: Pose, step: number, t: number): Joints {
   return base;
 }
 
-const quick = new Set<Pose>(['roll', 'dive', 'slam', 'crouch']);
+const quick = new Set<Pose>(['roll', 'dive', 'dash', 'slam', 'crouch']);
+
+/** Out of his feet in a dash; the end that burns is on the right. */
+const jet = [
+  ['....rrrr..', '..rroooyy.', '.rooyyywww', '..rroooyy.', '....rrrr..'],
+  ['......rrr.', '...rrooyy.', 'rrooyyywww', '...rrooyy.', '......rrr.'],
+  ['...r..rr..', '....rooyy.', '..rooyywww', '.r.rrooyy.', '.....rrr..'],
+].map((rows) => {
+  let made: HTMLCanvasElement | undefined;
+  return () =>
+    (made ??= makeSprite(
+      rows,
+      { r: '#e0508a', o: '#ff8a3d', y: '#ffd95a', w: '#ffffff' },
+      'transparent'
+    ));
+});
+/** The flame of a dash, for a hero with his feet at (x, y). */
+export function drawJet(
+  p: Pen,
+  x: number,
+  y: number,
+  flip: boolean,
+  tick: number,
+  /** 1 is all of it. */
+  power: number
+) {
+  const { g } = p;
+  const art = jet[Math.floor(tick / 2) % jet.length]();
+  // Shorter by sliding into his feet, not by squeezing its pixels.
+  const long = Math.ceil(art.width * power);
+  if (long <= 0) return;
+  g.save();
+  g.translate(x, y - 6);
+  if (flip) g.scale(-1, 1);
+  g.drawImage(
+    art,
+    art.width - long,
+    0,
+    long,
+    art.height,
+    -7 - long,
+    -art.height / 2,
+    long,
+    art.height
+  );
+  g.restore();
+}
 
 type Point = [number, number];
 const from = ([x, y]: Point, angle: number, length: number): Point => [
@@ -354,6 +424,9 @@ function flush({ g }: Pen) {
   queue = [];
 }
 
+/** Room around him in a silhouette. */
+export const ROOM = 24;
+
 export class Doll {
   private now?: Joints;
   private pose: Pose = 'stand';
@@ -384,6 +457,21 @@ export class Doll {
       const rate = arm || pose === 'hurt' ? 0.7 : quick.has(pose) ? 0.55 : 0.38;
       this.now[key] += (want[key] - this.now[key]) * rate;
     }
+  }
+
+  /** What he looks like now in one colour, to leave behind. */
+  silhouette(fine: number, flip: boolean, color: string) {
+    const canvas = makeCanvas(ROOM * 2 * fine, ROOM * 2 * fine);
+    const g = context(canvas);
+    g.imageSmoothingEnabled = false;
+    g.scale(fine, fine);
+    const p = new Pen(g);
+    p.fine = fine;
+    this.draw(p, ROOM, ROOM + 8, { flip });
+    g.globalCompositeOperation = 'source-in';
+    g.fillStyle = color;
+    g.fillRect(0, 0, ROOM * 2, ROOM * 2);
+    return canvas;
   }
 
   /** Feet at (x, y). */

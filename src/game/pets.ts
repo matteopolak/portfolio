@@ -525,7 +525,10 @@ export function drawPet(p: Pen, pet: Pet, x: number, y: number) {
     Math.abs(pet.vx) > 0.25 || (pet.climb && Math.abs(pet.vy) > 0.25);
   const sleeps = pet.idle > 900 && !pet.climb;
   const sits = pet.idle > 150 && !sleeps && kind !== 'duck' && !pet.climb;
-  const low = sleeps ? look.leg : sits ? look.leg * 0.5 : 0;
+  /** From standing to sitting. */
+  const u = sits ? Math.min(1, (pet.idle - 150) / 14) : 0;
+  const down = u * u * (3 - 2 * u);
+  const low = sleeps ? look.leg : look.leg * 0.5 * down;
   const stride = t * (Math.abs(pet.vx) > 2 ? 0.55 : 0.36);
   const bob = going && !pet.air ? Math.abs(Math.sin(stride)) * 1.4 : 0;
   const breath = Math.sin(t / (sleeps ? 26 : 15)) * 0.5;
@@ -600,16 +603,23 @@ export function drawPet(p: Pen, pet: Pet, x: number, y: number) {
       }
   const lean = pet.air ? Math.max(-0.3, Math.min(0.3, pet.vy * 0.07)) : 0;
   // A cat sits upright.
-  const sit = sits ? (kind === 'cat' ? -0.85 : -0.32) : 0;
-  const upright = sits && kind === 'cat' ? 1 : 0;
+  const upright = kind === 'cat' ? down : 0;
+  const sit = down * (kind === 'cat' ? -0.85 : -0.32);
   look.body(
     p,
     upright * 2,
-    -look.leg + 1 - bob + low,
+    -look.leg + 1 - bob + low - upright * 3.5,
     lean + sit,
     1,
     1 + breath * 0.04
   );
+  if (upright > 0.5) {
+    // On its haunches, front paws together.
+    p.round(-6, -6, 9, 7, 3, K);
+    p.round(-5, -5, 7, 5, 2, '#5c586e');
+    p.rect(-3, -5, 3, 1, '#8a869c');
+    p.box(3, -3, 5, 4, '#fff4ec', K);
+  }
   if (kind === 'duck' && pet.air) {
     // Flaps all the way down.
     const flap = Math.sin(t * 0.9) * 4;
@@ -619,8 +629,8 @@ export function drawPet(p: Pen, pet: Pet, x: number, y: number) {
   const [hx, hy] = look.at;
   look.head(
     p,
-    hx + (sits ? -1 : 0),
-    hy - bob + low * (sleeps ? 1.6 : 0.4) + breath - (sits ? 2 + upright : 0),
+    hx - down,
+    hy - bob + low * (sleeps ? 1.6 : 0.4) + breath - down * 2 - upright * 3,
     sleeps
       ? 0.35
       : pet.joy

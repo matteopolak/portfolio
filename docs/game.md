@@ -42,7 +42,7 @@ Controls: arrows or WASD, Shift or a double tap to run, Space to jump and again 
 
 ### Moving
 
-Down rolls when he runs (`tumble`), dives when he is in the air and moving, and slams straight down when he is not, which breaks the floor. He slides down walls and kicks off them. Rolling and diving hurt creatures, and nothing hurts him in the first half of a roll.
+Down rolls when he runs (`tumble`), dives when he is in the air and moving, and slams straight down when he is not, which breaks the floor. Run in the air is a dash (`dashing`): he flies ahead with one fist in front, a flame at his feet (`drawJet`) and fading silhouettes behind him (`ghosts`). He slides down walls and kicks off them. Rolling and diving hurt creatures, and nothing hurts him in the first half of a roll.
 
 ### Danger, tools and animals
 

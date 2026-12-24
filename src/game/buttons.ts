@@ -2,17 +2,20 @@
 import { K } from './parts.ts';
 import type { Pen } from './pix.ts';
 
-/** 11 by 13, with the left button lit. */
+/** 11 by 12, with the left button lit. */
 export function drawMouse(p: Pen, x: number, y: number, down = false) {
-  p.rect(x + 1, y, 9, 13, K);
-  p.rect(x, y + 2, 11, 9, K);
-  p.rect(x + 2, y + 1, 7, 11, '#fff4dc');
-  p.rect(x + 1, y + 3, 9, 7, '#fff4dc');
+  p.rect(x + 2, y, 7, 12, K);
+  p.rect(x + 1, y + 1, 9, 10, K);
+  p.rect(x, y + 2, 11, 7, K);
+  p.rect(x + 2, y + 1, 7, 10, '#fff4dc');
+  p.rect(x + 1, y + 3, 9, 6, '#fff4dc');
   p.rect(x + 1, y + 3, 4, 3, down ? '#d98a1f' : '#ffc93d');
   p.rect(x + 2, y + 1, 3, 3, down ? '#d98a1f' : '#ffc93d');
   p.rect(x + 1, y + 6, 9, 1, K);
   p.rect(x + 5, y + 1, 1, 5, K);
   p.rect(x + 2, y + 10, 7, 1, '#c8b89a');
+  p.rect(x + 1, y + 9, 1, 1, K);
+  p.rect(x + 9, y + 9, 1, 1, K);
 }
 
 const COLORS: Record<string, string> = {
