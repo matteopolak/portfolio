@@ -99,7 +99,7 @@ export class Tools extends System {
       return;
     }
     me.show = 16;
-    this.sound.swing();
+    this.sound.zap();
     this.combat.shots.push(
       makeShot({
         look: 'beam',

@@ -3,6 +3,7 @@
  * around a hole, with whatever is there by then behind it.
  */
 import rockUrl from '../../assets/site/rock.png?url';
+import { sound } from '../engine/audio.ts';
 import { context, hash, noise, Pen } from '../engine/pix.ts';
 import { ease, K } from '../engine/parts.ts';
 import { DIG_H, DIG_W, drawDigging } from './digging.ts';
@@ -100,6 +101,8 @@ export class Curtain {
   /** Comes down from the top, with stones that fall ahead of it. */
   async fall() {
     if (this.still) return this.slab(this.h + 60);
+    sound.wake();
+    sound.rumble(FALL);
     const { pen, w, h } = this;
     await this.run((t) => {
       const u = t / FALL;
@@ -119,6 +122,7 @@ export class Curtain {
   /** The drill, if it takes a while. */
   async wait(until: Promise<unknown>) {
     let there = false;
+    let thud = this.still;
     void until.finally(() => (there = true));
     const { pen, w, h } = this;
     const { g } = pen;
@@ -130,6 +134,8 @@ export class Curtain {
     inner.fine = this.size;
     await this.run((t) => {
       if (there) return true;
+      if (!thud) sound.boom();
+      thud = true;
       // It lands with a thud.
       const shake = this.still ? 0 : Math.max(0, 0.25 - t) * 16;
       this.slab(h + 60 + Math.round(Math.sin(t * 70) * shake));
@@ -181,11 +187,13 @@ export class Curtain {
   }
 
   async open(x: number, y: number) {
-    if (!this.still)
+    if (!this.still) {
+      sound.dig();
       await this.run((t) => {
         this.hole(x, y, ease(Math.min(1, t / OPEN)) ** 1.5);
         return t >= OPEN;
       });
+    }
     this.remove();
   }
 
@@ -200,12 +208,16 @@ export class Curtain {
 
   /** Goes back up to where it came from. */
   async rise() {
-    if (!this.still)
+    if (!this.still) {
+      // The one of the game is gone with it.
+      sound.wake();
+      sound.rumble(FALL);
       await this.run((t) => {
         const u = Math.min(1, t / FALL);
         this.slab((1 - u * u) * (this.h + 40));
         return u >= 1;
       });
+    }
     this.remove();
   }
 }

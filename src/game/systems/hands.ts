@@ -1,6 +1,7 @@
 /* What he can use where he stands: levers, chests, exhibits, trophies. */
 import { BEAT } from '../world/platforms.ts';
 import { drawMachine } from '../machines/machinery.ts';
+import { hum } from '../machines/noises.ts';
 import { extras } from '../games/extras.ts';
 import { items } from '../cast/items.ts';
 import { gates } from '../world/lairs.ts';
@@ -367,7 +368,16 @@ export class Hands extends System {
   tick() {
     for (const machine of this.machines) {
       machine.since += 1 / 60;
-      if (machine.cooldown > 0) machine.cooldown--;
+      if (machine.cooldown <= 0) continue;
+      machine.cooldown--;
+      // Heard from close by, and not over a game.
+      const { me } = this;
+      if (
+        !this.arcade.play &&
+        Math.abs(me.x - machine.x) < 210 &&
+        Math.abs(me.y - machine.y) < 130
+      )
+        hum(this.sound, machine.region.id, 360 - machine.cooldown);
     }
   }
 }

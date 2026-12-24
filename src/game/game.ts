@@ -3,7 +3,7 @@
  * low resolution and is scaled up by whole pixels. The page around it (log
  * book, links, touch buttons) talks to it through `Events` and `Game`.
  */
-import { Sound } from './engine/audio.ts';
+import { sound } from './engine/audio.ts';
 import { NEAR } from './cast/actors.ts';
 import { generate, type Place } from './world/generate.ts';
 import { Pen } from './engine/pix.ts';
@@ -37,7 +37,7 @@ import { Hud } from './systems/hud.ts';
 
 export class Game implements Scene {
   readonly save: Save;
-  readonly sound = new Sound();
+  readonly sound = sound;
   /** Stops the clock, for when the log book is open. */
   paused = false;
 
