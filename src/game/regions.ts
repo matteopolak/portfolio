@@ -668,7 +668,7 @@ export const regions: readonly Region[] = [
       },
       { medium: 'neon', lines: ['Jump on the beat'] },
     ],
-    scene(p, r) {
+    scene(p, r, mx) {
       for (let row = 0; row < 4; row++)
         for (let x = (row % 2) * 6; x < 640; x += 13) {
           const y = 118 + row * 16;
@@ -682,13 +682,14 @@ export const regions: readonly Region[] = [
       p.rect(0, 180, 640, 6, '#7c2f48');
       p.rect(0, 186, 640, 38, '#5c2238');
       for (let x = 12; x < 640; x += 120)
-        p.text(
-          ['KING', '23', 'BRON', '6', 'GOAT'][Math.floor(x / 120) % 5],
-          x + 40,
-          198,
-          '#d08540',
-          { align: 'center' }
-        );
+        if (Math.abs(x + 40 - mx) > 120)
+          p.text(
+            ['KING', '23', 'BRON', '6', 'GOAT'][Math.floor(x / 120) % 5],
+            x + 40,
+            198,
+            '#d08540',
+            { align: 'center' }
+          );
       for (let x = 40; x < 640; x += 130)
         p.poly(
           [
@@ -701,54 +702,184 @@ export const regions: readonly Region[] = [
         );
       for (let x = 30; x < 640; x += 65) p.box(x, 34, 18, 9, '#8d93a6', K);
     },
-    // A hoop, a jumbotron with the lyrics, and a ball that drops on the beat.
+    // A hoop between two speakers, with the karaoke on its backboard.
     machine(p, s) {
-      p.box(-90, -124, 104, 54, '#241d33', K, '#5a5468');
-      p.rect(-86, -120, 96, 46, '#3a1838');
-      const words = ['He', 'is', 'the', 'king', 'of', 'the', 'court'];
-      const n = Math.floor(s.beat * 2) % words.length;
-      p.text(words.slice(0, 4).join(' '), -38, -114, '#8a5a78', {
-        align: 'center',
-      });
-      p.text(words.slice(4).join(' '), -38, -102, '#8a5a78', {
-        align: 'center',
-      });
-      p.text(words[n], -38, -88, '#ffc93d', { align: 'center' });
-      p.rect(-42, -70, 6, 70, '#3a3248');
-      p.box(28, -116, 44, 34, CREAM, K);
-      p.box(40, -104, 20, 16, CREAM, '#e23d3d');
-      p.rect(68, -100, 5, 100, '#5a5468');
-      p.rect(38, -84, 24, 3, '#e23d3d');
-      for (let i = 0; i < 5; i++)
-        p.line(39 + i * 5, -81, 43 + i * 3.4, -68, '#d7dbe6');
-      const shot = running(s, 1.4);
-      let bx = -18;
-      let by = -7 - Math.abs(Math.sin(s.beat * Math.PI)) * 26;
-      if (shot >= 0) {
-        bx = -18 + 68 * Math.min(1, shot * 1.5);
-        by =
-          shot < 0.67
-            ? -10 - Math.sin(shot * 1.5 * Math.PI * 0.62) * 118
-            : -100 + (shot - 0.67) * 280;
+      const thump = Math.max(0, 1 - (s.beat % 1) * 3);
+      for (const x of [-80, 80]) {
+        p.box(x - 17, -72, 34, 72, '#3a1f33', K, '#7a4a5c', '#241320');
+        for (const e of [-14, 13])
+          for (const y of [-69, -5])
+            p.rect(x + e - (e > 0 ? 1 : 0), y, 2, 2, '#d98a1f');
+        for (const [y, r] of [
+          [-55, 8],
+          [-25, 13],
+        ] as const) {
+          p.disc(x, y, r + 1, K);
+          p.disc(x, y, r, '#8a5a68');
+          p.disc(x, y, r - 2, '#241320');
+          p.disc(x, y, r - 4 + Math.round(thump * 2), '#4a2a42');
+          p.disc(x, y, Math.max(2, r / 3 + thump), '#ffc93d');
+        }
       }
-      p.disc(bx, by, 7, '#f07f2e');
-      p.line(bx - 7, by, bx + 6, by, '#8a3a1c');
-      p.line(bx, by - 7, bx, by + 6, '#8a3a1c');
+      // Post and padded foot.
+      p.box(-6, -66, 12, 52, '#5a5468', K);
+      p.rect(-4, -66, 2, 52, '#8d93a6');
       p.poly(
         [
-          [-76, -10],
-          [-80, -26],
-          [-72, -18],
-          [-66, -30],
-          [-60, -18],
-          [-52, -26],
-          [-56, -10],
+          [-24, -19],
+          [24, -19],
+          [32, 0],
+          [-32, 0],
         ],
-        '#ffc93d'
+        K
       );
-      p.rect(-76, -10, 20, 4, '#d98a1f');
-      p.box(-82, -6, 32, 6, '#7c2f48', K);
-      lever(p, 92, s);
+      p.poly(
+        [
+          [-23, -18],
+          [23, -18],
+          [30, 0],
+          [-30, 0],
+        ],
+        '#9e2440'
+      );
+      p.rect(-23, -18, 46, 2, '#e2606a');
+      p.rect(-29, -3, 58, 3, '#64152c');
+      p.text('23', 0, -14, '#ffc93d', { align: 'center' });
+      // Backboard.
+      p.box(-50, -114, 100, 56, CREAM, K, '#ffffff', '#c8b0a0');
+      p.rect(-47, -111, 94, 50, '#34183c');
+      for (let k = 0; k < 3; k++)
+        p.line(24 + k * 5, -64, 34 + k * 5, -74, '#4a2552', 2);
+      const lines = ['all hail', 'the king', 'of the', 'whole court'];
+      const line = lines[Math.floor(s.beat / 2) % lines.length];
+      const w = p.width(line);
+      p.text(line, 0, -109, '#8a6a92', { align: 'center' });
+      p.g.save();
+      p.g.beginPath();
+      p.g.rect(
+        -Math.round(w / 2) - 1,
+        -111,
+        Math.round(((s.beat % 2) / 1.6) * w) + 1,
+        14
+      );
+      p.g.clip();
+      p.text(line, 0, -109, '#ffc93d', { align: 'center' });
+      p.g.restore();
+      p.rect(-17, -95, 34, 2, CREAM);
+      p.rect(-17, -95, 2, 25, CREAM);
+      p.rect(15, -95, 2, 25, CREAM);
+      p.rect(-17, -72, 34, 2, CREAM);
+      // Crown.
+      const crown = [
+        [-13, -115],
+        [-15, -127],
+        [-8, -121],
+        [0, -131],
+        [8, -121],
+        [15, -127],
+        [13, -115],
+      ] as const;
+      for (const [dx, dy] of [
+        [-1, 0],
+        [1, 0],
+        [0, -1],
+      ])
+        p.poly(
+          crown.map(([x, y]) => [x + dx, y + dy] as const),
+          K
+        );
+      p.poly(crown, '#ffc93d');
+      p.rect(-13, -118, 26, 3, '#d98a1f');
+      for (const [x, c] of [
+        [-9, '#e23d3d'],
+        [-1, '#7ad3e8'],
+        [7, '#e23d3d'],
+      ] as const)
+        p.rect(x, -118, 2, 2, c);
+
+      // The ball bounces to the beat; a hit sends it up and through the net.
+      const shot = s.run < 2 ? s.run / 2 : -1;
+      const bounce = Math.abs(Math.sin(s.beat * Math.PI));
+      let x = -46;
+      let y = -9 - bounce * 24;
+      if (shot >= 0 && shot < 0.5) {
+        const u = shot * 2;
+        x = -46 + 46 * u;
+        y = -9 - 61 * u - 172 * u * (1 - u);
+      } else if (shot >= 0.5 && shot < 0.72) {
+        const u = (shot - 0.5) / 0.22;
+        x = 0;
+        y = -70 + 61 * u * u;
+      } else if (shot >= 0.72) {
+        const u = (shot - 0.72) / 0.28;
+        x = -46 * u;
+        y = -9 - Math.abs(Math.sin(u * Math.PI * 2)) * 18 * (1 - u / 2);
+      }
+      const through = shot >= 0.44 && shot < 0.66;
+      const ball = () => {
+        const angle = x / 9 + s.beat * 0.4;
+        const cos = Math.cos(angle);
+        const sin = Math.sin(angle);
+        p.disc(x, y, 9, K);
+        for (let dy = -8; dy < 8; dy++)
+          for (let dx = -8; dx < 8; dx++) {
+            const a = dx + 0.5;
+            const b = dy + 0.5;
+            if (a * a + b * b > 62) continue;
+            const u = a * cos + b * sin;
+            const v = b * cos - a * sin;
+            const seam =
+              Math.abs(u) < 0.6 ||
+              Math.abs(v) < 0.6 ||
+              Math.abs(Math.hypot(Math.abs(u) - 10.5, v) - 6.2) < 0.6;
+            const light = a + b;
+            p.rect(
+              x + dx,
+              y + dy,
+              1,
+              1,
+              seam
+                ? '#6a2a18'
+                : light < -5
+                  ? '#ffb46a'
+                  : light > 5
+                    ? '#c85a20'
+                    : '#f07f2e'
+            );
+          }
+      };
+      if (x < -34)
+        p.ellipse(
+          x,
+          -1,
+          4 + 5 * Math.max(0, 1 + (y + 9) / 60),
+          2,
+          'rgba(23,17,31,0.5)'
+        );
+      // Back of the rim, then the ball if it is dropping in, then the front.
+      p.ellipse(0, -66, 17, 5, K);
+      p.ellipse(0, -66, 16, 4, '#8f2a20');
+      p.ellipse(0, -66, 13, 2, '#34183c');
+      if (through) ball();
+      const swish =
+        shot > 0.5 && shot < 0.85 ? Math.round(Math.sin(shot * 50) * 2) : 0;
+      const half = (k: number) => 14 - k * 1.7 + (through ? 1.5 : 0);
+      for (let k = 0; k < 4; k++)
+        for (let i = 0; i < 6; i++) {
+          const at = (n: number, row: number) =>
+            -half(row) + (n / 6) * half(row) * 2 + (row / 4) * swish;
+          const top = -63 + k * 5;
+          p.line(at(i, k), top, at(i + 1, k + 1), top + 5, '#f0e6dc');
+          p.line(at(i + 1, k), top, at(i, k + 1), top + 5, '#c8bcc8');
+        }
+      for (let i = -16; i < 16; i++) {
+        const drop = Math.round(4 * Math.sqrt(1 - ((i + 0.5) / 16.5) ** 2));
+        p.rect(i, -67 + drop, 1, 4, K);
+        p.rect(i, -67 + drop, 1, 3, '#f0503c');
+        p.rect(i, -67 + drop, 1, 1, '#ff9a70');
+      }
+      if (!through) ball();
+      lever(p, 46, s);
     },
     output: { glyphs: ['♪', '♫', '+3'], color: '#ffc93d' },
   },
