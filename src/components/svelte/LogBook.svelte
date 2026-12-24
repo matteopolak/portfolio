@@ -18,6 +18,7 @@
 </script>
 
 <script lang="ts">
+  import { direction } from '../../game/menu.ts';
   import { tick } from 'svelte';
 
   interface Props {
@@ -111,7 +112,7 @@
   function keydown(event: KeyboardEvent) {
     if (!ready || !open) return;
     event.stopPropagation();
-    if (event.key === 'Escape' || event.key === 'l') {
+    if (event.key === 'Escape') {
       event.preventDefault();
       onclose();
     } else if (event.key === 'Tab') {
@@ -128,7 +129,38 @@
         event.preventDefault();
         first.focus();
       }
+    } else if (event.key === 'Enter') {
+      // On the entry that is open already: on to its buttons and links.
+      if (document.activeElement?.getAttribute('aria-current') !== 'true')
+        return;
+      const next = book.querySelector<HTMLElement>(
+        'article.shown .links :is(a, button)'
+      );
+      if (!next) return;
+      event.preventDefault();
+      next.focus();
+    } else {
+      const way = direction(event);
+      if (!way) return;
+      event.preventDefault();
+      void turn(way[0] + way[1]);
     }
+  }
+
+  /** To the next or last entry, on into the next section. */
+  async function turn(by: number) {
+    const list = sections.flatMap((s) => s.entries.map(({ id }) => id));
+    const id = list[list.indexOf(current.id) + by];
+    if (!id) return;
+    onpick(id);
+    await tick();
+    const link = [
+      ...book.querySelectorAll<HTMLElement>('a[aria-current="true"]'),
+    ].find((el) => el.offsetParent !== null && el.closest('li, .ribbons'));
+    (
+      book.querySelector<HTMLElement>('.chapter.shown li a[aria-current]') ??
+      link
+    )?.focus();
   }
 </script>
 

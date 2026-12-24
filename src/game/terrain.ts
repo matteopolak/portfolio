@@ -5,14 +5,14 @@
  */
 import {
   at,
+  caves,
   isSolid,
   MAP_H,
   MAP_W,
   REGION_H,
-  REGION_W,
+  ROWS,
   SKY,
   Tile,
-  COLS,
   DEEP,
   type World,
 } from './generate.ts';
@@ -27,6 +27,7 @@ import {
   T,
   type Rgb,
 } from './pix.ts';
+import './caves.ts';
 import './halls.ts';
 import { regionById } from './regions.ts';
 import { texture } from './textures.ts';
@@ -35,8 +36,10 @@ import type { Region } from './types.ts';
 export const CHUNK_W = 320;
 export const CHUNK_H = 256;
 const TOP = SKY * T;
-const SCENE_W = REGION_W * T;
-const SCENE_H = REGION_H * T;
+/** A scene is this big, and repeats sideways. Its ground is at 224. */
+const SCENE_W = 640;
+const SCENE_H = 256;
+const MIDDLE = 304;
 
 interface Look {
   region: Region;
@@ -48,7 +51,6 @@ interface Look {
   backAt: (x: number, y: number) => number;
   ox: number;
   oy: number;
-  scene?: Uint8ClampedArray;
 }
 
 interface Chunk {
@@ -70,19 +72,25 @@ const grassy: Pick<Region, 'rock' | 'edge' | 'grass'> = {
 export class Terrain {
   private readonly world: World;
   private readonly looks: Look[];
+  private readonly scenes = new Map<string, Uint8ClampedArray>();
   private readonly soil: number;
   private readonly chunks = new Map<number, Chunk>();
   private job?: { key: number; steps: Generator<void, Chunk> };
 
   constructor(world: World) {
     this.world = world;
-    this.looks = world.places.map((place) => {
+    // The caves first, then one for every part of a room.
+    this.looks = caves.map((id) => this.look(regionById.get(id)!, 0, TOP));
+    for (const part of world.parts) {
+      const place = world.places[part.place];
       const region = regionById.get(place.id);
       if (!region) throw new Error(`No region ${place.id}`);
-      return this.look(region, place.x * T, place.y * T);
-    });
+      this.looks.push(
+        this.look(region, place.machine * T - MIDDLE, part.floor * T - 224)
+      );
+    }
     this.soil = this.looks.length;
-    const first = this.looks[0].region;
+    const first = regionById.get('mai-swe')!;
     this.looks.push({
       ...this.look(
         { ...first, ...grassy, rockTexture: 'cobble', square: false },
@@ -113,28 +121,29 @@ export class Terrain {
     const wy =
       py + noise(px / 23, py / 15, 47) * 17 + (hash(px, py, 6) - 0.5) * 7;
     if (!back && wy < TOP + 22) return this.soil;
-    const col = Math.max(0, Math.min(COLS - 1, Math.floor(wx / SCENE_W)));
-    const row = Math.max(
+    const tx = Math.max(0, Math.min(MAP_W - 1, Math.floor(wx / T)));
+    const ty = Math.max(SKY, Math.min(MAP_H - 1, Math.floor(wy / T)));
+    const part = this.world.owner[at(tx, ty)];
+    if (part) return part + caves.length - 1;
+    const deep = (py - TOP) / T + noise(px / 90, py / 50, 12) * 7;
+    return Math.max(
       0,
-      Math.min(DEEP - 1, Math.floor((wy - TOP) / SCENE_H))
+      Math.min(2, Math.floor(deep / ((ROWS * REGION_H) / caves.length)))
     );
-    return row * COLS + col;
   }
 
-  private sceneOf(look: Look) {
-    if (look.scene || !look.region.scene) return look.scene;
+  private sceneOf({ region }: Look) {
+    if (!region.scene) return undefined;
+    let scene = this.scenes.get(region.id);
+    if (scene) return scene;
     const canvas = makeCanvas(SCENE_W, SCENE_H);
-    const g = context(canvas);
-    const place = this.world.places[this.looks.indexOf(look)];
+    const g = context(canvas, true);
     let seed = 7;
-    for (const c of look.region.id) seed = seed * 31 + c.charCodeAt(0);
-    look.region.scene(
-      new Pen(g),
-      random(seed),
-      (place.hall ? 20 : place.machine - place.x) * T
-    );
-    look.scene = g.getImageData(0, 0, SCENE_W, SCENE_H).data;
-    return look.scene;
+    for (const c of region.id) seed = seed * 31 + c.charCodeAt(0);
+    region.scene(new Pen(g), random(seed), MIDDLE);
+    scene = g.getImageData(0, 0, SCENE_W, SCENE_H).data;
+    this.scenes.set(region.id, scene);
+    return scene;
   }
 
   private *build(cx: number, cy: number): Generator<void, Chunk> {
@@ -164,10 +173,11 @@ export class Terrain {
         const c =
           b.back[Math.max(0, Math.min(4, Math.round(b.backAt(px, py))))];
         let [cr, cg, cb] = c;
-        const sx = px - b.ox;
-        const sy = py - b.oy;
+        const sx = (((px - b.ox) % SCENE_W) + SCENE_W) % SCENE_W;
+        // The caves have no ground of their own, so theirs repeats downwards.
+        const sy = b.region.kind === 'cave' ? (py - b.oy) % SCENE_H : py - b.oy;
         const scene = this.sceneOf(b);
-        if (scene && sx >= 0 && sy >= 0 && sx < SCENE_W && sy < SCENE_H) {
+        if (scene && sy >= 0 && sy < SCENE_H) {
           const j = (sy * SCENE_W + sx) * 4;
           const a = scene[j + 3] / 255;
           if (a > 0) {
@@ -189,6 +199,15 @@ export class Terrain {
       this.paintFront(chunk, 0, row * 64, CHUNK_W, 64);
     }
     return chunk;
+  }
+
+  private platformAt(tx: number, ty: number) {
+    const i = Math.max(0, Math.min(MAP_H - 1, ty)) * MAP_W;
+    const part = this.world.owner[i + Math.max(0, Math.min(MAP_W - 1, tx))];
+    const look = part
+      ? part + caves.length - 1
+      : Math.max(0, Math.min(2, Math.floor((ty - SKY) / ((ROWS * 16) / 3))));
+    return this.looks[look].region.platform;
   }
 
   private tile(tx: number, ty: number): number {
@@ -321,11 +340,7 @@ export class Terrain {
         if (t === Tile.air || t === Tile.rock || t === Tile.bedrock) continue;
         const x = tx * T - ox;
         const y = ty * T - oy;
-        const place =
-          Math.max(0, Math.floor((ty - SKY) / REGION_H)) * COLS +
-          Math.min(COLS - 1, Math.floor(tx / REGION_W));
-        const [light, mid, dark] =
-          this.looks[Math.min(place, this.soil - 1)].region.platform;
+        const [light, mid, dark] = this.platformAt(tx, ty);
         if (t === Tile.ore)
           for (const [a, b, s] of [
             [3, 4, 4],
@@ -397,7 +412,7 @@ export class Terrain {
   private *near(x: number, y: number): Generator<[number, number]> {
     const cx = Math.floor(x / CHUNK_W);
     const cy = Math.floor((y - TOP) / CHUNK_H) + 1;
-    for (let d = 0; d < 12; d++)
+    for (let d = 0; d < 3; d++)
       for (let dy = -d; dy <= d; dy++)
         for (let dx = -d; dx <= d; dx++)
           if (
@@ -412,6 +427,14 @@ export class Terrain {
 
   /** Spends up to `ms` on the closest rooms that are not painted yet. */
   prepare(x: number, y: number, ms: number) {
+    // Forgets what is far away.
+    if (this.chunks.size > 48) {
+      const cx = Math.floor(x / CHUNK_W);
+      const cy = Math.floor((y - TOP) / CHUNK_H) + 1;
+      for (const [key, chunk] of this.chunks)
+        if (Math.abs(chunk.cx - cx) > 3 || Math.abs(chunk.cy - cy) > 3)
+          this.chunks.delete(key);
+    }
     const end = performance.now() + ms;
     while (performance.now() < end) {
       if (!this.job) {

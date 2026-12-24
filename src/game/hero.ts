@@ -1,9 +1,9 @@
 /*
- * The hero is a paper doll: a head, a trunk and jointed limbs that move
- * smoothly from one pose to the next. He looks right; the game mirrors him.
- * A miner: hard hat with a lamp, beard, work shirt and dungarees.
+ * The hero is a little digging robot in a hard hat. Every part of it is a pixel
+ * sprite of its own; the parts turn around their joints and move smoothly from
+ * one pose to the next. It looks right; the game mirrors it.
  */
-import { figure, K } from './parts.ts';
+import { figure } from './parts.ts';
 import type { Palette, Pen } from './pix.ts';
 
 export type Pose = 'stand' | 'run' | 'jump' | 'fall' | 'climb' | 'dig' | 'hurt';
@@ -25,125 +25,115 @@ interface Joints {
   nod: number;
 }
 
-const colors = {
-  cave: {
-    shirt: '#d8d2c0',
-    shirtDark: '#a59d8a',
-    trousers: '#a0673c',
-    trousersDark: '#74462a',
-    boot: '#4c3a34',
-    hand: '#e8aa7c',
-    pack: '#a0673c',
-    packLight: '#c08450',
-  },
-  space: {
-    shirt: '#eef1f8',
-    shirtDark: '#b4bccf',
-    trousers: '#e2e6f0',
-    trousersDark: '#a4acc4',
-    boot: '#e07a30',
-    hand: '#e07a30',
-    pack: '#8d96ae',
-    packLight: '#c8cedd',
-  },
-};
-
-const face: Palette = {
+const metal: Palette = {
+  // Hat and lamp.
   y: '#f2b632',
-  Y: '#ffd968',
-  o: '#c07f1e',
-  h: '#5c3823',
-  H: '#7a4c2e',
-  b: '#8a4f2a',
-  B: '#6b3a20',
-  s: '#f6c79a',
-  S: '#d99a6c',
-  e: K,
+  Y: '#ffdf80',
+  o: '#b8761c',
   w: '#fffbe0',
-  g: '#7d8296',
+  // Shell, screen, joints.
+  a: '#e4e8ee',
+  b: '#b4bcc8',
+  c: '#7c8696',
+  d: '#4c5464',
+  t: '#3f9c94',
+  T: '#2a6e6c',
+  k: '#16202c',
+  e: '#7affe0',
+  r: '#e8643c',
 };
-const heads = {
-  side: figure(
+const parts = {
+  head: figure(
     [
-      '..yYYyy...',
-      '.yYYyyyyg.',
-      '.yyyyyygww',
-      'oooooooog.',
-      '.hhssssss.',
-      '.hhssesse.',
-      '.hbbssssSS',
-      '..bbbbbbb.',
-      '...bbBbb..',
-      '....bbb...',
+      '..yYYyyy..',
+      '.yYYyyyyw.',
+      '.yyyyyyyww',
+      'ooooooooo.',
+      '.babbbbbc.',
+      '.bakkkkkk.',
+      '.bakekkek.',
+      '.bakekkek.',
+      '.bckkkkkk.',
+      '..ccccccc.',
     ],
-    face
+    metal
   ),
   blink: figure(
     [
-      '..yYYyy...',
-      '.yYYyyyyg.',
-      '.yyyyyygww',
-      'oooooooog.',
-      '.hhssssss.',
-      '.hhssSssS.',
-      '.hbbssssSS',
-      '..bbbbbbb.',
-      '...bbBbb..',
-      '....bbb...',
+      '..yYYyyy..',
+      '.yYYyyyyw.',
+      '.yyyyyyyww',
+      'ooooooooo.',
+      '.babbbbbc.',
+      '.bakkkkkk.',
+      '.bakkkkkk.',
+      '.bakekkek.',
+      '.bckkkkkk.',
+      '..ccccccc.',
     ],
-    face
+    metal
   ),
-  back: figure(
+  ouch: figure(
     [
-      '..yYYyy...',
-      '.yYYyyyy..',
-      '.yyyyyyy..',
-      '.ooooooo..',
-      '.hhhhhhh..',
-      '.hHhhhhh..',
-      '..hhhhh...',
-      '...sss....',
+      '..yYYyyy..',
+      '.yYYyyyyw.',
+      '.yyyyyyyww',
+      'ooooooooo.',
+      '.babbbbbc.',
+      '.barkkrkr.',
+      '.bakrkkrk.',
+      '.barkkrkr.',
+      '.bckkkkkk.',
+      '..ccccccc.',
     ],
-    face
+    metal
   ),
-};
-const bubble: Palette = {
-  G: '#ffffff',
-  g: '#b4bccf',
-  c: '#4a88b8',
-  C: '#8fdcf4',
-  v: '#2f5f8c',
-};
-const helmets = {
-  side: figure(
+  behind: figure(
     [
-      '...GGGGG...',
-      '..GGGGGGgg.',
-      '.GGGcccccg.',
-      '.GGcCCcccvg',
-      '.GGcCccccvg',
-      '.GGccccccvg',
-      '.gGGccccvg.',
-      '..ggGGggg..',
-      '...ggggg...',
+      '..yYYyyy..',
+      '.yYYyyyyo.',
+      '.yyyyyyyo.',
+      '.oooooooo.',
+      '.babbbbbc.',
+      '.babddbbc.',
+      '.babbbbbc.',
+      '.babddbbc.',
+      '.bbbbbbcc.',
+      '..ccccccc.',
     ],
-    bubble
+    metal
   ),
-  back: figure(
-    [
-      '...GGGGG...',
-      '..GGGGGGgg.',
-      '.GGGGGGGgg.',
-      '.GGGGGGGGgg',
-      '.GGGGGGGGgg',
-      '.GGGGGGGggg',
-      '.gGGGGGggg.',
-      '..ggggggg..',
-      '...ggggg...',
-    ],
-    bubble
+  trunk: figure(
+    ['.ttttt.', 'tattttT', 'tttrrtT', 'tttrrtT', 'tttttTT', '.ddddd.'],
+    metal
   ),
+  trunkBehind: figure(
+    ['.ttttt.', 'tacccaT', 'tcdddcT', 'tcdddcT', 'tacccaT', '.ddddd.'],
+    metal
+  ),
+  arm: figure(['ab', 'bc', 'bc', 'dd'], metal),
+  fore: figure(['bb', 'bc', 'ooo', 'o.o'], metal),
+  leg: figure(['bbc', 'bbc', 'ddd'], metal),
+  shin: figure(['bbc.', 'bbc.', 'oooo', 'dddd'], metal),
 };
+const pack = figure(['aab', 'abb', 'rbb', 'abb', 'bbc'], metal);
+const dome = figure(
+  [
+    '...wwwwww...',
+    '.wwe....eww.',
+    '.we......ew.',
+    'we........ew',
+    'w..........e',
+    'w..........e',
+    'w..........e',
+    'w..........e',
+    'we........ew',
+    '.w........w.',
+    '.wwbbbbbbww.',
+    '..bbbbbbbb..',
+  ],
+  { w: '#e8fbff', e: '#8fdcf4', b: '#b4bcc8' }
+);
 
 function target(pose: Pose, step: number, t: number, reach: number): Joints {
   const idle = Math.sin(t * 2.2);
@@ -255,23 +245,31 @@ const from = ([x, y]: Point, angle: number, length: number): Point => [
   y + Math.cos(angle) * length,
 ];
 
-/** A round-ended piece of an arm or leg. */
-function piece(p: Pen, a: Point, b: Point, width: number, color: string) {
+/** Draws a part with the pixel (ox, oy) of its art on the joint. */
+function hang(
+  p: Pen,
+  part: HTMLCanvasElement,
+  [x, y]: Point,
+  angle: number,
+  ox: number,
+  oy: number
+) {
   const { g } = p;
-  g.strokeStyle = color;
-  g.lineWidth = width;
-  g.lineCap = 'round';
-  g.beginPath();
-  g.moveTo(a[0], a[1]);
-  g.lineTo(b[0], b[1]);
-  g.stroke();
+  g.save();
+  g.translate(x, y);
+  g.rotate(-angle);
+  // One more for the outline.
+  g.drawImage(part, -ox - 1, -oy - 1);
+  g.restore();
 }
 
 export class Doll {
   private now?: Joints;
+  private pose: Pose = 'stand';
 
   /** Moves the joints a little closer to the pose. Once a tick. */
   step(pose: Pose, step: number, t: number, reach = 0) {
+    this.pose = pose;
     const want = target(pose, step, t, reach);
     if (!this.now) this.now = want;
     const rate = pose === 'dig' || pose === 'hurt' ? 0.7 : 0.38;
@@ -298,127 +296,39 @@ export class Doll {
   ) {
     const { g } = p;
     const j = this.now ?? target('stand', 0, 0, 0);
-    const c = spaced ? colors.space : colors.cave;
-    const bulk = spaced ? 0.6 : 0;
     g.save();
     g.translate(x, y - j.lift);
     if (flip) g.scale(-1, 1);
-    const hip: Point = [0, -8.2];
-    const neck = from(hip, Math.PI - j.lean, 6.6);
+    const hip: Point = [0, -7];
+    const neck = from(hip, Math.PI - j.lean, 6.5);
     const leg = (thigh: number, knee: number, side: number) => {
       const top: Point = [hip[0] + side, hip[1]];
-      const mid = from(top, thigh, 3.7);
-      const end = from(mid, thigh - knee, 3.3);
-      return { top, mid, end };
+      hang(p, parts.leg(), top, thigh, 1.5, 0.5);
+      hang(p, parts.shin(), from(top, thigh, 3), thigh - knee, 1.5, 0);
     };
     const arm = (angle: number, elbow: number, side: number) => {
-      const top: Point = [neck[0] + side, neck[1] + 1.3];
-      const mid = from(top, angle, 3);
-      const end = from(mid, angle + elbow, 2.9);
-      return { top, mid, end };
+      const top: Point = [neck[0] + side, neck[1] + 1.4];
+      hang(p, parts.fore(), from(top, angle, 3.2), angle + elbow, 1, 0);
+      hang(p, parts.arm(), top, angle, 1, 0.5);
     };
-    const wide = back ? 1.7 : 1;
-    const fl = leg(j.ft, j.fk, wide);
-    const bl = leg(j.bt, j.bk, -wide);
-    const fa = arm(j.fa, j.fe, back ? 2.6 : 0.4);
-    const ba = arm(j.ba, j.be, back ? -2.6 : -0.6);
-
-    const foot = (l: typeof fl, color: string, grow: number) => {
-      p.g.fillStyle = color;
-      p.g.fillRect(
-        l.end[0] - 1.6 - grow,
-        l.end[1] - 0.4 - grow,
-        (back ? 3.2 : 4.4) + grow * 2,
-        2 + grow * 2
-      );
-    };
-    const limbLeg = (l: typeof fl, dark: boolean) => {
-      for (const grow of [1, 0]) {
-        const color = grow ? K : dark ? c.trousersDark : c.trousers;
-        piece(p, l.top, l.mid, 2.8 + bulk + grow * 2, color);
-        piece(p, l.mid, l.end, 2.5 + bulk + grow * 2, color);
-        foot(l, grow ? K : c.boot, grow);
-      }
-    };
-    const limbArm = (a: typeof fa, dark: boolean) => {
-      for (const grow of [0.9, 0]) {
-        const color = grow ? K : dark ? c.shirtDark : c.shirt;
-        piece(p, a.top, a.mid, 2.3 + bulk + grow * 2, color);
-        piece(p, a.mid, a.end, 2 + bulk + grow * 2, color);
-        piece(p, a.end, a.end, 2.3 + bulk + grow * 2, grow ? K : c.hand);
-      }
-    };
-
-    limbArm(ba, true);
-    limbLeg(bl, true);
-    // The pack hangs from the shoulders, on the side of the viewer in back.
-    const pack = (px: number, w: number) => {
-      p.g.save();
-      p.g.translate(neck[0], neck[1]);
-      p.g.rotate(j.lean);
-      p.g.fillStyle = K;
-      p.g.fillRect(px - 1, 0, w + 2, 7.4);
-      p.g.fillStyle = c.pack;
-      p.g.fillRect(px, 1, w, 5.4);
-      p.g.fillStyle = c.packLight;
-      p.g.fillRect(px, 1, w, 1.6);
-      p.g.restore();
-    };
-    if (!back && spaced) pack(-5.6, 3.4);
-    limbLeg(fl, false);
-    // Trunk.
-    for (const grow of [1, 0]) {
-      piece(p, hip, neck, 4.6 + bulk + grow * 2, grow ? K : c.shirt);
-      if (!grow) {
-        piece(
-          p,
-          [hip[0] - 1.4, hip[1]],
-          [neck[0] - 1.4, neck[1] + 0.8],
-          1.4,
-          c.shirtDark
-        );
-        // The bib of the dungarees and its strap, or the suit's controls.
-        const bib = from(hip, Math.PI - j.lean, 2.8);
-        if (!spaced) {
-          piece(p, hip, bib, 4.8, c.trousers);
-          piece(
-            p,
-            [bib[0] + 0.6, bib[1]],
-            [neck[0] - 0.6, neck[1]],
-            1.3,
-            c.packLight
-          );
-          p.g.fillStyle = '#ffd968';
-          p.g.fillRect(bib[0] + 0.6, bib[1] - 1.6, 1.1, 1.1);
-        }
-        if (!back && spaced) {
-          p.g.fillStyle = '#4a88b8';
-          p.g.fillRect(neck[0] - 0.4, neck[1] + 2.4, 2.2, 1.6);
-        }
-      }
-    }
-    if (back) pack(-2.6, 5.2);
-    const head = spaced
-      ? back
-        ? helmets.back()
-        : helmets.side()
-      : back
-        ? heads.back()
+    const wide = back ? 2 : 1.2;
+    arm(j.ba, j.be, back ? -4 : -1.5);
+    leg(j.bt, j.bk, -wide);
+    leg(j.ft, j.fk, wide);
+    if (spaced && !back) hang(p, pack(), neck, j.lean, 6, 0);
+    hang(p, back ? parts.trunkBehind() : parts.trunk(), neck, j.lean, 3.5, 0);
+    if (spaced && back) hang(p, pack(), neck, j.lean, 1.5, 0);
+    const head = back
+      ? parts.behind()
+      : this.pose === 'hurt'
+        ? parts.ouch()
         : blink
-          ? heads.blink()
-          : heads.side();
-    g.save();
-    g.translate(neck[0], neck[1] + 0.8 + j.nod);
-    g.rotate(j.lean * 0.4);
-    const chin = back || spaced ? 1 : 3;
-    g.drawImage(
-      head,
-      -head.width / 2 + (back ? 0.5 : 0.4),
-      -head.height + chin
-    );
+          ? parts.blink()
+          : parts.head();
+    const top: Point = [neck[0], neck[1] + 0.6 + j.nod];
+    hang(p, head, top, j.lean * 0.5, 4.6, 10);
+    if (spaced) hang(p, dome(), top, j.lean * 0.5, 5.6, 11);
+    arm(j.fa, j.fe, back ? 4 : 1);
     g.restore();
-    limbArm(fa, false);
-    g.restore();
-    return j.lean;
   }
 }

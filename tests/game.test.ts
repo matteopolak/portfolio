@@ -5,68 +5,16 @@ import { parse } from 'smol-toml';
 import {
   at,
   generate,
+  caves,
   isSolid,
-  MAP_H,
-  MAP_W,
-  REGION_H,
-  REGION_W,
-  SKY,
+  missing,
+  placeAt,
   strata,
-  Tile,
-  type World,
 } from '../src/game/generate.ts';
 import { regionById, regions } from '../src/game/regions.ts';
 import { ROOM_H, ROOM_W, landmarks, rooms } from '../src/game/rooms.ts';
 
 const seeds = Array.from({ length: 150 }, (_, i) => i * 7919 + 1);
-
-/** Every tile a hero could stand in: no digging, no items, small jumps. */
-function reachable(world: World) {
-  const { tiles } = world;
-  const get = (x: number, y: number) =>
-    x < 0 || x >= MAP_W || y >= MAP_H
-      ? Tile.bedrock
-      : y < 0
-        ? Tile.air
-        : tiles[at(x, y)];
-  const platform = new Set(
-    world.runs.flatMap((r) =>
-      Array.from({ length: r.length }, (_, i) => at(r.x + i, r.y))
-    )
-  );
-  const free = (x: number, y: number) =>
-    !isSolid(get(x, y)) &&
-    get(x, y) !== Tile.spikes &&
-    get(x, y) !== Tile.liquid;
-  const holds = (x: number, y: number) =>
-    get(x, y) === Tile.ladder ||
-    isSolid(get(x, y + 1)) ||
-    get(x, y + 1) === Tile.ledge ||
-    get(x, y + 1) === Tile.ladder ||
-    platform.has(at(x, y + 1));
-  const seen = new Set<number>();
-  const queue: [number, number][] = [];
-  const land = (x: number, start: number) => {
-    let y = start;
-    while (y < MAP_H && free(x, y) && !holds(x, y)) y++;
-    if (y >= MAP_H || !free(x, y) || seen.has(at(x, y))) return;
-    seen.add(at(x, y));
-    queue.push([x, y]);
-  };
-  land(world.entrance + 3, SKY - 1);
-  while (queue.length) {
-    const [x, y] = queue.pop() as [number, number];
-    for (const dy of [-1, 1])
-      if (get(x, y) === Tile.ladder || get(x, y + dy) === Tile.ladder)
-        if (free(x, y + dy)) land(x, y + dy);
-    // Straight up, then sideways, then down.
-    for (let up = 0; up <= 3 && free(x, y - up); up++)
-      for (const way of [-1, 1])
-        for (let dx = 1; dx <= 3 && free(x + way * dx, y - up); dx++)
-          land(x + way * dx, y - up);
-  }
-  return seen;
-}
 
 test('rooms have the right size', () => {
   for (const [name, room] of Object.entries({ ...rooms, ...landmarks })) {
@@ -81,37 +29,41 @@ test('a seed always gives the same world', () => {
 });
 
 test('every machine can be reached without digging', () => {
-  for (const seed of seeds) {
+  for (const seed of seeds)
+    assert.deepEqual(
+      missing(generate(seed)).map(({ id }) => id),
+      [],
+      `world ${seed}`
+    );
+});
+
+test('rooms differ, and there is cave between them', () => {
+  for (const seed of seeds.slice(0, 30)) {
     const world = generate(seed);
-    const seen = reachable(world);
-    for (const place of world.places) {
-      if (place.filler) continue;
-      const found = [-3, -2, -1, 0, 1, 2, 3].some((dx) =>
-        seen.has(at(place.machine + dx, place.y + 13))
-      );
-      assert.ok(found, `${place.id} in world ${seed}`);
-    }
+    const rooms = world.places.filter(({ hall }) => !hall);
+    assert.deepEqual(rooms.map(({ id }) => id).sort(), strata.flat().sort());
+    assert.ok(new Set(rooms.map(({ w, h }) => `${w}x${h}`)).size > 12);
+    for (const a of rooms)
+      for (const b of rooms)
+        assert.ok(
+          a === b ||
+            a.x + a.w < b.x ||
+            b.x + b.w < a.x ||
+            a.y + a.h <= b.y ||
+            b.y + b.h <= a.y,
+          `${a.id} and ${b.id} in world ${seed}`
+        );
   }
 });
 
 test('things are inside their region and in the open', () => {
   for (const seed of seeds.slice(0, 30)) {
     const world = generate(seed);
-    for (const thing of world.things) {
-      const place = world.places.find(
-        ({ id, filler }) => id === thing.region && !filler
-      );
-      assert.ok(place);
-      assert.ok(
-        thing.x >= place.x &&
-          thing.x < place.x + REGION_W &&
-          thing.y >= place.y &&
-          thing.y < place.y + REGION_H
-      );
-      assert.ok(
-        !isSolid(world.tiles[at(thing.x, thing.y)]),
-        `${thing.kind} at ${thing.x}, ${thing.y}`
-      );
+    for (const { kind, region, x, y } of world.things) {
+      const place = placeAt(world, x, y);
+      if (place) assert.equal(place.id, region);
+      else assert.ok(caves.some((id) => id === region));
+      assert.ok(!isSolid(world.tiles[at(x, y)]), `${kind} at ${x}, ${y}`);
     }
   }
 });

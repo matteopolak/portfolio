@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { Game } from '../../game/game.ts';
+  import { direction } from '../../game/menu.ts';
 
   const {
     map,
@@ -13,7 +14,7 @@
   }: {
     map: ReturnType<Game['map']>;
     px: number;
-    draw: (canvas: HTMLCanvasElement, id: string) => void;
+    draw: (canvas: HTMLCanvasElement) => void;
     onclose: () => void;
     /** Without an id: up to the surface. */
     onwarp: (id?: string) => void;
@@ -28,50 +29,169 @@
   ] as const;
 
   let dialog: HTMLDialogElement;
+  let frame: HTMLElement;
   let asking = $state(false);
   const found = $derived(map.rooms.filter(({ seen }) => seen).length);
   const left = $derived(map.rooms.length - found);
 
+  // --- Looking around ------------------------------------------------------
+
+  let view = $state({ w: 1, h: 1 });
+  /** Middle of the view, as a share of the map, and how wide the map is. */
+  let look = $state({ x: 0.5, y: 0.5, zoom: 1 });
+  /** Width of the map in CSS pixels when all of it just fits. */
+  const fit = $derived(Math.min(view.w, view.h * map.ratio));
+  const wide = $derived(fit * look.zoom);
+  const high = $derived(wide / map.ratio);
+
+  const clamp = (v: number, a: number, b: number) =>
+    a > b ? (a + b) / 2 : Math.max(a, Math.min(b, v));
+
+  function go(x: number, y: number, zoom = look.zoom) {
+    const next = clamp(zoom, 1, 8);
+    const w = fit * next;
+    const h = w / map.ratio;
+    look = {
+      x: clamp(x, view.w / 2 / w, 1 - view.w / 2 / w),
+      y: clamp(y, view.h / 2 / h, 1 - view.h / 2 / h),
+      zoom: next,
+    };
+  }
+
+  /** Zooms, and keeps what is under (px, py) of the frame where it is. */
+  function zoom(by: number, mx = view.w / 2, my = view.h / 2) {
+    const next = clamp(look.zoom * by, 1, 8);
+    const x = look.x + (mx - view.w / 2) / wide;
+    const y = look.y + (my - view.h / 2) / high;
+    const w = fit * next;
+    go(
+      x - (mx - view.w / 2) / w,
+      y - (my - view.h / 2) / (w / map.ratio),
+      next
+    );
+  }
+
+  /** Only as far as needed to have all of it in view. */
+  function show(x: number, y: number, w = 0, h = 0) {
+    const mw = view.w / 2 / wide - w / 2 - 0.02;
+    const mh = view.h / 2 / high - h / 2 - 0.02;
+    go(
+      clamp(look.x, x - Math.max(0, mw), x + Math.max(0, mw)),
+      clamp(look.y, y - Math.max(0, mh), y + Math.max(0, mh))
+    );
+  }
+
+  const fingers: Record<number, { x: number; y: number }> = {};
+  let moved = false;
+  function down(event: PointerEvent) {
+    if (!Object.keys(fingers).length) moved = false;
+    fingers[event.pointerId] = { x: event.clientX, y: event.clientY };
+  }
+  function drag(event: PointerEvent) {
+    const last = fingers[event.pointerId];
+    if (!last) return;
+    const dx = event.clientX - last.x;
+    const dy = event.clientY - last.y;
+    if (!moved && Math.hypot(dx, dy) < 5) return;
+    if (!moved) {
+      moved = true;
+      frame.setPointerCapture(event.pointerId);
+    }
+    const other = Object.entries(fingers).find(
+      ([id]) => Number(id) !== event.pointerId
+    )?.[1];
+    fingers[event.pointerId] = { x: event.clientX, y: event.clientY };
+    if (!other) return go(look.x - dx / wide, look.y - dy / high);
+    const box = frame.getBoundingClientRect();
+    const before = Math.hypot(last.x - other.x, last.y - other.y);
+    const after = Math.hypot(event.clientX - other.x, event.clientY - other.y);
+    go(look.x - dx / 2 / wide, look.y - dy / 2 / high);
+    zoom(
+      after / Math.max(1, before),
+      (event.clientX + other.x) / 2 - box.left,
+      (event.clientY + other.y) / 2 - box.top
+    );
+  }
+  function up(event: PointerEvent) {
+    delete fingers[event.pointerId];
+  }
+  const wheel = (node: HTMLElement) => {
+    const turn = (event: WheelEvent) => {
+      event.preventDefault();
+      const box = node.getBoundingClientRect();
+      const unit = event.deltaMode === 1 ? 16 : 1;
+      // A pinch on a trackpad sends small steps.
+      const rate = event.ctrlKey ? 0.01 : 0.0022;
+      zoom(
+        Math.exp(-event.deltaY * unit * rate),
+        event.clientX - box.left,
+        event.clientY - box.top
+      );
+    };
+    node.addEventListener('wheel', turn, { passive: false });
+    return () => node.removeEventListener('wheel', turn);
+  };
+
   onMount(() => {
     dialog.showModal();
+    const size = () => {
+      view = { w: frame.clientWidth, h: frame.clientHeight };
+      go(look.x, look.y);
+    };
+    size();
+    // Starts around the hero, wide enough to see the rooms next door.
+    const zoomed = clamp((view.w / fit) * 1.25, 1, 8);
+    go(map.hall ? 0.5 : map.x, map.hall ? 0.4 : map.y, zoomed);
+    const watch = new ResizeObserver(size);
+    watch.observe(frame);
     const start =
       dialog.querySelector<HTMLElement>('.room[aria-current]:enabled') ??
       dialog.querySelector<HTMLElement>('.surface');
     start?.focus();
+    return () => watch.disconnect();
   });
 
   function key(event: KeyboardEvent) {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.code === 'KeyM') return onclose();
-    const way =
-      { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1] }[
-        event.code
-      ] ?? (event.code === 'ArrowDown' ? [0, 1] : undefined);
-    const from = document.activeElement;
-    if (!way || !(from instanceof HTMLElement) || !from.dataset.row) return;
+    if (event.key === '+' || event.key === '=') return zoom(1.4);
+    if (event.key === '-') return zoom(1 / 1.4);
+    if (event.key === '0') return go(0.5, 0.5, 1);
+    const way = direction(event);
+    if (!way) return;
     event.preventDefault();
-    const [col, row] = [Number(from.dataset.col), Number(from.dataset.row)];
-    // On to the nearest teleporter that way; the surface spans all columns.
-    const next = [...dialog.querySelectorAll<HTMLElement>('[data-row]')]
-      .filter((node) => !node.matches(':disabled') && node !== from)
-      .map((node) => ({
-        node,
-        dx: Number(node.dataset.col) - col,
-        dy: Number(node.dataset.row) - row,
-      }))
-      .filter(({ dx, dy }) =>
-        way[0] ? dy === 0 && dx * way[0] > 0 : dy * way[1] > 0
-      )
-      .sort(
-        (a, b) =>
-          Math.abs(a.dy) * 3 +
-          Math.abs(a.dx) -
-          Math.abs(b.dy) * 3 -
-          Math.abs(b.dx)
-      )[0];
-    next?.node.focus();
+    const from = document.activeElement;
+    if (!(from instanceof HTMLElement)) return;
+    const spots = [...dialog.querySelectorAll<HTMLElement>('[data-x]')].filter(
+      (node) => !node.matches(':disabled')
+    );
+    if (spots.includes(from)) {
+      const [x, y] = [Number(from.dataset.x), Number(from.dataset.y)];
+      // On to the nearest teleporter that way.
+      const next = spots
+        .filter((node) => node !== from)
+        .map((node) => {
+          const dx = (Number(node.dataset.x) - x) * map.ratio;
+          const dy = Number(node.dataset.y) - y;
+          const along = dx * way[0] + dy * way[1];
+          const aside = Math.abs(dx * way[1]) + Math.abs(dy * way[0]);
+          return { node, along, aside };
+        })
+        .filter(({ along, aside }) => along > 0.012 && along > aside * 0.3)
+        .sort((a, b) => a.along + a.aside * 2 - b.along - b.aside * 2)[0];
+      if (next) return next.node.focus();
+      if (way[1] < 1) return;
+      return dialog.querySelector<HTMLElement>('.halls button')?.focus();
+    }
+    // Everything else is a plain list.
+    const list = [...dialog.querySelectorAll<HTMLElement>('button')].filter(
+      (node) => !node.matches(':disabled, .zoom *')
+    );
+    const at = list.indexOf(from) + way[0] + way[1];
+    list[Math.max(0, Math.min(list.length - 1, at))]?.focus();
   }
 
-  const paint = (id: string) => (node: HTMLCanvasElement) => draw(node, id);
+  const paint = (node: HTMLCanvasElement) => draw(node);
 </script>
 
 <dialog
@@ -92,44 +212,84 @@
       </p>
       <button type="button" class="plain" onclick={onclose}>Close</button>
     </header>
-    <div class="grid">
-      <button
-        type="button"
-        class="surface"
-        data-col="1"
-        data-row="-1"
-        aria-current={map.y < 0 ? 'location' : undefined}
-        onclick={() => onwarp()}>Surface</button
+    <div
+      class="frame"
+      bind:this={frame}
+      role="presentation"
+      onpointerdown={down}
+      onpointermove={drag}
+      onpointerup={up}
+      onpointercancel={up}
+      onclickcapture={(event) => {
+        // The end of a drag is not a click.
+        if (moved) event.stopPropagation();
+      }}
+      {@attach wheel}
+    >
+      <div
+        class="world"
+        style:width={`${wide}px`}
+        style:height={`${high}px`}
+        style:translate={`${view.w / 2 - look.x * wide}px ${view.h / 2 - look.y * high}px`}
       >
-      {#each map.rooms as room (room.id)}
+        <canvas {@attach paint}></canvas>
         <button
           type="button"
-          class={['room', { seen: room.seen }]}
-          style:grid-area={`${room.row + 2} / ${room.col + 1}`}
-          data-col={room.col}
-          data-row={room.row}
-          disabled={!room.seen}
-          aria-label={room.seen
-            ? `Teleport to ${room.name}`
-            : 'Not visited yet'}
-          aria-current={room.here ? 'location' : undefined}
-          onclick={() => onwarp(room.id)}
+          class="surface"
+          style:left={`${map.home * 100}%`}
+          data-x={map.home}
+          data-y="0"
+          aria-current={map.y < map.ground ? 'location' : undefined}
+          onfocus={() => show(map.home, 0.02)}
+          onclick={() => onwarp()}>Surface</button
         >
-          {#if room.seen}
-            <canvas {@attach paint(room.id)}></canvas>
-            <span>{room.name}</span>
-            {#if room.run}<i title="Machine running"></i>{/if}
-          {:else}
-            <b>?</b>
-          {/if}
-        </button>
-      {/each}
-      <div class="cave" hidden={Boolean(map.hall)}>
-        <div
-          class="me"
-          style:left={`${map.x * 100}%`}
-          style:top={`${Math.max(-0.03, map.y) * 100}%`}
-        ></div>
+        {#each map.rooms as room (room.id)}
+          <button
+            type="button"
+            class={[
+              'room',
+              { seen: room.seen, small: room.w * wide < px * 60 },
+            ]}
+            style:left={`${room.x * 100}%`}
+            style:top={`${room.y * 100}%`}
+            style:width={`${room.w * 100}%`}
+            style:height={`${room.h * 100}%`}
+            data-x={room.x + room.w / 2}
+            data-y={room.y + room.h / 2}
+            disabled={!room.seen}
+            aria-label={room.seen
+              ? `Teleport to ${room.name}`
+              : 'Not visited yet'}
+            aria-current={room.here ? 'location' : undefined}
+            onfocus={() =>
+              show(room.x + room.w / 2, room.y + room.h / 2, room.w, room.h)}
+            onclick={() => onwarp(room.id)}
+          >
+            {#if room.seen}
+              <span>{room.name}</span>
+              {#if room.run}<i title="Machine running"></i>{/if}
+            {:else}
+              <b>?</b>
+            {/if}
+          </button>
+        {/each}
+        {#if !map.hall}
+          <div
+            class="me"
+            style:left={`${map.x * 100}%`}
+            style:top={`${Math.max(0.005, map.y) * 100}%`}
+          ></div>
+        {/if}
+      </div>
+      <div class="zoom">
+        <button type="button" onclick={() => zoom(1.5)} aria-label="Zoom in"
+          >+</button
+        >
+        <button
+          type="button"
+          onclick={() => zoom(1 / 1.5)}
+          aria-label="Zoom out">-</button
+        >
       </div>
     </div>
     <div class="halls">
@@ -153,7 +313,7 @@
           >Keep playing</button
         >
       {:else}
-        <p>Pick a room to teleport there.</p>
+        <p>Pick a room to teleport there. Drag to look around.</p>
         <button type="button" class="plain" onclick={() => (asking = true)}
           >Restart</button
         >
@@ -164,9 +324,9 @@
 
 <style>
   dialog {
-    width: min(96vw, calc(var(--px) * 420));
+    width: min(96vw, calc(var(--px) * 560));
     max-width: none;
-    height: min(96dvh, calc(var(--px) * 480));
+    height: min(96dvh, calc(var(--px) * 520));
     max-height: none;
     padding: 0;
     margin: auto;
@@ -210,16 +370,49 @@
   p {
     flex: 1;
   }
-  .grid {
+  .frame {
     position: relative;
-    display: grid;
     flex: 1;
-    grid-template-rows: calc(var(--px) * 18) repeat(9, minmax(0, 1fr));
-    grid-template-columns: repeat(3, minmax(0, 1fr));
     min-height: 0;
-    background: #17111f;
+    overflow: clip;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    background: #17131f;
     border: var(--px) solid #17111f;
+  }
+  .frame:active {
+    cursor: grabbing;
+  }
+  .world {
+    position: absolute;
+    top: 0;
+    left: 0;
+  }
+  .world canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    image-rendering: pixelated;
+  }
+  .zoom {
+    position: absolute;
+    right: calc(var(--px) * 4);
+    bottom: calc(var(--px) * 4);
+    z-index: 3;
+    display: grid;
     gap: var(--px);
+  }
+  .zoom button {
+    width: calc(var(--px) * 16);
+    height: calc(var(--px) * 16);
+    padding: 0;
+    background: #fff4dc;
+    border: var(--px) solid #17111f;
+    box-shadow: inset 0 calc(var(--px) * -1) 0 #c8b89a;
+  }
+  .zoom button:hover {
+    background: #ffe08a;
   }
   button {
     font: inherit;
@@ -257,36 +450,32 @@
     background: #c83048;
   }
   .surface {
-    grid-column: 1 / -1;
-    padding: 0;
+    position: absolute;
+    top: 0;
+    padding: 0 calc(var(--px) * 4);
     color: #fff4dc;
-    background: linear-gradient(#5a4a8c 40%, #c46c8e 40% 80%, #6fae4a 80%);
+    background: none;
+    translate: -50% 0;
   }
   .room {
-    position: relative;
+    position: absolute;
     display: grid;
     place-items: center;
     padding: 0;
-    overflow: hidden;
     color: #fff4dc;
-    background: #4a4754;
+    background: none;
   }
   .room:disabled {
     color: #9a96a6;
-    cursor: default;
+    cursor: inherit;
   }
   .room b {
     font:
       calc(var(--px) * 20) / 1 'Dig Head',
       monospace;
   }
-  .room canvas {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    image-rendering: pixelated;
-    filter: brightness(0.8);
+  .room.seen:is(:hover, :focus-visible) {
+    background: rgb(255 244 220 / 0.16);
   }
   .surface,
   .room span {
@@ -303,6 +492,22 @@
   .room span {
     position: relative;
   }
+  /* Zoomed out there is only room for one name at a time. */
+  .small span {
+    visibility: hidden;
+  }
+  .small:is(:hover, :focus-visible) {
+    z-index: 2;
+  }
+  .small:is(:hover, :focus-visible) span {
+    visibility: visible;
+  }
+  .small b {
+    font-size: calc(var(--px) * 10);
+  }
+  .small i {
+    display: none;
+  }
   /* Lit once the machine has been run. */
   .room i {
     position: absolute;
@@ -313,9 +518,6 @@
     background: #ffc93d;
     outline: var(--px) solid #17111f;
   }
-  .room.seen:is(:hover, :focus-visible) canvas {
-    filter: none;
-  }
   .surface:hover,
   .room.seen:hover {
     color: #ffc93d;
@@ -325,22 +527,14 @@
     outline: calc(var(--px) * 2) solid #ffc93d;
     outline-offset: calc(var(--px) * -1);
   }
-  /* Covers the rooms only, so the hero can be placed by percentage. */
-  .cave {
-    position: absolute;
-    inset: calc(var(--px) * 19) 0 0;
-    z-index: 2;
-    pointer-events: none;
-  }
-  .cave[hidden] {
-    display: none;
-  }
   .me {
     position: absolute;
     width: calc(var(--px) * 5);
     height: calc(var(--px) * 5);
     margin: calc(var(--px) * -2.5);
     background: #f04a44;
+    z-index: 2;
+    pointer-events: none;
     outline: var(--px) solid #fff4dc;
     animation: blink 1s steps(2) infinite;
   }
