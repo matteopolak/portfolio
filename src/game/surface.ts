@@ -210,7 +210,7 @@ export class Surface {
     const key = (x: number, y: number, label: string) => {
       const w = p.width(label) + 6;
       p.box(x, y, w, 11, '#fff4dc', '#17111f', '#ffffff', '#c8b89a');
-      p.text(label, x + 3, y, '#17111f');
+      p.text(label, x + 3, y + 1, '#17111f');
       return x + w + 3;
     };
     if (state.touch) {
@@ -221,7 +221,8 @@ export class Surface {
       p.text('jump', key(k - 40, -59, 'space'), -59, '#4a2a1c');
       p.text('dig', key(k - 40, -46, 'X'), -46, '#4a2a1c');
       p.text('use', key(k + 2, -46, 'C'), -46, '#4a2a1c');
-      p.text('or just scroll', k, -33, '#4a2a1c', { align: 'center' });
+      p.text('map', key(k - 40, -33, 'M'), -33, '#4a2a1c');
+      p.text('log', key(k + 2, -33, 'L'), -33, '#4a2a1c');
     }
     // Shop.
     const x = camp.shop;

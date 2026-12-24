@@ -185,32 +185,57 @@ export const regions: readonly Region[] = [
     },
     // The eval line: answers roll past a judge that stamps them.
     machine(p, s) {
-      belt(p, -100, -30, 200, s.t);
-      const gone = moved(s, 24, 216);
+      // The belt moves one paper on, stops, and the judge stamps what is there.
+      const steps = moved(s, 24, 216) / 36;
+      const part = steps % 1;
+      const go = Math.min(1, part / 0.5);
+      const gone = 36 * (Math.floor(steps) + go * go * (3 - 2 * go));
+      const drop =
+        part < 0.56
+          ? 0
+          : part < 0.66
+            ? ((part - 0.56) / 0.1) ** 2
+            : part < 0.76
+              ? 1
+              : Math.max(0, 1 - (part - 0.76) / 0.2);
+      belt(p, -100, -30, 200, gone / 24);
       inside(p, -100, -60, 200, 60, () => {
         for (let i = 0; i < 6; i++) {
           const far = i * 36 + gone;
-          const x = -108 + (far % 216);
+          const x = Math.round(-108 + (far % 216));
           const ok = hash(Math.floor(far / 216), i, 3) > 0.25;
-          p.box(x - 7, -46, 15, 16, CREAM, K);
-          p.rect(x - 4, -42, 9, 1, '#8d93a6');
-          p.rect(x - 4, -39, 7, 1, '#8d93a6');
-          if (x > -4)
-            p.text(ok ? 'ok' : 'x', x - 4, -41, ok ? '#2e7d4f' : '#e23d3d');
+          p.box(x - 8, -46, 16, 16, CREAM, K);
+          for (let k = 0; k < 4; k++)
+            p.rect(x - 5, -43 + k * 3, k % 2 ? 7 : 10, 1, '#b8b0a8');
+          // The mark is left while the stamp still covers the paper.
+          if (x > 0 || (x === 0 && part > 0.7)) {
+            p.rect(x - 7, -44, 14, 12, ok ? '#5ec26a' : '#e23d3d');
+            p.text(ok ? 'ok' : 'x', x, -43, CREAM, { align: 'center' });
+          }
         }
       });
       hatch(p, -104, -54, '#5d7699', '#b9cbdc');
       hatch(p, 104, -54, '#5d7699', '#b9cbdc');
-      p.box(-26, -112, 52, 54, '#5d7699', K, '#b9cbdc', '#44587a');
-      p.rect(-18, -104, 36, 20, '#122');
-      p.rect(-11, -98, 6, 7, '#7ad3e8');
-      p.rect(5, -98, 6, 7, '#7ad3e8');
-      if (blink(s.t, 0.3)) p.rect(-6, -88, 12, 2, '#7ad3e8');
-      p.rect(-10, -78, 20, 3, '#26324a');
-      p.text('judge', 0, -73, CREAM, { align: 'center' });
-      const press = Math.max(0, Math.sin(s.t * 4.4)) * 9;
-      p.rect(-3, -58, 6, 3 + press, '#8d93a6');
-      p.box(-9, -56 + press, 18, 6, '#e23d3d', K);
+      const y = Math.round(drop * 17);
+      p.rect(-4, -72, 8, 12 + y, '#8d93a6');
+      p.rect(-3, -72, 2, 12 + y, '#d7dbe6');
+      p.box(-11, -65 + y, 22, 12, '#7a4c2e', K, '#b07a44');
+      p.box(-10, -54 + y, 20, 6, '#c42a30', K);
+      if (drop === 1)
+        for (const [a, b] of [
+          [-15, -40],
+          [14, -40],
+          [-17, -33],
+          [16, -33],
+        ])
+          p.rect(a, b, 2, 2, '#fff4dc');
+      p.box(-26, -116, 52, 48, '#5d7699', K, '#b9cbdc', '#44587a');
+      p.rect(-18, -109, 36, 20, '#122030');
+      // Looks down at the paper as the stamp falls.
+      const eye = drop > 0 ? 3 : 0;
+      p.rect(-11, -104 + eye, 6, 7, '#7ad3e8');
+      p.rect(5, -104 + eye, 6, 7, '#7ad3e8');
+      p.text('judge', 0, -85, CREAM, { align: 'center' });
       monitor(p, 44, -108, 56, 44, '#10243a');
       [18, 23, 27, 30].forEach((h, i) =>
         p.rect(
@@ -344,119 +369,6 @@ export const regions: readonly Region[] = [
       lever(p, -48, s);
     },
     output: { glyphs: ['◆', '◆', '◆'], color: '#62d9e2' },
-  },
-  {
-    id: 'jai',
-    kind: 'project',
-    name: 'Jacket',
-    line: 'A toolchain for the Jai language',
-    rock: ['#2b1b3d', '#4b2f63', '#65407f', '#83579c', '#b28ac4'],
-    rockTexture: 'velvet',
-    edge: ['#ffd98a', '#c98f3a'],
-    back: ['#241630', '#2f1d3e', '#38244a', '#432c57', '#533968'],
-    backTexture: 'velvet',
-    dark: [0.56, 0.5, 0.62],
-    glow: '#ffd9a0',
-    cloth: ['#83579c', CREAM],
-    gimmick: 'conveyor',
-    platform: ['#d7dbe6', '#8d93a6', '#3a3248'],
-    walk: 'bug',
-    fly: 'moth',
-    signs: [
-      {
-        medium: 'neon',
-        lines: ['Compiler, language server,', 'formatter, linter'],
-      },
-      {
-        medium: 'paper',
-        lines: ['Runs in the browser:', 'try the playground'],
-      },
-    ],
-    scene(p, r) {
-      const cs = ['#a8485a', '#3c6fa0', '#4d8a62', '#c08a3c', '#7a5aa8'];
-      p.rect(0, 58, 640, 3, '#8d7a4a');
-      for (let x = 8; x < 640; x += 22) {
-        const c = cs[Math.floor(r() * cs.length)];
-        p.line(x + 8, 60, x + 8, 66, '#8d93a6');
-        p.poly(
-          [
-            [x + 1, 72],
-            [x + 8, 66],
-            [x + 15, 72],
-            [x + 18, 98],
-            [x + 13, 98],
-            [x + 13, 112],
-            [x + 3, 112],
-            [x + 3, 98],
-            [x - 2, 98],
-          ],
-          c
-        );
-        p.line(x + 8, 70, x + 8, 111, '#241630');
-        p.rect(x + 9, 80, 1, 1, '#ffd98a');
-        p.rect(x + 9, 90, 1, 1, '#ffd98a');
-      }
-      for (let x = 40; x < 640; x += 118) {
-        p.rect(x + 8, 196, 3, 28, '#8a5a34');
-        p.rect(x, 222, 20, 2, '#8a5a34');
-        p.ellipse(x + 10, 176, 11, 14, '#b89a72');
-        p.rect(x + 2, 180, 16, 16, '#b89a72');
-        p.disc(x + 10, 158, 3, '#8a5a34');
-        p.cable(x + 1, 170, x + 19, 190, 3, '#ffd98a');
-      }
-      for (let i = 0; i < 26; i++) {
-        const x = r() * 640;
-        p.box(x, 210 - Math.floor(r() * 2) * 12, 9, 12, cs[i % 5], '#241630');
-      }
-    },
-    // A sewing machine that stitches source code into a jacket.
-    machine(p, s) {
-      const t = running(s, 6);
-      const fast = t >= 0 ? 14 : 5;
-      p.box(-84, -26, 168, 9, '#8a5a34', K, '#dba566', '#5c3823');
-      p.rect(-76, -17, 5, 17, '#3a3248');
-      p.rect(70, -17, 5, 17, '#3a3248');
-      p.box(-58, -40, 116, 14, '#2b2436', K, '#5a5468');
-      p.box(34, -92, 24, 54, '#2b2436', K, '#5a5468');
-      p.box(-50, -102, 108, 22, '#2b2436', K, '#5a5468');
-      p.box(-50, -88, 20, 24, '#2b2436', K);
-      p.text('JACKET', 2, -97, '#ffc93d', { align: 'center' });
-      const n = Math.abs(Math.sin(s.t * fast)) * 10;
-      p.rect(-41, -66, 2, 16 + n, '#d7dbe6');
-      p.disc(66, -72, 10, '#8d93a6');
-      p.disc(66, -72, 7, '#5a5468');
-      p.line(
-        66,
-        -72,
-        66 + Math.cos(s.t * fast) * 8,
-        -72 + Math.sin(s.t * fast) * 8,
-        CREAM,
-        2
-      );
-      p.box(6, -116, 12, 12, '#e23d3d', K, '#ff8a80');
-      p.cable(12, -112, -40, -66, 4, '#e23d3d');
-      const gone = moved(s, 14, 240, 1);
-      const off = gone % 60;
-      const cell = Math.floor(gone / 60);
-      p.g.save();
-      p.g.beginPath();
-      p.g.rect(-84, -56, 168, 18);
-      p.g.clip();
-      p.rect(-84, -44, 46, 5, CREAM);
-      for (let i = -1; i < 3; i++)
-        p.text(
-          ['#run', 'main()', 'using', '::'][(((i - cell) % 4) + 4) % 4],
-          -84 + i * 60 + off,
-          -54,
-          '#ffd98a'
-        );
-      p.rect(-38, -44, 122, 5, '#a8485a');
-      for (let i = 0; i < 122; i += 6)
-        p.rect(-38 + ((i + off) % 122), -42, 3, 1, '#ffd98a');
-      p.g.restore();
-      lever(p, -96, s);
-    },
-    output: { glyphs: ['.exe', '.wasm', '0 errors'], color: '#ffd98a' },
   },
   {
     id: 'shopify-swe',
@@ -1280,8 +1192,8 @@ export const regions: readonly Region[] = [
           const y = !ok && x > 44 ? -46 + (x - 44) * 1.5 : -46;
           if (y > -16) return;
           // The verdict slides up from behind the card.
-          if (x > 6) {
-            const up = y + 2 - Math.min(11, (x - 6) * 1.2);
+          if (x > 20) {
+            const up = y + 2 - Math.min(11, (x - 20) * 1.2);
             p.box(x - 14, up, 28, 11, ok ? '#5ec26a' : '#e23d3d', K);
             p.text(ok ? 'valid' : 'nope', x, up, CREAM, { align: 'center' });
           }
@@ -1293,9 +1205,25 @@ export const regions: readonly Region[] = [
       hatch(p, 104, -58, '#54585e', '#8b9094');
       p.box(44, -20, 48, 20, '#7a2020', K, '#e23d3d');
       p.text('nope', 68, -14, CREAM, { align: 'center' });
-      const y = -96 + ((s.t * 50) % 64);
-      p.rect(-22, y, 50, 1, '#ff5a5a');
-      p.rect(-22, y + 1, 50, 1, 'rgba(255,90,90,0.4)');
+      // Reads each card from top to bottom in the time it takes to pass.
+      const scanned = items
+        .map((_, i) => (-120 + ((i * 48 + gone) % 240) + 13) / 32)
+        .find((u) => u > 0 && u < 1);
+      const beam = -48 + (scanned ?? 0) * 20;
+      const light = scanned === undefined ? '#7a2020' : '#ff5a5a';
+      if (scanned !== undefined)
+        p.poly(
+          [
+            [-4, -101],
+            [10, -101],
+            [28, beam],
+            [-22, beam],
+          ],
+          'rgba(255,90,90,0.16)'
+        );
+      p.rect(-22, beam, 50, 1, light);
+      p.rect(-22, beam + 1, 50, 1, 'rgba(255,90,90,0.4)');
+      p.box(-6, -103, 18, 5, '#54585e', K);
       p.disc(3, -128, 5, blink(s.t, s.run < 5 ? 6 : 1) ? '#e23d3d' : '#7a2020');
       lever(p, -84, s);
     },
