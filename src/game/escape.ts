@@ -18,6 +18,7 @@ import {
   drawPuffs,
   drawRing,
   drawShard,
+  drawPit,
   drawShip,
   flame,
   type Guest,
@@ -256,7 +257,8 @@ const [WALK, TOP, OVER, SUIT, SEAT, SHUT, CLIMB] = [
 ];
 /** The sill of the window, from the middle of the ship. */
 const SILL = 42;
-const START = 120;
+/** The engines light at the first of them, and it goes at the second. */
+const [LIT, START] = [70, 165];
 const FLY = 130;
 /** Where the sky is black, and how high it gets before it fails. */
 const SPACE = -1300;
@@ -300,6 +302,10 @@ export class Ride {
   readonly cut = new Map<number, number>();
   private stones: Loose[] = [];
   private smoke: Puff[] = [];
+  /** What the engines blow off the ground, to both sides. */
+  private dust: Puff[] = [];
+  /** How deep the pit under it is at the pad and in the bay, and how hot. */
+  private pit = { pad: 0, bay: 0, hot: 0 };
   /** Pieces of the machine, each with a trail. */
   private wreck: Loose[] = [];
   /** The booster that comes off, and how fast the rest turns without it. */
@@ -343,8 +349,13 @@ export class Ride {
     if (this.phase === 'cruise')
       return { x: this.x, y: this.y, down: 0.47, aside: true };
     if (this.aboard) {
-      const down =
-        { mad: 0.7, spin: 0.5, up: 0.5 }[this.phase as string] ?? 0.62;
+      // Low enough to see the ground break; then it leaves before the view does.
+      const lifts = this.phase === 'up' && this.launch;
+      const down = lifts
+        ? 0.46 - 0.2 * Math.sin(Math.min(1, this.t / 150) * Math.PI)
+        : ({ mad: 0.7, spin: 0.5, up: 0.5, start: 0.46 }[
+            this.phase as string
+          ] ?? 0.62);
       return { x: this.x, y: this.y, down };
     }
     const { blast, hero } = this;
@@ -471,11 +482,12 @@ export class Ride {
       if (t >= CLIMB) this.set('start');
     } else if (this.phase === 'start') {
       if (t === 6 || t === 40 || t === 74) sound.warn();
-      if (t > 70) {
-        this.turn += ((t - 70) / 50) * 0.9;
+      if (t > LIT) {
+        const u = Math.min(1, (t - LIT) / 70);
+        this.turn += u * 0.9;
         if (t % 6 === 0) sound.dig();
-        if (!calm) yard.shake(3);
-        this.puff(2);
+        if (t === LIT + 1 || t === LIT + 45) sound.boom();
+        if (!calm) yard.shake(2 + Math.round(u * 5));
       }
       if (t >= START) {
         this.set(this.launch ? 'up' : 'dig');
@@ -502,6 +514,7 @@ export class Ride {
         sound.swing();
       }
     } else if (this.phase === 'fall') this.fall(yard);
+    this.scorch(yard);
     // What is left of it flies on, until nothing of it is in the picture.
     for (const s of this.wreck) {
       s.t++;
@@ -545,7 +558,65 @@ export class Ride {
     }
     this.stones = this.stones.filter((s) => s.t < 80).slice(-90);
     this.sparks = this.sparks.filter((s) => s.t < 70);
+    for (const s of this.dust) {
+      s.t++;
+      s.x += s.vx;
+      s.y += s.vy;
+      s.vx *= 0.945;
+      // Rolls along the ground, and rises once it is slow.
+      s.vy -= 0.02 * Math.max(0, 1 - Math.abs(s.vx) / 3);
+    }
+    this.dust = this.dust.filter((s) => s.t < s.life).slice(-170);
     this.smoke = this.smoke.filter((s) => s.t < s.life).slice(-230);
+  }
+
+  /** The ground that it took off from. */
+  private get base() {
+    return this.launch
+      ? { x: this.pad.x, y: GROUND - 4 }
+      : { x: this.home.x, y: this.home.y + TALL };
+  }
+  /** How far under its middle that is, as long as the fire reaches it. */
+  private get below() {
+    const { base } = this;
+    const gap = base.y - this.y;
+    return Math.abs(this.x - base.x) < 50 && gap < 190 ? gap : undefined;
+  }
+
+  /** Its fire hits the ground: that breaks, and smoke rolls off to the sides. */
+  private scorch({ calm }: Yard) {
+    const { pit, below, base, t } = this;
+    const lit = this.phase === 'start' ? t > LIT : this.aboard;
+    if (!lit || below === undefined) {
+      pit.hot *= 0.992;
+      return;
+    }
+    const near = Math.min(1, (190 - below) / 60);
+    const run = this.phase === 'start' ? Math.min(1, (t - LIT) / 50) : 1;
+    const force = near * run;
+    pit.hot = Math.min(1, pit.hot + force * 0.03);
+    const key = this.launch ? 'pad' : 'bay';
+    pit[key] = Math.min(1, pit[key] + force * 0.013);
+    for (const s of [-1, 1])
+      for (let k = 0; k < (force > 0.5 ? 2 : 1); k++)
+        this.dust.push({
+          x: base.x + s * (34 + Math.random() * 30),
+          y: base.y - 4 - Math.random() * 8,
+          vx: s * (3 + Math.random() * 7) * (0.4 + force * 0.6),
+          vy: -Math.random() * 0.7,
+          r: (9 + Math.random() * 10) * (0.5 + force * 0.5),
+          t: 0,
+          life: 70 + Math.random() * 60,
+          fire: 0.07,
+        });
+    if (t % 4 || calm) return;
+    const s = Math.random() < 0.5 ? -1 : 1;
+    const bit = this.stone(base.x, base.y - 4, 3 + force * 2.5);
+    this.stones.push({
+      ...bit,
+      x: base.x + s * 40,
+      vx: s * (1.5 + Math.random() * 4) * force,
+    });
   }
 
   /** A point of the machine, from its middle, in the world. */
@@ -672,7 +743,9 @@ export class Ride {
     const { sound, calm, steer } = yard;
     const { t, alarm } = this;
     const cruise = this.phase === 'cruise';
-    this.v += ((cruise ? 5 : 9) - this.v) * (this.launch ? 0.02 : 0.03);
+    // Heavy at first: it has to get off the pad.
+    const push = this.launch ? 0.004 + 0.016 * Math.min(1, t / 60) : 0.03;
+    this.v += ((cruise ? 5 : 9) - this.v) * push;
     // A little to the sides, and back to the middle.
     const back = Math.max(-1, Math.min(1, (this.from.x - this.x) / 160));
     let want = cruise ? steer.x * 0.35 + back * 0.3 : 0;
@@ -683,8 +756,9 @@ export class Ride {
     this.x += this.vx;
     this.y += this.vy;
     this.turn += cruise ? 0.25 : 0.7;
-    if (!cruise || t % 2) this.puff(1);
-    if (!cruise && this.y > GROUND - 500 && !calm) yard.shake(4);
+    if (this.below === undefined && (!cruise || t % 2)) this.puff(1);
+    if (!cruise && this.y > GROUND - 600 && !calm)
+      yard.shake(this.below === undefined ? 4 : 7);
     if (!cruise && this.y < SPACE) {
       this.set('cruise');
       sound.find();
@@ -727,6 +801,7 @@ export class Ride {
           turn: this.next * 0.3,
           main: left ? 0.35 + left * 0.6 : 0,
           side: left ? 0.3 + left * 0.4 : 0,
+          floor: TALL + high,
           lost: false,
           hot: 0,
           lamps: 0,
@@ -753,6 +828,7 @@ export class Ride {
         );
     }
     plate(p, px, ground);
+    drawPit(p, px, ground - 1, this.pit.pad, this.pit.hot);
   }
 
   /**
@@ -1010,6 +1086,10 @@ export class Ride {
     const { g } = p;
     const { phase } = this;
     const blown = phase === 'fly' || phase === 'drift' || phase === 'fall';
+    if (!this.launch) {
+      const { x: bx, y: by } = this.base;
+      drawPit(p, bx - x, by - y, this.pit.bay, this.pit.hot);
+    }
     if (!blown) drawPuffs(p, this.smoke, x, y);
     const { off } = this;
     if (off)
@@ -1027,7 +1107,11 @@ export class Ride {
     for (const s of this.stones) if (s.kind) stone(s);
     if (this.phase === 'rest' || this.phase === 'climb' || this.aboard) {
       const run =
-        phase === 'start' ? Math.max(0, (this.t - 70) / 50) : this.v ? 1 : 0;
+        phase === 'start'
+          ? Math.max(0, Math.min(1, (this.t - LIT) / 50))
+          : this.v
+            ? 1
+            : 0;
       const buzz =
         phase === 'start' && run
           ? Math.sin(this.t * 2.3) * run * 1.4
@@ -1042,7 +1126,14 @@ export class Ride {
           ? 0.4
           : 0
         : 1;
-      const power = run * spent * (phase === 'start' ? 0.35 : mad ? 1.25 : 0.8);
+      const power =
+        run *
+        spent *
+        (phase === 'start'
+          ? 0.35 + 0.5 * ease(Math.max(0, (this.t - LIT - 30) / 60))
+          : mad
+            ? 1.25
+            : 0.85);
       g.save();
       g.translate(p.snap(this.x - x + buzz), p.snap(this.y - y));
       g.rotate(this.a);
@@ -1052,6 +1143,7 @@ export class Ride {
         turn: this.turn,
         main: phase === 'spin' && this.off ? power * 0.6 : power,
         side: power,
+        floor: this.below,
         lost: phase === 'spin' && this.t > CLEAR,
         hot: this.glow > 0.02 ? this.glow + this.fuse * 1.6 : 0,
         lamps: phase === 'start' ? Math.ceil((this.t - 6) / 34) : run ? 3 : 0,
@@ -1079,6 +1171,8 @@ export class Ride {
           flip: this.hero.facing < 0,
         });
     }
+    // Rolls past in front of it.
+    if (this.dust.length) drawPuffs(p, this.dust, x, y);
     // He shoots out of the fire, not over it.
     if (blown) {
       if (phase === 'fly' && this.t < 26) this.drawHero(p, x, y, t, doll);
@@ -1211,6 +1305,8 @@ export class Ride {
       heat: 0,
       chute: 0,
       smoke: [],
+      dust: [],
+      pit: { ...this.pit, bay: 0 },
       stones: [],
       wreck: [],
       off: undefined,

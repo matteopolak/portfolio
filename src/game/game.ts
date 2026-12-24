@@ -1698,7 +1698,13 @@ export class Game {
       const wide = this.w > this.h * 1.15;
       const part = aside && wide ? 0.25 : 0.5;
       const at = aside && !wide ? 0.68 : down;
-      const left = Math.max(0, Math.min(MAP_W * T - this.w, x - this.w * part));
+      // Starts to move aside as softly as it stops.
+      this.leaning += ((part - this.lean) * 0.03 - this.leaning) * 0.08;
+      this.lean += this.leaning;
+      const left = Math.max(
+        0,
+        Math.min(MAP_W * T - this.w, x - this.w * this.lean)
+      );
       this.cam.y += this.ride.pace;
       const u = this.ride.grip;
       this.cam.x += (left - this.cam.x) * (0.06 + 0.1 * u);
@@ -1714,6 +1720,9 @@ export class Game {
     this.cam.y += (target.y - this.cam.y) * (this.tour ? 0.18 : 0.12);
   }
 
+  /** Where across the picture the ride is, and how fast that changes. */
+  private lean = 0.5;
+  private leaning = 0;
   private target() {
     const { me, focus, tour, w, h } = this;
     // Only follows once the hero has walked or jumped a little way, and never

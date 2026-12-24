@@ -440,12 +440,15 @@ export function flame(
   wide: number,
   long: number,
   t: number,
-  n: number
+  n: number,
+  /** The ground, if there is any: it cannot go through that. */
+  floor = Infinity
 ) {
+  const room = floor - y;
   FIRE.forEach((c, i) => {
     const far =
       long * [1, 0.8, 0.6, 0.4][i] * (1 + Math.sin(t * 31 + n * 2) * 0.08);
-    for (let k = 0; k < far; k++) {
+    for (let k = 0; k < Math.min(far, room); k++) {
       const u = k / far;
       const swell = 1 + Math.sin(Math.min(1, u * 3) * Math.PI) * 0.22;
       const lick = 1 + Math.sin(k * 0.42 - t * 44 + n) * 0.2 * u;
@@ -454,12 +457,111 @@ export function flame(
       const off = Math.sin(k * 0.1 - t * 21 + n * 3) * u * u * wide * 0.4;
       if (half > 0.5) p.rect(x + off - half, y + k, half * 2, 1, c);
     }
+    // What is left of it runs along the ground, to both sides.
+    const left = far - room;
+    if (left <= 0) return;
+    const high = 3 + Math.min(9, left * 0.2) * [1, 0.75, 0.5, 0.3][i];
+    for (let k = 0; k < high; k++) {
+      const u = k / high;
+      const at = (s: number) =>
+        (wide * 0.8 + left * 1.25) *
+        (1 - u) ** 1.6 *
+        (1 + Math.sin(t * 37 + k * 1.3 + s * 2 + n) * 0.12);
+      const [a, b] = [at(-1), at(1)];
+      p.rect(x - a, floor - 1 - k, a + b, 1, c);
+    }
   });
   for (let d = 1; d < 4; d++) {
     const at = d * wide * 1.5;
-    if (at < long * 0.55)
+    if (at < Math.min(long * 0.55, room))
       p.ellipse(x, y + at, wide * 0.32, wide * 0.2, '#ffffff');
   }
+}
+
+/* --- What it does to the ground --------------------------------------- */
+
+/** Each crack goes from the middle outwards and down, in short bits. */
+const cracks = Array.from({ length: 11 }, (_, i) => {
+  const s = i % 2 ? 1 : -1;
+  let [x, y] = [s * (8 + i * 3.4), 4];
+  let a = 0.25 + hash(i, 41) * 1.1;
+  return Array.from({ length: 5 + (i % 4) }, (_, k) => {
+    x += s * Math.cos(a) * (7 + hash(i, k, 42) * 6);
+    y += Math.sin(a) * (5 + hash(i, k, 43) * 5);
+    a = Math.max(0.05, Math.min(1.5, a + (hash(i, k, 44) - 0.5) * 1.5));
+    return [x, y] as const;
+  });
+});
+/**
+ * A pit under (x, y) on the ground, `u` of the way there, with cracks around
+ * it; how `hot` it still is goes from 0 to 1.
+ */
+export function drawPit(p: Pen, x: number, y: number, u: number, hot: number) {
+  if (u <= 0) return;
+  const { g } = p;
+  p.at(x, y, () => {
+    cracks.forEach((points, i) => {
+      const far = u * 1.3 * points.length - (i % 3) * 0.6;
+      let from: readonly [number, number] = [(i % 2 ? 1 : -1) * (4 + i * 3), 2];
+      points.forEach((to, k) => {
+        const v = Math.max(0, Math.min(1, far - k));
+        if (!v) return;
+        const [ex, ey] = [
+          from[0] + (to[0] - from[0]) * v,
+          from[1] + (to[1] - from[1]) * v,
+        ];
+        p.line(...from, ex, ey, '#120c14', k < 3 ? 3 : 2);
+        // Closer in it glows for longer.
+        const glow = Math.max(0, hot * 1.3 - k * 0.13);
+        if (glow > 0.05) {
+          g.globalAlpha = Math.min(1, glow);
+          p.line(...from, ex, ey, glow > 0.7 ? '#ffc848' : '#ff6a28', 1);
+          g.globalAlpha = 1;
+        }
+        from = to;
+      });
+    });
+    const [wide, deep] = [42 * u, 15 * u];
+    for (let i = -Math.ceil(wide); i < wide; i += 2) {
+      const v = 1 - (i / wide) ** 2;
+      const jag = Math.round(hash(i, 45) * 3);
+      const h = Math.max(1, deep * Math.sqrt(Math.max(0, v)) + jag);
+      p.rect(i, -5, 2, h + 7, '#120c14');
+      p.rect(i, -5, 2, Math.max(0, h + 3), '#2a2028');
+      p.rect(i, -5, 2, Math.max(0, h - 3), '#1b141d');
+      if (hot > 0.04) {
+        g.globalAlpha = Math.min(1, hot);
+        p.rect(i, h - 3, 2, 3, '#e0482c');
+        if (v > 0.35) p.rect(i, h - 1, 2, 2, '#ffb840');
+        g.globalAlpha = 1;
+      }
+    }
+    // The rim is bent up, and pieces of it lie around.
+    for (const s of [-1, 1]) {
+      const e = s * wide;
+      for (const [grow, c] of [
+        [1, K],
+        [0, '#5c6478'],
+      ] as const)
+        p.poly(
+          [
+            [e + s * 13, -5 - grow],
+            [e - s * (3 + grow), -5 - 9 * u - grow],
+            [e - s * (6 + grow), -5 - 5 * u],
+            [e + s * 6, -1 + grow],
+          ],
+          c
+        );
+      p.line(e + s * 11, -5, e - s * 3, -5 - 8 * u, '#b4bccc');
+      for (let k = 0; k < 4; k++) {
+        const at = e + s * (12 + k * 9 + hash(k, 46) * 5);
+        const size = (2 + hash(k, s, 47) * 3) * u;
+        p.rect(at - 1, -6 - size, size + 2, size + 2, K);
+        p.rect(at, -5 - size, size, size, k % 2 ? '#6b5a58' : '#4c4048');
+        p.rect(at, -5 - size, size, 1, '#8e7c78');
+      }
+    }
+  });
 }
 
 /* --- Together ---------------------------------------------------------- */
@@ -555,6 +657,8 @@ export interface Looks {
   /** Power of the engine in the middle and of the boosters, 0 to 1 or more. */
   main: number;
   side: number;
+  /** How far under its middle the ground is, if that is in the way. */
+  floor?: number;
   /** Its left booster is gone. */
   lost: boolean;
   /** 0 to 1: how close it is to going off. */
@@ -576,8 +680,8 @@ export function drawShip(p: Pen, s: Looks) {
   const { t } = s;
   if (s.side > 0)
     for (const x of s.lost ? [SIDE] : [-SIDE, SIDE])
-      flame(p, x, 74, 8, s.side * 44, t, x);
-  if (s.main > 0) flame(p, 0, 85, 17, s.main * 62, t, 5);
+      flame(p, x, 74, 8, s.side * 44, t, x, s.floor);
+  if (s.main > 0) flame(p, 0, 85, 17, s.main * 62, t, 5, s.floor);
   frame(p, s.lost);
   cabin(p, 0, 26);
   const { doll, guest = SEATED } = s;
