@@ -1,10 +1,10 @@
 /* What he knows of the cave, and the map of it. */
-import { loadExtras, extras } from '../extras.ts';
-import { drawChart } from '../chart.ts';
-import { placeAt, isRoom, MAP_W, SKY, type Place } from '../generate.ts';
-import { T } from '../pix.ts';
+import { loadExtras, extras } from '../games/extras.ts';
+import { drawChart } from '../world/chart.ts';
+import { placeAt, isRoom, MAP_W, SKY, type Place } from '../world/generate.ts';
+import { T } from '../engine/pix.ts';
 import { MH, MW, pack, type Room } from '../state.ts';
-import { GROUND } from '../measures.ts';
+import { GROUND } from '../world/measures.ts';
 import { System } from './system.ts';
 
 export class Atlas extends System {

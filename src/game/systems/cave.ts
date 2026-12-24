@@ -1,5 +1,5 @@
 /* The rock itself: what is where, what gives way, and what falls. */
-import { type Ground } from '../foes.ts';
+import { type Ground } from '../cast/foes.ts';
 import {
   at,
   caveAt,
@@ -12,13 +12,17 @@ import {
   SKY,
   Tile,
   type World,
-} from '../generate.ts';
-import { hash, T } from '../pix.ts';
-import { stepPlatform, drawPlatform, type Platform } from '../platforms.ts';
-import { regionById } from '../regions.ts';
-import { Terrain } from '../terrain.ts';
-import type { Region } from '../types.ts';
-import { HALF, TALL } from '../measures.ts';
+} from '../world/generate.ts';
+import { hash, T } from '../engine/pix.ts';
+import {
+  stepPlatform,
+  drawPlatform,
+  type Platform,
+} from '../world/platforms.ts';
+import { regionById } from '../world/regions.ts';
+import { Terrain } from '../world/terrain.ts';
+import type { Region } from '../world/types.ts';
+import { HALF, TALL } from '../world/measures.ts';
 import { System, type Frame } from './system.ts';
 
 export class Cave extends System {

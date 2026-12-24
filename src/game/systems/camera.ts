@@ -1,8 +1,15 @@
 /* Where the picture is. */
-import { strata, MAP_W, placeAt, REGION_H, ROWS, SKY } from '../generate.ts';
-import { T } from '../pix.ts';
+import {
+  strata,
+  MAP_W,
+  placeAt,
+  REGION_H,
+  ROWS,
+  SKY,
+} from '../world/generate.ts';
+import { T } from '../engine/pix.ts';
 import { type Machine } from '../state.ts';
-import { GROUND } from '../measures.ts';
+import { GROUND } from '../world/measures.ts';
 import { System } from './system.ts';
 
 export class Camera extends System {

@@ -3,8 +3,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { parse } from 'smol-toml';
 import { Conflict, makeBoss } from '../src/game/bosses/index.ts';
-import type { Sound } from '../src/game/audio.ts';
-import { Ride } from '../src/game/escape.ts';
+import type { Sound } from '../src/game/engine/audio.ts';
+import { Ride } from '../src/game/cast/escape.ts';
 import {
   at,
   generate,
@@ -17,13 +17,13 @@ import {
   missing,
   placeAt,
   strata,
-} from '../src/game/generate.ts';
-import { Match } from '../src/game/play.ts';
-import { plays } from '../src/game/plays-b.ts';
-import { winPlays } from '../src/game/plays-wins.ts';
+} from '../src/game/world/generate.ts';
+import { Match } from '../src/game/games/play.ts';
+import { plays } from '../src/game/games/plays-b.ts';
+import { winPlays } from '../src/game/games/plays-wins.ts';
 import { trophyIds } from '../src/game/state.ts';
-import { regionById, regions } from '../src/game/regions.ts';
-import { ROOM_H, ROOM_W, landmarks, rooms } from '../src/game/rooms.ts';
+import { regionById, regions } from '../src/game/world/regions.ts';
+import { ROOM_H, ROOM_W, landmarks, rooms } from '../src/game/world/rooms.ts';
 
 const seeds = Array.from({ length: 150 }, (_, i) => i * 7919 + 1);
 

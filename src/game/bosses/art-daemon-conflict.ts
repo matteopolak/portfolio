@@ -15,9 +15,9 @@ import {
   without,
   type Point,
   type Ramp,
-} from '../mould.ts';
-import { art, K } from '../parts.ts';
-import { hash, type Pen } from '../pix.ts';
+} from '../engine/mould.ts';
+import { art, K } from '../engine/parts.ts';
+import { hash, type Pen } from '../engine/pix.ts';
 
 /* --- The daemon. ---------------------------------------------------------- */
 

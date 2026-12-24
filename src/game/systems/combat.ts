@@ -1,13 +1,13 @@
 /* Creatures, bosses, and everything that is shot or thrown at somebody. */
 import type { Game } from '../game.ts';
 import type { Arena, Boss } from '../bosses/index.ts';
-import { extras } from '../extras.ts';
-import { drawShot, makeShot, stepShot, type Shot } from '../shots.ts';
-import { drawFoe, makeFoe, stepFoe, type Foe } from '../foes.ts';
-import { isSolid } from '../generate.ts';
-import { rgb, T } from '../pix.ts';
+import { extras } from '../games/extras.ts';
+import { drawShot, makeShot, stepShot, type Shot } from '../cast/shots.ts';
+import { drawFoe, makeFoe, stepFoe, type Foe } from '../cast/foes.ts';
+import { isSolid } from '../world/generate.ts';
+import { rgb, T } from '../engine/pix.ts';
 import { type Machine } from '../state.ts';
-import { still, HALF, TALL, CAN_JUMP } from '../measures.ts';
+import { still, HALF, TALL, CAN_JUMP } from '../world/measures.ts';
 import { System, type Frame } from './system.ts';
 
 /** What comes off a shot where it hits. */

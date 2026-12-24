@@ -1,7 +1,7 @@
 /* The memory leak. */
-import { ease } from '../parts.ts';
-import type { Pen } from '../pix.ts';
-import { makeShot, type Shot } from '../shots.ts';
+import { ease } from '../engine/parts.ts';
+import type { Pen } from '../engine/pix.ts';
+import { makeShot, type Shot } from '../cast/shots.ts';
 import {
   Debris,
   dome,

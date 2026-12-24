@@ -1,16 +1,16 @@
 /* Going somewhere at once: taken apart here, put together there. Also doors. */
-import { backDoor } from '../escape.ts';
-import { APART, along, away, NEAR, tripOf, type Jump } from '../actors.ts';
-import { gates, drawGate, wayBack } from '../lairs.ts';
-import { placeAt, type HallKind, type Lair } from '../generate.ts';
-import { type Light } from '../light.ts';
-import { rgb, context, hash, makeCanvas, Pen, T } from '../pix.ts';
-import { inside, ease } from '../parts.ts';
-import { inks } from '../sprites.ts';
-import { camp } from '../surface.ts';
+import { backDoor } from '../cast/escape.ts';
+import { APART, along, away, NEAR, tripOf, type Jump } from '../cast/actors.ts';
+import { gates, drawGate, wayBack } from '../world/lairs.ts';
+import { placeAt, type HallKind, type Lair } from '../world/generate.ts';
+import { type Light } from '../engine/light.ts';
+import { rgb, context, hash, makeCanvas, Pen, T } from '../engine/pix.ts';
+import { inside, ease } from '../engine/parts.ts';
+import { inks } from '../art/sprites.ts';
+import { camp } from '../art/surface.ts';
 import { type Machine, type Shrine } from '../state.ts';
-import { hallColors, drawShrine, wayOut } from '../halls.ts';
-import { isLair, INTO, SHUT, still, GROUND } from '../measures.ts';
+import { hallColors, drawShrine, wayOut } from '../machines/halls.ts';
+import { isLair, INTO, SHUT, still, GROUND } from '../world/measures.ts';
 import { System, type Frame } from './system.ts';
 
 export class Trips extends System {

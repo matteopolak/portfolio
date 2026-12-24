@@ -1,7 +1,7 @@
 /* The daemon. */
-import { ease, fire, K } from '../parts.ts';
-import type { Pen } from '../pix.ts';
-import { makeShot } from '../shots.ts';
+import { ease, fire, K } from '../engine/parts.ts';
+import type { Pen } from '../engine/pix.ts';
+import { makeShot } from '../cast/shots.ts';
 import {
   circle,
   claw,

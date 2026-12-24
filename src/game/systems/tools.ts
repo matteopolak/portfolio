@@ -1,11 +1,11 @@
 /* What he throws, places and swings. */
-import { items, pause, tools, type Tool } from '../items.ts';
-import { makeShot } from '../shots.ts';
-import { at, isSolid, MAP_W, SKY, Tile } from '../generate.ts';
-import { T } from '../pix.ts';
-import { ease } from '../parts.ts';
-import { inks } from '../sprites.ts';
-import { HALF, TALL } from '../measures.ts';
+import { items, pause, tools, type Tool } from '../cast/items.ts';
+import { makeShot } from '../cast/shots.ts';
+import { at, isSolid, MAP_W, SKY, Tile } from '../world/generate.ts';
+import { T } from '../engine/pix.ts';
+import { ease } from '../engine/parts.ts';
+import { inks } from '../art/sprites.ts';
+import { HALF, TALL } from '../world/measures.ts';
 import { System, type Frame } from './system.ts';
 
 /** How long he reaches back before a throw, in ticks. */

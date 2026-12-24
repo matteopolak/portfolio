@@ -1,7 +1,7 @@
 /* The camp on the surface. */
-import { camp } from '../surface.ts';
-import { goodsLeft } from '../items.ts';
-import { GROUND } from '../measures.ts';
+import { camp } from '../art/surface.ts';
+import { goodsLeft } from '../cast/items.ts';
+import { GROUND } from '../world/measures.ts';
 import { System, type Frame } from './system.ts';
 
 export class Yard extends System {

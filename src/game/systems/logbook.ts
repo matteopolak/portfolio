@@ -1,6 +1,6 @@
 /* The log book: he takes it out, and the page opens it. */
-import { BOOK, type Book } from '../actors.ts';
-import { still } from '../measures.ts';
+import { BOOK, type Book } from '../cast/actors.ts';
+import { still } from '../world/measures.ts';
 import { System } from './system.ts';
 
 export class Logbook extends System {

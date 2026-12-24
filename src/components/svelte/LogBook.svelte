@@ -18,7 +18,7 @@
 </script>
 
 <script lang="ts">
-  import { direction } from '../../game/menu.ts';
+  import { direction } from '../../game/engine/menu.ts';
   import { tick } from 'svelte';
 
   interface Props {

@@ -2,15 +2,15 @@
  * The surface before anyone plays: all that the first picture needs, so that it
  * is there while the rest of the game still loads. `Game` goes on with it.
  */
-import { generate, MAP_W, SKY, type World } from './generate.ts';
-import { goodsLeft } from './items.ts';
-import { Darkness, lampAt } from './light.ts';
-import { T } from './pix.ts';
-import type { Scene, Screen } from './screen.ts';
-import { loadSprites } from './sprites.ts';
+import { generate, MAP_W, SKY, type World } from './world/generate.ts';
+import { goodsLeft } from './cast/items.ts';
+import { Darkness, lampAt } from './engine/light.ts';
+import { T } from './engine/pix.ts';
+import type { Scene, Screen } from './engine/screen.ts';
+import { loadSprites } from './art/sprites.ts';
 import type { Save } from './state.ts';
-import { camp, Surface } from './surface.ts';
-import { Terrain } from './terrain.ts';
+import { camp, Surface } from './art/surface.ts';
+import { Terrain } from './world/terrain.ts';
 
 const GROUND = SKY * T;
 

@@ -3,16 +3,16 @@
  * low resolution and is scaled up by whole pixels. The page around it (log
  * book, links, touch buttons) talks to it through `Events` and `Game`.
  */
-import { Sound } from './audio.ts';
-import { NEAR } from './actors.ts';
-import { generate, type Place } from './generate.ts';
-import { Pen } from './pix.ts';
-import { loadSprites, type Sprites } from './sprites.ts';
-import { Surface } from './surface.ts';
+import { Sound } from './engine/audio.ts';
+import { NEAR } from './cast/actors.ts';
+import { generate, type Place } from './world/generate.ts';
+import { Pen } from './engine/pix.ts';
+import { loadSprites, type Sprites } from './art/sprites.ts';
+import { Surface } from './art/surface.ts';
 import { unpack, type Events, type Save } from './state.ts';
-import { Terrain } from './terrain.ts';
-import { Between } from './between.ts';
-import type { Scene, Screen } from './screen.ts';
+import { Terrain } from './world/terrain.ts';
+import { Between } from './engine/between.ts';
+import type { Scene, Screen } from './engine/screen.ts';
 import type { Title } from './title.ts';
 import type { Frame } from './systems/system.ts';
 import { Yard } from './systems/yard.ts';

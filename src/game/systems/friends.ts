@@ -1,9 +1,9 @@
 /* The animals that go along. */
-import { drawBot, APART } from '../actors.ts';
-import { drawPet, stepPet, stroke, type Pet, Trail } from '../pets.ts';
-import { T } from '../pix.ts';
-import { ease } from '../parts.ts';
-import { friends } from '../measures.ts';
+import { drawBot, APART } from '../cast/actors.ts';
+import { drawPet, stepPet, stroke, type Pet, Trail } from '../cast/pets.ts';
+import { T } from '../engine/pix.ts';
+import { ease } from '../engine/parts.ts';
+import { friends } from '../world/measures.ts';
 import { System, type Frame } from './system.ts';
 
 export class Friends extends System {

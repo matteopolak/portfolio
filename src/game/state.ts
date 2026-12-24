@@ -5,9 +5,9 @@ import {
   type HallKind,
   type Lair,
   type Place,
-} from './generate.ts';
-import type { Sprite } from './pix.ts';
-import type { Fixture, Region, Sign } from './types.ts';
+} from './world/generate.ts';
+import type { Sprite } from './engine/pix.ts';
+import type { Fixture, Region, Sign } from './world/types.ts';
 
 export type Action =
   | 'left'

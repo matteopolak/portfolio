@@ -1,14 +1,14 @@
 /* What he can use where he stands: levers, chests, exhibits, trophies. */
-import { BEAT } from '../platforms.ts';
-import { drawMachine } from '../machinery.ts';
-import { extras } from '../extras.ts';
-import { items } from '../items.ts';
-import { gates } from '../lairs.ts';
-import { type HallKind, isSolid } from '../generate.ts';
-import { type Light } from '../light.ts';
-import { rgb, T } from '../pix.ts';
-import { inks } from '../sprites.ts';
-import { camp } from '../surface.ts';
+import { BEAT } from '../world/platforms.ts';
+import { drawMachine } from '../machines/machinery.ts';
+import { extras } from '../games/extras.ts';
+import { items } from '../cast/items.ts';
+import { gates } from '../world/lairs.ts';
+import { type HallKind, isSolid } from '../world/generate.ts';
+import { type Light } from '../engine/light.ts';
+import { rgb, T } from '../engine/pix.ts';
+import { inks } from '../art/sprites.ts';
+import { camp } from '../art/surface.ts';
 import { type Machine, type Prop } from '../state.ts';
 import {
   hallColors,
@@ -16,9 +16,9 @@ import {
   exhibits,
   hallNames,
   type Exhibit,
-} from '../halls.ts';
-import type { Fixture } from '../types.ts';
-import { isLair, GROUND } from '../measures.ts';
+} from '../machines/halls.ts';
+import type { Fixture } from '../world/types.ts';
+import { isLair, GROUND } from '../world/measures.ts';
 import { System, type Frame } from './system.ts';
 
 export class Hands extends System {

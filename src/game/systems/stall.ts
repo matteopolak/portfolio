@@ -1,10 +1,10 @@
 /* The shop, wherever he calls it. */
-import { isTool, items, wares } from '../items.ts';
-import { Market } from '../market.ts';
-import { T } from '../pix.ts';
+import { isTool, items, wares } from '../cast/items.ts';
+import { Market } from '../cast/market.ts';
+import { T } from '../engine/pix.ts';
 import { type Action } from '../state.ts';
-import type { Fixture } from '../types.ts';
-import { still } from '../measures.ts';
+import type { Fixture } from '../world/types.ts';
+import { still } from '../world/measures.ts';
 import { System } from './system.ts';
 
 export class Stall extends System {

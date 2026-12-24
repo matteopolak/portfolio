@@ -1,12 +1,12 @@
 /* The big drill, all the way up and back. */
-import { camp } from '../surface.ts';
-import { PH, PW } from '../play.ts';
-import { aside, drawWreck, tidy, WRECKED } from '../wreck.ts';
-import { Ride } from '../escape.ts';
-import { BEAT } from '../platforms.ts';
-import { drawMachine } from '../machinery.ts';
+import { camp } from '../art/surface.ts';
+import { PH, PW } from '../games/play.ts';
+import { aside, drawWreck, tidy, WRECKED } from '../games/wreck.ts';
+import { Ride } from '../cast/escape.ts';
+import { BEAT } from '../world/platforms.ts';
+import { drawMachine } from '../machines/machinery.ts';
 import { type Action, type Machine } from '../state.ts';
-import { GROUND } from '../measures.ts';
+import { GROUND } from '../world/measures.ts';
 import { System, type Frame } from './system.ts';
 
 export class Voyage extends System {
