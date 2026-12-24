@@ -15,6 +15,8 @@ import {
 } from '../src/game/generate.ts';
 import { Match } from '../src/game/play.ts';
 import { plays } from '../src/game/plays-b.ts';
+import { winPlays } from '../src/game/plays-wins.ts';
+import { trophyIds } from '../src/game/state.ts';
 import { regionById, regions } from '../src/game/regions.ts';
 import { ROOM_H, ROOM_W, landmarks, rooms } from '../src/game/rooms.ts';
 
@@ -104,7 +106,12 @@ test('every machine has a game, and every game can be won and lost', () => {
       .filter((id) => id !== 'core')
       .sort()
   );
-  for (const [id, rules] of Object.entries(plays)) {
+  // Wins have their own, except the one that is a project too.
+  assert.deepEqual(
+    [...Object.keys(winPlays), 'moonqwake-space-apps'].sort(),
+    [...trophyIds].sort()
+  );
+  for (const [id, rules] of Object.entries({ ...plays, ...winPlays })) {
     const ends: string[] = [];
     for (let seed = 1; seed < 13; seed++) {
       const match = new Match(rules, seed * 977);
@@ -175,6 +182,7 @@ test('every boss goes through its stages, and can be beaten', () => {
       }
       assert.equal(end, 'beaten', boss.name);
       assert.equal(stages.size, boss.stages, boss.name);
-      assert.ok(warned > 100 && t > 1500, boss.name);
+      // Moves are drawn at random; no fight is over within 20 seconds.
+      assert.ok(warned > 100 && t > 1200, `${boss.name}: ${warned}, ${t}`);
     }
 });

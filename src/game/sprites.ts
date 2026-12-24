@@ -1,5 +1,5 @@
 /* Every character and object, as rows of palette letters. */
-import { makeSprite, rgb, type Palette, type Sprite } from './pix.ts';
+import { blend, makeSprite, type Palette, type Sprite } from './pix.ts';
 
 export const inks: Palette = {
   k: '#17111f',
@@ -274,14 +274,16 @@ const art = {
   ],
   commit: ['tttttt', 'twtttT', 'tttttT', 'tttttT', 'tttttT', 'tTTTTT'],
   trophy: [
-    '.yyyyyyy.',
-    'ywyyyyyYy',
-    'y.wyyyY.y',
-    '.yyyyyYy.',
-    '..yyyY...',
-    '...yY....',
-    '...yY....',
-    '..NNNN...',
+    '..yyyyyyy..',
+    'yywwyyyyYyy',
+    'y.wyyyyyY.y',
+    'y.wyyyyyY.y',
+    '.yywyyyYyy.',
+    '...yyyyY...',
+    '....yyY....',
+    '.....y.....',
+    '....yyY....',
+    '...NNNNN...',
   ],
   drill: [
     '..........gG..',
@@ -430,15 +432,12 @@ export type Sprites = Record<SpriteName, Sprite> & {
   mean: Record<string, Sprite>;
 };
 
-const mix = (a: string, b: string, by: number) =>
-  `rgb(${rgb(a).map((v, i) => Math.round(v + (rgb(b)[i] - v) * by))})`;
-
 export function loadSprites(): Sprites {
   const out = { white: {}, mean: {} } as Sprites;
   const angry = Object.fromEntries(
     Object.entries(inks).map(([k, color]) => [
       k,
-      'kwyYex'.includes(k) ? color : mix(color, '#8a1030', 0.5),
+      'kwyYex'.includes(k) ? color : blend(color, '#8a1030', 0.5),
     ])
   );
   const flash = Object.fromEntries(

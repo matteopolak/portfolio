@@ -232,7 +232,7 @@ export function drawParchment(
   const rose = narrow ? { x: w - 36, y: h - 104 } : { x: w - 44, y: 56 };
   /** Kept free for the title, the compass and the places at the bottom. */
   const free = [
-    { x: 0, y: 0, w: 124, h: 34 },
+    { x: 0, y: 0, w: narrow ? w : 124, h: 34 },
     { x: 0, y: h - (narrow ? 62 : 38), w, h: 62 },
     { x: rose.x - 22, y: rose.y - 36, w: 60, h: 58 },
   ];

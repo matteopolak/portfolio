@@ -84,6 +84,7 @@
   function flip(back: boolean) {
     for (const move of moves) move.cancel();
     moves = [];
+    leaf?.remove();
     if (still()) return;
     const small = matchMedia('(max-width: 700px)').matches;
     const go = (at: string, frames: Keyframe[], pseudoElement?: string) => {
@@ -129,12 +130,14 @@
     go('.spread', flap, '::before');
     if (!small) {
       go('.chapter.shown:not(.single) .left', flap);
-      // Goes over both halves.
-      go('.chapter.shown.single .right', [
-        { clipPath: 'inset(0 0 0 37%)' },
-        { clipPath: 'inset(0 0 0 37%)', offset: 0.7, easing: 'ease-out' },
-        { clipPath: 'inset(0)' },
-      ]);
+      // Goes over both halves: the left part of it turns over as a copy.
+      if (copyLeft()) {
+        go('.leaf', flap);
+        go('.chapter.shown.single .right', [
+          { clipPath: 'inset(0 0 0 37%)' },
+          { clipPath: 'inset(0 0 0 37%)' },
+        ]);
+      }
     }
     const behind = `translateY(${px * 26}px)`;
     go('.ribbons', [
@@ -148,10 +151,40 @@
         closing = false;
         for (const move of moves) move.cancel();
         moves = [];
+        leaf?.remove();
       },
       // Another one took over.
       () => {}
     );
+  }
+  let leaf: HTMLElement | undefined;
+  function copyLeft() {
+    const right = book.querySelector<HTMLElement>(
+      '.chapter.shown.single .right'
+    );
+    if (!right) return false;
+    const copy = right.cloneNode(true) as HTMLElement;
+    for (const el of copy.querySelectorAll('[id]')) el.removeAttribute('id');
+    Object.assign(copy.style, {
+      width: `${right.offsetWidth}px`,
+      height: '100%',
+      boxSizing: 'border-box',
+    });
+    leaf = document.createElement('div');
+    leaf.className = 'leaf';
+    leaf.inert = true;
+    leaf.ariaHidden = 'true';
+    Object.assign(leaf.style, {
+      position: 'absolute',
+      inset: '0 63% 0 0',
+      zIndex: '1',
+      overflow: 'hidden',
+      transformOrigin: 'right',
+    });
+    leaf.append(copy);
+    right.after(leaf);
+    copy.scrollTop = right.scrollTop;
+    return true;
   }
   let page = $state<HTMLElement>();
   const section = $derived(

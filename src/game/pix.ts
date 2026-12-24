@@ -13,6 +13,10 @@ export function rgb(hex: string): Rgb {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
+/** From colour `a` to colour `b`. */
+export const blend = (a: string, b: string, by: number) =>
+  `rgb(${rgb(a).map((v, i) => Math.round(v + (rgb(b)[i] - v) * by))})`;
+
 /** Repeatable random numbers in [0, 1). */
 export function random(seed: number) {
   let a = seed >>> 0;

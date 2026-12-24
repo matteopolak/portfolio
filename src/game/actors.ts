@@ -21,6 +21,9 @@ export interface Jump {
   trip: number;
   gone: number;
   light?: { x: number; y: number };
+  /** How fast the view goes, per tick. */
+  vx: number;
+  vy: number;
 }
 
 export interface Book {
@@ -33,6 +36,18 @@ export interface Book {
 export const APART = 48;
 /** Until the log book is open in his hands. */
 export const BOOK = 42;
+
+/** What is seen of a long way at either end; the middle is left out. */
+export const NEAR = 620;
+/** How long a trip of `far` pixels takes. */
+export const tripOf = (far: number) =>
+  Math.round(36 + Math.min(far, NEAR * 2) / 26);
+/** How much of `far` pixels is behind him, with `u` of the time over. */
+export function along(far: number, u: number) {
+  if (far <= NEAR * 2) return ease(u);
+  const gone = NEAR * (u < 0.5 ? (2 * u) ** 3 : (2 - 2 * u) ** 3);
+  return (u < 0.5 ? gone : far - gone) / far;
+}
 
 /** On the way, so that nothing at either end takes any notice yet. */
 export const away = (jump?: Jump) => !!jump?.path && jump.gone < jump.trip;

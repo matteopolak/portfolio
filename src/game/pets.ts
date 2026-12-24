@@ -172,6 +172,8 @@ interface Look {
   /** How far apart they are, and how long. */
   span: number;
   leg: number;
+  /** Small enough for thin legs. */
+  thin?: boolean;
 }
 
 const looks: Record<PetKind, Look> = {
@@ -202,38 +204,35 @@ const looks: Record<PetKind, Look> = {
     }),
   },
   cat: {
-    legs: '#4a4658',
-    span: 4,
-    leg: 4,
-    at: [6, -8],
-    body: art(17, 9, 8.5, 8, (p) => {
-      p.round(0, 1, 16, 8, 3, K);
-      p.round(1, 2, 14, 6, 2, '#5c586e');
-      p.rect(3, 2, 9, 1, '#8a869c');
-      for (const x of [4, 7, 10]) p.rect(x, 2, 1, 3, '#3a3648');
-      p.rect(12, 5, 3, 3, '#fff4ec');
+    legs: '#6a667e',
+    span: 3,
+    leg: 3,
+    thin: true,
+    at: [4, -6],
+    body: art(12, 7, 6, 6, (p) => {
+      p.round(0, 0, 12, 7, 3, K);
+      p.round(1, 1, 10, 5, 2, '#5c586e');
+      p.rect(3, 1, 6, 1, '#8a869c');
+      for (const x of [3, 5, 7]) p.rect(x, 1, 1, 2, '#3a3648');
+      p.rect(8, 4, 3, 2, '#fff4ec');
     }),
-    head: art(14, 14, 6, 10, (p) => {
-      for (const x of [1, 8]) {
-        p.poly(
-          [
-            [x, 6],
-            [x + 5, 6],
-            [x + 2.5, -1],
-          ],
-          K
-        );
-        p.rect(x + 2, 3, 2, 3, '#f0a0b0');
+    head: art(11, 11, 5, 8, (p) => {
+      // Two pointed ears.
+      for (const x of [0, 6]) {
+        p.rect(x + 1, 0, 2, 5, K);
+        p.rect(x, 1, 4, 5, K);
+        p.rect(x + 1, 1, 1, 3, '#6a667e');
+        p.rect(x + 2, 2, 1, 2, '#f0a0b0');
       }
-      p.round(0, 3, 13, 10, 4, K);
-      p.round(1, 4, 11, 8, 3, '#6a667e');
-      p.rect(3, 4, 6, 1, '#a09cb2');
-      p.rect(6, 9, 5, 3, '#fff4ec');
-      for (const x of [4, 9]) {
-        p.rect(x, 6, 2, 3, '#b8f07a');
-        p.rect(x + 1, 6, 1, 3, K);
+      p.round(0, 3, 10, 8, 3, K);
+      p.round(1, 4, 8, 6, 2, '#6a667e');
+      p.rect(3, 4, 4, 1, '#a09cb2');
+      p.rect(4, 8, 4, 2, '#fff4ec');
+      for (const x of [3, 7]) {
+        p.rect(x, 6, 1, 2, '#b8f07a');
+        p.rect(x + 1, 6, 1, 2, K);
       }
-      p.rect(8, 9, 1, 1, '#f08a9a');
+      p.rect(6, 8, 1, 1, '#f08a9a');
     }),
   },
   rabbit: {
@@ -360,10 +359,10 @@ export function drawPet(p: Pen, pet: Pet, x: number, y: number) {
       [3, K],
       [1, '#8a869c'],
     ] as const)
-      for (let i = 0; i < 10; i++)
+      for (let i = 0; i < 9; i++)
         p.rect(
-          -7 - Math.sin(i / 3.4) * 5 - w / 2 + (wag * i) / 16,
-          base - i * 0.9 - w / 2,
+          -4 - Math.sin(i / 3) * 4 - w / 2 + (wag * i) / 16,
+          base + 1 - i * 0.8 - w / 2,
           w,
           w,
           c
@@ -389,7 +388,7 @@ export function drawPet(p: Pen, pet: Pet, x: number, y: number) {
           lx + swing + (back ? 1 : -1),
           -1 - up,
           K,
-          4
+          look.thin ? 3 : 4
         );
         p.line(
           lx + (back ? 1 : -1),
@@ -397,12 +396,21 @@ export function drawPet(p: Pen, pet: Pet, x: number, y: number) {
           lx + swing + (back ? 1 : -1),
           -1 - up,
           look.legs,
-          2
+          look.thin ? 1 : 2
         );
       }
   const lean = pet.air ? Math.max(-0.3, Math.min(0.3, pet.vy * 0.07)) : 0;
-  const sit = sits ? -0.32 : 0;
-  look.body(p, 0, -look.leg + 1 - bob + low, lean + sit, 1, 1 + breath * 0.04);
+  // A cat sits upright.
+  const sit = sits ? (kind === 'cat' ? -0.85 : -0.32) : 0;
+  const upright = sits && kind === 'cat' ? 1 : 0;
+  look.body(
+    p,
+    upright * 2,
+    -look.leg + 1 - bob + low,
+    lean + sit,
+    1,
+    1 + breath * 0.04
+  );
   if (kind === 'duck' && pet.air) {
     // Flaps all the way down.
     const flap = Math.sin(t * 0.9) * 4;
@@ -413,7 +421,7 @@ export function drawPet(p: Pen, pet: Pet, x: number, y: number) {
   look.head(
     p,
     hx + (sits ? -1 : 0),
-    hy - bob + low * (sleeps ? 1.6 : 0.4) + breath - (sits ? 2 : 0),
+    hy - bob + low * (sleeps ? 1.6 : 0.4) + breath - (sits ? 2 + upright : 0),
     sleeps
       ? 0.35
       : pet.joy

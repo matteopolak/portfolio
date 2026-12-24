@@ -18,7 +18,7 @@ import {
   fire,
   type Tone,
 } from './parts.ts';
-import { context, hash, makeCanvas, type Pen } from './pix.ts';
+import { blend, context, hash, makeCanvas, type Pen } from './pix.ts';
 import { songs } from './songs.ts';
 import type { MachineState } from './types.ts';
 
@@ -28,14 +28,14 @@ const lap = (v: number, n: number) => ((v % n) + n) % n;
 /* --- Ciena: log lines drop through a chute; the errors get a bin each. ----- */
 
 const LINES: [string, number][] = [
-  ['no answer', 0],
-  ['all synced', -1],
-  ['disk full', 1],
-  ['got it', -1],
-  ['gave up', 2],
-  ['no route', 0],
+  ['got 4, not 3', 0],
+  ['linked', -1],
+  ['no zlib', 1],
+  ['test ok', -1],
+  ['no main', 2],
+  ['1 test off', 0],
 ];
-const BINS = ['net', 'disk', 'code'];
+const BINS = ['test', 'deps', 'code'];
 const TINTS = ['#ff8a80', '#ffd35c', '#c89aff'];
 /** `w` wide: it is folded up before it goes down. `known` colours its tag. */
 const slip = (p: Pen, text: string, bin: number, w: number, known: number) => {
@@ -1086,7 +1086,12 @@ export function jukebox(p: Pen, s: MachineState) {
   p.rect(-58, -82, 116, 82, K);
   const wave = s.beat * 0.8;
   for (let i = 0; i < 3; i++) {
-    const c = DISCS[lap(i * 2 + Math.floor(wave), 6)];
+    const at = i * 2 + Math.floor(wave);
+    const c = blend(
+      DISCS[lap(at, 6)],
+      DISCS[lap(at + 1, 6)],
+      span(lap(wave, 1), 0.55, 1)
+    );
     p.ellipse(0, -82, 56 - i * 5, 50 - i * 5, c);
     p.rect(-56 + i * 5, -82, 112 - i * 10, 82, c);
   }

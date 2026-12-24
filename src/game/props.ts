@@ -1,5 +1,5 @@
 /* What the minigames stand on, hang from and come out of. */
-import { art, column, K, panel } from './parts.ts';
+import { art, column, figure, K, panel } from './parts.ts';
 import { rgb, type Pen } from './pix.ts';
 import { PH, PW } from './play.ts';
 
@@ -280,3 +280,89 @@ export function drawTarget(
   }
   it(p, x, y, turn, size);
 }
+
+/** Of two who write together: the colour of each, its shade and its light. */
+const TYPES = [
+  { c: '#f0508e', d: '#a82a5c', l: '#ffb0cc' },
+  { c: '#3f8ae0', d: '#23569c', l: '#a8d0ff' },
+] as const;
+/** The usual arrow: straight on the left, a notch, and a short tail. */
+const ARROW = [
+  'l',
+  'lc',
+  'lcc',
+  'lccc',
+  'lcccc',
+  'lccccc',
+  'lcccccc',
+  'lccccccc',
+  'lcccddd',
+  'lcdcc',
+  'ld.dcc',
+  'd..dcc',
+  '....d',
+];
+const pointers = TYPES.map((tones) => figure(ARROW, tones));
+/** A mouse pointer whose tip is at (x, y). */
+export function drawPointer(p: Pen, who: number, x: number, y: number) {
+  p.g.drawImage(pointers[who](), p.snap(x) - 1, p.snap(y) - 1);
+}
+/** Where one of them writes. */
+export const drawCaret = (p: Pen, who: number, x: number, y: number, h = 8) =>
+  p.rect(x, y, 1, h, TYPES[who].d);
+
+/** A mound with a door in it, standing on (0, 3). */
+export const burrow = art(26, 18, 13, 15, (p) => {
+  for (const [grow, c] of [
+    [1, K],
+    [0, '#7a4c2e'],
+  ] as const)
+    for (let y = -grow; y < 14 + grow; y++) {
+      const half = Math.round(
+        12 * Math.sqrt(1 - ((13 - y) / (14 + grow)) ** 2)
+      );
+      p.rect(13 - half - grow, 2 + y, (half + grow) * 2, 1, c);
+    }
+  for (let y = 0; y < 12; y++) {
+    const half = Math.round(11 * Math.sqrt(1 - ((13 - y) / 14) ** 2));
+    p.rect(13 - half, 2 + y, half + 2, 1, y < 5 ? '#c4915a' : '#a06a40');
+  }
+  for (const [x, y] of [
+    [6, 9],
+    [18, 7],
+    [20, 12],
+    [9, 5],
+  ])
+    p.rect(x, y, 2, 1, '#5a3620');
+  // Grass on top.
+  p.rect(8, 2, 10, 2, '#6ab04a');
+  p.rect(6, 3, 14, 1, '#4f8c3a');
+  for (const x of [8, 12, 16]) p.rect(x, 0, 1, 3, '#8fe06a');
+  p.disc(13, 12, 4, K);
+  p.rect(9, 12, 8, 4, K);
+});
+export const burger = art(30, 24, 15, 23, (p) => {
+  const layer = (y: number, h: number, half: number, c: string, d: string) => {
+    p.rect(15 - half - 1, y, half * 2 + 2, h, K);
+    p.rect(15 - half, y, half * 2, h, c);
+    p.rect(15 - half, y + h - 1, half * 2, 1, d);
+  };
+  p.ellipse(15, 10, 13, 10, K);
+  p.ellipse(15, 10, 12, 9, '#e08a3a');
+  p.ellipse(13, 8, 9, 6, '#f4ac5a');
+  for (const [x, y] of [
+    [9, 5],
+    [14, 3],
+    [19, 5],
+    [12, 7],
+    [17, 8],
+  ])
+    p.rect(x, y, 2, 1, '#fff0c8');
+  p.g.clearRect(0, 10, 30, 14);
+  layer(10, 2, 13, '#7ad05a', '#4f9a3d');
+  layer(12, 2, 12, '#ffd050', '#d99a2a');
+  layer(14, 4, 12, '#7a4428', '#54301c');
+  layer(18, 4, 12, '#f0a04c', '#b8702c');
+  for (let x = 4; x < 27; x += 5) p.rect(x, 12, 3, 1, '#7ad05a');
+  p.rect(4, 22, 22, 1, K);
+});

@@ -565,81 +565,28 @@ export function owl(p: Pen, r: Random) {
 }
 
 /** Behind bars: what got caught. */
-export function wary(p: Pen, r: Random) {
-  for (let x = 24; x < 640; x += 104) {
-    // A vault door, round at the top.
-    p.round(x - 4, 74, 70, 150, 16, '#15191c');
-    p.round(x - 3, 75, 68, 149, 15, '#5c6872');
-    p.round(x, 78, 62, 146, 13, '#15191c');
-    p.round(x + 1, 79, 60, 145, 12, '#2c353b');
-    p.round(x + 1, 79, 56, 143, 12, '#3c474e');
-    p.round(x + 8, 81, 38, 2, 1, '#6a7780');
-    p.round(x + 8, 90, 46, 34, 8, '#15191c');
-    p.round(x + 9, 91, 44, 32, 7, '#0c0f11');
-    if (r() > 0.4)
-      for (const side of [0, 12]) {
-        p.round(x + 22 + side, 104, 6, 7, 2, '#ffe08a');
-        p.rect(x + 24 + side, 106, 2, 4, K);
-      }
-    for (let i = 0; i < 5; i++) {
-      p.rect(x + 13 + i * 8, 90, 4, 34, '#15191c');
-      p.rect(x + 14 + i * 8, 90, 2, 34, '#7e8890');
-      p.rect(x + 14 + i * 8, 90, 1, 34, '#b4bec4');
+export function wary(p: Pen, _r: Random) {
+  // Calm on purpose: a lot goes on in front of it. Three doors in the wall,
+  // hardly lighter than the wall itself, and a rail.
+  for (const x of [23, 253, 483]) {
+    p.round(x, 92, 108, 132, 26, '#1b2126');
+    p.round(x + 4, 96, 100, 128, 23, '#333d44');
+    p.round(x + 8, 100, 92, 124, 20, '#272f35');
+    p.round(x + 9, 101, 90, 123, 19, '#2e383e');
+    p.disc(x + 54, 158, 21, '#222a2f');
+    p.disc(x + 54, 158, 19, '#36424a');
+    p.disc(x + 54, 158, 15, '#2a3339');
+    for (const turn of [0, 1, 2]) {
+      const a = (turn * Math.PI) / 3 + 0.3;
+      const [dx, dy] = [Math.cos(a) * 19, Math.sin(a) * 19];
+      p.line(x + 54 - dx, 158 - dy, x + 54 + dx, 158 + dy, '#404d55', 3);
     }
-    p.disc(x + 31, 146, 11, '#15191c');
-    p.disc(x + 31, 146, 10, '#e8e0d0');
-    p.disc(x + 31, 146, 8.4, '#b83a34');
-    p.rect(x + 25, 144, 12, 4, CREAM);
-    p.round(x + 5, 162, 52, 14, 3, '#15191c');
-    p.round(x + 6, 163, 50, 12, 2, '#56626a');
-    p.text(
-      pick(['length', 'range', 'email', 'url', 'regex'], r),
-      x + 31,
-      163,
-      '#dce4e8',
-      {
-        align: 'center',
-      }
-    );
-    // Bolts in pairs, hinges, and a handle.
-    for (const bx of [x + 5, x + 55])
-      for (const by of [130, 184, 206]) {
-        p.disc(bx + 1, by, 2, '#15191c');
-        p.rect(bx, by - 1, 1, 1, '#b4bec4');
-      }
-    for (const by of [96, 190]) {
-      p.round(x - 7, by, 9, 16, 2, '#15191c');
-      p.round(x - 6, by + 1, 7, 14, 1, '#7e8890');
-      p.rect(x - 5, by + 2, 1, 12, '#c4ccd0');
-    }
-    p.round(x + 42, 183, 5, 22, 2, '#15191c');
-    p.rect(x + 43, 184, 2, 19, '#c4ccd0');
+    p.disc(x + 54, 158, 5, '#4a5860');
+    for (const by of [116, 200])
+      for (const bx of [x + 18, x + 88]) p.disc(bx, by, 2, '#3e4a52');
   }
-  p.rect(0, 209, 640, 1, '#15191c');
-  p.rect(0, 210, 640, 14, '#c8a23c');
-  p.rect(0, 210, 640, 2, '#f0d070');
-  for (let x = 0; x < 640; x += 16)
-    p.poly(
-      [
-        [x, 210],
-        [x + 8, 210],
-        [x, 224],
-        [x - 8, 224],
-      ],
-      '#24282c'
-    );
-  for (let x = 90; x < 640; x += 104) {
-    // Cameras on brackets.
-    p.line(x, 40, x + 8, 56, '#15191c', 4);
-    p.line(x, 40, x + 8, 56, '#7e8890', 2);
-    p.round(x - 9, 52, 28, 13, 4, '#15191c');
-    p.round(x - 8, 53, 26, 11, 3, '#54606a');
-    p.round(x - 5, 54, 18, 2, 1, '#98a4ac');
-    p.disc(x + 18, 58, 5, '#15191c');
-    p.disc(x + 18, 58, 3.4, '#2a6a80');
-    p.disc(x + 17, 57, 1.4, '#a8f0ff');
-    p.rect(x - 5, 59, 2, 2, '#ff5a4a');
-  }
+  p.rect(0, 214, 640, 10, '#22292e');
+  p.rect(0, 214, 640, 1, '#8a7434');
 }
 
 /** A studio where nobody was careful. */

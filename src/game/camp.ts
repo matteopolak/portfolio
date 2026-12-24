@@ -226,10 +226,11 @@ const flag = art(8, 14, 1.5, 13, (p) => {
   p.box(1, 0, 7, 7, '#e23d3d', K, '#ff8a7a', '#9e2440');
 });
 
-export function mailbox(p: Pen, t: number, near: boolean) {
+/** `up` is how far the flag is raised: 0 to 1, and a little over it. */
+export function mailbox(p: Pen, up: number) {
   box(p, 0, 0);
   // The flag goes up for whoever comes by.
-  flag(p, 10, -28, near ? 0.05 + Math.sin(t * 7) * 0.05 : 1.45);
+  flag(p, 10, -28, 1.45 * (1 - up));
   tufts(p, -7, 6);
   tufts(p, 4, 7);
 }

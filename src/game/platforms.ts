@@ -233,18 +233,36 @@ export function drawPlatform(
       );
     }
   } else if (p.kind === 'carrier') {
-    // Hangs from a pulley.
+    // Flies: a rotor on an arm at either end, and air that rushes down.
     const mx = x + w / 2;
-    for (const side of [-1, 1])
-      pen.line(mx + side * (w / 2 - 4), y, mx + side * 2, y - 15, K, 2);
-    pen.rect(mx - 1, y - 28, 2, 12, K);
-    pen.disc(mx, y - 17, 4, K);
-    pen.disc(mx, y - 17, 3, mid);
-    pen.rect(mx - 2, y - 19, 2, 1, light);
-    pen.rect(mx - 1, y - 18, 2, 2, K);
+    for (const side of [-1, 1]) {
+      const rx = mx + side * (w / 2 + 7);
+      for (let i = 0; i < 3; i++) {
+        const u = (t * 2.6 + i / 3 + (side > 0 ? 0.17 : 0)) % 1;
+        pen.g.globalAlpha = p.shown * (1 - u) * 0.5;
+        pen.rect(rx - 5 + i * 4, y + 9 + u * 16, 1, 5, light);
+      }
+      pen.g.globalAlpha = p.shown;
+      pen.line(mx + side * (w / 2 - 3), y + 5, rx, y + 2, K, 5);
+      pen.line(mx + side * (w / 2 - 3), y + 5, rx, y + 2, mid, 3);
+      pen.round(rx - 4, y - 2, 8, 9, 2, K);
+      pen.round(rx - 3, y - 1, 6, 7, 1, mid);
+      pen.rect(rx - 2, y - 1, 2, 6, light);
+      pen.rect(rx - 2, y - 7, 4, 6, K);
+      pen.rect(rx - 1, y - 6, 2, 5, light);
+      // Two blades seen from the side.
+      const blade = Math.abs(Math.cos(t * 23 + side)) * 8 + 2;
+      pen.g.globalAlpha = p.shown * 0.35;
+      pen.rect(rx - 10, y - 8, 20, 2, light);
+      pen.g.globalAlpha = p.shown;
+      pen.rect(rx - blade - 1, y - 9, blade * 2 + 2, 4, K);
+      pen.rect(rx - blade, y - 8, blade * 2, 2, mid);
+      pen.rect(rx - blade, y - 8, blade * 2, 1, light);
+    }
     slab(9);
     rivets(3);
     pen.round(mx - 7, y + 3, 14, 3, 1, dark);
+    pen.rect(mx - 5, y + 4, 2, 1, Math.floor(t * 2) % 2 ? '#8ff0a8' : K);
   } else if (p.kind === 'columns') {
     column(pen, x + w / 2, y + 7, 26, [dark, mid, light], w - 7);
     slab(8);
