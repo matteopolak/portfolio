@@ -230,24 +230,24 @@ export class Market {
     const { item, price } = wares[this.pick];
     const text = owned(item)
       ? isTool(item) && inHand !== item
-        ? 'Hold'
+        ? 'hold'
         : ''
       : price > commits
         ? ''
-        : 'Buy';
+        : 'buy';
     if (text) this.button(p, 'buy', text, keys && (keys === 'pad' ? 'A' : 'E'));
     else {
       const has = owned(item);
       const { x, y, w } = BUTTONS.buy;
       p.text(
-        has ? (isTool(item) ? 'In hand' : 'Yours') : `${price - commits} short`,
+        has ? (isTool(item) ? 'in hand' : 'yours') : `${price - commits} short`,
         x + w / 2,
         y + 3,
         has ? '#a8f09a' : '#ff9a8a',
         { align: 'center', outline: K }
       );
     }
-    this.button(p, 'leave', 'Leave', keys && (keys === 'pad' ? 'B' : 'Q'));
+    this.button(p, 'leave', 'leave', keys && (keys === 'pad' ? 'B' : 'Q'));
   }
 
   /** The chosen thing, big, on a stand that turns with it. */
