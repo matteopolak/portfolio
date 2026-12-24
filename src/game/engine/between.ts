@@ -6,45 +6,73 @@ interface Mover {
   x: number;
   y: number;
 }
-/** Further than this in one step is a jump to somewhere else. */
+/**
+ * A step this much longer than the one before is a jump to somewhere else.
+ * Not just a long one: falling from the sky is faster than that.
+ */
 const JUMP = 40;
+
+/** Where something was before the step, and how far the step before went. */
+interface Spot extends Mover {
+  it: Mover;
+  dx: number;
+  dy: number;
+  toX: number;
+  toY: number;
+}
 
 export class Between {
   /** Kept and written over: making new ones every step adds up. */
-  private readonly was: Record<'x' | 'y' | 'toX' | 'toY', number>[] = [];
-  private readonly all: Mover[] = [];
+  private readonly was: Spot[] = [];
+  private count = 0;
 
   /** Call before a step, with everything that might move in it. */
   note(...groups: (Iterable<Mover> | undefined)[]) {
-    const { was, all } = this;
-    all.length = 0;
+    const { was } = this;
+    let n = 0;
     for (const group of groups)
       if (group)
         for (const it of group) {
-          const spot = (was[all.length] ??= { x: 0, y: 0, toX: 0, toY: 0 });
-          spot.x = it.x;
-          spot.y = it.y;
-          all.push(it);
+          const { x, y } = it;
+          const spot = (was[n++] ??= {
+            it,
+            x,
+            y,
+            dx: 0,
+            dy: 0,
+            toX: 0,
+            toY: 0,
+          });
+          const same = spot.it === it;
+          spot.dx = same ? x - spot.x : 0;
+          spot.dy = same ? y - spot.y : 0;
+          spot.it = it;
+          spot.x = x;
+          spot.y = y;
         }
+    this.count = n;
   }
 
   /** Draws as if only part of the last step had happened. */
   draw(ahead: number, draw: () => void) {
-    const { was, all } = this;
-    all.forEach((it, i) => {
+    const { was, count } = this;
+    for (let i = 0; i < count; i++) {
       const spot = was[i];
-      const { x, y } = spot;
+      const { it, x, y } = spot;
       spot.toX = it.x;
       spot.toY = it.y;
-      if (Math.abs(it.x - x) < JUMP && Math.abs(it.y - y) < JUMP) {
-        it.x = x + (it.x - x) * ahead;
-        it.y = y + (it.y - y) * ahead;
+      const dx = it.x - x;
+      const dy = it.y - y;
+      if (Math.abs(dx - spot.dx) < JUMP && Math.abs(dy - spot.dy) < JUMP) {
+        it.x = x + dx * ahead;
+        it.y = y + dy * ahead;
       }
-    });
+    }
     draw();
-    all.forEach((it, i) => {
-      it.x = was[i].toX;
-      it.y = was[i].toY;
-    });
+    for (let i = 0; i < count; i++) {
+      const { it, toX, toY } = was[i];
+      it.x = toX;
+      it.y = toY;
+    }
   }
 }
