@@ -68,68 +68,6 @@ function cutter({ g }: Pen, sheet: HTMLCanvasElement) {
   };
 }
 
-const SIZE = 16;
-/**
- * One thing becomes another: it comes apart, all of it is drawn into a
- * whirl over (0, 0), a place on the floor, and unrolls again as the other.
- * `u` goes from 0 to 1.
- */
-export function drawSwirl(
-  p: Pen,
-  before: HTMLCanvasElement,
-  after: HTMLCanvasElement,
-  u: number,
-  glow: string,
-  calm: boolean
-) {
-  const { g } = p;
-  const [old, young] = [cutter(p, before), cutter(p, after)];
-  const heart = Math.sin(Math.min(1, Math.max(0, (u - 0.2) / 0.6)) * Math.PI);
-  g.save();
-  g.beginPath();
-  g.rect(-400, -600, 800, 600);
-  g.clip();
-  if (!calm)
-    for (const [r, a] of [
-      [58, 0.1],
-      [42, 0.14],
-      [27, 0.22],
-      [14, 0.5],
-    ]) {
-      g.globalAlpha = heart * a;
-      p.disc(0, -72, r * (0.6 + heart * 0.4), a > 0.4 ? '#fff4dc' : glow);
-    }
-  g.globalAlpha = 1;
-  for (let y = -240; y < 0; y += SIZE)
-    for (let x = -176; x < 176; x += SIZE) {
-      const [dx, dy] = [x + SIZE / 2, y + SIZE / 2 + 72];
-      const far = Math.hypot(dx, dy);
-      // The outer ones go last, and come back first.
-      const v = Math.min(
-        1,
-        Math.max(0, u * 1.45 - (far / 250) * 0.3 - hash(x, y) * 0.15)
-      );
-      const cut = v < 0.5 ? old : young;
-      if (calm || v === 0 || v === 1) {
-        cut(x, y, SIZE, SIZE);
-        continue;
-      }
-      const k = Math.sin(v * Math.PI) ** 0.8;
-      const a = Math.atan2(dy, dx) + ease(v) * Math.PI * 2;
-      const r = far * (1 - k * 0.82);
-      cut(
-        x,
-        y,
-        SIZE,
-        SIZE,
-        Math.cos(a) * r,
-        Math.sin(a) * r * (1 - k * 0.25) - 72,
-        ease(v) * Math.PI * 2 * (hash(x, y, 2) > 0.5 ? 1 : -1)
-      );
-    }
-  g.restore();
-}
-
 /** How a game breaks down. */
 type Way =
   | 'blast'

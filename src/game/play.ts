@@ -239,6 +239,8 @@ export class Play {
   broken = 0;
   /** Ticks since it was won, until all of that has faded. */
   cheer = 0;
+  /** Sent back before it was all there: then it goes the way it came. */
+  early = false;
   /** Ticks in this phase. */
   t = 0;
   done = false;
@@ -299,6 +301,7 @@ export class Play {
     if (this.phase === 'close') return;
     // Turns around where it is.
     const left = 1 - this.shown;
+    this.early = left > 0;
     this.to('close');
     this.t = Math.round(left * this.length);
   }

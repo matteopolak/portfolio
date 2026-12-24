@@ -16,15 +16,8 @@ import {
   type Match,
   type View,
 } from './play.ts';
-import {
-  aside,
-  drawFate,
-  drawSwirl,
-  drawWreck,
-  lossOf,
-  tidy,
-  WRECKED,
-} from './wreck.ts';
+import { aside, drawFate, drawWreck, lossOf, tidy, WRECKED } from './wreck.ts';
+import { drawCover, drawShift } from './shifts.ts';
 import { drawChart } from './chart.ts';
 import { texture } from './textures.ts';
 import { Sound } from './audio.ts';
@@ -547,6 +540,37 @@ export class Game {
     }
     this.spawn = { x: this.ex + camp.start, y: GROUND };
     Object.assign(this.me, this.spawn, { hp: this.hearts });
+    this.gather();
+  }
+
+  /** His friends are around him at once, next to each other on his floor. */
+  private gather() {
+    const { me } = this;
+    this.track.clear();
+    let n = 0;
+    for (const pet of this.pets) {
+      if (!pet.tame) continue;
+      const off = [-20, 20, -38, 38][n++ % 4];
+      const all = [0.25, 0.5, 0.75, 1].every(
+        (u) => this.below(me.x + off * u, me.y) === me.y
+      );
+      Object.assign(pet, {
+        x: me.x + (all ? off : off / 5),
+        y: me.y,
+        facing: -Math.sign(off),
+        light: 0,
+        next: -1,
+        climb: false,
+        air: false,
+      });
+    }
+  }
+
+  /** How much of his friends is there: they go along when he teleports. */
+  private get company() {
+    const { jump } = this;
+    if (!jump || jump.stays) return 1;
+    return ease(Math.abs(jump.t - APART) / (APART * 0.7));
   }
 
   /** Finds a shrine a free bit of floor near the teleporter. */
@@ -1147,6 +1171,7 @@ export class Game {
       gone: 0,
       vx: 0,
       vy: 0,
+      stays: true,
     };
     this.sound.find();
   }
@@ -1269,9 +1294,7 @@ export class Game {
       this.fight = undefined;
       this.shots = [];
       this.snap();
-      for (const pet of this.pets)
-        if (pet.tame) Object.assign(pet, { x: me.x, y: me.y, light: 0 });
-      this.track.clear();
+      this.gather();
       if (!this.calm) {
         const to = { ...cam };
         const far = Math.hypot(to.x - from.x, to.y - from.y);
@@ -3111,19 +3134,25 @@ export class Game {
     };
     const game = (match?: Match) =>
       pen.at(at.x - PW / 2, at.y - PH, () => this.drawMatch(play, view, match));
-    const whirl = (
+    const shift = (
       before: HTMLCanvasElement,
       after: HTMLCanvasElement,
-      u: number
+      u: number,
+      out = false
     ) =>
       pen.at(at.x, at.y, () =>
-        drawSwirl(pen, before, after, u, this.region(play.id).glow, this.calm)
+        drawShift(pen, before, after, u, {
+          title: play.rules.title,
+          out,
+          glow: this.region(play.id).glow,
+          calm: this.calm,
+        })
       );
     if (play.old) {
       const { old } = play;
       const before = aside(pen, 'before', () => game(old));
       const after = aside(pen, 'after', () => game());
-      whirl(before, after, play.t / AGAIN);
+      shift(before, after, play.t / AGAIN);
       desk();
     } else if (play.shown === 1) {
       game();
@@ -3133,7 +3162,10 @@ export class Game {
         game();
         desk();
       });
-      whirl(this.before ?? after, after, play.shown);
+      const cave = this.before ?? after;
+      if (play.phase === 'close' && !play.early)
+        shift(after, cave, 1 - play.shown, true);
+      else shift(cave, after, play.shown);
       this.before = undefined;
     }
     for (const [dx, r] of [
@@ -3216,22 +3248,34 @@ export class Game {
     if (!shown.over) pen.at(x, y, () => shown.round.front?.(pen));
   }
 
-  /** Black all around a circle that closes and opens again. */
-  private iris(play: Play) {
+  /** Hides the picture while he goes through the hidden door, or back. */
+  private hide(play: Play) {
     if (!play.rules.chamber) return;
-    const far = play.old
-      ? Math.abs(play.t - AGAIN / 2) / 15
-      : Math.abs(play.shown * DOOR - DARK) / 15;
+    const now = play.shown * DOOR;
+    const off = play.old ? play.t - AGAIN / 2 : now - DARK;
+    const far = Math.abs(off) / (play.old ? 21 : 26);
     if (far >= 1) return;
-    const { me } = this;
-    let x = me.x - this.cam.x;
-    let y = me.y - this.cam.y - 14;
-    if (play.inside) {
-      const at = this.corner(play);
-      x = at.x + PW / 2;
-      y = at.y + PH - 40;
+    const { me, w, h, pen } = this;
+    if (this.calm) {
+      pen.g.globalAlpha = 1 - far;
+      pen.rect(0, 0, w, h, '#0a070e');
+      pen.g.globalAlpha = 1;
+      return;
     }
-    this.pinhole(far, x, y);
+    const at = play.inside
+      ? { x: w / 2, y: this.corner(play).y + PH - 40 }
+      : { x: me.x - this.cam.x, y: me.y - this.cam.y - 14 };
+    const out = play.phase === 'close' ? off < 0 : off > 0;
+    // A little longer than the change itself.
+    drawCover(
+      pen,
+      play.rules.title,
+      w,
+      h,
+      Math.min(1, (1 - far) * 1.12),
+      out,
+      at
+    );
   }
 
   /** Dark all around (x, y), with a round hole; none at 0, all open at 1. */
@@ -3540,9 +3584,7 @@ export class Game {
     if (door.t === INTO + SHUT) {
       Object.assign(me, door.to, { facing: 1 });
       this.spawn = { ...door.to };
-      this.track.clear();
-      for (const pet of this.pets)
-        if (pet.tame) Object.assign(pet, { x: me.x, y: me.y, light: 0 });
+      this.gather();
       this.enter(placeAt(this.world, me.x / T, me.y / T - 0.5));
       this.snap();
     }
@@ -3623,9 +3665,7 @@ export class Game {
     Object.assign(me, this.spawn, { hp: this.hearts, facing: -1, land: 14 });
     this.focus = { ...this.spawn };
     this.bot = { ...this.bot, x: x + 120, y: y - 60 };
-    this.track.clear();
-    for (const pet of this.pets)
-      if (pet.tame) Object.assign(pet, { x: x + 20, y: GROUND, light: 0 });
+    this.gather();
     this.place = undefined;
     this.burst(x, GROUND, 14, ['#fff4dc', '#c8b89a'], 1.6);
     this.banner = {
@@ -4329,10 +4369,16 @@ export class Game {
       if (
         seen(pet.x, pet.y) &&
         !this.inPlay(pet.x, pet.y) &&
-        !((this.jump || this.riding) && pet.tame) &&
         !lost(pet.x, pet.y)
-      )
-        drawPet(pen, pet, pet.x - x, pet.y - y);
+      ) {
+        const size = pet.tame ? this.company : 1;
+        if (size === 1) drawPet(pen, pet, pet.x - x, pet.y - y);
+        else if (size > 0.03)
+          pen.at(pet.x - x, pet.y - y, () => {
+            pen.g.scale(size, size);
+            drawPet(pen, pet, 0, 0);
+          });
+      }
     if (this.save.merged && seen(this.ex + camp.pad, GROUND - 80, 200))
       this.ride.drawPad(pen, x, y, t);
     if (this.riding || seen(this.ride.x, this.ride.y, 120)) {
@@ -4826,7 +4872,7 @@ export class Game {
         this.me.y - this.cam.y - 14
       );
     if (this.play) {
-      this.iris(this.play);
+      this.hide(this.play);
       this.drawWords(this.play);
     }
   }

@@ -20,6 +20,8 @@ export interface Jump {
   /** How many ticks it takes, and how many are over. */
   trip: number;
   gone: number;
+  /** The game begins: he was not anywhere else. */
+  stays?: boolean;
   light?: { x: number; y: number };
   /** How fast the view goes, per tick. */
   vx: number;
