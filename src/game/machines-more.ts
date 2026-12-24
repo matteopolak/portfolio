@@ -15,6 +15,7 @@ import {
   span,
   ticker,
   panel,
+  fire,
 } from './parts.ts';
 import { context, hash, makeCanvas, type Pen } from './pix.ts';
 import { songs } from './songs.ts';
@@ -1296,24 +1297,6 @@ export function stock(p: Pen, s: MachineState) {
 
 /* --- The way into main. ------------------------------------------------------ */
 
-/** A flame in three colours, licking to and fro. */
-function flame(p: Pen, x: number, y: number, t: number, seed: number) {
-  for (const [high, wide, c] of [
-    [16, 5, '#e0502a'],
-    [12, 3.6, '#ff9a34'],
-    [7, 2.2, '#ffe89a'],
-  ] as const) {
-    const h =
-      high + Math.sin(t * 7 + seed) * 1.5 + Math.sin(t * 11 + seed) * 1.5;
-    for (let k = 0; k < h; k++) {
-      const v = k / h;
-      const w = wide * Math.sin(Math.PI * (0.3 + v * 0.7)) ** 0.8;
-      const off = Math.sin(t * 8 + seed - k * 0.5) * v * 2.4;
-      if (w > 0.4)
-        p.rect(Math.round(x + off - w), y - k - 1, Math.round(w * 2), 1, c);
-    }
-  }
-}
 /** Draws inside the doorway only: an arch in whole pixels. */
 function doorway(p: Pen, draw: () => void) {
   p.g.save();
@@ -1372,7 +1355,7 @@ export function core(p: Pen, s: MachineState) {
     p.rect(x - 1, -38, 3, 12, K);
     p.rect(x - 1, -38, 1, 11, '#8d93a6');
     p.box(x - 7, -42, 15, 5, '#8d93a6', K, '#d7dbe6');
-    flame(p, x + 0.5, -42, s.t, side * 2 + 5);
+    fire(p, x + 0.5, -42, 5, 16, s.t, side * 2 + 5);
   }
   p.box(-46, -110, 92, 110, '#7c3440', K, '#c06a5c', '#3a1822');
   // Cut stones follow the arch.

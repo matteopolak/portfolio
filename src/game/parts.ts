@@ -508,3 +508,60 @@ export function ticker(
     p.text(text, x + 1 - go + long + gap, y, c);
   });
 }
+
+/**
+ * Fire in four colours, licking to and fro: `wide` is half its width, `high`
+ * how far it reaches. Its tip is ragged, and bits of it come off.
+ */
+export function fire(
+  p: Pen,
+  x: number,
+  y: number,
+  wide: number,
+  high: number,
+  t: number,
+  seed: number
+) {
+  for (const [v, w, c] of [
+    [1, 1, '#c8352c'],
+    [0.82, 0.78, '#f07f2e'],
+    [0.58, 0.54, '#ffc93d'],
+    [0.32, 0.3, '#fff4b0'],
+  ] as const) {
+    const h =
+      high *
+      v *
+      (1 + Math.sin(t * 9 + seed) * 0.07 + Math.sin(t * 14 + seed * 3) * 0.05);
+    for (let k = 0; k < h; k++) {
+      const u = k / h;
+      const lick = 1 + Math.sin(k * 0.9 - t * 17 + seed * 5) * 0.3 * u;
+      const half = wide * w * Math.sin(Math.PI * (0.3 + u * 0.7)) ** 0.8 * lick;
+      if (half < 0.4) continue;
+      const off =
+        (Math.sin(t * 8 + seed - k * 0.22) +
+          Math.sin(t * 13 - k * 0.41) * 0.5) *
+        u *
+        wide *
+        0.5;
+      p.rect(
+        Math.round(x + off - half),
+        Math.round(y) - k - 1,
+        Math.max(1, Math.round(half * 2)),
+        1,
+        c
+      );
+    }
+  }
+  if (high > 12)
+    for (let i = 0; i < 3; i++) {
+      const u = (t * 1.7 + i / 3 + seed) % 1;
+      const size = u < 0.5 ? 2 : 1;
+      p.rect(
+        Math.round(x + Math.sin(u * 7 + i * 2 + seed) * wide * 0.8),
+        Math.round(y - high * (0.75 + u * 0.55)),
+        size,
+        size,
+        u < 0.35 ? '#ffc93d' : '#f07f2e'
+      );
+    }
+}

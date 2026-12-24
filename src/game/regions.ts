@@ -4,6 +4,7 @@
  * frame with its bottom middle at (0, 0) and may use about 200 by 130 pixels.
  */
 import * as last from './machines-more.ts';
+import * as scenes from './scenes.ts';
 import * as more from './machines-projects.ts';
 import { hash } from './pix.ts';
 import { axum, basket, owl, quasi, shopify, wary } from './machines.ts';
@@ -13,14 +14,11 @@ import {
   art,
   belt,
   column,
-  crate,
   hatch,
   inside,
   lever,
   monitor,
   moved,
-  shelf,
-  windowGrid,
 } from './parts.ts';
 import type { Region } from './types.ts';
 
@@ -127,37 +125,7 @@ export const regions: readonly Region[] = [
         lines: ['8 in 10 failed tests were fine.', 'Now it is 1 or 2 in 100'],
       },
     ],
-    scene(p, r) {
-      for (let x = 20; x < 640; x += 100) {
-        windowGrid(
-          p,
-          x,
-          60,
-          64,
-          72,
-          ['#3d6fa8', '#5a92c4', '#8dbbd9'],
-          '#1b2438'
-        );
-        for (let i = 0; i < 5; i++) {
-          const h = 12 + r() * 34;
-          p.rect(x + 2 + i * 13, 132 - h, 10, h, '#2c5077');
-          for (let k = 0; k < h - 6; k += 5)
-            if (r() > 0.4) p.rect(x + 4 + i * 13, 134 - h + k, 2, 2, '#ffe9a8');
-        }
-      }
-      for (let x = 0; x < 640; x += 92) {
-        p.rect(x + 10, 198, 60, 4, '#7d8fa8');
-        p.rect(x + 14, 202, 3, 22, '#4a5b75');
-        p.rect(x + 63, 202, 3, 22, '#4a5b75');
-        monitor(p, x + 26, 178, 28, 18, r() > 0.5 ? '#244f6b' : '#1f4f45');
-        p.rect(x + 37, 196, 6, 2, '#5a5468');
-        p.rect(x + 74, 204, 12, 3, '#54698a');
-        p.rect(x + 79, 207, 2, 17, '#54698a');
-      }
-      for (let x = 60; x < 640; x += 160) {
-        p.rect(x, 32, 40, 4, '#e8f6ff');
-      }
-    },
+    scene: scenes.microsoft,
     // The eval line: answers roll past a judge that stamps them.
     machine(p, s) {
       // The belt moves one paper on, stops, and the judge stamps what is there.
@@ -269,52 +237,7 @@ export const regions: readonly Region[] = [
         lines: ['Graphics and multiplayer,', 'all built from scratch'],
       },
     ],
-    scene(p, r) {
-      p.rect(500, 48, 26, 26, '#fff6c8');
-      p.rect(504, 52, 18, 18, '#ffffff');
-      for (let i = 0; i < 7; i++) {
-        const x = r() * 600;
-        const y = 44 + r() * 40;
-        const w = 32 + Math.floor(r() * 4) * 8;
-        p.rect(x, y, w, 8, '#ffffff');
-        p.rect(x + 8, y - 8, w - 20, 8, '#ffffff');
-        p.rect(x, y + 8, w, 2, '#d3eaf6');
-      }
-      for (const [base, amp, c, d, k] of [
-        [168, 40, '#83bfc4', '#98d0ce', 3],
-        [196, 34, '#5f9f78', '#74b387', 9],
-      ] as const)
-        for (let x = 0; x < 640; x += 8) {
-          const y =
-            Math.round(
-              (base -
-                amp *
-                  (0.5 +
-                    0.5 * Math.sin(x / 47 + k) * Math.cos(x / 83 + k * 2))) /
-                8
-            ) * 8;
-          p.rect(x, y, 8, 256 - y, c);
-          p.rect(x, y, 8, 3, d);
-        }
-      for (let x = 24; x < 640; x += 90 + Math.floor(r() * 4) * 16) {
-        p.rect(x + 16, 176, 12, 48, '#5a3d24');
-        p.rect(x + 18, 176, 3, 48, '#7a5634');
-        for (const [a, b, w] of [
-          [-8, 144, 60],
-          [-8, 160, 60],
-          [4, 128, 36],
-        ] as const)
-          for (let i = 0; i < w; i += 4)
-            for (let j = 0; j < 16; j += 4)
-              p.rect(
-                x + a + i,
-                b + j,
-                4,
-                4,
-                ['#2f7d3b', '#3f9a48', '#58b558'][Math.floor(r() * 3)]
-              );
-      }
-    },
+    scene: scenes.minecraft,
     // A crafting table that puts a pickaxe together.
     machine: more.minecraft,
     output: { glyphs: ['◆', '◆', '◆'], color: '#62d9e2' },
@@ -347,40 +270,7 @@ export const regions: readonly Region[] = [
         lines: ['3 in 10 shop workflows broke', 'on phones. Now they work'],
       },
     ],
-    scene(p, r) {
-      for (let x = 6; x < 640; x += 86) {
-        for (const y of [96, 140, 184]) {
-          shelf(p, x, y, 74, '#c0702c', '#7c431b');
-          for (let i = 0; i < 4; i++)
-            if (r() > 0.25) {
-              const z = 12 + Math.floor(r() * 3) * 3;
-              crate(p, x + 3 + i * 18, y, z, Math.floor(r() * 8));
-            }
-        }
-        p.rect(x - 2, 58, 4, 166, '#2f5a7a');
-        p.rect(x + 74, 58, 4, 166, '#2f5a7a');
-        p.text(
-          `${'ABCDEFGH'[Math.floor(x / 86)]}${1 + Math.floor(r() * 8)}`,
-          x + 37,
-          60,
-          '#8fa888',
-          { align: 'center' }
-        );
-      }
-      for (let x = 44; x < 640; x += 172) {
-        p.line(x, 32, x, 46, '#17111f');
-        p.poly(
-          [
-            [x - 14, 54],
-            [x - 6, 46],
-            [x + 6, 46],
-            [x + 14, 54],
-          ],
-          '#6fae7a'
-        );
-        p.rect(x - 8, 54, 16, 2, '#fff0b8');
-      }
-    },
+    scene: scenes.shopify,
     machine: shopify,
     output: { glyphs: ['+12', '+30', 'SKU'], color: '#9adf8a' },
   },
@@ -409,37 +299,7 @@ export const regions: readonly Region[] = [
       },
       { medium: 'stone', lines: ['Take 1 before 2,', '2 before 3'] },
     ],
-    scene(p, r) {
-      for (let x = 14; x < 640; x += 78) {
-        p.rect(x, 58, 14, 166, '#8a806a');
-        p.rect(x + 2, 58, 3, 166, '#a49a82');
-        p.rect(x + 10, 58, 2, 166, '#6a614e');
-        p.rect(x - 4, 52, 22, 7, '#a49a82');
-        p.rect(x - 4, 216, 22, 8, '#a49a82');
-        if (r() > 0.35) {
-          p.ellipse(x + 46, 104, 19, 20, '#2f2a20');
-          p.rect(x + 27, 104, 38, 62, '#2f2a20');
-          p.ellipse(x + 46, 106, 15, 16, '#8fb0c0');
-          p.rect(x + 31, 106, 30, 56, '#7fa0b4');
-          p.rect(x + 45, 90, 2, 72, '#2f2a20');
-          p.rect(x + 31, 128, 30, 2, '#2f2a20');
-        } else {
-          for (let k = 0; k < 4; k++) {
-            shelf(p, x + 24, 110 + k * 26, 44, '#6b4a2c', '#4a3220');
-            for (let i = 0; i < 9; i++)
-              p.rect(
-                x + 25 + i * 5,
-                96 + k * 26 + Math.floor(r() * 4),
-                4,
-                14,
-                ['#96434a', '#4d6a8a', '#5a7a4a', '#b08a3c'][
-                  Math.floor(r() * 4)
-                ]
-              );
-          }
-        }
-      }
-    },
+    scene: scenes.uoplan,
     // A timetable that shuffles its courses until nothing overlaps.
     machine: more.uoplan,
     output: { glyphs: ['A+', '3 cr', 'A+'], color: '#ffd98a' },
@@ -470,40 +330,7 @@ export const regions: readonly Region[] = [
       },
       { medium: 'neon', lines: ['Jump on the beat'] },
     ],
-    scene(p, r, mx) {
-      for (let row = 0; row < 4; row++)
-        for (let x = (row % 2) * 6; x < 640; x += 13) {
-          const y = 118 + row * 16;
-          const c = ['#5b3a56', '#6a4258', '#4e3658', '#744a50'][
-            Math.floor(r() * 4)
-          ];
-          p.disc(x + 4, y, 4, c);
-          p.rect(x - 1, y + 4, 11, 12, c);
-          if (r() > 0.86) p.rect(x + 9, y - 6, 2, 9, c);
-        }
-      p.rect(0, 180, 640, 6, '#7c2f48');
-      p.rect(0, 186, 640, 38, '#5c2238');
-      for (let x = 12; x < 640; x += 120)
-        if (Math.abs(x + 40 - mx) > 120)
-          p.text(
-            ['KING', '23', 'BRON', '6', 'GOAT'][Math.floor(x / 120) % 5],
-            x + 40,
-            198,
-            '#d08540',
-            { align: 'center' }
-          );
-      for (let x = 40; x < 640; x += 130)
-        p.poly(
-          [
-            [x, 40],
-            [x + 10, 40],
-            [x + 60, 180],
-            [x - 40, 180],
-          ],
-          'rgba(255,220,150,0.09)'
-        );
-      for (let x = 30; x < 640; x += 65) p.box(x, 34, 18, 9, '#8d93a6', K);
-    },
+    scene: scenes.bronify,
     // A hoop between two speakers, with the karaoke on its backboard.
     machine(p, s) {
       const thump = Math.max(0, 1 - (s.beat % 1) * 3);
@@ -692,42 +519,7 @@ export const regions: readonly Region[] = [
         lines: ['One noisy customer', "can't slow the others"],
       },
     ],
-    scene(p, r) {
-      for (const [y, c, l] of [
-        [70, '#2b6f78', '#56a8a4'],
-        [104, '#2a5f74', '#5090a8'],
-        [150, '#2b6f78', '#56a8a4'],
-      ] as const) {
-        p.rect(0, y, 640, 12, c);
-        p.rect(0, y + 2, 640, 2, l);
-        p.rect(0, y + 11, 640, 1, '#0b1c24');
-        for (let x = 20; x < 640; x += 74) {
-          p.rect(x, y - 2, 6, 16, '#8a9aa0');
-          p.rect(x, y - 2, 2, 16, '#c8d4d4');
-        }
-        for (let x = r() * 60; x < 640; x += 50 + r() * 50) {
-          p.box(x, y + 3, 10, 7, CREAM, '#0b1c24');
-          p.line(x + 2, y + 5, x + 5, y + 7, '#8d93a6');
-        }
-      }
-      for (let x = 60; x < 640; x += 140) {
-        p.rect(x, 32, 14, 192, '#245a68');
-        p.rect(x + 3, 32, 2, 192, '#56a8a4');
-        p.rect(x - 2, 90, 18, 5, '#8a9aa0');
-        p.rect(x - 2, 178, 18, 5, '#8a9aa0');
-      }
-      for (let x = 16; x < 640; x += 60) {
-        p.box(x, 196, 34, 28, '#1c4a58', '#0b1c24', '#2f7078');
-        p.rect(x + 5, 202, 24, 4, '#0b1c24');
-        p.text(
-          ['orders', 'audit', 'stock', 'chat', 'email'][Math.floor(r() * 5)],
-          x + 17,
-          210,
-          '#7fc0b8',
-          { align: 'center' }
-        );
-      }
-    },
+    scene: scenes.solace,
     // The broker: one queue in, every subscriber gets a copy. Mail rides inside
     // the pipes, and only ever starts or ends behind a box or the hub.
     machine: more.solace,
@@ -757,42 +549,7 @@ export const regions: readonly Region[] = [
         lines: ['Work that changes nothing', 'gets thrown out'],
       },
     ],
-    scene(p, r) {
-      const node = (x: number, y: number, d: number) => {
-        if (d < 3)
-          for (const k of [-1, 1]) {
-            const nx = x + k * (66 >> d);
-            const ny = y + 46;
-            p.rect(Math.min(x, nx), y + 22, Math.abs(nx - x) + 2, 2, '#5a3d60');
-            p.rect(nx, y + 22, 2, 24, '#5a3d60');
-            p.rect(x, y, 2, 24, '#5a3d60');
-            if (r() > 0.12) node(nx, ny, d + 1);
-          }
-        p.disc(x + 1, y, 14, '#5a3d60');
-        p.disc(x + 1, y, 12, '#38233c');
-        p.text(
-          ['if', '<', '{}', 'x', '10', '=', 'fn', '*', 'ret'][
-            Math.floor(r() * 9)
-          ],
-          x + 2,
-          y - 5,
-          '#8a6490',
-          { align: 'center' }
-        );
-      };
-      for (let x = 90; x < 640; x += 200) node(x, 66, 0);
-      for (let x = 10; x < 640; x += 34) {
-        const w = 22 + r() * 10;
-        for (let k = 0; k < 3; k++)
-          p.rect(
-            x,
-            214 - k * 7,
-            w - k * 4,
-            5,
-            ['#6d4054', '#7c4a5c', '#5a3448'][k]
-          );
-      }
-    },
+    scene: scenes.owl,
     machine: owl,
     output: { glyphs: ['1', '0', '1', '1', '0'], color: '#ffc93d' },
   },
@@ -826,38 +583,7 @@ export const regions: readonly Region[] = [
         lines: ['Small enough for chips', 'with hardly any memory'],
       },
     ],
-    scene(p, r) {
-      for (let x = 0; x < 640; x += 16)
-        p.poly(
-          [
-            [x, 210],
-            [x + 8, 210],
-            [x, 224],
-            [x - 8, 224],
-          ],
-          '#c8a23c'
-        );
-      for (let x = 24; x < 640; x += 104) {
-        p.box(x, 84, 60, 84, '#39434a', '#15191c', '#54606a');
-        p.rect(x + 6, 92, 48, 30, '#20282d');
-        for (let i = 0; i < 6; i++) p.rect(x + 6 + i * 9, 92, 2, 30, '#6e7378');
-        p.disc(x + 30, 142, 9, '#8b2f2f');
-        p.disc(x + 30, 142, 6, '#c84a3c');
-        p.rect(x + 28, 137, 4, 10, CREAM);
-        p.text(
-          ['len', 'range', 'email', 'url', 'alphanumeric'][Math.floor(r() * 4)],
-          x + 30,
-          154,
-          '#a8b0b4',
-          { align: 'center' }
-        );
-      }
-      for (let x = 90; x < 640; x += 150) {
-        p.rect(x, 32, 3, 16, '#54606a');
-        p.box(x - 10, 46, 24, 10, '#54606a', '#15191c');
-        p.rect(x + 14, 48, 3, 6, '#7ad3e8');
-      }
-    },
+    scene: scenes.wary,
     machine: wary,
     output: { glyphs: ['Ok(())', 'valid', 'Ok(())'], color: '#5ec26a' },
   },
@@ -889,32 +615,7 @@ export const regions: readonly Region[] = [
         lines: ['The GPU tries thousands', 'of ellipses for you'],
       },
     ],
-    scene(p, r) {
-      const cs = ['#d0608a', '#5a9ac8', '#e0a848', '#7ab87a', '#9a78c0'];
-      for (let i = 0; i < 46; i++) {
-        const x = r() * 640;
-        const y = 50 + r() * 160;
-        const c = cs[Math.floor(r() * 5)];
-        p.g.globalAlpha = 0.45;
-        p.ellipse(x, y, 4 + r() * 16, 3 + r() * 9, c);
-        p.g.globalAlpha = 1;
-        if (r() > 0.6) p.rect(x, y, 2, 10 + r() * 24, c);
-      }
-      for (let x = 30; x < 640; x += 112) {
-        p.box(x, 92, 54, 44, CREAM, '#7a5634', '#ffffff');
-        for (let k = 0; k < 7; k++)
-          p.ellipse(
-            x + 10 + r() * 34,
-            102 + r() * 24,
-            3 + r() * 9,
-            2 + r() * 6,
-            cs[Math.floor(r() * 5)]
-          );
-        p.line(x + 10, 136, x, 224, '#7a5634', 2);
-        p.line(x + 44, 136, x + 54, 224, '#7a5634', 2);
-        p.line(x + 27, 136, x + 27, 210, '#7a5634', 2);
-      }
-    },
+    scene: scenes.splat,
     // The canvas gets closer to the painting with every pass.
     machine: more.splat,
     output: { glyphs: ['●', '●', '●', '●'], color: '#e0508a' },
@@ -948,36 +649,7 @@ export const regions: readonly Region[] = [
         lines: ['It learned by looking', 'at photos of food'],
       },
     ],
-    scene(p, r) {
-      p.rect(0, 62, 640, 5, '#5a5468');
-      for (let x = 12; x < 640; x += 26) {
-        const k = Math.floor(r() * 3);
-        p.line(x, 66, x, 76, '#5a5468');
-        if (k === 0) {
-          p.disc(x, 86, 10, '#4a4452');
-          p.disc(x, 86, 7, '#6a6472');
-        } else if (k === 1) {
-          p.rect(x - 1, 74, 3, 16, '#8a5a34');
-          p.rect(x - 4, 88, 9, 14, '#a8adb8');
-        } else {
-          p.rect(x - 1, 74, 3, 24, '#a8adb8');
-          p.ellipse(x, 100, 5, 6, '#a8adb8');
-        }
-      }
-      for (let x = 10; x < 640; x += 96) {
-        p.box(x, 172, 80, 52, '#8a8f9c', '#2a1a18', '#c0c4cc');
-        p.rect(x + 8, 186, 30, 32, '#2a1a18');
-        p.rect(x + 11, 200, 24, 14, '#a84a20');
-        p.rect(x + 11, 206, 24, 8, '#e88a30');
-        for (let i = 0; i < 4; i++) p.disc(x + 48 + i * 7, 180, 2, '#c8402c');
-        p.rect(x + 46, 190, 28, 2, '#5a5f6c');
-        if (r() > 0.4) {
-          p.box(x + 14, 156, 34, 16, '#a84a3c', '#2a1a18', '#d87a5c');
-          p.rect(x + 10, 160, 4, 3, '#2a1a18');
-          p.rect(x + 48, 160, 4, 3, '#2a1a18');
-        }
-      }
-    },
+    scene: scenes.grill,
     // A camera over a pizza that calls out the ingredients.
     machine: more.grill,
     output: { glyphs: ['basil', 'tomato', 'cheese'], color: '#8fe06a' },
@@ -1009,155 +681,7 @@ export const regions: readonly Region[] = [
         lines: ['Reads the message where', 'it lies, without a copy'],
       },
     ],
-    scene(p, r, mx) {
-      // One banner per format, each saying the same thing its own way.
-      type Line = readonly (readonly [string, string])[];
-      const banners: [
-        string,
-        string,
-        string,
-        'v' | 'tail' | 'teeth',
-        Line[],
-      ][] = [
-        [
-          'json',
-          '#c8963c',
-          '#2a2032',
-          'tail',
-          [
-            [['{', '#ffe08a']],
-            [
-              ['  "n"', '#8fd0ff'],
-              [': ', CREAM],
-              ['7', '#ff9a8a'],
-            ],
-            [['}', '#ffe08a']],
-          ],
-        ],
-        [
-          'yaml',
-          '#4aa070',
-          '#14342c',
-          'v',
-          [
-            [
-              ['n', '#9adf8a'],
-              [': ', CREAM],
-              ['7', '#ffe08a'],
-            ],
-            [
-              ['to', '#9adf8a'],
-              [':', CREAM],
-            ],
-            [
-              ['  - ', CREAM],
-              ['you', '#ffe08a'],
-            ],
-          ],
-        ],
-        [
-          'toml',
-          '#c84a4a',
-          '#3a1626',
-          'teeth',
-          [
-            [['[msg]', '#ff9a8a']],
-            [
-              ['n', CREAM],
-              [' = ', '#ff9a8a'],
-              ['7', '#ffe08a'],
-            ],
-            [['# hi', '#9a7080']],
-          ],
-        ],
-        [
-          'cbor',
-          '#4a8ac8',
-          '#12284a',
-          'v',
-          [
-            [
-              ['a1', '#ffe08a'],
-              [' 61', '#8fd0ff'],
-            ],
-            [
-              ['6e', '#8fd0ff'],
-              [' 07', '#ff9a8a'],
-            ],
-          ],
-        ],
-        [
-          'bitcode',
-          '#a05ac0',
-          '#2a1a40',
-          'teeth',
-          [[['0110', '#d8a8ff']], [['0111', '#d8a8ff']]],
-        ],
-      ];
-      p.cable(0, 88, 640, 88, 0, '#8d93a6');
-      // Two on each side of the machine, below its sign, then on along the wall.
-      const spots = [-146, -89, 33, 90].map((x) => mx + x);
-      for (let x = mx + 164; x < 640; x += 66) spots.push(x);
-      for (let x = mx - 222; x > -60; x -= 66) spots.push(x);
-      spots.forEach((x, n) => {
-        const [name, rim, cloth, cut, lines] = banners[n % banners.length];
-        const end =
-          cut === 'v'
-            ? [
-                [56, 54],
-                [28, 66],
-                [0, 54],
-              ]
-            : cut === 'tail'
-              ? [
-                  [56, 66],
-                  [28, 54],
-                  [0, 66],
-                ]
-              : [
-                  [56, 56],
-                  [46, 65],
-                  [37, 56],
-                  [28, 65],
-                  [19, 56],
-                  [10, 65],
-                  [0, 56],
-                ];
-        const shape = (inset: number) =>
-          [[0, 0], [56, 0], ...end].map(
-            ([a, b]) =>
-              [
-                x + Math.max(inset, Math.min(56 - inset, a)),
-                90 + Math.max(inset, b ? b - inset * 1.4 : 0),
-              ] as const
-          );
-        p.poly(shape(-1), K);
-        p.poly(shape(0), rim);
-        p.poly(shape(3), cloth);
-        p.rect(x, 90, 56, 13, rim);
-        p.text(name, x + 28, 91, K, { align: 'center' });
-        for (const hook of [7, 47]) p.rect(x + hook, 86, 2, 6, '#d7dbe6');
-        const widest = Math.max(
-          ...lines.map((line) => p.width(line.map(([t]) => t).join('')))
-        );
-        lines.forEach((line, i) => {
-          let at = x + 28 - Math.round(widest / 2);
-          for (const [t, c] of line) {
-            p.text(t, at, 104 + i * 11 + (lines.length < 3 ? 5 : 0), c);
-            at += p.width(t);
-          }
-        });
-      });
-      // Interpreters at their desks.
-      for (let x = 22; x < 640; x += 76) {
-        const hair = Math.floor(r() * 3);
-        p.disc(x + 16, 186, 7, '#141631');
-        p.rect(x + 7, 193, 18, 9, '#141631');
-        p.cable(x + 8, 184, x + 24, 184, -5 - hair, '#c8963c', 2);
-        p.box(x - 4, 200, 40, 24, '#2c3a6a', '#10122a', '#4a5c98');
-        p.rect(x + 3, 207, 26, 3, '#22305c');
-      }
-    },
+    scene: scenes.axumCodec,
     machine: axum,
     output: { glyphs: ['{ }', '0xa1', '---'], color: '#ffe08a' },
   },
@@ -1185,93 +709,7 @@ export const regions: readonly Region[] = [
       },
       { medium: 'wood', lines: ['Rotten planks!', 'Keep moving'] },
     ],
-    scene(p, r) {
-      for (let x = 20; x < 640; x += 104) {
-        p.rect(x, 44, 9, 180, '#6b4128');
-        p.rect(x + 1, 44, 2, 180, '#a9713f');
-        p.rect(x + 78, 44, 9, 180, '#6b4128');
-        p.rect(x + 79, 44, 2, 180, '#a9713f');
-        p.rect(x - 6, 40, 100, 9, '#7a4c2e');
-        p.rect(x - 6, 40, 100, 2, '#a9713f');
-        p.poly(
-          [
-            [x + 9, 49],
-            [x + 26, 49],
-            [x + 9, 68],
-          ],
-          '#5a3622'
-        );
-        p.poly(
-          [
-            [x + 78, 49],
-            [x + 61, 49],
-            [x + 78, 68],
-          ],
-          '#5a3622'
-        );
-      }
-      for (let i = 0; i < 60; i++) {
-        const x = r() * 640;
-        const y = 54 + r() * 150;
-        p.rect(x, y, 3, 2, '#e0a030');
-        p.rect(x, y, 1, 1, '#ffe08a');
-      }
-      p.rect(0, 219, 640, 2, '#8d93a6');
-      for (let x = 0; x < 640; x += 12) p.rect(x, 221, 7, 3, '#5a3622');
-      for (const x of [66, 540]) {
-        // The heap first, then the side of the cart in front of it.
-        const coins = Array.from({ length: 34 }, () => {
-          const u = r() * 2 - 1;
-          const top = 13 * (1 - u * u);
-          return { u, up: r() * top, flat: 0.35 + r() * 0.65 };
-        }).sort((a, b) => b.up - a.up);
-        p.poly(
-          [
-            [x + 1, 201],
-            [x + 10, 190],
-            [x + 24, 188],
-            [x + 36, 201],
-          ],
-          '#a86a14'
-        );
-        for (const { u, up, flat } of coins) {
-          const cx = x + 18 + u * 16;
-          const cy = 200 - up;
-          p.ellipse(cx, cy + 1, 4, 4 * flat + 1, '#8a4a10');
-          p.ellipse(cx, cy, 4, 4 * flat, up > 7 ? '#ffd45a' : '#e8a82c');
-          p.ellipse(cx, cy, 2, 2 * flat, up > 7 ? '#fff0b0' : '#ffc93d');
-        }
-        p.poly(
-          [
-            [x - 1, 200],
-            [x + 38, 200],
-            [x + 32, 218],
-            [x + 5, 218],
-          ],
-          K
-        );
-        p.poly(
-          [
-            [x + 1, 201],
-            [x + 36, 201],
-            [x + 31, 217],
-            [x + 6, 217],
-          ],
-          '#5a5468'
-        );
-        for (const q of [9, 18, 27]) p.rect(x + q, 203, 1, 13, '#3a3248');
-        p.rect(x - 2, 199, 41, 3, '#8d93a6');
-        p.rect(x - 2, 199, 41, 1, '#d7dbe6');
-        for (const q of [10, 27]) {
-          p.disc(x + q, 218, 4, K);
-          p.disc(x + q, 218, 2, '#8d93a6');
-        }
-        // Two that fell off.
-        p.ellipse(x + 46, 217, 4, 2, '#8a4a10');
-        p.ellipse(x + 46, 216, 4, 2, '#ffc93d');
-        p.ellipse(x - 9, 217, 3, 2, '#e8a82c');
-      }
-    },
+    scene: scenes.miner,
     // A slot machine for hashes: it wins on leading zeros.
     machine: more.miner,
     output: { glyphs: ['₿', '000000', '₿'], color: '#ffc93d' },
@@ -1301,24 +739,7 @@ export const regions: readonly Region[] = [
       },
       { medium: 'neon', lines: ['Not looking at it?', 'Then it is not drawn'] },
     ],
-    scene(p, r) {
-      p.disc(480, 104, 46, '#c8407a');
-      p.disc(480, 104, 43, '#f0785a');
-      for (let i = 0; i < 7; i++)
-        p.rect(430, 104 + i * 7, 100, 1 + i * 0.6, '#0e182a');
-      for (let i = 0; i < 60; i++)
-        p.rect(r() * 640, 36 + r() * 100, 1, 1, '#80c0d8');
-      for (let x = 0; x < 640; x += 4) {
-        const h = 26 + Math.abs(Math.sin(x / 37) * 34 + Math.sin(x / 13) * 14);
-        p.rect(x, 184 - h, 4, 1, '#38b0d8');
-        if (x % 16 === 0) p.line(x, 184 - h, x, 184, '#14506c');
-      }
-      p.rect(0, 184, 640, 40, '#0c1424');
-      for (let i = 0; i < 7; i++)
-        p.rect(0, 184 + i * i * 0.9, 640, 1, '#1f7a98');
-      for (let i = -20; i < 21; i++)
-        p.line(320 + i * 14, 184, 320 + i * 52, 224, '#1a5f7a');
-    },
+    scene: scenes.ira,
     // The same cube as wires, then faces, then lit.
     machine: more.ira,
     output: { glyphs: ['▲', '▲', '▲'], color: '#80f0ff' },
@@ -1347,37 +768,7 @@ export const regions: readonly Region[] = [
         lines: ['Asks for pages, serves them,', 'all written from scratch'],
       },
     ],
-    scene(p, r) {
-      p.ellipse(120, 224, 190, 70, '#557a4a');
-      p.ellipse(470, 224, 240, 88, '#4d7044');
-      for (let x = 20; x < 640; x += 92) {
-        p.rect(x + 18, 150, 10, 74, '#5a3a1c');
-        p.disc(x + 23, 128, 30, '#3f6a3a');
-        p.disc(x + 16, 118, 22, '#4f7f46');
-        p.disc(x + 32, 124, 16, '#5a8c4e');
-        for (let i = 0; i < 6; i++)
-          p.disc(x + 6 + r() * 36, 108 + r() * 36, 2, '#e0503c');
-      }
-      for (let x = 50; x < 640; x += 150) {
-        p.poly(
-          [
-            [x, 212],
-            [x + 62, 212],
-            [x + 74, 224],
-            [x - 12, 224],
-          ],
-          '#f0e6d4'
-        );
-        for (let i = 0; i < 6; i += 2) {
-          p.rect(x + i * 11, 212, 11, 6, '#c84a4a');
-          p.rect(x + 5 + i * 11, 218, 12, 6, '#c84a4a');
-        }
-        p.box(x + 20, 196, 26, 16, '#a87a42', '#5a3a1c', '#ecc88c');
-        p.cable(x + 21, 197, x + 45, 197, -9, '#5a3a1c', 2);
-      }
-      for (let i = 0; i < 90; i++)
-        p.rect(r() * 640, 214 + r() * 8, 1, 4, '#8fc070');
-    },
+    scene: scenes.basket,
     machine: basket,
     output: { glyphs: ['200', '304', '200'], color: '#ecc88c' },
   },
@@ -1408,38 +799,7 @@ export const regions: readonly Region[] = [
       },
       { medium: 'screen', lines: ['Broken things get', 'fixed 30% sooner'] },
     ],
-    scene(p, r) {
-      for (let x = 6; x < 640; x += 58) {
-        p.box(x, 78, 44, 146, '#262139', '#0c0a16', '#4a4468');
-        for (let y = 84; y < 214; y += 11) {
-          p.rect(x + 4, y, 36, 8, '#171326');
-          for (let i = 0; i < 5; i++)
-            if (r() > 0.35)
-              p.rect(
-                x + 7 + i * 5,
-                y + 3,
-                2,
-                2,
-                ['#5ec26a', '#ffc93d', '#7ad3e8', '#e23d3d'][
-                  Math.floor(r() * 3.3)
-                ]
-              );
-          p.rect(x + 33, y + 2, 5, 4, '#343050');
-        }
-      }
-      const cs = ['#ff7a9a', '#ffc070', '#7ad3e8', '#b08aff'];
-      for (let i = 0; i < 18; i++) {
-        const x = r() * 600;
-        p.cable(
-          x,
-          40 + r() * 20,
-          x + 60 + r() * 140,
-          40 + r() * 20,
-          10 + r() * 16,
-          cs[i % 4]
-        );
-      }
-    },
+    scene: scenes.ciena,
     // Endless logs printed out; errors get picked and filed.
     machine: last.ciena,
     output: { glyphs: ['ERR', 'net', 'code'], color: '#ff8a80' },
@@ -1468,48 +828,7 @@ export const regions: readonly Region[] = [
       },
       { medium: 'paper', lines: ['Jelly holds your weight.', 'Briefly.'] },
     ],
-    scene(p, r) {
-      for (let x = 8; x < 640; x += 92)
-        for (const y of [96, 136, 176]) {
-          shelf(p, x, y, 80, '#fff0d8', '#d08a5a');
-          for (let i = 0; i < 5; i++) {
-            const k = Math.floor(r() * 4);
-            const q = x + 8 + i * 15;
-            if (k === 0) {
-              p.box(
-                q - 5,
-                y - 16,
-                11,
-                16,
-                ['#e8b078', '#c86a5a', '#8fb870'][Math.floor(r() * 3)],
-                '#5a3040',
-                '#fff0d8'
-              );
-              p.rect(q - 5, y - 18, 11, 3, '#c84a4a');
-            } else if (k === 1) {
-              p.poly(
-                [
-                  [q - 5, y - 6],
-                  [q + 6, y - 6],
-                  [q + 4, y],
-                  [q - 3, y],
-                ],
-                '#c86a5a'
-              );
-              p.disc(q, y - 9, 5, '#ffc0d8');
-              p.disc(q, y - 14, 2, '#e23d3d');
-            } else if (k === 2) {
-              p.ellipse(q, y - 5, 7, 5, '#d08a4a');
-              p.rect(q - 3, y - 8, 1, 3, '#f4cc98');
-              p.rect(q + 1, y - 8, 1, 3, '#f4cc98');
-            }
-          }
-        }
-      for (let x = 30; x < 640; x += 120) {
-        p.box(x, 196, 90, 28, '#c86a8a', '#5a3040', '#ffb0c8');
-        p.rect(x - 4, 192, 98, 5, '#fff0d8');
-      }
-    },
+    scene: scenes.crave,
     // A pot of recipes: the ones nearest to your taste float up.
     machine: more.crave,
     output: { glyphs: ['♥', '.98', '♥'], color: '#ffb0c8' },
@@ -1539,64 +858,7 @@ export const regions: readonly Region[] = [
       },
       { medium: 'paper', lines: ['it is watching'] },
     ],
-    scene(p, r) {
-      for (let i = 0; i < 9; i++) {
-        const x = 20 + i * 70;
-        const y = 74 + r() * 60;
-        const w = 36 + r() * 14;
-        const h = 30 + r() * 16;
-        const k = (r() - 0.5) * 14;
-        p.poly(
-          [
-            [x, y + k],
-            [x + w, y - k],
-            [x + w, y + h - k],
-            [x, y + h + k],
-          ],
-          '#6a5a3c'
-        );
-        p.poly(
-          [
-            [x + 4, y + 4 + k],
-            [x + w - 4, y + 4 - k],
-            [x + w - 4, y + h - 4 - k],
-            [x + 4, y + h - 4 + k],
-          ],
-          '#1c181e'
-        );
-        p.ellipse(x + w / 2, y + h / 2, 11, 7, '#d8d0b8');
-        p.disc(x + w / 2 + (r() - 0.5) * 8, y + h / 2, 4, '#4a7a4a');
-        p.disc(x + w / 2, y + h / 2, 2, K);
-      }
-      for (let x = 30; x < 640; x += 128) {
-        p.poly(
-          [
-            [x, 224],
-            [x + 6, 172],
-            [x + 50, 164],
-            [x + 46, 224],
-          ],
-          '#3f3634'
-        );
-        p.poly(
-          [
-            [x + 5, 224],
-            [x + 11, 178],
-            [x + 45, 171],
-            [x + 41, 224],
-          ],
-          '#201c22'
-        );
-        p.disc(x + 36, 200, 2, '#c8a23c');
-      }
-      for (let i = 0; i < 14; i++)
-        p.text(
-          [';', '??', 'nil', '=>', '~'][i % 5],
-          r() * 620,
-          60 + r() * 130,
-          '#4a4448'
-        );
-    },
+    scene: scenes.quasi,
     machine: quasi,
     output: { glyphs: ['tok', '??', ';'], color: '#d8ff9a' },
   },
@@ -1628,53 +890,7 @@ export const regions: readonly Region[] = [
       },
       { medium: 'stone', lines: ['Mind the ceiling'] },
     ],
-    scene(p, r) {
-      for (let i = 0; i < 220; i++)
-        p.rect(
-          r() * 640,
-          34 + r() * 150,
-          1,
-          1,
-          ['#ffffff', '#9aa4d0', '#5d6590'][Math.floor(r() * 3)]
-        );
-      const ex = 330;
-      p.disc(ex, 92, 37, '#7ab6f0');
-      p.disc(ex, 92, 35, '#2f6fc4');
-      for (const [x, y, a, b] of [
-        [-14, -12, 14, 9],
-        [-8, 8, 8, 13],
-        [16, -6, 11, 8],
-        [12, 14, 7, 5],
-      ])
-        p.ellipse(ex + x, 92 + y, a, b, '#58b06a');
-      for (const [x, y, a] of [
-        [-10, -20, 16],
-        [6, 2, 20],
-        [-6, 20, 15],
-      ])
-        p.ellipse(ex + x, 92 + y, a, 2, '#ffffff');
-      p.poly(
-        [
-          [ex + 14, 60],
-          [ex + 34, 78],
-          [ex + 36, 98],
-          [ex + 24, 118],
-          [ex + 10, 127],
-          [ex + 24, 100],
-        ],
-        'rgba(10,20,60,0.45)'
-      );
-      for (const [b, a, c, k] of [
-        [176, 18, '#1b1d34', 1],
-        [198, 14, '#282b46', 5],
-      ] as const)
-        for (let x = 0; x < 640; x++) {
-          const y = b - a * Math.sin(x / 50 + k) * Math.cos(x / 31 + k);
-          p.rect(x, y, 1, 224 - y, c);
-        }
-      for (let i = 0; i < 9; i++)
-        p.ellipse(r() * 640, 208 + r() * 10, 10 + r() * 14, 3, '#1b1d34');
-    },
+    scene: scenes.moonqwake,
     // A lander with a seismograph; hitting it starts a quake.
     machine: last.moonqwake,
     output: { glyphs: ['M 4.2', 'M 5.5', 'M 3.1'], color: '#ffb48a' },
@@ -1704,27 +920,7 @@ export const regions: readonly Region[] = [
       },
       { medium: 'neon', lines: ['Listen, then jump'] },
     ],
-    scene(p, r) {
-      for (const y of [84, 148]) {
-        for (let i = 0; i < 5; i++)
-          p.cable(0, y + i * 8, 640, y + i * 8, 6, '#8070b8');
-        for (let x = 24; x < 640; x += 38 + r() * 30) {
-          const n = y + Math.floor(r() * 8) * 4;
-          p.ellipse(x, n + 6, 5, 4, '#e0c8ff');
-          p.rect(x + 4, n - 16, 2, 22, '#e0c8ff');
-          if (r() > 0.5) {
-            p.rect(x + 4, n - 16, 20, 4, '#e0c8ff');
-            p.rect(x + 22, n - 16, 2, 22, '#e0c8ff');
-            p.ellipse(x + 18, n + 6, 5, 4, '#e0c8ff');
-          }
-        }
-      }
-      for (let x = 0; x < 640; x += 14) {
-        p.box(x, 196, 14, 28, '#f0ece0', '#1c1c2c', '#ffffff');
-        if ([1, 2, 4, 5, 6].includes((x / 14) % 7))
-          p.rect(x - 4, 196, 8, 17, '#1c1c2c');
-      }
-    },
+    scene: scenes.noteboard,
     // A sequencer: the bar sweeps over the tiles and they light up.
     machine: last.noteboard,
     output: { glyphs: ['♪', '♫', '♪'], color: '#ff9ae0' },
@@ -1757,40 +953,7 @@ export const regions: readonly Region[] = [
         lines: ['Ask for your stats', 'right inside Discord'],
       },
     ],
-    scene(p, r) {
-      for (let x = 16; x < 640; x += 76) {
-        p.box(x, 74, 56, 74, '#30364e', '#11131e', '#5a648c');
-        p.rect(
-          x + 5,
-          80,
-          14,
-          14,
-          ['#c8966a', '#8a5a3c', '#e8c098'][Math.floor(r() * 3)]
-        );
-        p.rect(
-          x + 5,
-          80,
-          14,
-          4,
-          ['#4a2a1c', '#c8963c', '#2a2a34'][Math.floor(r() * 3)]
-        );
-        p.rect(x + 8, 87, 2, 2, K);
-        p.rect(x + 14, 87, 2, 2, K);
-        for (let i = 0; i < 3; i++)
-          p.rect(x + 23, 81 + i * 5, 12 + r() * 16, 2, '#8a96c0');
-        let y = 132;
-        for (let i = 0; i < 11; i++) {
-          const n = 106 + r() * 32 - i * 1.4;
-          p.line(x + 5 + i * 4, y, x + 9 + i * 4, n, '#ffc93d');
-          y = n;
-        }
-      }
-      for (let x = 0; x < 640; x += 16) {
-        const h = Math.floor(1 + r() * 4) * 10;
-        p.rect(x + 2, 224 - h, 12, h, '#3f4868');
-        p.rect(x + 2, 224 - h, 12, 2, '#6a76a4');
-      }
-    },
+    scene: scenes.statpixel,
     // The renderer: numbers in, a card out of the slot.
     machine: last.statpixel,
     output: { glyphs: ['+128', '+0.4', 'GG'], color: '#ffd98a' },
@@ -1822,45 +985,7 @@ export const regions: readonly Region[] = [
         lines: ['A two-dimensional language', 'nobody should use'],
       },
     ],
-    scene(p, r) {
-      for (let x = 24; x < 640; x += 88) {
-        p.rect(x, 64, 26, 160, '#a08450');
-        for (let i = 0; i < 4; i++) {
-          p.rect(x + 2 + i * 6, 64, 3, 160, '#c0a268');
-          p.rect(x + 5 + i * 6, 64, 1, 160, '#7a6238');
-        }
-        p.rect(x - 6, 54, 38, 11, '#c0a268');
-        p.rect(x - 6, 54, 38, 2, '#f0d898');
-        p.rect(x - 6, 212, 38, 12, '#c0a268');
-        let n = 7 + Math.floor(r() * 30);
-        for (let k = 0; k < 6; k++) {
-          p.text(String(n), x + 57, 72 + k * 20, '#96784a', {
-            align: 'center',
-          });
-          n = n % 2 ? n * 3 + 1 : n / 2;
-        }
-      }
-      for (let x = 60; x < 640; x += 176) {
-        p.rect(x - 4, 196, 3, 28, '#5a4420');
-        p.poly(
-          [
-            [x - 10, 190],
-            [x + 5, 190],
-            [x + 1, 198],
-            [x - 6, 198],
-          ],
-          '#8a6c34'
-        );
-        p.poly(
-          [
-            [x - 7, 190],
-            [x - 3, 176],
-            [x + 2, 190],
-          ],
-          '#ffb04a'
-        );
-      }
-    },
+    scene: scenes.baerscript,
     // The sequence itself, carved in rising and falling pillars.
     machine: last.baerscript,
     output: { glyphs: ['4', '2', '1'], color: '#f0d898' },
@@ -1891,29 +1016,7 @@ export const regions: readonly Region[] = [
       },
       { medium: 'paper', lines: ['Good names', "don't last"] },
     ],
-    scene(p, r) {
-      const cs = ['#8a3a3a', '#3a5a7a', '#4a6a44', '#8a6a34', '#5a4470'];
-      for (let x = 10; x < 640; x += 104) {
-        p.box(x, 56, 84, 168, '#2a1c18', '#120c0c', '#6e4a36');
-        for (let k = 0; k < 6; k++) {
-          const y = 82 + k * 27;
-          let q = x + 4;
-          while (q < x + 76) {
-            const w = 3 + Math.floor(r() * 4);
-            const h = 14 + Math.floor(r() * 7);
-            p.rect(q, y - h, w, h, cs[Math.floor(r() * 5)]);
-            p.rect(q, y - h + 3, w, 1, '#c8a862');
-            q += w + (r() > 0.9 ? 6 : 1);
-          }
-          p.rect(x + 2, y, 80, 3, '#6e4a36');
-        }
-      }
-      for (let x = 96; x < 640; x += 208) {
-        p.rect(x + 4, 58, 3, 166, '#a07a4c');
-        p.rect(x + 18, 58, 3, 166, '#a07a4c');
-        for (let y = 66; y < 224; y += 12) p.rect(x + 4, y, 16, 2, '#a07a4c');
-      }
-    },
+    scene: scenes.nameIndex,
     // A flap board that spells a word and says if it is free.
     machine: last.nameIndex,
     output: { glyphs: ['free', 'taken', 'free'], color: '#fff4dc' },
@@ -1946,36 +1049,7 @@ export const regions: readonly Region[] = [
         lines: ['Ask in Discord, and it', 'plays, with effects'],
       },
     ],
-    scene(p, r) {
-      for (let y = 0; y < 3; y++)
-        for (let x = 0; x < 640; x += 16)
-          p.rect(
-            x + (y % 2) * 8,
-            200 + y * 8,
-            8,
-            8,
-            y === 0 ? '#e8e0d0' : (x / 16 + y) % 2 ? '#e8e0d0' : '#20262c'
-          );
-      for (let x = 30; x < 640; x += 84) {
-        const c = ['#e0508a', '#ffb04a', '#6ac8ff', '#9adf8a'][
-          Math.floor(r() * 4)
-        ];
-        p.disc(x + 16, 92, 20, '#14181c');
-        p.disc(x + 16, 92, 14, '#20262c');
-        p.disc(x + 16, 92, 6, c);
-        p.disc(x + 16, 92, 1, K);
-      }
-      for (let x = 14; x < 640; x += 108) {
-        p.box(x, 160, 34, 64, '#b84a5a', '#2c1420', '#f08a90');
-        p.rect(x + 34, 184, 30, 5, '#e8e0d0');
-        p.rect(x + 47, 189, 4, 35, '#8d93a6');
-        p.box(x + 64, 160, 34, 64, '#b84a5a', '#2c1420', '#f08a90');
-        p.rect(x + 46, 174, 6, 10, '#ffc0d8');
-        p.rect(x + 49, 167, 1, 8, '#e23d3d');
-      }
-      p.rect(0, 58, 640, 2, '#ff6ab0');
-      p.rect(0, 62, 640, 1, '#8affd8');
-    },
+    scene: scenes.jukebox,
     // The jukebox: bubbles, a spinning record and a queue.
     machine: last.jukebox,
     output: { glyphs: ['♪', '♫', '♪'], color: '#ff9ad0' },
@@ -2005,52 +1079,7 @@ export const regions: readonly Region[] = [
       },
       { medium: 'screen', lines: ['Past performance', 'is just a platform'] },
     ],
-    scene(p, r) {
-      let v = 130;
-      for (let i = 0; i < 74; i++) {
-        const n = Math.max(84, Math.min(184, v + (r() - 0.52) * 26));
-        const up = n < v;
-        const x = 6 + i * 8.6;
-        p.rect(
-          x + 2,
-          Math.min(v, n) - r() * 9,
-          1,
-          Math.abs(n - v) + 12,
-          up ? '#2c7a48' : '#8a3a3a'
-        );
-        p.rect(
-          x,
-          Math.min(v, n),
-          5,
-          Math.max(2, Math.abs(n - v)),
-          up ? '#3cae5c' : '#c84a4a'
-        );
-        v = n;
-      }
-      for (let y = 80; y < 200; y += 24)
-        for (let x = 0; x < 640; x += 6) p.rect(x, y, 2, 1, '#28443a');
-      p.rect(0, 50, 640, 14, K);
-      const ticks = [
-        'MSFT +1.2',
-        'SHOP +4.0',
-        'CIEN +0.8',
-        'OWL +9.9',
-        'LAMP -0.3',
-        'BRON +23',
-      ];
-      for (let i = 0; i < 8; i++)
-        p.text(
-          ticks[i % 6],
-          10 + i * 80,
-          52,
-          ticks[i % 6].includes('-') ? '#ff8a80' : '#9affb0'
-        );
-      for (let x = 10; x < 640; x += 90) {
-        p.box(x, 200, 70, 24, '#3a2c1c', '#0a0f0d', '#94783c');
-        monitor(p, x + 6, 182, 26, 19, '#123024');
-        monitor(p, x + 36, 182, 26, 19, '#301c1c');
-      }
-    },
+    scene: scenes.stockPredict,
     // The model: price goes in, a dotted line comes out.
     machine: last.stock,
     output: { glyphs: ['+4.0%', '$$', '+9.9%'], color: '#9affb0' },
@@ -2071,25 +1100,7 @@ export const regions: readonly Region[] = [
     gimmick: 'ledge',
     platform: ['#ffb070', '#c8503c', '#5a2430'],
     signs: [{ medium: 'stone', lines: ['Make them run', 'into each other'] }],
-    scene(p, r) {
-      const cs = ['#e0508a', '#4a9ad0', '#e0a848', '#5ec26a'];
-      for (let i = 0; i < 4; i++) {
-        let x = 80 + i * 150 + r() * 40;
-        let y = 34;
-        while (y < 220) {
-          const nx = Math.max(10, Math.min(630, x + (r() - 0.5) * 60));
-          const ny = y + 22;
-          p.g.globalAlpha = 0.5;
-          p.line(x, y, x, y + 11, cs[i], 3);
-          p.line(x, y + 11, nx, ny, cs[i], 3);
-          p.disc(nx, ny, 6, cs[i]);
-          p.g.globalAlpha = 1;
-          p.disc(nx, ny, 3, '#24101c');
-          x = nx;
-          y = ny;
-        }
-      }
-    },
+    scene: scenes.core,
     // The way out: contact, once the conflict is resolved.
     machine: last.core,
     output: { glyphs: ['merged', 'main', '✓'], color: '#ffc93d' },

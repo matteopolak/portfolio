@@ -6,6 +6,7 @@
 import { hash, T, type Pen } from './pix.ts';
 import type { Run } from './generate.ts';
 import type { Gimmick, Region } from './types.ts';
+import { column, fire, K } from './parts.ts';
 
 export interface Platform {
   kind: Gimmick;
@@ -104,6 +105,11 @@ export interface Around {
 /** Where the flames and beams are, for hurting the player. */
 export const hot = (platform: Platform, t: number) =>
   (t + platform.group * 0.7) % 3 > 1.9;
+/** Flames and beams grow and die down instead of being there at once. */
+const glow = (platform: Platform, t: number) => {
+  const u = (t + platform.group * 0.7) % 3;
+  return Math.max(0.1, Math.min(1, (u - 1.9) / 0.14, (3 - u) / 0.22));
+};
 const warning = (platform: Platform, t: number) => {
   const u = (t + platform.group * 0.7) % 3;
   return u > 1.4 && u <= 1.9;
@@ -193,47 +199,84 @@ export function drawPlatform(
   pen.g.save();
   pen.g.globalAlpha = p.shown;
   const slab = (h: number) => {
-    pen.rect(x - 1, y - 1, w + 2, h + 2, '#17111f');
-    pen.rect(x, y, w, h, mid);
-    pen.rect(x, y, w, 1, light);
-    pen.rect(x, y + h - 2, w, 2, dark);
+    const r = h > 8 ? 3 : 2;
+    pen.round(x - 1, y - 1, w + 2, h + 2, r, K);
+    pen.round(x, y, w, h, r - 1, dark);
+    pen.round(x, y, w, h - 2, r - 1, mid);
+    pen.rect(x + 2, y, w - 4, 1, light);
+  };
+  const rivets = (at: number) => {
+    for (const rx of [x + 3, x + w - 5]) {
+      pen.rect(rx, y + at, 2, 2, dark);
+      pen.rect(rx, y + at, 1, 1, light);
+    }
   };
   if (p.kind === 'conveyor') {
-    slab(8);
-    pen.rect(x, y + 2, w, 4, dark);
+    pen.round(x - 2, y - 1, w + 4, 11, 5, K);
+    pen.round(x - 1, y, w + 2, 9, 4, dark);
+    pen.rect(x + 3, y, w - 6, 1, light);
+    pen.rect(x + 3, y + 1, w - 6, 1, mid);
     for (let i = 0; i < w / 8; i++) {
       const u = (((i * 8 + t * p.belt * 60) % w) + w) % w;
-      pen.rect(x + u, y + 3, 3, 2, light);
+      if (u > 2 && u < w - 5) pen.rect(x + u, y, 3, 2, K);
     }
-    for (let i = 5; i < w; i += 14) pen.disc(x + i, y + 9, 3, mid);
+    for (let i = 5; i < w; i += 11) {
+      pen.disc(x + i, y + 5, 3, K);
+      pen.disc(x + i, y + 5, 2, mid);
+      const a = t * p.belt * 9 + i;
+      pen.rect(
+        x + i + Math.cos(a) - 0.5,
+        y + 5 + Math.sin(a) - 0.5,
+        1,
+        1,
+        light
+      );
+    }
   } else if (p.kind === 'carrier') {
-    pen.rect(x + w / 2, y - 22, 1, 22, '#17111f');
-    pen.line(x + 2, y, x + w / 2, y - 14, dark);
-    pen.line(x + w - 3, y, x + w / 2, y - 14, dark);
-    slab(8);
+    // Hangs from a pulley.
+    const mx = x + w / 2;
+    for (const side of [-1, 1])
+      pen.line(mx + side * (w / 2 - 4), y, mx + side * 2, y - 15, K, 2);
+    pen.rect(mx - 1, y - 28, 2, 12, K);
+    pen.disc(mx, y - 17, 4, K);
+    pen.disc(mx, y - 17, 3, mid);
+    pen.rect(mx - 2, y - 19, 2, 1, light);
+    pen.rect(mx - 1, y - 18, 2, 2, K);
+    slab(9);
+    rivets(3);
+    pen.round(mx - 7, y + 3, 14, 3, 1, dark);
   } else if (p.kind === 'columns') {
-    pen.rect(x + 3, y + 6, w - 6, 26, dark);
-    pen.rect(x + 4, y + 6, 2, 26, mid);
+    column(pen, x + w / 2, y + 7, 26, [dark, mid, light], w - 7);
     slab(8);
   } else if (p.kind === 'beat') {
     slab(9);
-    if (p.on)
-      for (let i = 4; i < w - 4; i += 7) pen.rect(x + i, y + 3, 4, 2, light);
+    for (let i = 5; i < w - 6; i += 7) {
+      pen.round(x + i - 1, y + 2, 6, 4, 1, K);
+      pen.rect(x + i, y + 3, 4, 2, p.on ? light : dark);
+    }
   } else if (p.kind === 'unroll') {
     slab(10);
-    pen.text(String(p.index), x + w / 2 + 1, y, '#17111f', { align: 'center' });
+    pen.text(String(p.index), x + w / 2 + 1, y - 1, K, { align: 'center' });
   } else if (p.kind === 'reveal' || p.kind === 'crumble') {
-    slab(8);
-    pen.rect(x + 4, y + 3, 3, 1, dark);
-    pen.rect(x + 9, y + 4, 4, 1, dark);
-    if (p.kind === 'crumble')
+    // Stone, no two alike.
+    const cut = Math.floor(hash(p.home, 3) * 3);
+    slab(9);
+    if (p.kind === 'reveal') {
+      pen.rect(x + 3, y + 3 + cut, 4, 1, dark);
+      pen.rect(x + 9 - cut, y + 6, 4, 1, dark);
+      pen.rect(x + 10, y + 2, 1, 2, dark);
+    }
+    pen.rect(x + 3 + cut * 2, y + 10, 4, 1 + (cut % 2), K);
+    if (p.kind === 'crumble') {
+      if (p.timer > 0) pen.line(x + 5, y + 1, x + 9, y + 8, K);
       pen.text(
         'ABCDEFGHIJKLMNOPQRST'[Math.floor(hash(p.home, p.homeY) * 20)],
         x + 9,
         y - 1,
-        dark,
+        K,
         { align: 'center' }
       );
+    }
   } else if (p.kind === 'cull') {
     pen.rect(x, y, w, 1, light);
     pen.rect(x, y + 8, w, 1, mid);
@@ -248,11 +291,11 @@ export function drawPlatform(
   } else if (p.kind === 'bounce') {
     const s = p.timer > 0 ? p.timer / 3 : Math.sin(t * 3 + p.group);
     if (p.timer > 0) p.timer--;
-    pen.rect(x - 1, y + s - 1, w + 2, 11 - s, '#17111f');
-    pen.rect(x, y + s, w, 9 - s, mid);
-    pen.rect(x + 2, y + s, w - 4, 2, light);
-    pen.rect(x, y + 7, w, 2, dark);
-    for (let i = 6; i < w - 4; i += 13) pen.rect(x + i, y + s + 4, 2, 1, light);
+    pen.round(x - 1, y + s - 1, w + 2, 12 - s, 5, K);
+    pen.round(x, y + s, w, 10 - s, 4, dark);
+    pen.round(x, y + s, w, 7 - s * 0.7, 3, mid);
+    pen.round(x + 4, y + s + 1, w - 8, 2, 1, light);
+    for (let i = 9; i < w - 6; i += 13) pen.disc(x + i, y + s + 5, 1.5, light);
   } else if (p.kind === 'laser') {
     slab(8);
     for (let i = 0; i < w; i += 8)
@@ -263,40 +306,36 @@ export function drawPlatform(
           [x + i + 7, y + 2],
           [x + i + 3, y + 2],
         ],
-        '#17111f'
+        K
       );
     const bx = x + w / 2;
-    pen.box(bx - 5, y - 4, 10, 5, '#5a5468');
+    pen.round(bx - 6, y - 5, 12, 7, 3, K);
+    pen.round(bx - 5, y - 4, 10, 5, 2, '#5a5468');
+    pen.rect(bx - 3, y - 4, 5, 1, '#a8a2bc');
     if (hot(p, t)) {
-      pen.rect(bx - 2, y - 60, 4, 56, '#ff5a5a');
-      pen.rect(bx - 1, y - 60, 2, 56, '#ffe0e0');
+      const far = glow(p, t);
+      pen.g.globalAlpha = 0.3;
+      pen.rect(bx - 4 * far, y - 60, 8 * far, 56, '#ff5a5a');
+      pen.g.globalAlpha = p.shown;
+      pen.rect(bx - 2 * far, y - 60, 4 * far, 56, '#ff5a5a');
+      pen.rect(bx - far, y - 60, 2 * far, 56, '#ffe0e0');
     } else if (warning(p, t) && Math.floor(t * 20) % 2)
       pen.rect(bx, y - 60, 1, 56, '#ff5a5a');
-    pen.box(bx - 5, y - 66, 10, 6, '#5a5468');
+    pen.round(bx - 6, y - 67, 12, 9, 3, K);
+    pen.round(bx - 5, y - 66, 10, 7, 2, '#5a5468');
+    pen.rect(bx - 3, y - 66, 5, 1, '#a8a2bc');
   } else if (p.kind === 'flame') {
     slab(8);
     for (let i = 24; i < w - 8; i += 36) {
-      pen.box(x + i - 5, y - 3, 10, 4, '#5a5468');
-      if (hot(p, t)) {
-        const h = 26 + (Math.floor(t * 20 + i) % 3) * 3;
-        pen.poly(
-          [
-            [x + i - 6, y - 3],
-            [x + i, y - 3 - h],
-            [x + i + 6, y - 3],
-          ],
-          '#f07f2e'
-        );
-        pen.poly(
-          [
-            [x + i - 3, y - 3],
-            [x + i, y - h * 0.6],
-            [x + i + 3, y - 3],
-          ],
-          '#ffe08a'
-        );
-      } else if (warning(p, t))
-        pen.rect(x + i - 1, y - 6 - (Math.floor(t * 16) % 3), 2, 3, '#ffc93d');
+      const bx = x + i;
+      const grow = hot(p, t) ? glow(p, t) : warning(p, t) ? 0.22 : 0;
+      if (grow) fire(pen, bx, y - 5, 4 + grow * 3, 34 * grow, t, i);
+      // The burner: a pipe with a crown of holes.
+      pen.rect(bx - 3, y - 2, 6, 3, K);
+      pen.round(bx - 7, y - 6, 14, 5, 2, K);
+      pen.round(bx - 6, y - 5, 12, 3, 1, '#6a6480');
+      pen.rect(bx - 4, y - 5, 7, 1, '#b8b2cc');
+      for (let k = -4; k < 5; k += 3) pen.rect(bx + k, y - 4, 1, 1, K);
     }
   } else slab(7);
   pen.g.restore();
