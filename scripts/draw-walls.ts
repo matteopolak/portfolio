@@ -163,6 +163,43 @@ await draw('ladder', 22, 12, (x, y) => {
   return [K, WOOD[3], WOOD[2], K][y - 3];
 });
 
+// The bar while the game loads: a trough of steel and wood let into the rock.
+await draw('bar', 140, 26, (x, y) => {
+  const side = Math.min(x, 139 - x);
+  const flat = Math.min(y, 25 - y);
+  if (side + flat < 3) return;
+  if (!side || !flat || side + flat < 5) return K;
+  const inside = side - 8 >= 0 && flat - 8 >= 0;
+  if (inside) {
+    if (side === 8 || flat === 8) return K;
+    // Dark, and darker under its upper edge.
+    return y < 11 ? '#120c18' : hash(x >> 1, y, 3) > 0.8 ? '#2a1c2c' : '#1d1420';
+  }
+  // Bands of brass with a rivet hold it.
+  const band = side < 7 || (x > 66 && x < 73);
+  if (band) {
+    const from = side < 7 ? side : x - 66;
+    if (from === 6) return K;
+    const rivet = from > 1 && from < 5 && flat > 2 && flat < 6;
+    if (rivet) return from === 2 && flat === 3 ? '#fff4c0' : '#743c20';
+    return y < 3 ? '#fff4c0' : y > 22 ? '#b06c24' : from < 3 ? '#ffcf50' : '#e09c30';
+  }
+  if (flat === 7) return K;
+  if (y === 1) return WOOD[4];
+  if (y === 24) return WOOD[1];
+  return hash(x >> 3, y, 5) > 0.72 ? WOOD[2] : WOOD[3];
+});
+// What fills it: ore that glows.
+const vein = stones(5, 7, 2, 5);
+await draw('ore', 48, 8, (x, y) => {
+  const { gap, lit, id } = vein(x * ((5 * 1.35 * 7) / 48), y * (10 / 8));
+  if (gap < 0.12) return '#1f7c78';
+  return pick(
+    ['#1f7c78', '#2ea48f', '#4fd0a8', '#8fffd0', '#e2fff0'],
+    1.9 + lit * 1.9 + (id - 0.5) * 1.6 - (y > 5 ? 0.7 : 0)
+  );
+});
+
 // A rope: two strands around each other.
 await draw('rope', 4, 6, (x, y) => {
   if (x === 0 || x === 3) return K;
