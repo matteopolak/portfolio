@@ -63,7 +63,9 @@ export class Screen {
     before: undefined as { finest: number; each: number } | undefined,
     /** Pictures that were quick in a row, and how many it takes to go back up. */
     quick: 0,
-    patience: 600,
+    patience: 240,
+    /** Whether the last change was one up, which may turn out too much. */
+    up: false,
   };
 
   constructor(canvas: HTMLCanvasElement) {
@@ -163,15 +165,20 @@ export class Screen {
     else pace.slow = Math.min(0, pace.slow);
     if (pace.slow >= 2 && this.pen.fine > 1) {
       pace.slow = 0;
-      pace.before = { finest: pace.finest, each };
       // The time goes with the number of pixels, so this should be about right.
       const { fine } = this.pen;
       const fits = Math.floor(fine * Math.sqrt(1 / 60 / each));
-      this.refine(Math.max(1, Math.min(fine - 1, fits)));
+      // With fewer than three nothing moves smoothly, so only if it has to.
+      const least = each > 1 / 24 ? 1 : each > 1 / 36 || fine <= 3 ? 2 : 3;
+      if (fine <= least) return;
+      if (pace.up) pace.patience *= 3;
+      pace.up = false;
+      pace.before = { finest: pace.finest, each };
+      this.refine(Math.max(least, Math.min(fine - 1, fits)));
     } else if (pace.finest < 99 && pace.quick > pace.patience) {
-      // Takes longer to be tried again every time.
+      // Up a step; if that is too much, the next try takes longer.
       pace.quick = 0;
-      pace.patience *= 3;
+      pace.up = true;
       const next = pace.finest + 1;
       this.refine(next < this.size ? next : 99);
     }

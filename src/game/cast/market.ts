@@ -192,7 +192,7 @@ export class Market {
       ky - 2 - jump + Math.sin(t * 2.4) * 0.7,
       t,
       Math.max(-1, Math.min(1, (this.at.x - kx) / 70)),
-      2
+      true
     );
     ledge(p, 0, ky);
     // Tags hang on the edge of the shelves.

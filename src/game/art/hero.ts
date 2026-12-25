@@ -1,11 +1,23 @@
 /*
- * The hero is a little digging robot in a hard hat: a model of boxes and rods
- * whose joints move smoothly from one pose to the next, drawn as pixel art.
+ * The hero is a little digging robot in a hard hat. His skeleton has three
+ * dimensions; on its bones hang small pictures, which move and turn as finely
+ * as the screen can show while their own pixels stay sharp. What is on his head
+ * and chest slides around them as he turns.
  */
 import { K } from '../engine/parts.ts';
-import { ramps } from '../engine/mould.ts';
-import { Solid } from '../engine/solid.ts';
-import { GLOW, ROD, SHELL, head } from './robots.ts';
+import { Joint } from '../engine/solid.ts';
+import {
+  around,
+  bone,
+  flush,
+  hang,
+  paint,
+  part,
+  piece,
+  SIDE,
+  skull,
+  slide,
+} from './puppet.ts';
 import { context, makeCanvas, makeSprite, Pen } from '../engine/pix.ts';
 
 export type Pose =
@@ -52,7 +64,32 @@ interface Joints {
   long: number;
 }
 
-/** Of glass, so it is the one part that is a picture. */
+const parts = {
+  hat: piece(['..yyyyy..', '.yYYyyyo.', 'yYyyyyyoo', 'yyyyyyooo'], 4.5, 4),
+  brim: piece(['yyyoooooooO'], 5.5, 0),
+  chest: piece(['aabbc', 'abbbc', 'abbcc', '.bcc.'], 2.5, 0),
+  spine: piece(['d', 'D', 'd', 'D'], 0.5, 0),
+  pelvis: piece(['bbc', 'ccc'], 1.5, 1),
+  // Thin rods in between round joints.
+  arm: piece(['b', 'd', 'D', 'd', 'D'], 0.5, 0.5),
+  fore: piece(['dD', 'ab', 'bc', 'bc', 'bc'], 1, 0.5),
+  claw: piece(['yoo', 'o.O'], 1.5, 0.8),
+  leg: piece(['c', 'd', 'D', 'd', 'D'], 0.5, 0.5),
+  shin: piece(['bb', 'ab', 'ab', 'bc', 'bc'], 1, 0.6),
+  boot: piece(['.yo.', 'ooOO'], 2, 1.2),
+  pack: piece(['aab', 'abb', 'obb', 'bbc'], 1.5, 0),
+};
+
+const heart = around([
+  '............',
+  '..eE....DD..',
+  '..EE....DD..',
+  '............',
+]);
+let lampArt: HTMLCanvasElement | undefined;
+const lamp = () => (lampArt ??= makeSprite(['aeE', 'eEE'], paint, null));
+
+/** Of glass, so it has no line. */
 let glass: HTMLCanvasElement | undefined;
 const dome = () =>
   (glass ??= makeSprite(
@@ -116,7 +153,7 @@ function target(pose: Pose, step: number, t: number): Joints {
       fk: 1.35,
       bt: -0.35,
       bk: 0.6,
-      fa: 2.3,
+      fa: 1.25,
       fe: 0.35,
       ba: -0.9,
       be: 0.5,
@@ -130,9 +167,9 @@ function target(pose: Pose, step: number, t: number): Joints {
       fk: 0.7,
       bt: -0.55,
       bk: 0.8,
-      fa: 2.2 + Math.sin(t * 16) * 0.18,
+      fa: 1.2 + Math.sin(t * 16) * 0.2,
       fe: 0.3,
-      ba: -2.2 - Math.sin(t * 16) * 0.18,
+      ba: -1.4 - Math.sin(t * 16) * 0.2,
       be: -0.3,
       lean: -0.06,
       lift: 0,
@@ -246,9 +283,9 @@ function target(pose: Pose, step: number, t: number): Joints {
       fk: 0.35,
       bt: -0.4,
       bk: -0.1,
-      fa: 2.7,
+      fa: 1.25,
       fe: 0.2,
-      ba: -2.7,
+      ba: -1.6,
       be: -0.2,
       lean: 0,
       lift: 0,
@@ -261,7 +298,7 @@ function target(pose: Pose, step: number, t: number): Joints {
       fk: 1.3,
       bt: 0.2,
       bk: 0.9,
-      fa: 2.1,
+      fa: 1.35,
       fe: 0.2,
       ba: 1.1,
       be: 0.9,
@@ -289,9 +326,9 @@ function target(pose: Pose, step: number, t: number): Joints {
       fk: 0.3,
       bt: 0.5,
       bk: 0.2,
-      fa: 1.9,
+      fa: 1.25,
       fe: 0.2,
-      ba: -1.9,
+      ba: -1.5,
       be: -0.2,
       lean: -0.35,
       lift: 0,
@@ -437,12 +474,10 @@ const chops = new Set<Pose>(['stoop', 'stretch']);
 /** Room around him in a silhouette. */
 export const ROOM = 24;
 
-/** How far he turns to the side; the rest of his face stays in sight. */
-const SIDE = 0.82;
 /** The middle that he turns around, up from his feet. */
 const MID = 8;
-/** One picture for everybody, as each is drawn at once. */
-let sheet: Solid | undefined;
+
+const root = new Joint();
 
 export class Doll {
   private now?: Joints;
@@ -543,130 +578,108 @@ export class Doll {
       spin?: number;
     } = {}
   ) {
-    const s = (sheet ??= new Solid(56, 56));
-    s.clear();
     const off = 1 - Number(spaced);
     const j = this.now ?? target('stand', 0, 0);
     this.aim = back ? Math.PI : flip ? -SIDE : SIDE;
-    const view = (this.view ??= this.aim);
+    const turned = (this.view ??= this.aim);
+    const view = Math.atan2(Math.sin(turned), Math.cos(turned));
+    const side = Math.sin(view);
+    const roll = flip ? -spin : spin;
+    const { g } = p;
+    g.save();
+    g.translate(p.snap(x), p.snap(y - MID));
 
-    const hip = s.root
-      .roll(flip ? -spin : spin)
+    const hip = root
+      .roll(roll)
       .move(0, MID - 7 - j.lift, 0)
-      .yaw(view)
-      .roll(j.tilt);
-    const body = hip.pitch(j.lean);
-    // Pelvis, spine, and a chest plate with a light in it.
-    s.box(hip.move(0, -0.4, 0), [2, 0.8, 1.4], ROD, 1);
-    s.box(body.move(0, -2, 0), [0.7, 1.4, 0.7], ROD, 1);
-    const chest = body.move(0, -4.7, 0);
-    s.box(chest, [2.7, 1.9, 1.8], SHELL, 1, undefined, -0.3);
-    s.blob(chest.move(0, 0, 1.7), [1.1, 1.1, 0.8], GLOW, 1);
+      .yaw(view);
+    const waist = hip.roll(j.tilt);
+    const body = waist.pitch(j.lean);
+    const neck = body.move(0, -6.6, 0);
+    /** What leans forward by an angle turns by this much on the screen. */
+    const flat = (angle: number) => roll + angle * side;
 
     let hx = 0;
     let hy = -MID;
-    for (const side of [-1, 1]) {
-      const near = side < 0;
-      // The far ones are a little darker.
-      const dim = near ? 0 : 0.7;
-      const thigh = hip.move(side * 1.6, 0, 0).pitch(-(near ? j.ft : j.bt));
-      s.box(
-        thigh.move(0, LEG[0] / 2, 0),
-        [0.8, LEG[0] / 2, 0.8],
-        ROD,
-        2 + side,
-        undefined,
-        dim
-      );
-      const shin = thigh.move(0, LEG[0], 0).pitch(near ? j.fk : j.bk);
-      s.box(
-        shin.move(0, LEG[1] / 2 - 0.2, 0),
-        [0.95, LEG[1] / 2, 0.95],
-        SHELL,
-        2 + side,
-        undefined,
-        dim
-      );
-      s.box(
-        shin.move(0, LEG[1] - 0.6, 0.7),
-        [1.2, 0.8, 1.9],
-        ramps.orange,
-        2 + side,
-        undefined,
-        dim - 0.4
-      );
-
-      const [upper, lower] = [
-        ARM[0] + (LONG - ARM[0]) * j.long,
-        ARM[1] + (LONG - ARM[1]) * j.long,
-      ];
-      // Held up they go around his head, not through it.
-      const up = Math.max(
-        0,
-        j.long,
-        Math.min(0.9, Math.abs(near ? j.fa : j.ba) - 1.4)
-      );
-      const arm = body
-        .move(side * 3.1, -5.6, 0)
-        .roll(side * (0.85 * up - 0.14))
-        .pitch(-(near ? j.fa : j.ba));
-      s.blob(arm, [1.2, 1.2, 1.2], SHELL, 5 + side, undefined, dim);
-      s.box(
-        arm.move(0, upper / 2, 0),
-        [0.65, upper / 2, 0.65],
-        ROD,
-        5 + side,
-        undefined,
-        dim
-      );
-      const fore = arm.move(0, upper, 0).pitch(-(near ? j.fe : j.be));
-      s.box(
-        fore.move(0, lower / 2, 0),
-        [0.8, lower / 2, 0.8],
-        SHELL,
-        5 + side,
-        undefined,
-        dim
-      );
-      const palm = fore.move(0, lower, 0);
-      s.blob(palm, [1.25, 1.2, 1.25], ramps.orange, 5 + side, undefined, dim);
-      hx += palm.at[0] / 2;
-      hy += palm.at[1] / 2;
+    /** Arms that are in front of him come last, with a line of their own. */
+    const arms = (front: boolean) => {
+      for (const k of [-1, 1]) {
+        const near = k < 0;
+        const a = near ? j.fa : j.ba;
+        const e = near ? j.fe : j.be;
+        // Held up they go around his head, not through it.
+        const up = Math.max(0, j.long, Math.min(0.9, Math.abs(a) - 1.4));
+        const arm = body
+          .move(k * 2.9, -5.6, 0)
+          .roll(k * (0.85 * up - 0.14))
+          .pitch(-a);
+        const before = arm.at[2] - body.at[2] > 0.4;
+        // One that is up does not hide his face.
+        if ((before && Math.abs(a) < 1.7) !== front) continue;
+        const dark = !before && !back;
+        const elbow = arm
+          .move(0, ARM[0] + (LONG - ARM[0]) * j.long, 0)
+          .pitch(-e);
+        const palm = elbow.move(0, ARM[1] + (LONG - ARM[1]) * j.long, 0);
+        bone(parts.fore, elbow, palm, dark);
+        bone(parts.arm, arm, elbow, dark);
+        hang(parts.claw, palm.at, flat(-a - e), dark);
+        hx += palm.at[0] / 2;
+        hy += palm.at[1] / 2;
+        if (front) flush(g);
+      }
+    };
+    arms(false);
+    const packed = () =>
+      hang(parts.pack, body.move(0, -6.4, -2.8 - off * 20).at, flat(j.lean));
+    // The pack comes from behind, the helmet from above.
+    if (spaced && !back) packed();
+    for (const k of [1, -1]) {
+      const near = k < 0;
+      const a = near ? j.ft : j.bt;
+      const b = near ? j.fk : j.bk;
+      const dark = !near && !back;
+      const thigh = waist.move(k * 1.3, 0, 0).pitch(-a);
+      const knee = thigh.move(0, LEG[0], 0).pitch(b);
+      const heel = knee.move(0, LEG[1], 0);
+      bone(parts.leg, thigh, knee, dark);
+      bone(parts.shin, knee, heel, dark);
+      hang(parts.boot, heel.move(0, 0, 0.9).at, flat(b - a), dark);
     }
+    hang(parts.pelvis, waist.at, roll + j.tilt);
+    hang(parts.spine, body.move(0, -3, 0).at, flat(j.lean));
+    hang(parts.chest, neck.at, flat(j.lean) + j.tilt);
+    if (spaced && back) packed();
+    flush(g);
 
+    const by = slide(view);
+    const half = heart().width / 2;
+    if (!spaced || !back)
+      part(g, neck.at, flat(j.lean) + j.tilt, () => {
+        const at = by * 0.6;
+        g.drawImage(heart(), half + 0.5 - at, 1, 5, 4, -2.5, 0, 5, 4);
+      });
+
+    const chin = neck.move(0, 0.3 + j.nod, 0);
+    const nod = flat(j.lean * 0.5) + j.tilt;
+    const look = this.pose === 'hurt' ? 'ouch' : blink ? 'shut' : 'open';
+    part(g, chin.at, nod, () => {
+      hang(parts.hat, [0, -6, 0], 0);
+      hang(parts.brim, [side * 0.8, -6, 0], 0);
+      skull(g, by, look);
+      const ahead = by * 1.7;
+      if (Math.abs(ahead) < 5) g.drawImage(lamp(), ahead - 2.5, -9.6);
+    });
+    arms(true);
+    g.restore();
     this.hand = [flip ? -hx : hx, hy];
 
-    const chin = body
-      .move(0, -6.5, 0)
-      .pitch(-j.lean * 0.5)
-      .move(0, 0.4 + j.nod, 0);
-    s.box(chin.move(0, 0.2, 0), [0.8, 0.9, 0.8], ROD, 1);
-    head(
-      s,
-      chin,
-      9,
-      this.pose === 'hurt' ? 'ouch' : blink ? 'shut' : 'open',
-      'hard'
-    );
-    // The pack comes from behind, the helmet from above.
-    if (spaced) {
-      s.box(
-        body.move(0, -4.4, -3.2 - off * 20),
-        [2.4, 2.6, 1.3],
-        SHELL,
-        12,
-        undefined,
-        0.5
-      );
-    }
-    s.draw(p, x, y - MID);
     if (!spaced) return;
-    const { g } = p;
-    const top = chin.move(0, -3.6 - off * 26, 0);
+    const top = chin.move(0, -off * 26, 0);
     g.save();
     g.translate(p.snap(x + top.at[0]), p.snap(y - MID + top.at[1]));
-    g.rotate(Math.atan2(-chin.axis(1)[0], chin.axis(1)[1]));
-    g.drawImage(dome(), -7, -7);
+    g.rotate(nod);
+    g.drawImage(dome(), -7, -11);
     g.restore();
   }
 }
