@@ -3,6 +3,7 @@
  * there. Nobody has to go; whoever does gets a heart and a lot of commits.
  */
 import { lairs, type Lair, type Place } from './generate.ts';
+import { gateSkull, wonCrown } from '../art/fittings.ts';
 import { art, fire, K, CREAM } from '../engine/parts.ts';
 import {
   both,
@@ -667,80 +668,11 @@ function drawPortal(
 const LINTEL = 48;
 
 /** A skull big enough to walk into. */
-const skull = art(40, 44, 20, 43, (p) => {
-  for (const way of [-1, 1])
-    for (const line of [true, false])
-      for (let k = 0; k < 14; k++) {
-        const x = 20 + way * (13 + Math.sin(k / 7) * 5);
-        const r = 4.4 - k * 0.27;
-        if (line) p.disc(x, 15 - k, r, K);
-        else {
-          p.disc(
-            x,
-            15 - k,
-            Math.max(0.7, r - 1),
-            k % 4 ? '#b89c74' : '#7c6244'
-          );
-          if (r > 2) p.rect(x - r / 2, 14 - k, 1, 1, '#f0e0b8');
-        }
-      }
-  p.round(3, 7, 34, 28, 12, K);
-  p.round(4, 8, 32, 26, 11, '#c8b898');
-  p.round(4, 8, 29, 22, 10, '#ece0c4');
-  p.round(9, 10, 12, 3, 1, '#ffffff');
-  p.round(6, 28, 28, 16, 3, K);
-  p.round(7, 29, 26, 15, 2, '#d8c8a8');
-  // The way in is its mouth.
-  p.round(11, 27, 18, 17, 6, K);
-  for (const x of [8, 22]) p.round(x, 15, 10, 9, 4, K);
-  p.poly(
-    [
-      [20, 21],
-      [23, 26],
-      [17, 26],
-    ],
-    K
-  );
-  p.line(28, 9, 31, 14, '#8a7a60');
-  p.line(31, 14, 29, 17, '#8a7a60');
-});
 const bite = art(40, 44, 20, 43, (p) => {
   for (const x of [12, 16, 20, 24]) {
     p.rect(x, 26, 4, 5, K);
     p.rect(x + 1, 26, 2, 4, '#fff8e8');
   }
-});
-const crown = art(18, 11, 9, 10, (p) => {
-  for (const [x, h] of [
-    [1, 7],
-    [7, 10],
-    [13, 7],
-  ])
-    p.poly(
-      [
-        [x - 1, 11],
-        [x + 5, 11],
-        [x + 2, 11 - h],
-      ],
-      K
-    );
-  for (const [x, h] of [
-    [2, 5],
-    [8, 8],
-    [14, 5],
-  ])
-    p.poly(
-      [
-        [x - 1, 10],
-        [x + 3, 10],
-        [x + 1, 10 - h],
-      ],
-      '#ffc93d'
-    );
-  p.rect(0, 7, 18, 4, K);
-  p.rect(1, 8, 16, 2, '#ffc93d');
-  p.rect(1, 8, 16, 1, '#fff0a8');
-  p.rect(8, 8, 2, 2, '#e23d3d');
 });
 
 export function drawGate(
@@ -759,7 +691,7 @@ export function drawGate(
     drawPortal(p, kind, x, y, t, near, beaten);
     y -= LINTEL;
   }
-  skull(p, x, y);
+  gateSkull(p, x, y);
   const mouth = { x, y: y + 1, w: 16, h: 16 };
   drawWhirl(p, whirls[kind].mouth, hue, mouth, t + 0.4, near, beaten);
   bite(p, x, y);
@@ -770,7 +702,8 @@ export function drawGate(
       p.rect(x + ex - 1, y - 25, 2, 2, '#fff4b0');
     }
   }
-  if (beaten) crown(p, x + 1, y - 35 - Math.abs(Math.sin(t * 2)) * 1.5, 0.06);
+  if (beaten)
+    wonCrown(p, x + 1, y - 35 - Math.abs(Math.sin(t * 2)) * 1.5, 0.06);
   if (out) {
     const lift = Math.sin(t * 4) * 2;
     for (let k = 0; k < 5; k++) {

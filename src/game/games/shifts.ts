@@ -3,6 +3,7 @@
  * way in and its own way out. The two pictures are painted aside first; all
  * of a way follows from `u`, which goes from 0, all old, to 1, all new.
  */
+import { gearWheel, splat } from '../art/fittings.ts';
 import { art, ease, K } from '../engine/parts.ts';
 import { hash, noise, type Pen } from '../engine/pix.ts';
 import { feast, sneeze } from './feast.ts';
@@ -449,31 +450,8 @@ const ball: Way = (scene) => {
 };
 
 const COG = 45;
-const cogs = ['#8a5a2c', '#6f7890', '#b8842c', '#4f5a78', '#a0703a'].map((c) =>
-  art(COG * 2 + 6, COG * 2 + 6, COG + 3, COG + 3, (p) => {
-    const m = COG + 3;
-    for (const [grow, color] of [
-      [1.5, K],
-      [0, c],
-    ] as const)
-      p.poly(
-        Array.from({ length: 40 }, (_, k) => {
-          const out = (k % 4 < 2 ? COG : COG * 0.84) + grow;
-          const a = (k / 40) * Math.PI * 2;
-          return [m + Math.cos(a) * out, m + Math.sin(a) * out] as const;
-        }),
-        color
-      );
-    // Dished, with holes and a hub, all around one middle.
-    p.disc(m, m, COG * 0.7, 'rgb(20 12 30 / 0.35)');
-    for (let k = 0; k < 5; k++) {
-      const a = (k / 5) * Math.PI * 2;
-      p.disc(m + Math.cos(a) * 20, m + Math.sin(a) * 20, 7, K);
-    }
-    p.disc(m, m, 9, K);
-    p.disc(m, m, 7, c);
-    p.disc(m, m, 2.7, K);
-  })
+const cogs = ['#a8703c', '#7c86a4', '#d09a34', '#5c6a94', '#b85c3c'].map(
+  (c, i) => gearWheel(COG, 10 + (i % 2) * 2, c, 5 + (i % 2))
 );
 /** Gears grow all over it until nothing is left of it, and shrink again. */
 const gears: Way = ({ p, old, young, u }) => {
@@ -533,32 +511,7 @@ const scan: Way = ({ p, old, young, u, glow }) => {
 
 const BLOB = 46;
 const splats = ['#e2574a', '#ffb52e', '#4fb8e8', '#7ad05a', '#e86ab0'].map(
-  (c, i) =>
-    art(BLOB * 3 + 8, BLOB * 3 + 8, BLOB * 1.5 + 4, BLOB * 1.5 + 4, (p) => {
-      const m = BLOB * 1.5 + 4;
-      for (const [grow, color] of [
-        [1.5, K],
-        [0, c],
-      ] as const) {
-        p.disc(m, m, BLOB - 4 + grow, color);
-        // Arms that shot out of it, each with a drop at its end.
-        for (let k = 0; k < 13; k++) {
-          const a = ((k + hash(i, k) * 0.5) / 13) * Math.PI * 2;
-          const far = BLOB * (1.04 + hash(k, i, 3) * 0.34);
-          const thick = 5 + hash(k, i) * 9;
-          for (let n = 0; n < 6; n++)
-            p.disc(
-              m + Math.cos(a) * (BLOB - 6 + ((far - BLOB + 6) * n) / 5),
-              m + Math.sin(a) * (BLOB - 6 + ((far - BLOB + 6) * n) / 5),
-              thick * (n === 5 ? 0.62 : 0.8 - n * 0.13) + grow,
-              color
-            );
-        }
-      }
-      // Wet, but flat.
-      p.line(m - 27, m - 5, m - 14, m - 25, '#fff4dc', 3);
-      p.disc(m - 2, m - 31, 2, '#fff4dc');
-    })
+  (c, i) => splat(BLOB, c, i)
 );
 /** Thrown at it from everywhere, and then it all runs down. */
 const splash: Way = ({ p, old, young, u }) => {

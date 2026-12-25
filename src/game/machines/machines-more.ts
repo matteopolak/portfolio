@@ -1,4 +1,5 @@
 /* The last of the machines, by the same rules as machines.ts. */
+import { blueFighter, redFighter } from '../art/beings.ts';
 import { greyMoon } from '../art/moon.ts';
 import {
   beacon,
@@ -592,35 +593,6 @@ export function noteboard(p: Pen, s: MachineState) {
 
 /* --- StatPixel: a round is played, and its numbers come out as a card. ------ */
 
-const fighter = (skin: string, hair: string, shirt: string, legs: string) => ({
-  body: figure(
-    [
-      'hhhhhhh',
-      'hhhhhhh',
-      'hssssss',
-      'hswksks',
-      'sssssss',
-      '.tttt..',
-      '.ttttt.',
-      '.ttttt.',
-      '.ttttt.',
-      '.ttttt.',
-    ],
-    { h: hair, s: skin, w: '#ffffff', k: '#3a2a4a', t: shirt }
-  ),
-  leg: art(5, 9, 2.5, 1, (p) => {
-    p.rect(0, 0, 5, 9, K);
-    p.rect(1, 0, 3, 8, legs);
-    p.rect(1, 6, 3, 2, '#4a4452');
-  }),
-  arm: art(5, 9, 2.5, 1, (p) => {
-    p.rect(0, 0, 5, 9, K);
-    p.rect(1, 1, 3, 4, shirt);
-    p.rect(1, 5, 3, 3, skin);
-  }),
-});
-const RED = fighter('#d8a078', '#6a3a24', '#d84a3c', '#3a4a8a');
-const BLUE = fighter('#c08a64', '#2a2430', '#3c7ad8', '#4a4a58');
 const sword = art(7, 19, 3.5, 17, (p) => {
   p.rect(2, 0, 3, 14, K);
   p.rect(1, 1, 5, 12, K);
@@ -640,7 +612,7 @@ export function statpixel(p: Pen, s: MachineState) {
   const swing = lap(s.t * 1.5, 1);
   const hit = swing > 0.42 && swing < 0.6;
   const player = (
-    who: typeof RED,
+    who: typeof redFighter,
     x: number,
     flip: number,
     phase: number,
@@ -657,7 +629,7 @@ export function statpixel(p: Pen, s: MachineState) {
     who.leg(p, -1, -8, walk);
     who.leg(p, 1, -8, -walk);
     who.arm(p, -2, -15, walk * 0.8);
-    p.sprite(who.body(), 0, -7);
+    who.body(p, 0, -7);
     p.g.translate(2, -15);
     p.g.rotate(w < 0.54 ? cut : cut * back);
     sword(p, 0, 7, 1.9);
@@ -665,8 +637,8 @@ export function statpixel(p: Pen, s: MachineState) {
     p.g.restore();
   };
   const knock = hit ? Math.sin(((swing - 0.42) / 0.18) * Math.PI) * 4 : 0;
-  player(RED, -86 + Math.sin(s.t * 0.8) * 4, 1, 0, 0);
-  player(BLUE, -54 + Math.sin(s.t * 0.8) * 4, -1, 0.5, knock);
+  player(redFighter, -86 + Math.sin(s.t * 0.8) * 4, 1, 0, 0);
+  player(blueFighter, -54 + Math.sin(s.t * 0.8) * 4, -1, 0.5, knock);
   if (hit)
     for (let k = 0; k < 5; k++) {
       const v = (swing - 0.42) / 0.18;

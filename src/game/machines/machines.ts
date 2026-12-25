@@ -3,6 +3,7 @@
  * with their bottom middle at (0, 0), in about 220 by 130 pixels. Whatever
  * moves starts and ends behind something, and loops without a jump.
  */
+import { cook, picnicFox } from '../art/beings.ts';
 import { booth, stakeTruck } from '../art/freight.ts';
 import { drawMouth, drawStrips, pushed, type Mouth } from '../art/strips.ts';
 import {
@@ -46,7 +47,6 @@ import {
   blink,
   CREAM,
   crate,
-  figure,
   inside,
   K,
   lever,
@@ -256,56 +256,6 @@ export function quasi(p: Pen, s: MachineState) {
 }
 
 /* basket: the client sends a note down the line, the server sends lunch back. */
-const fox = figure(
-  [
-    '...o.....o......',
-    '..oDo...oDo.....',
-    '..oDooooooDo....',
-    '..ooooooooooo...',
-    '.oookoooookoo...',
-    '.wooooooooooow..',
-    '.wwwoookkooww...',
-    '...wwwwwwww.....',
-    '....oooooo......',
-    '...ooowwooo...w.',
-    '..oooowwoooo.www',
-    '..oooowwoooo.ooo',
-    '..oDoowwooDo.ooo',
-    '..oDoooooodDoooo',
-    '..ooDDooDDooooo.',
-    '..kkk.kk.kkk....',
-  ],
-  { o: '#ee8038', D: '#a84a20', d: '#a84a20', w: CREAM, k: '#2a1826' }
-);
-const bear = figure(
-  [
-    '....wwwwwww....',
-    '...wwwwwwwww...',
-    '...wwwwwwwww...',
-    '....WwwwwwW....',
-    '....WWWWWWW....',
-    '..nn.nnnnn.nn..',
-    '..nNnnnnnnnNn..',
-    '...nnknnnknn...',
-    '...nnnsssnnn...',
-    '...nnsskssnn...',
-    '....nnsssnn....',
-    '...wwwwwwwww...',
-    '..nwwwrrrwwwn..',
-    '.nnwwwwwwwwwnn.',
-    '.nnwwwwwwwwwnn.',
-    '.nnwwwwwwwwwnn.',
-  ],
-  {
-    n: '#9a6238',
-    N: '#5c3823',
-    s: '#dba878',
-    k: '#2a1826',
-    w: '#ffffff',
-    W: '#c8d0dc',
-    r: '#e23d3d',
-  }
-);
 export function basket(p: Pen, s: MachineState) {
   const t = moved(s, 0.11, 1, 2) % 1;
   const go = span(t, 0.12, 0.36);
@@ -325,12 +275,12 @@ export function basket(p: Pen, s: MachineState) {
   // Blanket, client.
   blanket(p, -72, 1);
   const munch = t > 0.915 && t < 0.99;
-  p.sprite(fox(), -92, -2 + (munch && blink(s.t, 4) ? 1 : 0));
+  picnicFox(p, -92, -2 + (munch && blink(s.t, 4) ? 1 : 0));
   // Server: a stall with a cook who gets to work when the note arrives.
   const busy = t > 0.4 && t < 0.58;
   stallBack(p, 76, -12);
-  p.sprite(
-    bear(),
+  cook(
+    p,
     82 + (busy ? Math.sin(s.t * 14) * 2 : 0),
     -30 - (busy ? Math.abs(Math.sin(s.t * 11)) * 2 : 0)
   );

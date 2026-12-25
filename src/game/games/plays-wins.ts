@@ -1,4 +1,5 @@
 /* Minigames for the hackathon wins, in the hall's displays. */
+import { satellites } from '../art/fittings.ts';
 import { ease, inside, K, span, ticker } from '../engine/parts.ts';
 import { hash, type Pen } from '../engine/pix.ts';
 import { PH, PW, type Key, type Rules } from './play.ts';
@@ -53,7 +54,6 @@ import {
   reach,
   redLamp,
   rotor,
-  satellites,
   server,
   serverFace,
   shard,

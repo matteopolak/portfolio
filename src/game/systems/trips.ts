@@ -1,5 +1,5 @@
 /* Going somewhere at once: taken apart here, put together there. Also doors. */
-import { backDoor } from '../cast/escape.ts';
+import { backDoor } from '../art/fittings.ts';
 import { APART, along, away, NEAR, tripOf, type Jump } from '../cast/actors.ts';
 import { gates, drawGate, wayBack } from '../world/lairs.ts';
 import { placeAt, type HallKind, type Lair } from '../world/generate.ts';

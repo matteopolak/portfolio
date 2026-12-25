@@ -3,6 +3,7 @@
  * part has a shape, its light comes from the upper left, and it gets its colour
  * from a ramp that goes from lit to dark.
  */
+import { spines } from './fittings.ts';
 import { dots } from '../engine/mould.ts';
 import { art, K } from '../engine/parts.ts';
 import { hash, noise, type Pen } from '../engine/pix.ts';
@@ -521,15 +522,6 @@ export const craneBack = art(44, 34, 22, 33, (p) => {
   block(p, 4, 2, 36, 30, DARK, { r: 4 });
   p.rect(7, 6, 30, 24, '#3a3248');
 });
-export const craneFront = art(52, 48, 26, 40, (p) => {
-  block(p, 2, 1, 48, 8, GOLD, { r: 3, soft: 3 });
-  for (const x of [6, 42]) block(p, x, 8, 4, 18, GOLD, { r: 1 });
-  block(p, 4, 24, 44, 15, GOLD, { r: 3, soft: 2 });
-  for (let i = 0; i < 6; i++)
-    for (let k = 0; k < 5; k++) p.rect(10 + i * 6 - k + 2, 33 + k, 3, 1, K);
-  p.rect(8, 27, 14, 3, GOLD[3]);
-  block(p, 14, 38, 24, 7, IRON, { r: 2 });
-});
 /** Rail along the ceiling, 24 to a piece. */
 export const railPart = art(24, 9, 0, 0, (p) => {
   p.rect(0, 0, 24, 9, K);
@@ -620,28 +612,6 @@ export const pipeArt = Array.from({ length: 16 }, (_, mask) =>
       })
     )
   )
-);
-/** One who publishes: a face with a horn, on a tank that empties. */
-export const publisher = art(40, 58, 20, 29, (p) => {
-  limb(p, [18, 8, 4], [18, 20, 4], IRON);
-  limb(p, [18, 9, 4], [27, 9, 4], GOLD);
-  limb(p, [27, 9, 4], [33, 9, 8], GOLD);
-  p.ellipse(35, 9, 3, 7, GOLD[4]);
-  block(p, 2, 18, 32, 38, RED, { r: 8, soft: 5 });
-  block(p, 32, 30, 7, 15, COPPER, { r: 2 });
-  block(p, 9, 38, 18, 14, DARK, { r: 3 });
-  for (const x of [7, 29]) for (const y of [36, 52]) rivet(p, x, y, GOLD);
-});
-/** A mailbox of one who subscribed, its door open or shut. */
-export const mailbox = ['#ff8a6a', '#ffd35c', '#6ac0ff'].map((c) =>
-  art(42, 30, 21, 15, (p) => {
-    const colors = ramp(c);
-    block(p, 1, 9, 7, 13, COPPER, { r: 2 });
-    block(p, 6, 1, 33, 26, colors, { r: 10, soft: 6 });
-    p.rect(8, 25, 29, 1, colors[4]);
-    block(p, 12, 17, 21, 6, DARK, { r: 2 });
-    p.rect(14, 19, 17, 2, '#0c0812');
-  })
 );
 export const flag = art(9, 16, 2, 14, (p) => {
   limb(p, [2, 14, 1.4], [2, 3, 1.4], IRON);
@@ -851,59 +821,12 @@ export const cubes = EARTHS.map(([name, c], kind) =>
     p.g.globalAlpha = 1;
   })
 );
-/** A hot-air balloon that is a block as well. */
-export const cubeBalloon = art(52, 62, 26, 61, (p) => {
-  block(p, 2, 1, 48, 38, CLOTH, { r: 5, soft: 6 });
-  for (const x of [8, 24, 40]) {
-    block(p, x - 1, 2, 7, 36, RED, { r: 1, soft: 2, line: null });
-    p.rect(x, 1, 5, 2, RED[1]);
-  }
-  p.rect(3, 34, 46, 4, 'rgba(60,20,60,0.25)');
-  block(p, 13, 38, 26, 4, GOLD, { r: 1, soft: 1 });
-  for (const [a, b] of [
-    [15, 18],
-    [37, 34],
-  ]) {
-    p.line(a, 42, b, 50, K, 2);
-    p.line(a, 42, b, 50, '#c08848', 1);
-  }
-  block(p, 13, 49, 26, 11, WOOD, { r: 2, grain: 'x' });
-  p.rect(14, 53, 24, 1, WOOD[4]);
-});
-
 /* Plan the week */
 /** Of one hour in the bookcase, and of a day. */
 export const HOUR = 15;
 export const DAY = 31;
-const COVERS = [
-  '#d8694c',
-  '#d89c34',
-  '#4a94c8',
-  '#a868b8',
-  '#5ea85c',
-  '#d0607c',
-  '#3fa08c',
-].map(ramp);
 /** The back of a book of one, two or three hours, in every colour. */
-const books = COVERS.map((colors) =>
-  [1, 2, 3].map((h) => {
-    const high = h * HOUR - 1;
-    return art(30, high + 2, 15, high + 1, (p) => {
-      block(p, 1, 1, 28, high, colors, { r: 3, soft: 4 });
-      for (const y of h > 1 ? [4, high - 5] : []) {
-        p.rect(1, y, 28, 3, GOLD[2]);
-        p.rect(1, y, 28, 1, GOLD[0]);
-        p.rect(1, y + 3, 28, 1, colors[4]);
-      }
-      for (const x of h > 1 ? [] : [3, 25]) {
-        p.rect(x, 1, 2, high, GOLD[2]);
-        p.rect(x, 2, 2, 2, GOLD[0]);
-      }
-      const y = Math.floor(high / 2) - 4;
-      block(p, 5, y, 20, 11, CLOTH, { r: 1, soft: 1, line: colors[4] });
-    });
-  })
-);
+const books = spines(HOUR);
 /** A course as a book, standing on (x, y). */
 export function book(
   p: Pen,
@@ -961,61 +884,9 @@ export const bookBox = art(46, 26, 23, 25, (p) => {
 
 /* Crunch time */
 export const basketball = basketBall(6);
-/** The stand of a hoop on wheels: its foot, and one piece of its pole. */
-export const hoopFoot = art(46, 40, 20, 39, (p) => {
-  block(p, 4, 27, 40, 9, IRON, { r: 3, soft: 3 });
-  for (const x of [10, 37]) lump(p, x, 36, 4, 3.5, DARK);
-  block(p, 13, 1, 16, 28, RED, { r: 5, soft: 4 });
-  for (const y of [9, 18]) p.rect(14, y, 14, 1, RED[4]);
-  p.rect(17, 11, 4, 5, '#fff4dc');
-  p.rect(18, 12, 2, 3, RED[2]);
-});
+/** One piece of the pole of a hoop on wheels. */
 export const hoopPole = art(10, 12, 5, 0, (p) =>
   block(p, 1, -3, 8, 18, IRON, { r: 0, soft: 3 })
-);
-/** The board from the side, with the arm that holds it. */
-export const hoopBoard = art(34, 60, 3, 40, (p) => {
-  limb(p, [8, 14, 3], [24, 30, 4], IRON);
-  limb(p, [8, 42, 3], [24, 46, 4], IRON);
-  lump(p, 25, 38, 7, 12, IRON);
-  block(p, 0, 3, 9, 46, CLOTH, { r: 2, soft: 2 });
-  p.rect(1, 23, 2, 15, RED[2]);
-  p.rect(1, 23, 1, 15, RED[1]);
-  for (const y of [2, 46]) block(p, 0, y, 9, 4, GOLD, { r: 1, soft: 1 });
-});
-/** Fans behind the boards, dark enough to stay there. */
-const FANS = ['#7c3e5c', '#4a5288', '#6c4680', '#805648', '#40686e'];
-export const fans = FANS.map((c, i) =>
-  [false, true].map((up) =>
-    art(30, 42, 15, 26, (p) => {
-      const colors = ramp(c).slice(1);
-      for (const side of [-1, 1]) {
-        const x = 15 + side * 9;
-        if (up) {
-          limb(p, [x - side, 26, 2.4], [x + side * 2, 11, 2.4], colors);
-          lump(p, x + side * 2, 8, 3.6, 4, i % 2 ? GOLD.slice(1) : colors);
-        }
-        // Ears, horns or feelers.
-        if (i % 3 === 0)
-          limb(p, [15 + side * 5, 14, 3], [15 + side * 8, 7, 1], colors);
-        else if (i % 3 === 1) lump(p, 15 + side * 7, 11, 3.5, 3.5, colors);
-        else {
-          limb(p, [15 + side * 3, 12, 1], [15 + side * 5, 5, 1], colors);
-          lump(p, 15 + side * 5, 4, 2, 2, GOLD.slice(2));
-        }
-      }
-      lump(p, 15, 19, 10, 10, colors);
-      block(p, 5, 26, 20, 16, colors, { r: 5, soft: 4 });
-      for (const side of [-1, 1]) {
-        p.disc(15 + side * 4, 18, 2.6, '#c8b4bc');
-        p.rect(14 + side * 4, 17, 2, 2, K);
-      }
-      if (up) {
-        p.ellipse(15, 24, 4, 3, K);
-        p.rect(13, 25, 4, 1, '#ff7a68');
-      } else p.rect(13, 23, 4, 1, K);
-    })
-  )
 );
 /** What they stand behind, 48 to a piece. */
 export const boarding = art(48, 26, 0, 0, (p) => {

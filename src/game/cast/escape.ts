@@ -54,25 +54,6 @@ regionById.set('bay', {
   output: { glyphs: [], color: CREAM },
 });
 
-/** The way back into the cave, standing on (0, 0). */
-export const backDoor = art(46, 60, 23, 59, (p) => {
-  p.round(0, 0, 46, 66, 16, K);
-  p.round(1, 1, 44, 66, 15, '#51617f');
-  p.round(2, 2, 42, 66, 14, '#3a475f');
-  p.round(7, 7, 32, 60, 11, K);
-  p.round(8, 8, 30, 60, 10, '#ffe9a8');
-  p.round(12, 14, 22, 60, 8, '#fff8dc');
-  for (const [x, y] of [
-    [3, 22],
-    [3, 38],
-    [3, 52],
-    [41, 22],
-    [41, 38],
-    [41, 52],
-  ])
-    p.rect(x, y, 2, 2, '#93a6c4');
-});
-
 /* --- Small things ----------------------------------------------------- */
 
 /** Half of the canopy, and how high it stands over its hem. */

@@ -4,7 +4,7 @@
  */
 import { stamp } from './easel.ts';
 import { K } from './parts.ts';
-import { BAYER, word, type Pen } from './pix.ts';
+import { BAYER, hash, word, type Pen } from './pix.ts';
 
 export type Point = readonly [number, number];
 
@@ -123,6 +123,64 @@ export const without = (one: Shape, ...rest: Shape[]): Shape => ({
   has: (x, y) => one.has(x, y) && !rest.some((s) => s.has(x, y)),
 });
 
+/** How much lighter or darker one pixel is than its surroundings, in steps. */
+export type Grain = (x: number, y: number) => number;
+/** Short hairs that hang down. */
+export const hairs =
+  (long = 4, much = 1.5): Grain =>
+  (x, y) =>
+    (hash(x, Math.floor((y + hash(x, 5) * long * 2) / long), 3) - 0.5) * much;
+/** Feathers or scales in rows, each with a dark edge under it. */
+export const scales =
+  (w = 6, h = 4, much = 1): Grain =>
+  (x, y) => {
+    const row = Math.floor(y / h);
+    const u = ((((x + (row % 2) * (w / 2)) % w) + w) % w) / w - 0.5;
+    const v = y / h - row - (1 - u * u * 4) * 0.7;
+    return v > 0.05 ? -much : v > -0.35 ? much * 0.5 : 0;
+  };
+/** The same with an uneven edge, `by` pixels in or out. */
+export const ragged = (one: Shape, by = 1.5, seed = 0): Shape => {
+  const [cx, cy] = [one.x + one.w / 2, one.y + one.h / 2];
+  return {
+    x: one.x - by,
+    y: one.y - by,
+    w: one.w + by * 2,
+    h: one.h + by * 2,
+    has: (x, y) => {
+      const far = Math.hypot(x - cx, y - cy) || 1;
+      const a = Math.round(Math.atan2(y - cy, x - cx) * 7);
+      const k = 1 - ((hash(a, seed, 9) - 0.4) * by * 1.6) / far;
+      return one.has(cx + (x - cx) * k, cy + (y - cy) * k);
+    },
+  };
+};
+/** Six steps around one colour, warm in the light and cool in the shade. */
+export const tones = (hex: string): Ramp => {
+  const n = Number.parseInt(hex.slice(1), 16);
+  const from = [n >> 16, (n >> 8) & 255, n & 255];
+  const mix = (to: readonly number[], by: number) =>
+    `#${from
+      .map((v, i) =>
+        Math.round(v + (to[i] - v) * by)
+          .toString(16)
+          .padStart(2, '0')
+      )
+      .join('')}`;
+  const [day, night] = [
+    [255, 250, 226],
+    [30, 14, 48],
+  ];
+  return [
+    mix(day, 0.7),
+    mix(day, 0.34),
+    mix(day, 0),
+    mix(night, 0.24),
+    mix(night, 0.46),
+    mix(night, 0.66),
+  ];
+};
+
 /** Paints pixel by pixel; much faster than as many little rectangles. */
 export function dots(
   p: Pen,
@@ -153,7 +211,9 @@ export function mould(
   deep = 6,
   rim: string | null = K,
   /** Moves all of it towards the light, or into the shade. */
-  tone = 0
+  tone = 0,
+  /** The same for each pixel: fur, feathers, scratches. */
+  grain?: Grain
 ) {
   const left = Math.floor(shape.x) - 2;
   const top = Math.floor(shape.y) - 2;
@@ -201,7 +261,10 @@ export function mould(
     const ny = slope(w, 1);
     const lit = (0.56 - 0.5 * nx - 0.66 * ny) / Math.hypot(nx, ny, 1);
     const at =
-      (1.02 - lit) * 5 - tone + (BAYER[(y % 4) * 4 + (x % 4)] - 0.5) * 0.45;
+      (1.02 - lit) * 5 -
+      tone -
+      (grain?.(left + x, top + y) ?? 0) +
+      (BAYER[(y % 4) * 4 + (x % 4)] - 0.5) * 0.45;
     return ramp[Math.max(0, Math.min(5, Math.floor(at)))];
   });
 }

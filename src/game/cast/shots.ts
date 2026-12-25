@@ -109,12 +109,80 @@ const boomerang = art(17, 16, 8.5, 8.5, (p) => {
   p.rect(2, 12, 1, 2, '#e8fcff');
   p.rect(13, 12, 1, 2, '#e8fcff');
 });
-const blob = art(12, 11, 6, 5.5, (p) => {
-  p.ellipse(6, 5.5, 6, 5.5, K);
-  p.ellipse(6, 5.5, 5, 4.5, '#e0508a');
-  p.ellipse(5, 4, 2.6, 1.8, '#ff9ac0');
-  p.rect(3, 3, 2, 1, '#ffffff');
+const blob = art(16, 15, 8, 7.5, (p) => {
+  mould(
+    p,
+    both(oval(8, 7.5, 5.6, 5.2), oval(12.4, 9.6, 2), oval(4.4, 11, 1.8)),
+    ramps.pink,
+    5
+  );
+  p.rect(5, 4, 3, 2, '#ffffff');
+  p.rect(4, 6, 1, 1, '#ffffff');
 });
+/** Fired at the hero: a hot core in a shell that has cracked. */
+const slugs = [0, 1].map((hot) =>
+  art(16, 16, 8, 8, (p) => {
+    mould(p, oval(8, 8, 5.4), ramps.red, 5, K, hot * 0.6);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + 0.4;
+      p.line(
+        8 + Math.cos(a) * 2,
+        8 + Math.sin(a) * 2,
+        8 + Math.cos(a + 0.3) * 4.4,
+        8 + Math.sin(a + 0.3) * 4.4,
+        hot ? '#ffd35c' : '#ff9a4c'
+      );
+    }
+    p.disc(8, 8, 2.4 + hot * 0.6, '#ffc85c');
+    p.disc(8, 8, 1.4 + hot * 0.6, '#fff8dc');
+  })
+);
+const drip = art(12, 18, 6, 11, (p) => {
+  mould(
+    p,
+    both(
+      oval(6, 11, 4, 4.4),
+      outline([
+        [2.4, 9.4],
+        [9.6, 9.4],
+        [6, 1.4],
+      ])
+    ),
+    ['#f0fdff', '#a8ecf8', '#58cce8', '#2ea4cc', '#1f78a8', '#1c5480'],
+    4
+  );
+  p.rect(4, 8, 1, 4, '#ffffff');
+  p.rect(5, 13, 3, 1, '#a8ecf8');
+});
+/** The hero's own, flying to the right with a tail of light. */
+const bolts = [0, 1].map((n) =>
+  art(26, 14, 17, 7, (p) => {
+    const glow = ramps.teal;
+    for (const [x, y, w] of [
+      [1 + n * 2, 5, 6],
+      [3 - n * 2, 8, 7],
+    ])
+      p.rect(x, y, w, 1, glow[1]);
+    mould(
+      p,
+      both(
+        oval(17.4, 7, 5, 4),
+        outline([
+          [17, 3],
+          [17, 11],
+          [5 - n, 7],
+        ])
+      ),
+      glow,
+      3.4,
+      K,
+      0.4
+    );
+    p.ellipse(17.6, 7, 3.6, 2.2, '#e8fff8');
+    p.rect(9, 6, 8, 2, '#c4fff0');
+    p.rect(17, 5, 3, 1, '#ffffff');
+  })
+);
 /** Paint on its way, wobbling. */
 export const drawBlob = (p: Pen, x: number, y: number, t: number) =>
   blob(
@@ -231,25 +299,14 @@ export function drawShot(p: Pen, s: Shot, x: number, y: number) {
     skull(p, x, y, Math.sin(t / 7) * 0.2);
   } else if (s.look === 'drop') {
     const long = Math.min(4, Math.abs(s.vy));
-    p.ellipse(x, y, 4, 4 + long * 0.5, K);
-    p.ellipse(x, y, 3, 3 + long * 0.5, '#4ac8e8');
-    p.rect(x - 1, y - 2, 1, 2, '#e0fbff');
+    drip(p, x, y, 0, 1 - long * 0.03, 0.84 + long * 0.07);
   } else if (s.look === 'ember') {
     fire(p, x, y + 4, 4, 13, t / 60, x);
     p.disc(x, y, 3, '#ffc93d');
     p.disc(x, y, 2, '#fff4b0');
   } else if (s.look === 'beam') {
-    const { g } = p;
-    g.save();
-    g.translate(p.snap(x), p.snap(y));
-    g.rotate(way);
-    p.round(-8, -3, 15, 6, 3, K);
-    p.round(-7, -2, 13, 4, 2, '#2ec4b0');
-    p.rect(-3, -1, 8, 2, '#e8fff8');
-    g.restore();
+    bolts[Math.floor(t / 3) % 2](p, x, y, way);
   } else {
-    p.disc(x, y, 5, K);
-    p.disc(x, y, 4, '#e2503a');
-    p.disc(x, y, 2 + (t % 8 < 4 ? 1 : 0), '#ffd890');
+    slugs[Number(t % 8 < 4)](p, x, y, t * 0.09);
   }
 }

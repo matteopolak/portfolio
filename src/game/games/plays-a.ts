@@ -1,5 +1,14 @@
 /* Minigames for the jobs and half of the projects. */
 import { bearBody, bearFace, bearFists, bearHead } from '../art/bear.ts';
+import { fanBodies as fans } from '../art/beings.ts';
+import {
+  craneFront,
+  cubeBalloon,
+  hoopBoard,
+  hoopFoot,
+  mailbox,
+  publisher,
+} from '../art/fittings.ts';
 import { scanner, truck } from '../art/freight.ts';
 import { drawNearWing, drawOwl, owlSpots, type OwlPose } from '../art/owl.ts';
 import {
@@ -18,14 +27,11 @@ import {
   beltWheel,
   beltLeg,
   craneBack,
-  craneFront,
   railPart,
   bubble,
   TILE,
   pipePlate,
   pipeArt,
-  publisher,
-  mailbox,
   flag,
   letter,
   pipeWall,
@@ -38,7 +44,6 @@ import {
   chainLink,
   CUBE,
   cubes,
-  cubeBalloon,
   HOUR,
   DAY,
   book,
@@ -46,10 +51,7 @@ import {
   dayLid,
   bookBox,
   basketball,
-  hoopFoot,
   hoopPole,
-  hoopBoard,
-  fans,
   boarding,
   powerTube,
   miceArt,

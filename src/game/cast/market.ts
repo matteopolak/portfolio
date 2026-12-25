@@ -8,7 +8,8 @@ import { drawKeeper } from '../art/robots.ts';
 import { awning, gem, planks, tick } from '../art/camp.ts';
 import { drawWare } from '../art/goods.ts';
 import { items, isTool, wares } from './items.ts';
-import { art, ball, ease, K } from '../engine/parts.ts';
+import { balloons, exitSign, ticketSign } from '../art/fittings.ts';
+import { art, ease, K } from '../engine/parts.ts';
 import type { Pen } from '../engine/pix.ts';
 import type { Fixture } from '../world/types.ts';
 
@@ -336,55 +337,8 @@ export class Market {
   }
 }
 
-/** A shape row by row: how much each is short of on the left and the right. */
-const cutout = (
-  { w, h }: { w: number; h: number },
-  [dark, mid, light]: readonly [string, string, string],
-  short: (row: number) => readonly [number, number],
-  more?: (p: Pen) => void
-) =>
-  art(w, h, 0, 0, (p) => {
-    for (let y = 0; y < h; y++) {
-      const [l, r] = short(y);
-      p.rect(l, y, w - l - r, 1, K);
-    }
-    for (let y = 1; y < h - 1; y++) {
-      const near = [short(y - 1), short(y), short(y + 1)];
-      const l = Math.max(...near.map((at) => at[0])) + 1;
-      const r = Math.max(...near.map((at) => at[1])) + 1;
-      p.rect(l, y, w - l - r, 1, y < 2 ? light : y > h - 4 ? dark : mid);
-    }
-    more?.(p);
-  });
-/** A ticket with a bite out of every corner. */
-const ticket = cutout(
-  BUTTONS.buy,
-  ['#256a3c', '#3f9a52', '#a8f09a'],
-  (row) => {
-    const i = Math.min(row, BUTTONS.buy.h - 1 - row);
-    const cut = [5, 5, 4, 3, 2][i] ?? 0;
-    return [cut, cut];
-  },
-  (p) => {
-    // Where it is torn off.
-    for (const x of [7, BUTTONS.buy.w - 8])
-      for (let y = 4; y < BUTTONS.buy.h - 4; y += 3)
-        p.rect(x, y, 1, 2, '#256a3c');
-  }
-);
-/** A wooden sign that points the way out. */
-const exit = cutout(
-  BUTTONS.leave,
-  ['#6b4532', '#a9713f', '#e0b078'],
-  (row) => {
-    const i = Math.min(row, BUTTONS.leave.h - 1 - row);
-    return [i < 1 ? 2 : i < 2 ? 1 : row % 7 === 4 ? 1 : 0, 9 - i];
-  },
-  (p) => {
-    p.rect(5, 4, 11, 1, '#8a5a34');
-    p.rect(32, 14, 13, 1, '#8a5a34');
-  }
-);
+const ticket = ticketSign(BUTTONS.buy.w, BUTTONS.buy.h);
+const exit = exitSign(BUTTONS.leave.w, BUTTONS.leave.h);
 const cabinet = art(WIDE, STALL + 7, 0, 0, (p) => {
   // Chains for what hangs below.
   for (const x of [8, 48, 72, WIDE - 11])
@@ -439,23 +393,3 @@ const ledge = art(WIDE, 9, 0, 9, (p) => {
   for (let x = 12; x < WIDE - 20; x += 23) p.rect(x, 4, 9, 1, '#8a5a34');
 });
 const cloth = awning(WIDE + 16, 17);
-const balloons = (
-  [
-    ['#9e2440', '#e23d3d', '#ff9a8a'],
-    ['#1c5a7c', '#3c9fd0', '#a8e8ff'],
-  ] as const
-).map((tones) =>
-  art(28, 38, 14, 18, (p) => {
-    ball(p, 14, 15, 12, 14, tones);
-    p.rect(8, 7, 3, 4, '#ffffff');
-    p.poly(
-      [
-        [14, 28],
-        [18, 34],
-        [10, 34],
-      ],
-      K
-    );
-    p.rect(12, 31, 4, 2, tones[1]);
-  })
-);

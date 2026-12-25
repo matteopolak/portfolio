@@ -3,9 +3,17 @@
  * throws something of its own about. All of it follows from the ticks since
  * the win, so there is nothing to step.
  */
+import { watcher } from '../art/beings.ts';
 import { art, ease, inside, K } from '../engine/parts.ts';
 import { PH, type View } from './play.ts';
-import { hash, makeSprite, type Pen, type Sprite } from '../engine/pix.ts';
+import {
+  context,
+  hash,
+  makeCanvas,
+  makeSprite,
+  Pen,
+  type Sprite,
+} from '../engine/pix.ts';
 
 const inks = {
   k: K,
@@ -46,6 +54,13 @@ const large = new Map<string, Sprite>();
 const enlarge = (rows: string) => {
   let one = large.get(rows);
   if (one) return one;
+  if (rows === beast) {
+    one = makeCanvas(42, 40);
+    const pen = new Pen(context(one));
+    pen.at(1, 1, () => watcher(pen));
+    large.set(rows, one);
+    return one;
+  }
   const from = rows.split('/');
   const wide = Math.max(...from.map((row) => row.length));
   const at = (x: number, y: number) => from[y]?.[x] ?? '.';
@@ -158,8 +173,8 @@ const cart =
   '..y.yyy.yy..../.yyyYyyyYyyy../sssssssssssssS/.SDDDDDDDDDDS./.SDsDDDDDDsDS./.SDDDDDDDDDDS./..SDDDDDDDDS../..kSSkkkkSSk../..kDDk..kDDk..';
 const pot =
   '..bbWbbbbbb.../SSSSSSSSSSSSSS/DsDDDDDDDDDDDD/.DsDDDDDDDDDD./DDsDDDDDDDDDDD/DDDsDDDDDDDDDD/.DDDDDDDDDDDD./..DDDDDDDDDD../..DD......DD..';
-const beast =
-  'c...........c/cc..v...v..cc/.cc.vv.vv.cc./..cvvvvvvvc../.vvWWvvvWWvv./.vWWkvvvkWWv./vvvWWvkvWWvvv/vvvvvvkvvvvvv/vVkkkkkkkkkVv/vVkWkkkkkWkVv/vVWWRRRRRWWVv/.VvvvvvvvvvV./.VVvVVVVVvVV./..WVW...WVW..';
+/** Only says how big it is; `watcher` paints it. */
+const beast = Array.from({ length: 19 }, () => 'v'.repeat(20)).join('/');
 const bell =
   '....yy..../...yyyy.../..yWyyyY../..yWyyyY../..yWyyyY../..yWyyyY../.yWyyyyyY./yyyyyyyyyY/YYYYYYYYYY/....DD....';
 const chest =

@@ -20,6 +20,7 @@ import {
 } from '../engine/mould.ts';
 import { art, figure, K } from '../engine/parts.ts';
 import { BAYER, hash, type Pen } from '../engine/pix.ts';
+import { tinBot, visitors } from './beings.ts';
 
 /** A lamp of glass in a dark ring, `r` big. */
 const lamp = (c: string, light: string, r = 3) => {
@@ -165,104 +166,15 @@ export const pole = art(7, 30, 3.5, 0, (p) => {
   for (const y of [18, 22]) p.rect(1, y, 5, 2, ramps.brass[2]);
 });
 
-const HAIR: readonly (readonly string[])[] = [
-  [
-    '....hhhhhh....',
-    '...hHHhhhhh...',
-    '..hHhhhhhhhh..',
-    '..hhhsssshhh..',
-    '..hsssssssSh..',
-  ],
-  [
-    '.....hhhh.....',
-    '...hhHHhhhh...',
-    '..hhHhhhhhhhh.',
-    '.hhhsssssshhh.',
-    '.hhsssssssShh.',
-  ],
-  // A cap.
-  [
-    '....tttttt....',
-    '...tTTtttttd..',
-    '..tTtttttttd..',
-    '..dddddddddddd',
-    '..hsssssssSh..',
-  ],
-  [
-    '..hh.....hh...',
-    '.hHhhhhhhhhh..',
-    '..hHhhhhhhhh..',
-    '..hhsshhsshh..',
-    '..hsssssssSh..',
-  ],
-];
-const BODY = [
-  '..hsskssksSh..',
-  '...sskssksS...',
-  '...cssssscS...',
-  '....sskksS....',
-  '..ttttttttt...',
-  '.tttTTttttttt.',
-  '.ttttttttttdt.',
-  '.sttttttttdds.',
-  '.s.tttttttd.s.',
-  '...ttttttdd...',
-  '...bbbbbbbB...',
-];
-const LOOKS = [
-  { h: '#6b3a28', H: '#a5664a', t: '#ff9a3c', T: '#ffd08a', d: '#c0561f' },
-  { h: '#2a2438', H: '#5a5070', t: '#f0609a', T: '#ffb0cc', d: '#a82a5c' },
-  { h: '#d99a3a', H: '#ffd98a', t: '#62b84a', T: '#b0e890', d: '#3a803c' },
-  { h: '#b0402c', H: '#f08060', t: '#9a78d8', T: '#d4bcff', d: '#66479e' },
-];
-const SKIN = [
-  { s: '#ffd0a4', S: '#e09c74', c: '#ff9a84' },
-  { s: '#c98a5c', S: '#a06440', c: '#d8705a' },
-  { s: '#ffdcb8', S: '#e4ac88', c: '#ffa090' },
-  { s: '#8e5a3e', S: '#6c402c', c: '#a85048' },
-];
-const people = LOOKS.map((look, i) =>
-  figure([...HAIR[i], ...BODY], {
-    ...look,
-    ...SKIN[i],
-    k: K,
-    b: '#4a6cb0',
-    B: '#2f4780',
-  })
-);
-const TIN = [
-  '..aaaaaaaaaa..',
-  '.abbbbbbbbbbc.',
-  '.abkkkkkkkkbc.',
-  '.abkrkkkkrkbc.',
-  '.abkrrkkrrkbc.',
-  '.abkkkkkkkkbc.',
-  '.abbwkwkwkwbc.',
-  '..cccccccccc..',
-  '....dddddd....',
-  '.aaaaaaaaaaac.',
-  'caabbryybbbbcc',
-  'c.abbbbbbbbc.c',
-  'd.abkbkbkbbc.d',
-  'r.cccccccccc.r',
-];
-const tin = figure(TIN, {
-  a: '#d7dcea',
-  b: '#97a0b8',
-  c: '#5d6683',
-  d: '#3d4460',
-  k: '#1a1226',
-  r: '#ff4a42',
-  y: '#ffc93d',
-  w: '#e8ecf6',
-});
-export const PEOPLE = people.length;
+export const PEOPLE = visitors.length;
 const leg = (c: string, shoe: string) =>
   art(6, 8, 2.5, 1, (p) => {
     p.rect(0, 0, 5, 7, K);
     p.rect(1, 0, 3, 5, c);
+    p.rect(3, 0, 1, 5, 'rgba(23,17,31,0.35)');
     p.rect(0, 4, 6, 4, K);
     p.rect(1, 5, 4, 2, shoe);
+    p.rect(1, 5, 2, 1, 'rgba(255,244,220,0.35)');
   });
 const legs = [leg('#3a5490', '#6b3a28'), leg('#5d6683', '#3d4460')];
 /**
@@ -289,7 +201,7 @@ export function drawVisitor(
   g.translate(0, 12);
   for (const side of [-1, 1])
     legs[+bot](p, side * 3, -6, Math.sin(run + (side > 0 ? 0 : 3.1)) * 0.6);
-  g.drawImage(bot ? tin() : people[who](), -8, bot ? -21 : -23);
+  (bot ? tinBot : visitors[who])(p, 0, -4);
   g.restore();
 }
 /** What people come down with; its handle ends at 0. */
@@ -1752,53 +1664,6 @@ export const reach = art(84, 200, 42, 200, (p) =>
     return v > BAYER[(y % 4) * 4 + (x % 4)] ? '#ffe28c4c' : '#ffe28c1a';
   })
 );
-const wing = (p: Pen, x: number, y: number, w: number, tone: Ramp) => {
-  mould(p, slab(x, y, w, 15, 1), tone, 3);
-  for (let k = 5; k < w - 1; k += 5) p.rect(x + k, y + 1, 1, 13, tone[4]);
-  p.rect(x + 1, y + 7, w - 2, 1, tone[4]);
-};
-/** Satellites, each with a face; what they have to say hangs under 0. */
-export const satellites = [
-  art(66, 34, 33, 17, (p) => {
-    const { brass, blue, steel } = ramps;
-    p.rect(18, 16, 30, 3, K);
-    wing(p, 1, 10, 19, blue);
-    wing(p, 46, 10, 19, blue);
-    p.rect(32, 2, 2, 8, K);
-    mould(p, oval(33, 4, 5, 3), steel, 3);
-    mould(p, slab(23, 8, 20, 20, 3), brass, 5);
-    p.round(26, 12, 14, 9, 2, K);
-  }),
-  // A ball with long feelers.
-  art(66, 40, 33, 20, (p) => {
-    const { steel, red } = ramps;
-    for (const [x, y] of [
-      [4, 32],
-      [16, 38],
-      [50, 38],
-      [62, 32],
-    ] as const) {
-      p.line(33, 16, x, y, K, 3);
-      p.line(33, 16, x, y, steel[1]);
-      p.disc(x, y, 2, K);
-      p.rect(x - 1, y - 1, 2, 2, red[1]);
-    }
-    mould(p, oval(33, 17, 14), steel, 11);
-    mould(p, slab(19, 23, 28, 3, 1), red, 2, null);
-    p.round(26, 12, 14, 9, 2, K);
-  }),
-  // A tin with a dish of its own.
-  art(66, 36, 33, 18, (p) => {
-    const { teal, orange, steel, violet } = ramps;
-    p.rect(14, 17, 38, 3, K);
-    wing(p, 3, 11, 15, violet);
-    wing(p, 48, 11, 15, violet);
-    mould(p, oval(33, 5, 9, 4), steel, 4);
-    mould(p, slab(22, 7, 22, 22, 8), teal, 7);
-    mould(p, slab(22, 22, 22, 4, 1), orange, 2, null);
-    p.round(26, 11, 14, 9, 2, K);
-  }),
-];
 /** One that only makes noise. */
 export const jammer = art(62, 40, 31, 20, (p) => {
   const { slate, red, steel } = ramps;

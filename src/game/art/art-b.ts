@@ -2,6 +2,15 @@
 import { painted } from '../engine/easel.ts';
 import { art, inside, K } from '../engine/parts.ts';
 import { context, hash, makeCanvas, Pen, rgb } from '../engine/pix.ts';
+import {
+  beastBodies,
+  birdWing,
+  bullBody,
+  bullHead,
+  bullLeg,
+  singerBodies,
+  throat,
+} from './beings.ts';
 
 const TAU = Math.PI * 2;
 /** Darker below zero, lighter above. */
@@ -1051,126 +1060,20 @@ export const lift = inked(34, 14, 17, 2, (p) => {
 });
 
 /** Hungry animals: their head and body; the feet are added while they walk. */
-const beasts = (
-  [
-    [
-      {
-        a: '#e8803c',
-        b: '#fff0dc',
-        d: '#7a3418',
-        n: '#3a1c1c',
-        e: K,
-        r: '#ff9a7a',
-      },
-      [
-        'dd..........dd..',
-        'daa........aad..',
-        'aaaa......aaaa..',
-        'abaaaaaaaaaaba..',
-        'aaaaaaaaaaaaaa..',
-        'aaaaaaaaaaaaaaa.',
-        'aaaeeaaaaeeaaaa.',
-        'aaaeeaaaaeeaaaa.',
-        'bbraaaannaaarbb.',
-        '.bbbbbbnnbbbbb..',
-        '..bbbbbbbbbbb...',
-        '....aaaaaaa.....',
-        '...aaabbbbaa....',
-        '...aaabbbbaa....',
-        '...aaaabbaaa....',
-        '....aaaaaaa.....',
-      ],
-    ],
-    [
-      {
-        a: '#e8e0f0',
-        b: '#ffffff',
-        d: '#f0a8c0',
-        n: '#e87a9a',
-        e: K,
-        r: '#ffb8cc',
-      },
-      [
-        '...aa....aa.....',
-        '..adda..adda....',
-        '..adda..adda....',
-        '..adda..adda....',
-        '..aaaaaaaaaa....',
-        '.aaaaaaaaaaaa...',
-        'aaaeeaaaaeeaaa..',
-        'aaaeeaaaaeeaaa..',
-        'aarraannaarraa..',
-        '.aaabbnnbbaaa...',
-        '..aabbeebbaa....',
-        '....aaaaaaa.....',
-        '...aabbbbbaa....',
-        '...aabbbbbaa....',
-        '...aaabbbaaa....',
-        '....aaaaaaa.....',
-      ],
-    ],
-    [
-      {
-        a: '#9a6238',
-        b: '#e0b07a',
-        d: '#6b3e20',
-        n: '#2a1814',
-        e: K,
-        r: '#c87a4a',
-      },
-      [
-        '.aa........aa...',
-        'adda......adda..',
-        'adaaaaaaaaaada..',
-        '.aaaaaaaaaaaa...',
-        'aaaaaaaaaaaaaa..',
-        'aaaaaaaaaaaaaa..',
-        'aaeeaaaaaaeeaa..',
-        'aaeeabbbbaeeaa..',
-        'aaarbbnnbbraaa..',
-        '.aabbbnnbbbaa...',
-        '..aabbeebbaa....',
-        '...aaaaaaaaa....',
-        '..aaabbbbbaaa...',
-        '..aaabbbbbaaa...',
-        '..aaabbbbbaaa...',
-        '...aaaaaaaaa....',
-      ],
-    ],
-    [
-      {
-        a: '#6ab84a',
-        b: '#e0f0a8',
-        d: '#3f8a34',
-        n: '#2a5a24',
-        e: K,
-        r: '#a8dc68',
-      },
-      [
-        '.bbb......bbb...',
-        'bbebb....bbebb..',
-        'bbeeb....bbeeb..',
-        'abbbaaaaaabbba..',
-        'aaaaaaaaaaaaaa..',
-        'aaaaanaanaaaaaa.',
-        'aaaaaaaaaaaaaaa.',
-        'raanaaaaaaaanar.',
-        '.aaannnnnnnnaa..',
-        '..bbbbbbbbbbb...',
-        '....aaaaaaa.....',
-        '...aabbbbbaa....',
-        '...aabbbbbaa....',
-        '...aabbbbbaa....',
-        '....aabbbaa.....',
-        '.....aaaaa......',
-      ],
-    ],
-  ] as const
-).map(([palette, rows]) => ({
-  body: inked(20, 20, 9, 18, (p) => map(p, 2, 2, rows, palette), 0.55),
-  foot: inked(8, 6, 3, 4, (p) => {
-    p.rect(1, 1, 5, 3, palette.d);
-    p.rect(2, 1, 2, 1, palette.a);
+/** Dark and light of their feet. */
+const FEET = [
+  ['#7a3418', '#e8803c'],
+  ['#c88aa0', '#f0dce8'],
+  ['#5a3422', '#9a6238'],
+  ['#3f8a34', '#8ad060'],
+] as const;
+const beasts = beastBodies.map((body, i) => ({
+  body,
+  foot: inked(9, 6, 3, 4, (p) => {
+    const [dark, light] = FEET[i];
+    p.rect(1, 1, 7, 3, dark);
+    p.rect(2, 1, 4, 1, light);
+    p.rect(7, 2, 1, 1, light);
   }),
 }));
 export const BEASTS = beasts.length;
@@ -1698,18 +1601,6 @@ export const cauldron = inked(74, 56, 37, 54, (p) => {
     p.rect(x + 1, 18, 4, 1, '#a8a2bc');
   }
 });
-export const potLid = inked(66, 20, 33, 18, (p) => {
-  for (let y = 0; y < 12; y++) {
-    const half = 30 * Math.sqrt(1 - ((11.5 - y) / 12.5) ** 2);
-    p.rect(33 - half, 6 + y, half * 2, 1, COPPER[y < 3 ? 3 : 2]);
-    p.rect(33 - half + 2, 6 + y, half * 0.6, 1, COPPER[y < 5 ? 4 : 3]);
-    p.rect(33 + half * 0.5, 6 + y, half * 0.5, 1, COPPER[1]);
-  }
-  p.rect(3, 16, 60, 2, COPPER[0]);
-  p.rect(3, 16, 40, 1, COPPER[4]);
-  p.disc(33, 5, 4, '#e8406a');
-  p.rect(30, 3, 3, 2, '#ffb0c4');
-});
 export const logs = inked(60, 16, 30, 14, (p) => {
   for (const [x, y, w] of [
     [4, 8, 30],
@@ -1890,23 +1781,6 @@ export function drawEater(
   p.g.restore();
 }
 
-/** A thought, 72 by 52, its middle at (0, 0). */
-export const cloud = inked(84, 66, 42, 33, (p) => {
-  const puffs = [
-    [16, 24, 13],
-    [30, 16, 14],
-    [48, 15, 13],
-    [64, 24, 13],
-    [70, 38, 11],
-    [56, 48, 12],
-    [38, 50, 12],
-    [20, 46, 13],
-    [12, 36, 10],
-  ];
-  for (const [x, y, r] of puffs) p.disc(x, y + 1, r, '#d0bcd4');
-  for (const [x, y, r] of puffs) p.disc(x, y - 1, r, '#fff8f4');
-  p.rect(16, 16, 52, 34, '#fff8f4');
-});
 export const heart = inked(15, 14, 7, 7, (p) =>
   map(
     p,
@@ -1938,140 +1812,7 @@ export const VOICES = [
   ['#1f6a40', '#3aa860', '#78dc88', '#d8ffd0'],
   ['#1f4c8c', '#3a84d4', '#7ac0f8', '#d8f4ff'],
 ] as const;
-const speckle = (
-  p: Pen,
-  c: string,
-  spots: readonly (readonly [number, number, number])[]
-) => {
-  for (const [x, y, r] of spots) p.ellipse(x, y, r, r * 0.8, c);
-};
-const singers = [
-  // A bullfrog: wide, with a throat that swells.
-  inked(56, 40, 28, 37, (p) =>
-    p.at(28, 37, () => {
-      const [dark, mid, light, pale] = VOICES[0];
-      for (const side of [-1, 1]) {
-        p.ellipse(side * 17, -5, 8, 6, dark);
-        p.ellipse(side * 17 - 1, -6, 7, 5, mid);
-        for (const d of [-5, 0, 5]) p.rect(side * 19 + d - 1, -2, 3, 2, light);
-        p.disc(side * 11, -28, 7, mid);
-        p.disc(side * 11 - 1, -29, 5, light);
-      }
-      p.ellipse(0, -14, 21, 14, dark);
-      p.ellipse(-1, -15, 20, 13, mid);
-      p.ellipse(-4, -20, 14, 6, light);
-      p.ellipse(0, -8, 13, 7, pale);
-      speckle(p, dark, [
-        [-15, -17, 2],
-        [14, -20, 2.6],
-        [17, -13, 1.6],
-        [-11, -24, 1.5],
-      ]);
-      p.g.clearRect(-28, 0, 56, 3);
-    })
-  ),
-  // An octopus with a bow.
-  inked(50, 44, 25, 41, (p) =>
-    p.at(25, 41, () => {
-      const [dark, mid, light, pale] = VOICES[1];
-      for (const [x, c] of [
-        [-17, dark],
-        [17, dark],
-        [-9, mid],
-        [9, mid],
-        [0, mid],
-      ] as const) {
-        p.disc(x * 1.15, -4, 4, c);
-        p.rect(x - 3, -14, 6, 11, c);
-        p.rect(x * 1.15 - 2, -4, 1, 2, pale);
-        p.rect(x * 1.15 + 1, -3, 1, 2, pale);
-      }
-      p.ellipse(0, -23, 16, 16, dark);
-      p.ellipse(-1, -24, 15, 15, mid);
-      p.ellipse(-5, -31, 9, 6, light);
-      p.ellipse(-7, -33, 4, 2, pale);
-      speckle(p, light, [
-        [9, -32, 2],
-        [12, -26, 1.4],
-      ]);
-      p.g.clearRect(-25, 0, 50, 3);
-    })
-  ),
-  // A plant that has learnt to sing.
-  inked(48, 52, 24, 49, (p) =>
-    p.at(24, 49, () => {
-      const [dark, mid, light, pale] = VOICES[2];
-      p.rect(-3, -20, 6, 14, dark);
-      p.rect(-3, -20, 3, 14, mid);
-      for (const side of [-1, 1])
-        for (let i = 0; i < 14; i++) {
-          const half = Math.sin((i / 14) * Math.PI) * 3.4;
-          p.rect(
-            side * (3 + i) - (side < 0 ? 1 : 0),
-            -12 - i * 0.6 - half,
-            1,
-            half * 2 + 1,
-            mid
-          );
-          p.rect(
-            side * (3 + i) - (side < 0 ? 1 : 0),
-            -12 - i * 0.6,
-            1,
-            1,
-            light
-          );
-        }
-      // The pot it stands in.
-      p.rect(-11, -11, 22, 5, '#e08a5c');
-      p.rect(-11, -11, 22, 1, '#ffc8a0');
-      p.rect(-9, -6, 18, 6, '#c06a40');
-      p.rect(5, -6, 4, 6, '#8a4428');
-      p.disc(0, -32, 14, dark);
-      p.disc(-1, -33, 13, mid);
-      p.ellipse(-4, -40, 8, 4, light);
-      p.ellipse(-6, -42, 3, 1.4, pale);
-      for (const [x, y] of [
-        [10, -39],
-        [11, -30],
-        [-11, -28],
-        [4, -44],
-      ])
-        p.disc(x, y, 1.6, pale);
-    })
-  ),
-  // A fat little bird.
-  inked(48, 42, 24, 39, (p) =>
-    p.at(24, 39, () => {
-      const [dark, mid, light, pale] = VOICES[3];
-      for (const x of [-6, 6]) {
-        p.rect(x - 1, -5, 2, 5, '#e08a24');
-        p.rect(x - 4, -2, 8, 2, '#ffb52a');
-      }
-      p.poly(
-        [
-          [12, -14],
-          [23, -22],
-          [22, -13],
-          [14, -8],
-        ],
-        dark
-      );
-      p.ellipse(0, -19, 16, 15, dark);
-      p.ellipse(-1, -20, 15, 14, mid);
-      p.ellipse(-4, -27, 9, 5, light);
-      p.ellipse(-1, -11, 11, 7, pale);
-      for (let i = 0; i < 6; i++)
-        p.rect(-8 + i * 3, -13 + (i % 2) * 3, 2, 1, light);
-      for (const [x, h, b] of [
-        [-3, 5, -2],
-        [0, 7, 0],
-        [3, 5, 3],
-      ])
-        for (let i = 0; i < h; i++)
-          p.rect(x + (b * i) / h, -33 - i, 2, 1, i > h - 3 ? pale : light);
-    })
-  ),
-];
+const IRIS = ['#c8862c', '#3a7a8c', '#a8487c', '#d07a24'];
 /** Where the eyes and the mouth are, and how far apart the eyes. */
 const FACES = [
   { eyes: 11, ey: -29, r: 5, my: -17, wide: 9 },
@@ -2079,13 +1820,6 @@ const FACES = [
   { eyes: 5, ey: -35, r: 4, my: -27, wide: 6 },
   { eyes: 7, ey: -25, r: 4, my: -19, wide: 5 },
 ];
-const wing = inked(13, 16, 3, 3, (p) => {
-  const [dark, mid, light] = VOICES[3];
-  p.ellipse(6, 7, 5, 6, dark);
-  p.ellipse(5, 6, 4, 5, mid);
-  p.rect(3, 4, 4, 1, light);
-  p.rect(4, 7, 4, 1, light);
-});
 /** One of the choir, standing on (x, y). `sing` is how loud, `sour` how wrong. */
 export function drawSinger(
   p: Pen,
@@ -2099,7 +1833,6 @@ export function drawSinger(
     look = 0,
   }: { t: number; sing?: number; sour?: number; look?: number }
 ) {
-  const [dark, , , pale] = VOICES[n];
   const { eyes, ey, r, my, wide } = FACES[n];
   const beat = Math.sin(t * 5 + n * 0.6);
   const tall = 1 + sing * 0.16 + beat * 0.022 - sour * 0.1;
@@ -2110,20 +1843,18 @@ export function drawSinger(
   );
   p.g.rotate(beat * 0.03 * (1 - sing));
   p.g.scale(2 - tall, tall);
-  singers[n](p, 0, 0);
+  singerBodies[n](p, 0, 0);
   if (n === 3) {
     const flap = sing * (0.9 + Math.sin(t * 30) * 0.4);
-    wing(p, 9, -23, -0.2 - flap);
+    birdWing(p, 12, -23, -0.2 - flap);
     p.g.save();
     p.g.scale(-1, 1);
-    wing(p, 11, -23, -0.2 - flap);
+    birdWing(p, 12, -23, -0.2 - flap);
     p.g.restore();
   }
   if (n === 0 && sing > 0.05) {
     // Blows up its throat.
-    p.ellipse(0, -8, 11 + sing * 8, 6 + sing * 5, dark);
-    p.ellipse(-1, -8, 10 + sing * 8, 5 + sing * 5, pale);
-    p.ellipse(-4, -11, 4 + sing * 3, 1 + sing * 1.6, '#ffffff');
+    throat(p, 0, -8, 0, 0.92 + sing * 0.62, 0.72 + sing * 0.6);
   }
   // Eyes: shut while it gives all it has.
   const shut = sing > 0.35 || sour > 0.2 || (t + n * 0.9) % 3.4 < 0.12;
@@ -2137,8 +1868,9 @@ export function drawSinger(
       if (sour > 0.2) p.rect(ex - 1, ey + 2, 3, 1, K);
     } else {
       p.disc(ex, ey, r, K);
-      p.disc(ex, ey, r - 1, '#ffffff');
-      p.disc(ex + look * 1.4, ey, 2, K);
+      p.disc(ex, ey, r - 1, '#fff8ec');
+      p.disc(ex + look * 1.4, ey, 2.6, IRIS[n]);
+      p.disc(ex + look * 1.4, ey, 1.6, K);
       p.rect(ex + look * 1.4 - 1, ey - 2, 1, 1, '#ffffff');
     }
   }
@@ -2405,45 +2137,6 @@ export function drawBlock(
   blocks[hot ? 4 : kind % 4](p, x, y, 0, size);
   if (worn > 0.05) cracks[worn > 0.5 ? 1 : 0](p, x, y, 0, size);
 }
-/** Land that floats by, far away: grass, earth, a tree or a tower. */
-export const isles = [0, 1, 2].map((n) =>
-  art(110, 96, 55, 48, (p) => {
-    const [grass, light, soil, dark] = [
-      ['#4a6a8c', '#6a90ac', '#4c4672', '#38345c'],
-      ['#3e5480', '#5a76a0', '#443e6a', '#322e56'],
-      ['#58789a', '#80a8c0', '#565080', '#3e3a66'],
-    ][n];
-    const wide = [46, 34, 28][n];
-    for (let x = -wide; x < wide; x += 4) {
-      const deep =
-        8 + (1 - (x / wide) ** 2) * 26 + Math.floor(hash(x, n) * 4) * 4 - 4;
-      const step = Math.round(deep / 4) * 4;
-      p.rect(55 + x, 52, 4, step, soil);
-      p.rect(55 + x, 52 + step - 8, 4, 8, dark);
-      if (hash(x, n, 4) > 0.5) p.rect(55 + x, 56, 4, 4, dark);
-      p.rect(55 + x, 48, 4, 6, grass);
-      p.rect(55 + x, 48, 4, 2, light);
-      if (hash(x, n, 2) > 0.5) p.rect(55 + x, 54, 4, 2, grass);
-    }
-    if (n === 1) {
-      // A tower with a flag.
-      p.rect(47, 20, 16, 28, dark);
-      p.rect(47, 20, 4, 28, soil);
-      for (const x of [45, 53, 61]) p.rect(x, 16, 4, 5, soil);
-      p.rect(53, 28, 4, 6, '#ffd98a');
-      p.rect(55, 2, 1, 14, light);
-      p.rect(56, 3, 9, 5, '#d8804a');
-      return;
-    }
-    for (const x of n ? [44] : [32, 68]) {
-      p.rect(x, 32, 4, 16, dark);
-      p.rect(x - 8, 20, 20, 12, grass);
-      p.rect(x - 4, 14, 12, 8, grass);
-      p.rect(x - 8, 20, 8, 4, light);
-      p.rect(x - 4, 14, 8, 3, light);
-    }
-  })
-);
 
 /* --- name-index: letters on legs, a sign, and somebody with a stamp. ------ */
 
@@ -2757,90 +2450,6 @@ export const drawPillar = (
 /* --- stock-predict: the bull, and the city it runs past. ------------------ */
 
 const GOLD = ['#8a4c10', '#c87a1c', '#f0ac2c', '#ffd458', '#fff4b0'] as const;
-/** Body with no legs, 44 wide; stands on y 0. It looks to the right. */
-const bullBody = inked(56, 40, 24, 38, (p) =>
-  p.at(24, 38, () => {
-    const [deep, dark, base, lit, top] = GOLD;
-    p.ellipse(-8, -19, 13, 10, dark);
-    p.ellipse(-8, -20, 13, 9, base);
-    p.ellipse(8, -21, 13, 13, dark);
-    p.ellipse(8, -22, 13, 12, base);
-    // Muscles, and light along the back.
-    p.ellipse(5, -28, 10, 5, lit);
-    p.ellipse(4, -31, 6, 2, top);
-    p.ellipse(-11, -25, 8, 3, lit);
-    p.ellipse(-12, -27, 5, 1.4, top);
-    p.ellipse(11, -15, 6, 5, lit);
-    p.ellipse(-14, -16, 5, 5, lit);
-    p.ellipse(-3, -12, 8, 2, deep);
-    for (const [x, y] of [
-      [0, -19],
-      [1, -16],
-      [-1, -22],
-    ])
-      p.rect(x, y, 1, 3, dark);
-    // Its curls.
-    for (let i = 0; i < 12; i++) {
-      const [x, y] = [8 + hash(i, 1) * 9, -34 + hash(i, 2) * 12];
-      p.rect(x, y, 3, 2, deep);
-      p.rect(x, y, 2, 1, dark);
-    }
-  })
-);
-const bullHead = inked(30, 30, 9, 15, (p) => {
-  const [deep, dark, base, lit, top] = GOLD;
-  p.ellipse(10, 15, 8, 8, dark);
-  p.ellipse(10, 14, 8, 7, base);
-  p.ellipse(16, 20, 7, 5, dark);
-  p.ellipse(16, 19, 6, 4, lit);
-  p.ellipse(9, 11, 5, 3, lit);
-  p.rect(20, 18, 2, 2, deep);
-  p.rect(14, 23, 7, 1, deep);
-  // Horns, ears, a ring in the nose.
-  for (let i = 0; i < 9; i++) {
-    const w = 4 - i * 0.35;
-    p.rect(
-      13 + i * 0.8 - (i > 5 ? (i - 5) * 1.4 : 0),
-      8 - i,
-      w,
-      1,
-      i > 5 ? '#ffffff' : '#ece0d0'
-    );
-    p.rect(
-      5 - i * 0.5 + (i > 5 ? (i - 5) * 1.2 : 0),
-      8 - i,
-      w - 0.5,
-      1,
-      '#c8b8a8'
-    );
-  }
-  p.poly(
-    [
-      [6, 11],
-      [-1, 8],
-      [1, 13],
-      [6, 15],
-    ],
-    dark
-  );
-  p.rect(1, 10, 4, 2, '#e87a6a');
-  p.rect(12, 13, 4, 4, K);
-  p.rect(13, 13, 2, 2, '#ffffff');
-  p.rect(11, 11, 6, 1, deep);
-  p.rect(6, 8, 7, 2, deep);
-  p.rect(7, 7, 4, 1, top);
-  p.rect(21, 22, 1, 3, '#d8e4f0');
-  p.rect(18, 25, 3, 1, '#d8e4f0');
-});
-const bullLeg = inked(12, 18, 5, 2, (p) => {
-  const [deep, dark, base, lit] = GOLD;
-  p.rect(2, 1, 7, 7, base);
-  p.rect(2, 1, 2, 7, lit);
-  p.rect(3, 8, 5, 5, dark);
-  p.rect(3, 8, 2, 5, base);
-  p.rect(2, 13, 7, 4, K);
-  p.rect(3, 13, 3, 2, deep);
-});
 /** Gallops on (x, y); `run` is how far it has come, `rear` puts it upright. */
 export function drawBull(
   p: Pen,

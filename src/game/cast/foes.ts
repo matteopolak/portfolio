@@ -245,7 +245,7 @@ export function drawFoe(
         g.translate(x + side * 1.5, y - 6 + up);
         g.scale(side * (0.18 + open * 0.95) * size, size);
         g.rotate(-0.35 + open * 0.55 + (up > 0 ? 0.6 : 0));
-        g.drawImage(set.wing, 0, -5);
+        g.drawImage(set.wing, 0, -6);
         g.restore();
       }
     p.sprite(set.moth, x, y, { flip });

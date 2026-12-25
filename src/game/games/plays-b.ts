@@ -40,10 +40,8 @@ import {
   RECIPES,
   plate,
   cauldron,
-  potLid,
   logs,
   drawEater,
-  cloud,
   heart,
   VOICES,
   drawSinger,
@@ -54,7 +52,6 @@ import {
   baton,
   podium,
   drawBlock,
-  isles,
   drawLetter,
   drawSign,
   stamp,
@@ -85,6 +82,16 @@ import {
 } from '../art/plane.ts';
 import { seen } from '../art/watcher.ts';
 import { DEN, drawDozing, HEAP, SACK } from './feast.ts';
+import { cloud, potLid } from '../art/fittings.ts';
+import {
+  bands,
+  isles,
+  paintDusk,
+  paintHeaven,
+  paintTowers,
+  paintTown,
+} from '../art/skies.ts';
+import { earthOf } from '../art/space.ts';
 import * as first from './plays-a.ts';
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -101,21 +108,6 @@ const backdrop = (draw: (p: Pen) => void) => {
       paint(p, i * 640 + dx, dy);
   };
 };
-/** Bands of colour that run into each other, over the width of a backdrop. */
-const bands = (
-  p: Pen,
-  top: number,
-  bottom: number,
-  colors: readonly string[]
-) => {
-  const h = (bottom - top) / colors.length;
-  colors.forEach((c, i) => {
-    const y = Math.round(top + i * h);
-    p.rect(-200, y, 640, Math.ceil(h), c);
-    if (i) for (const k of [2, 4, 7]) p.rect(-200, y - k, 640, 1, c);
-  });
-};
-
 /** Crumbs, sparks, splashes and puffs of dust. */
 const crumbs = () => {
   let bits: {
@@ -1952,45 +1944,7 @@ const watch: Rules = {
 };
 
 /* Moonqwake: put the sensors down where it shakes. */
-const globe = art(44, 44, 22, 22, (p) => {
-  p.disc(22, 22, 21, '#1a3a78');
-  p.disc(22, 22, 19, '#2a6ac8');
-  p.disc(19, 18, 14, '#3a82dc');
-  // Only what is on the disc.
-  const land = (x: number, y: number, rx: number, ry: number) => {
-    for (let i = -ry; i < ry; i++) {
-      const wide = rx * Math.sqrt(1 - (i / ry) ** 2) + hash(i, x) * 3;
-      for (let k = Math.round(-wide); k < wide; k++) {
-        const [q, u] = [x + k, y + i];
-        if (Math.hypot(q - 21.5, u - 21.5) < 18.5)
-          p.rect(q, u, 1, 1, q + u > 50 ? '#3f7a34' : '#5ea83e');
-      }
-    }
-  };
-  land(13, 14, 8, 6);
-  land(17, 27, 4, 8);
-  land(33, 18, 6, 9);
-  land(31, 34, 5, 3);
-  for (const [x, y, w] of [
-    [9, 21, 12],
-    [22, 9, 11],
-    [24, 28, 13],
-    [12, 34, 8],
-  ]) {
-    p.rect(x, y, w, 2, '#e8f4ff');
-    p.rect(x + 3, y - 1, w - 5, 1, '#e8f4ff');
-  }
-  // Night on the far side.
-  p.g.globalAlpha = 0.5;
-  for (let y = 0; y < 44; y++)
-    for (let x = 0; x < 44; x++)
-      if (
-        Math.hypot(x - 21.5, y - 21.5) < 20.5 &&
-        Math.hypot(x - 14, y - 13) > 23 + ((x + y) % 2)
-      )
-        p.rect(x, y, 1, 1, '#070a1c');
-  p.g.globalAlpha = 1;
-});
+const globe = earthOf(21);
 const space = backdrop((p) => {
   p.rect(-200, -260, 640, 420, '#0a0a18');
   for (let i = 0; i < 420; i++) {
@@ -2227,7 +2181,13 @@ const lander: Rules = {
       draw(p, v) {
         p.rect(v.l, v.t, v.r - v.l, v.b - v.t, '#0a0a18');
         space(p, v);
-        globe(p, 190, 26 + Math.sin(s.t / 60) * 1.5);
+        globe.draw(
+          p,
+          190,
+          26 + Math.sin(s.t / 60) * 1.5,
+          -s.t / 2400,
+          -s.t / 7000
+        );
         eagle(p, 52, 101, 0, 0.6);
         // Everything gets further from the ground as it shakes.
         const jolt = quake ? Math.sin(quake * 1.9) * (quake / 14) : 0;
@@ -2724,31 +2684,7 @@ const emerald = spinner(
   { w: '#e0ffe8', l: '#7af0a0', g: '#2fc864', d: '#168a44' },
   2
 );
-const heaven = backdrop((p) => {
-  bands(p, -260, 160, [
-    '#0c0a20',
-    '#120f2c',
-    '#1a163c',
-    '#28204e',
-    '#3c2c60',
-    '#5c3a6c',
-    '#8a4a6c',
-    '#b8604f',
-  ]);
-  for (let i = 0; i < 170; i++) {
-    const [x, y] = [-200 + hash(i, 1) * 640, -260 + hash(i, 2) * 330];
-    p.rect(x, y, i % 9 ? 1 : 2, i % 9 ? 1 : 2, i % 4 ? '#8a80b8' : '#fff0d0');
-  }
-  // Clouds of whole blocks.
-  for (let i = 0; i < 9; i++) {
-    const [x, y] = [-190 + i * 72, 96 + hash(i, 3) * 40];
-    const c = i % 2 ? '#a85a64' : '#c87468';
-    p.rect(x, y, 48, 8, c);
-    p.rect(x + 8, y - 8, 24, 8, c);
-    p.rect(x + 8, y - 8, 24, 2, '#e89a7c');
-    p.rect(x + 32, y, 16, 2, '#e89a7c');
-  }
-});
+const heaven = backdrop(paintHeaven);
 const floor: Rules = {
   title: 'Falling floor',
   chamber: true,
@@ -3516,33 +3452,7 @@ const spell: Rules = {
 };
 
 /* baerscript: a flight over the mountains, from number to number down to one. */
-const dusk = backdrop((p) => {
-  bands(p, -260, 130, [
-    '#3c2c6c',
-    '#58387c',
-    '#7c4684',
-    '#a45884',
-    '#cc7280',
-    '#ec947c',
-    '#fcb888',
-    '#ffdca4',
-  ]);
-  for (const [d, c] of [
-    [34, '#f8a880'],
-    [27, '#fcc490'],
-    [20, '#ffe4b0'],
-    [15, '#fff8dc'],
-  ] as const)
-    p.disc(176, 44, d, c);
-  for (let i = 0; i < 60; i++)
-    p.rect(
-      -200 + hash(i, 1) * 640,
-      -260 + hash(i, 2) * 190,
-      hash(i, 3) > 0.8 ? 2 : 1,
-      1,
-      '#ffe8d8'
-    );
-});
+const dusk = backdrop(paintDusk);
 const fly: Rules = {
   title: 'Down to one',
   chamber: true,
@@ -3812,49 +3722,9 @@ const fly: Rules = {
 };
 
 /* stock-predict: the price is a hill, and a bull runs up and down on it. */
-const city = backdrop((p) => {
-  bands(p, -260, 150, [
-    '#1c1a4a',
-    '#2a2260',
-    '#402c74',
-    '#663a84',
-    '#98508a',
-    '#cc6c84',
-    '#f0927a',
-    '#ffbc80',
-  ]);
-  for (let i = 0; i < 90; i++)
-    p.rect(-200 + hash(i, 1) * 640, -260 + hash(i, 2) * 200, 1, 1, '#a898d8');
-});
+const city = backdrop(paintTown);
 /** Two rows of towers, painted once each. */
-const towers = [
-  ['#6a4488', '#8a5a98', '#ffc08a', 71],
-  ['#35275e', '#4c3878', '#ffd98a', 53],
-].map(([body, edge, light, step], row) =>
-  backdrop((p) => {
-    const wide = Number(step) === 71 ? 40 : 32;
-    for (let i = 0; i < 640 / wide; i++) {
-      const x = -200 + i * wide + hash(i, row) * 6;
-      const w = wide - 8 + hash(i, row, 2) * 6;
-      const top = (row ? 78 : 40) + hash(i, row, 3) * 46;
-      p.rect(x, top, w, 170 - top, String(body));
-      p.rect(x, top, 2, 170 - top, String(edge));
-      p.rect(x, top, w, 1, String(edge));
-      const kind = Math.floor(hash(i, row, 4) * 3);
-      if (kind === 0) {
-        p.rect(x + 5, top - 7, w - 10, 7, String(body));
-        p.rect(x + 5, top - 7, 2, 7, String(edge));
-        p.rect(x + w / 2, top - 20, 1, 13, String(edge));
-      } else if (kind === 1)
-        for (let k = 0; k < w / 2; k += 2)
-          p.rect(x + k, top - k, w - k * 2, 2, String(body));
-      for (let wy = top + 6; wy < 160; wy += 7)
-        for (let wx = x + 5; wx < x + w - 4; wx += 6)
-          if (hash(Math.round(wx), Math.round(wy), row) > 0.62)
-            p.rect(wx, wy, 3, 3, String(light));
-    }
-  })
-);
+const towers = [false, true].map((near) => backdrop(paintTowers(near)));
 const coin = spinner(
   ['..www..', '.wllld.', 'wllklld', 'wllklld', 'wllklld', '.wllld.', '..ddd..'],
   { w: '#fff4b0', l: '#ffcf3d', k: '#c87a1c', d: '#c87a1c' },

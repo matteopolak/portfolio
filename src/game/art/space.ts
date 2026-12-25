@@ -3,9 +3,10 @@
  * drill flies past. Things have a height in the world and move slower than
  * it, so they pass by on the way up and again on the way down.
  */
+import { orbiter, saucer } from './fittings.ts';
 import { Globe, noise3 } from '../engine/globe.ts';
 import { dots, type Ramp } from '../engine/mould.ts';
-import { art, K } from '../engine/parts.ts';
+import { art } from '../engine/parts.ts';
 import { BAYER, hash, noise, type Pen } from '../engine/pix.ts';
 import { Joint, LIGHT, Solid } from '../engine/solid.ts';
 import { craters, dent, moonGlobe } from './moon.ts';
@@ -13,44 +14,47 @@ import { craters, dent, moonGlobe } from './moon.ts';
 const at3 = (x: number, y: number, z: number, k: number, seed: number) =>
   noise3(x * k + 20, y * k + 20, z * k + 20, seed);
 
-const earth = new Globe(58, {
-  ramps: [
-    ['#c8f0ff', '#62b4e8', '#3a86cc', '#2a62a8', '#1c3f7c', '#101d48'],
-    ['#e0fcf0', '#8adce0', '#54b0d0', '#3a82b4', '#24508a', '#12224c'],
-    ['#d8f49a', '#92d068', '#5fa852', '#3c8050', '#24544a', '#14283c'],
-    ['#fff4d0', '#ead8a4', '#c4b084', '#8c8464', '#50565c', '#222a42'],
-    ['#ffffff', '#f0f8ff', '#c8daf0', '#90a4cc', '#5a6a9c', '#242c58'],
-  ],
-  tilt: 0.3,
-  lean: 0.38,
-  clouds: ['#ffffff', '#ffffff', '#e4eefa', '#a8bcdc', '#64789f', '#2a3460'],
-  air: '#5aa0e0',
-  paint(to, x, y, z) {
-    const land =
-      at3(x, y, z, 1.7, 8) +
-      at3(x, y, z, 4, 9) * 0.45 +
-      at3(x, y, z, 9, 7) * 0.2;
-    const warm = Math.abs(y);
-    if (warm + at3(x, y, z, 5, 3) * 0.08 > 0.89) {
-      to.kind = 4;
-      to.high = 1.5;
-    } else if (land > 0.06) {
-      const dry = at3(x, y, z, 2.6, 6) - Math.abs(warm - 0.3) * 1.6;
-      to.kind = dry > 0.1 ? 3 : 2;
-      to.high = 0.8 + (land - 0.06) * 7;
-      to.tone = warm > 0.6 ? 0.2 : at3(x, y, z, 6, 2) > 0.2 ? 0.7 : 0;
-    } else {
-      to.kind = land > -0.05 ? 1 : 0;
-      to.tone = 0.35;
-    }
-    // Clouds go in streaks along the wind, and curl where it turns.
-    const curl = at3(x, y, z, 2, 11) * 1.1;
-    const sky =
-      noise3(x * 2.8 + curl + 20, y * 7 + curl + 20, z * 2.8 + 20, 14) +
-      at3(x, y, z, 9, 15) * 0.55;
-    to.cloud = Math.min(1, (sky - 0.36) * 2.6);
-  },
-});
+/** The one we come from, `r` big. */
+export const earthOf = (r: number) =>
+  new Globe(r, {
+    ramps: [
+      ['#c8f0ff', '#62b4e8', '#3a86cc', '#2a62a8', '#1c3f7c', '#101d48'],
+      ['#e0fcf0', '#8adce0', '#54b0d0', '#3a82b4', '#24508a', '#12224c'],
+      ['#d8f49a', '#92d068', '#5fa852', '#3c8050', '#24544a', '#14283c'],
+      ['#fff4d0', '#ead8a4', '#c4b084', '#8c8464', '#50565c', '#222a42'],
+      ['#ffffff', '#f0f8ff', '#c8daf0', '#90a4cc', '#5a6a9c', '#242c58'],
+    ],
+    tilt: 0.3,
+    lean: 0.38,
+    clouds: ['#ffffff', '#ffffff', '#e4eefa', '#a8bcdc', '#64789f', '#2a3460'],
+    air: '#5aa0e0',
+    paint(to, x, y, z) {
+      const land =
+        at3(x, y, z, 1.7, 8) +
+        at3(x, y, z, 4, 9) * 0.45 +
+        at3(x, y, z, 9, 7) * 0.2;
+      const warm = Math.abs(y);
+      if (warm + at3(x, y, z, 5, 3) * 0.08 > 0.89) {
+        to.kind = 4;
+        to.high = 1.5;
+      } else if (land > 0.06) {
+        const dry = at3(x, y, z, 2.6, 6) - Math.abs(warm - 0.3) * 1.6;
+        to.kind = dry > 0.1 ? 3 : 2;
+        to.high = 0.8 + (land - 0.06) * 7;
+        to.tone = warm > 0.6 ? 0.2 : at3(x, y, z, 6, 2) > 0.2 ? 0.7 : 0;
+      } else {
+        to.kind = land > -0.05 ? 1 : 0;
+        to.tone = 0.35;
+      }
+      // Clouds go in streaks along the wind, and curl where it turns.
+      const curl = at3(x, y, z, 2, 11) * 1.1;
+      const sky =
+        noise3(x * 2.8 + curl + 20, y * 7 + curl + 20, z * 2.8 + 20, 14) +
+        at3(x, y, z, 9, 15) * 0.55;
+      to.cloud = Math.min(1, (sky - 0.36) * 2.6);
+    },
+  });
+const earth = earthOf(58);
 const moon = moonGlobe(
   32,
   ['#ffffff', '#ece8f4', '#c8c2da', '#9a94b4', '#645e84', '#322c50'],
@@ -212,35 +216,6 @@ const spiral = art(110, 64, 55, 32, (p) => {
   p.ellipse(55, 32, 8, 5, '#ffd8b0');
   p.ellipse(55, 32, 5, 3, '#ffffff');
 });
-const station = art(112, 60, 56, 30, (p) => {
-  // A truss with wings, and round rooms across it.
-  for (const s of [-1, 1])
-    for (const n of [22, 42]) {
-      p.rect(56 + s * n - 8, 2, 16, 24, K);
-      p.rect(56 + s * n - 8, 34, 16, 24, K);
-      for (const y of [3, 35])
-        for (let r = 0; r < 5; r++)
-          for (let c = 0; c < 3; c++)
-            p.rect(
-              56 + s * n - 7 + c * 5,
-              y + r * 4.5,
-              4,
-              3.5,
-              (r + c) % 3 ? '#3a62b0' : '#5a8ad8'
-            );
-    }
-  p.rect(2, 27, 108, 6, K);
-  p.rect(3, 28, 106, 2, '#c8d0e0');
-  p.rect(3, 30, 106, 2, '#7c86a0');
-  p.round(45, 12, 22, 36, 6, K);
-  p.round(46, 13, 20, 34, 5, '#8e98b0');
-  p.round(47, 13, 13, 34, 5, '#dde2ee');
-  p.rect(48, 14, 4, 31, '#ffffff');
-  for (const y of [20, 29, 38]) {
-    p.disc(57, y, 3, K);
-    p.disc(57, y, 2, '#ffd870');
-  }
-});
 /* Rocks: lumps that tumble, each with its own holes. */
 const STONE: Ramp = [
   '#e4d4cc',
@@ -313,20 +288,6 @@ function drawRock(
   }
   s.draw(p, x, y);
 }
-/** Someone looks out, and waves. */
-const saucer = art(60, 34, 30, 17, (p) => {
-  p.disc(30, 13, 11, K);
-  p.disc(30, 13, 10, '#3c6a94');
-  p.disc(30, 14, 5, '#8ff0a8');
-  p.rect(27, 13, 2, 3, K);
-  p.rect(32, 13, 2, 3, K);
-  p.line(24, 7, 27, 5, '#e8f8ff');
-  p.ellipse(30, 21, 28, 8, K);
-  p.ellipse(30, 21, 27, 7, '#66708c');
-  p.ellipse(30, 19, 26, 5, '#a4aec6');
-  p.ellipse(30, 18, 22, 2.4, '#e8ecf6');
-});
-
 type Draw = (p: Pen, x: number, y: number, t: number) => void;
 /** How high, where from left to right, how much of the camera's way it goes. */
 const things: readonly (readonly [number, number, number, Draw])[] = [
@@ -337,7 +298,7 @@ const things: readonly (readonly [number, number, number, Draw])[] = [
     0.68,
     0.42,
     (p, x, y, t) => {
-      station(p, x, y, -0.3 + Math.sin(t * 0.2) * 0.06);
+      orbiter(p, x, y, -0.3 + Math.sin(t * 0.2) * 0.06);
       if (Math.floor(t * 1.4) % 2) p.rect(x - 1, y - 1, 3, 3, '#ff5a4a');
     },
   ],

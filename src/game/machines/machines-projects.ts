@@ -1,4 +1,6 @@
 /* More machines, by the same rules as machines.ts. */
+import { taster } from '../art/beings.ts';
+import { dishCounter } from '../art/fittings.ts';
 import { feeder } from '../art/freight.ts';
 import { basketBall } from '../art/basketball.ts';
 import { drawMouth, drawStrips, pushed, type Mouth } from '../art/strips.ts';
@@ -503,7 +505,7 @@ export function crave(p: Pen, s: MachineState) {
   cheese(p, 104, -39);
   const taste = (loop + 0.4) % 1;
   const chew = Math.abs(Math.sin(s.t * 8)) * (taste < 0.5 ? 1.5 : 0);
-  p.sprite(mouse(), 85, -38 + chew);
+  taster(p, 85, -38 + chew);
   if (taste < 0.6) {
     const v = taste / 0.6;
     heart(
@@ -516,24 +518,6 @@ export function crave(p: Pen, s: MachineState) {
   }
   lever(p, -84, s);
 }
-const mouse = figure(
-  [
-    '.pp......pp.',
-    'pPPp....pPPp',
-    'pPPpgggggPPp',
-    '.ppggggggpp.',
-    '..gkggggkg..',
-    '..ggggggggg.',
-    '..gggppggg..',
-    '...gggggg...',
-    '..rrrrrrrr..',
-    '.gggrrrrggg.',
-    '.gwwggggwwg.',
-    '..gwwwwwwg..',
-    '..gggggggg..',
-  ],
-  { g: '#a89aa8', p: '#c0b2c0', P: '#ffb0c8', k: K, w: '#e8e0e8', r: '#c84a5c' }
-);
 const heart = art(11, 10, 5.5, 9, (p) => {
   [
     '.kk...kk.',
@@ -730,28 +714,6 @@ const oven = art(68, 96, 34, 96, (p) => {
   p.round(1, 90, 66, 6, 2, K);
   p.round(2, 91, 64, 4, 1, '#6e2c26');
 });
-/** Where dishes are picked up: a rounded counter with doors and a marble top. */
-const counter = art(56, 44, 28, 44, (p) => {
-  p.round(3, 6, 50, 38, 4, K);
-  p.round(4, 7, 48, 36, 3, '#5a5f6c');
-  p.round(4, 7, 45, 34, 3, '#8a8f9c');
-  for (const x of [8, 29]) {
-    p.round(x, 13, 19, 25, 4, '#5a5f6c');
-    p.round(x + 1, 14, 17, 23, 3, '#a4a9b6');
-    p.round(x + 3, 16, 13, 19, 2, '#7a7f8c');
-    p.rect(x + 4, 16, 9, 1, '#d0d4dc');
-  }
-  for (const x of [25, 30]) p.round(x, 22, 2, 8, 1, '#ffc93d');
-  p.round(0, 2, 56, 7, 3, K);
-  p.round(1, 3, 54, 5, 2, '#f0e6d8');
-  p.rect(3, 6, 50, 1, '#c0b4a4');
-  for (const [x, w] of [
-    [8, 6],
-    [24, 9],
-    [43, 5],
-  ])
-    p.rect(x, 4 + (x % 2), w, 1, '#d0c4b4');
-});
 export const bell = art(18, 16, 9, 15, (p) => {
   p.round(7, 0, 4, 4, 1, K);
   p.rect(8, 1, 2, 2, '#ffe08a');
@@ -875,7 +837,7 @@ export function grill(p: Pen, s: MachineState) {
       p.text('?', 77, -98 + y, '#5a9a86', { align: 'center' });
     });
   // The pass at the other end, with a bell.
-  counter(p, 93, 0);
+  dishCounter(p, 93, 0);
   const ding = u > 0.95 ? (u - 0.95) * 20 : u < 0.04 ? 1 + u * 25 : 0;
   const shake = ding ? Math.sin(s.t * 50) * (1 - ding / 2) * 1.5 : 0;
   bell(p, 93 + shake, -42);

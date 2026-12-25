@@ -4,6 +4,7 @@
  * The picture is painted aside first and then used piece by piece.
  */
 import { drawFeast } from './feast.ts';
+import { gearWheel } from '../art/fittings.ts';
 import { art, ease, K } from '../engine/parts.ts';
 import { context, hash, makeCanvas, noise, type Pen } from '../engine/pix.ts';
 
@@ -376,29 +377,7 @@ const spring = (
   }
   end(p, px, py, turn);
 };
-const cogs = (
-  [
-    ['#c8862c', '#ffd35c'],
-    ['#5a6078', '#d7dbe6'],
-    ['#8a4a34', '#e08a5a'],
-  ] as const
-).map(([mid, light]) =>
-  art(19, 19, 9.5, 9.5, (p) => {
-    for (const [r, c] of [
-      [9, K],
-      [8, mid],
-    ] as const)
-      for (let y = -9; y < 10; y++)
-        for (let x = -9; x < 10; x++) {
-          const far = Math.hypot(x, y);
-          const tooth = Math.cos(Math.atan2(y, x) * 8) > 0;
-          if (far < (tooth ? r + 0.5 : r - 2)) p.rect(x + 9, y + 9, 1, 1, c);
-        }
-    p.disc(9.5, 9.5, 5, light);
-    p.disc(9.5, 9.5, 4, mid);
-    p.disc(9.5, 9.5, 2, K);
-  })
-);
+const cogs = ['#d8962c', '#8c94ac', '#c06a44'].map((c) => gearWheel(9.4, 8, c));
 const boulders = new Map<string, ReturnType<typeof art>[]>();
 const bouldersOf = (tones: readonly string[]) => {
   let made = boulders.get(tones[2]);
