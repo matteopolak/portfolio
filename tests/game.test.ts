@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { parse } from 'smol-toml';
 import { Conflict, makeBoss } from '../src/game/bosses/index.ts';
 import type { Sound } from '../src/game/engine/audio.ts';
+import { record, takes } from '../src/game/engine/takes.ts';
 import { Ride } from '../src/game/cast/escape.ts';
 import {
   at,
@@ -262,4 +263,18 @@ test('the drill always gets out, and all of the cave is put back', () => {
     ride.restore(tiles);
     assert.deepEqual(tiles, before);
   }
+});
+
+test('every sound can be made, and none is silent, broken or too loud', () => {
+  const made = new Map<string, number>();
+  for (const { name, data } of record()) {
+    made.set(name, (made.get(name) ?? 0) + 1);
+    let top = 0;
+    for (const x of data)
+      top = Math.max(top, Number.isFinite(x) ? Math.abs(x) : 9);
+    assert.ok(top > 0.05 && top <= 1, `${name} peaks at ${top}`);
+    assert.ok(data.length > 1000 && data.length < 5 * 44100, name);
+  }
+  for (const [name, [many]] of Object.entries(takes))
+    assert.equal(made.get(name), many, name);
 });

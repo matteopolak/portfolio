@@ -23,10 +23,10 @@ The home page is a platformer: a cave with a region for every job and nearly eve
 
 A system can have `tick` (sixty times a second), `lead` (true if it takes over that tick: a trip, a shop, a boss) and draw methods that `game.ts` calls in order with a `Frame`. Systems reach each other by name (`this.camera`, `this.hero`); the list is in `system.ts`.
 
-Sounds are made on the spot, like an old console would; there are no files. `engine/chip.ts` is the console: pulse, square and triangle waves and shift-register noise, whose pitch and volume (`Voice`) change sixty times a second, all through one limiter that keeps the sum below 1. `engine/audio.ts` has every sound of the game, made of those voices. They should sound like what happens; tunes are only for rare good things.
+Sounds are made from scratch; there are no files. `engine/struck.ts` builds them the way real things behave: what is struck rings in many modes at once (`ring`, `lump`), what is loose is a cloud of tiny knocks (`bits`), and there are noise (`hiss`), slides and throats (`voice`). `engine/takes.ts` lists every sound with how many different ones to make, and `takes-worker.ts` makes them all in about a second, away from the game, once sound is turned on. `even` brings each to the same loudness, so the volumes in `engine/audio.ts`, which says what plays when, compare directly. `engine/speaker.ts` plays them, with the echo of a cave (`cave`, little of it on the surface) and a limiter that keeps the sum below 1. Sounds should be like what one sees; music (`string`, `bar`, `tine`) is only for rare good things and the music games.
 
 - `step`, `land`, `dig` and `drill` take a `Matter` (`grass`, `stone`, `wood`, `metal`, `soft`). A step is played in the tick in which a foot comes down (`planted` in `art/hero.ts`).
-- `engine(power)` and `drill(power, matter?)` last for as long as they are called every tick, with `power` from 0 to 1. They fade out and are thrown away when the calls stop (`keep` in `chip.ts`). Without a matter the drill spins freely.
+- `engine(power)` and `drill(power, matter?)` last for as long as they are called every tick, with `power` from 0 to 1. They fade out and are thrown away when the calls stop (`keep` in `speaker.ts`), and so does `propeller`. Without a matter the drill spins freely.
 - A running machine has a line in `machines/noises.ts`, and is heard from close by.
 - Everything is off until the button in the corner (or N) turns it on, which is kept in `localStorage` under `dig-sound`. Until then no audio context is made.
 

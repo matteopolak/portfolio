@@ -1009,6 +1009,7 @@ export class Hero extends System {
   /** What he stands on. */
   private under(): Matter {
     const { me } = this;
+    this.sound.cave = me.y > GROUND + 8 ? 0.8 : 0.12;
     if (me.on) return 'wood';
     if (this.voyage.padAt(me.x) && me.y <= GROUND) return 'metal';
     const tile = this.cave.tile(me.x, me.y + 2);
