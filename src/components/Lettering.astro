@@ -1,0 +1,60 @@
+---
+import type { ImageMetadata } from 'astro';
+
+/**
+ * The name of a project in the letters it has in the game, which
+ * `scripts/draw-rooms.ts` painted. The text under them is there to be found and
+ * copied.
+ */
+interface Props {
+  text: string;
+}
+
+const { text } = Astro.props;
+const pictures = import.meta.glob<ImageMetadata>('../assets/names/*.webp', {
+  eager: true,
+  import: 'default',
+});
+const picture = pictures[`../assets/names/${text}.webp`];
+if (!picture)
+  throw new Error(`No picture of the name "${text}": run node scripts/draw-rooms.ts`);
+---
+
+<span class="name" style={`--w: ${picture.width}px`}
+  ><span aria-hidden="true">{text}</span><img
+    src={picture.src}
+    width={picture.width}
+    height={picture.height}
+    alt={text}
+    loading="lazy"
+    decoding="async"
+  /></span
+>
+
+<style>
+  .name {
+    --size: 2;
+    position: relative;
+    display: inline-block;
+  }
+  .name > span {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    opacity: 0;
+  }
+  /* The picture has room around the letters for what sticks out of them. */
+  img {
+    display: block;
+    width: calc(var(--w) * var(--size));
+    max-width: none;
+    height: auto;
+    margin: calc(var(--size) * -14px) calc(var(--size) * -16px) calc(var(--size) * -15px);
+    image-rendering: pixelated;
+  }
+  @media (max-width: 639.98px) {
+    .name {
+      --size: 1.5;
+    }
+  }
+</style>

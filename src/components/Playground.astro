@@ -1,7 +1,7 @@
 ---
 import { regionById } from '../game/world/regions';
 import Pixels from './svelte/Pixels.svelte';
-import RoomWindow from './svelte/RoomWindow.svelte';
+import RoomWindow from './RoomWindow.astro';
 import {
   codeDemoPages,
   playgroundPages,
@@ -32,7 +32,7 @@ const title = page.title.replace(/ playground$/, '');
   data-playground-embed-props={JSON.stringify(workspace)}
 >
   <section class="playground-embed__card" data-playground-embed-card aria-labelledby={`pe-${name}`}>
-    {room && <div class="playground-embed__room"><RoomWindow client:visible id={room} /></div>}
+    {room && <div class="playground-embed__room"><RoomWindow id={room} /></div>}
     <p class="playground-embed__label pixel-text" id={`pe-${name}`}>
       {title}, runs in your browser
     </p>

@@ -1,8 +1,8 @@
 ---
 import { render } from 'astro:content';
 import type { CollectionEntry } from 'astro:content';
-import Lettering from './svelte/Lettering.svelte';
-import RoomWindow from './svelte/RoomWindow.svelte';
+import Lettering from './Lettering.astro';
+import RoomWindow from './RoomWindow.astro';
 import { regionById } from '../game/world/regions';
 import { regionIdOf } from '../lib/log-book';
 import AnchorLink from './AnchorLink.astro';
@@ -44,11 +44,11 @@ const date = project.data.date.toLocaleDateString('en-US', {
 ---
 
 <article class:list={['project-card', { bare: !room, flip }]}>
-  {room && <RoomWindow client:visible={{ rootMargin: '400px' }} id={room} />}
+  {room && <RoomWindow id={room} />}
   <div class="project-card__text pixel-text">
     <h2>
       <a class="project-card__title" href={project.data.website ?? project.data.repository}>
-        <Lettering client:visible={{ rootMargin: '400px' }} id={regionIdOf(project.id)} text={project.data.title} />
+        <Lettering text={project.data.title} />
       </a>
       <AnchorLink id={project.id} label={project.data.title} />
     </h2>

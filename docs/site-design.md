@@ -14,12 +14,12 @@ The pages around the game (blog, articles, projects, playground index, 404) look
 - `Layout` with `bare` leaves out the layers, the bat and the footer; the 404 page does.
 - The living things are islands on a `Stage.svelte`, which runs `runStage` (`engine/stage.ts`): sharp at every pixel ratio, 30 pictures a second, asleep while nobody sees it, and still with reduced motion.
 
-| Island       | Where                                       |
-| ------------ | ------------------------------------------- |
-| `Camp`       | the footer                                  |
-| `RoomWindow` | a room of the cave with its machine running |
-| `Lettering`  | a name in the letters it has in the game    |
-| `BlogToc`    | the robot that climbs down while you read   |
+| Island    | Where                                     |
+| --------- | ----------------------------------------- |
+| `Camp`    | the footer                                |
+| `BlogToc` | the robot that climbs down while you read |
+
+The rooms (`RoomWindow.astro`) and names (`Lettering.astro`) of the projects are not drawn live: twenty machines at once were too much for a page. `node scripts/draw-rooms.ts` films them with the game's own code, in Chrome, into `src/assets/rooms/` and `src/assets/names/`; `pnpm dev` has to run meanwhile. The films are looping WebP pictures at one pixel per pixel of the art, cut where the end fits the start. **Run it after a change to a project's machine, wall, lettering or title** (with the ids of rooms to film only those) and commit the pictures. The build stops if one is missing, but cannot tell that one is old.
 
 ### Play from any page
 

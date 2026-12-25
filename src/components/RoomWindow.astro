@@ -1,0 +1,40 @@
+---
+import type { ImageMetadata } from 'astro';
+
+/**
+ * A look into the room of a job or project in the cave, with its machine
+ * running: a film that `scripts/draw-rooms.ts` made of it.
+ */
+interface Props {
+  id: string;
+}
+
+const { id } = Astro.props;
+const films = import.meta.glob<ImageMetadata>('../assets/rooms/*.webp', {
+  eager: true,
+  import: 'default',
+});
+const film = films[`../assets/rooms/${id}.webp`];
+const still = films[`../assets/rooms/${id}-still.webp`];
+if (!film || !still)
+  throw new Error(`No film of the room "${id}": run node scripts/draw-rooms.ts ${id}`);
+---
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset={still.src} />
+  <img src={film.src} width={film.width} height={film.height} alt="" loading="lazy" decoding="async" />
+</picture>
+
+<style>
+  picture {
+    display: block;
+    width: 100%;
+    max-width: 528px;
+  }
+  img {
+    display: block;
+    width: 100%;
+    height: auto;
+    image-rendering: pixelated;
+  }
+</style>
