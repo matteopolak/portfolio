@@ -108,8 +108,6 @@ function sitePairs(): Pair[] {
   add('paper on ink', 'var(--paper)', 'var(--ink)');
   add('muted on paper', 'var(--muted)', 'var(--paper)');
   add('muted on paper-bright', 'var(--muted)', 'var(--paper-bright)');
-  add('ink on wood', 'var(--wood-ink)', 'var(--wood)');
-  add('muted on wood', 'var(--wood-muted)', 'var(--wood)');
   for (const n of [1, 2, 3]) {
     add(
       `accent-${n}-on on accent-${n}`,

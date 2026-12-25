@@ -1,5 +1,4 @@
 ---
-import PageIntro from '../../components/PageIntro.astro';
 import Layout from '../../layouts/Layout.astro';
 import { playgroundPages } from '../../data/code-demos';
 import { getPageMeta } from '../../lib/content';
@@ -8,17 +7,19 @@ const meta = getPageMeta('/playground');
 ---
 
 <Layout title={meta.title} description={meta.description}>
-  <PageIntro title={meta.heading!} pet="duck" />
-  <ol class="boards">
+  <header class="article-header">
+    <h1 class="big-title">{meta.heading}</h1>
+  </header>
+  <ol class="entries">
     {
       playgroundPages.map((demo) => (
-        <li class="board pixel-text">
-          <h2 class="board__heading">
-            <a class="board__title" href={demo.path} data-astro-reload>
+        <li class="entry pixel-text">
+          <h2 class="entry__heading">
+            <a class="entry__title" href={demo.path} data-astro-reload>
               {demo.title}
             </a>
           </h2>
-          <p class="board__text">{demo.summary}</p>
+          <p class="entry__text">{demo.summary}</p>
         </li>
       ))
     }

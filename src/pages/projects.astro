@@ -8,7 +8,6 @@ import { codeDemoPages, playgroundPages } from '../data/code-demos';
 import { getPageMeta, getTimeline } from '../lib/content';
 import { timelineDate, timelineTitle } from '../lib/content/timeline';
 import { timelineCopy } from '../data/pages';
-import PageIntro from '../components/PageIntro.astro';
 import AnchorLink from '../components/AnchorLink.astro';
 
 const meta = getPageMeta('/projects');
@@ -22,7 +21,9 @@ const built = timeline.filter((item) => item.kind === 'project');
 ---
 
 <Layout title={meta.title} description={meta.description}>
-  <PageIntro title={meta.heading!} pet="dog" />
+  <header class="article-header">
+    <h1 class="big-title">{meta.heading}</h1>
+  </header>
 
   <ol class="project-journey">
     {

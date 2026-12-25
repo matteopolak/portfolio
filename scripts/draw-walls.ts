@@ -1,6 +1,6 @@
 /*
  * Draws what the pages around the game are made of (src/assets/site): the rock
- * behind them and at their sides, boards, a ladder and a lantern. Run it by
+ * behind them and at their sides, a ladder and a lantern. Run it by
  * hand after a change here; the pictures are kept in the repository.
  */
 import { mkdir } from 'node:fs/promises';
@@ -253,69 +253,28 @@ const flat = (_: number, y: number) => y >= BANK_H;
 await draw('ground', SPAN, GROUND_H, (x, y) =>
   rockColor(flat, x, y + BANK_H, slate(x, y + BANK_H), DEEPEST)
 );
-for (const [layer, grain, ramp] of [LAYERS[0], LAYERS[3]])
-  for (const [name, flip] of [
-    ['bank-left', false],
-    ['bank-right', true],
-  ] as const) {
-    const solid = (from: number, y: number) => {
-      const rise = BANK_H - y;
-      const out =
-        52 - rise * 0.3 + Math.floor(hash(Math.floor(y / 6), 3, 6) * 5);
-      return join(from - out, rise) <= 0;
-    };
-    await draw(name + layer, CORNER_W, BANK_H + GROUND_H, (x, y) => {
-      const from = flip ? CORNER_W - 1 - x : x;
-      const stone = grain(flip ? SIDE - 1 - from + 40 : x, y);
-      if (y > BANK_H && from + stone.mid * (flip ? -1 : 1) > CORNER_W - 16)
-        return;
-      const color = rockColor(solid, from, y, stone, ramp);
-      // It leans on the rock behind it there.
-      return color === K && from < 46 ? ramp[1] : color;
-    });
-  }
-// A ledge that goes from one side to the other, in the first of them.
-await draw('ledge', SPAN, 16, (x, y) =>
-  rockColor(
-    (a, b) => b >= 0 && b < 15 - (roofAt(a) & 1),
-    x,
-    y,
-    rock(x, y + 30)
-  )
-);
+for (const [name, flip] of [
+  ['bank-left-slate', false],
+  ['bank-right-slate', true],
+] as const) {
+  const solid = (from: number, y: number) => {
+    const rise = BANK_H - y;
+    const out =
+      52 - rise * 0.3 + Math.floor(hash(Math.floor(y / 6), 3, 6) * 5);
+    return join(from - out, rise) <= 0;
+  };
+  await draw(name, CORNER_W, BANK_H + GROUND_H, (x, y) => {
+    const from = flip ? CORNER_W - 1 - x : x;
+    const stone = slate(flip ? SIDE - 1 - from + 40 : x, y);
+    if (y > BANK_H && from + stone.mid * (flip ? -1 : 1) > CORNER_W - 16)
+      return;
+    const color = rockColor(solid, from, y, stone, DEEPEST);
+    // It leans on the rock behind it there.
+    return color === K && from < 46 ? DEEPEST[1] : color;
+  });
+}
 
-// A board: its ends and edges stay, the middle repeats.
-const WOOD = ['#5c3823', '#8a5a34', '#b98048', '#dba566', '#f0c98a'];
-const [BW, BH] = [96, 40];
-await draw('board', BW, BH, (x, y) => {
-  const [l, r] = [x, BW - 1 - x];
-  const [t, b] = [y, BH - 1 - y];
-  const side = Math.min(l, r);
-  const flat = Math.min(t, b);
-  // Worn corners, and a notch in both ends.
-  if (side + flat < 2) return;
-  const chip = (side === 0 && y > 12 && y < 16) || (side === 0 && y === 25);
-  if (chip) return;
-  if (!side || !flat || side + flat === 2) return K;
-  if (side === 1 && ((y > 11 && y < 17) || (y > 23 && y < 27))) return K;
-  if (t === 1) return WOOD[4];
-  if (b === 1) return WOOD[1];
-  if (b === 2) return WOOD[2];
-  // Nails.
-  if (side > 3 && side < 7 && t > 5 && t < 9)
-    return side === 5 && t === 6
-      ? '#fff4dc'
-      : side === 4 || t === 8
-        ? K
-        : '#8d8aa6';
-  const row = Math.floor(y / 4);
-  const run = hash(Math.floor((x + row * 13) / 17) % 6, row, 8);
-  // Hardly any grain where the text goes.
-  if (y % 4 === 2 && run > 0.62 && side > 8)
-    return flat < 9 ? WOOD[2] : '#d8a062';
-  return WOOD[3];
-});
-
+const WOOD = ['#5c3823', '#8a5a34', '#b98048', '#dba566'];
 // The ladder that the journey goes down.
 await draw('ladder', 22, 12, (x, y) => {
   const side = Math.min(x, 21 - x);
@@ -325,12 +284,6 @@ await draw('ladder', 22, 12, (x, y) => {
     return [WOOD[3], WOOD[2], WOOD[1]][x < 11 ? side - 1 : 3 - side];
   if (!rung) return;
   return [K, WOOD[3], WOOD[2], K][y - 3];
-});
-
-// A rope: two strands around each other.
-await draw('rope', 4, 6, (x, y) => {
-  if (x === 0 || x === 3) return K;
-  return (x + y) % 3 === 0 ? '#8a6a48' : '#d8bfa0';
 });
 
 // Four moments of a lantern's flame.
