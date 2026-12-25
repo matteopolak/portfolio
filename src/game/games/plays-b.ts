@@ -3763,7 +3763,8 @@ const run: Rules = {
               : me.vy < 0
                 ? 'jump'
                 : 'fall',
-        step: me.x,
+        // As far as his legs reach: a stride and a half in thirty pixels.
+        step: me.x * 0.1,
       }),
       draw(p, v) {
         view = v;

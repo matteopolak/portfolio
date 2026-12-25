@@ -1,9 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { Brand } from '../../game/art/buttons.ts';
+  import { layout, pauseScene, type Panel } from '../../game/art/pause.ts';
   import { direction } from '../../game/engine/menu.ts';
-  import board from '../../assets/site/board.png';
-  import rope from '../../assets/site/rope.png';
+  import { context, Pen } from '../../game/engine/pix.ts';
   import PadKey from './PadKey.svelte';
 
   const {
@@ -17,24 +17,74 @@
     /** Whose controller is in use, if one is. */
     brand?: Brand;
     touch: boolean;
-    choices: { label: string; act: () => void; stays?: boolean }[];
+    choices: {
+      panel: Panel;
+      label: string;
+      act: () => void;
+      stays?: boolean;
+      on?: boolean;
+    }[];
     onclose: () => void;
   } = $props();
 
   let dialog: HTMLDialogElement;
-  let closing = $state(false);
+  let canvas: HTMLCanvasElement;
+  let chosen = $state(0);
+  let closing = false;
+  let view = $state({ w: innerWidth, h: innerHeight });
+  /** The same in pixels of the art. */
+  const w = $derived(Math.ceil(view.w / px));
+  const h = $derived(Math.ceil(view.h / px));
+  const places = $derived(layout(w, h, choices.length));
+
+  const LEAVE = 0.3;
+  let clock = 0;
+  let since = 0;
 
   /** Pulls the boards up again, then goes on. */
   function leave(then: () => void) {
     if (closing) return;
     closing = true;
+    since = clock;
+    dialog.classList.add('closing');
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    setTimeout(then, still ? 0 : 260);
+    setTimeout(then, still ? 0 : LEAVE * 1000);
   }
 
   onMount(() => {
     dialog.showModal();
     dialog.querySelector('button')?.focus();
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const draw = pauseScene(still);
+    const g = context(canvas);
+    const pen = new Pen(g);
+    let last = 0;
+    let frame = requestAnimationFrame(function loop(now) {
+      frame = requestAnimationFrame(loop);
+      // Sixty times a second is enough, however fast the screen is.
+      if (last && now - last < 14) return;
+      clock += last ? Math.min(0.05, (now - last) / 1000) : 0;
+      last = now;
+      const fine = Math.max(1, Math.round(px * devicePixelRatio));
+      if (canvas.width !== w * fine || canvas.height !== h * fine) {
+        canvas.width = w * fine;
+        canvas.height = h * fine;
+        pen.fine = fine;
+      }
+      g.setTransform(fine, 0, 0, fine, 0, 0);
+      g.imageSmoothingEnabled = false;
+      g.clearRect(0, 0, w, h);
+      draw(
+        pen,
+        clock,
+        w,
+        h,
+        choices,
+        chosen,
+        closing ? Math.min(1, (clock - since) / LEAVE) : 0
+      );
+    });
+    return () => cancelAnimationFrame(frame);
   });
 
   function key(event: KeyboardEvent) {
@@ -47,188 +97,143 @@
     const way = direction(event);
     if (!way) return;
     event.preventDefault();
-    const list = [...dialog.querySelectorAll('button')];
-    const at = list.indexOf(document.activeElement as HTMLButtonElement);
-    list[(at + way[0] + way[1] + list.length) % list.length]?.focus();
+    // To the nearest board that way, or around to the other end.
+    const { spots } = places;
+    const middle = (i: number) => [
+      spots[i].x + spots[i].w / 2,
+      spots[i].y + spots[i].h / 2,
+    ];
+    const [x, y] = middle(chosen);
+    let best = -1;
+    let near = Infinity;
+    for (let i = 0; i < spots.length; i++) {
+      const [mx, my] = middle(i);
+      const ahead = (mx - x) * way[0] + (my - y) * way[1];
+      if (ahead < 4) continue;
+      const far = ahead + Math.abs((mx - x) * way[1] + (my - y) * way[0]) * 0.4;
+      if (far < near) [near, best] = [far, i];
+    }
+    if (best < 0)
+      best = (chosen + way[0] + way[1] + spots.length) % spots.length;
+    dialog.querySelectorAll('button')[best]?.focus();
   }
 </script>
+
+<svelte:window onresize={() => (view = { w: innerWidth, h: innerHeight })} />
 
 <dialog
   bind:this={dialog}
   aria-labelledby="pause-title"
-  class:closing
   style:--px={`${px}px`}
-  style:--board={`url(${board.src})`}
-  style:--rope={`url(${rope.src})`}
   onkeydown={key}
   oncancel={(event) => {
     event.preventDefault();
     leave(onclose);
   }}
-  onclick={(event) => event.target === dialog && leave(onclose)}
 >
-  <div class="boards">
-    <h2 id="pause-title">paused</h2>
-    {#each choices as { label, act, stays }, i (i)}
-      <button
-        type="button"
-        style:--i={i}
-        onclick={() => (stays ? act() : leave(act))}>{label}</button
-      >
-    {/each}
-    <p>
-      {#if brand}<PadKey name="menu" {brand} /> goes on
-      {:else if touch}tap beside it to go on
-      {:else}P or Esc goes on{/if}
-    </p>
-  </div>
+  <h2 id="pause-title">paused</h2>
+  <canvas bind:this={canvas} style:width={`${w * px}px`}></canvas>
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+  <div class="around" onclick={() => leave(onclose)}></div>
+  {#each choices as { panel, label, act, stays }, i (panel)}
+    {@const spot = places.spots[i]}
+    <button
+      type="button"
+      style:left={`${spot.x * px}px`}
+      style:top={`${spot.y * px}px`}
+      style:width={`${spot.w * px}px`}
+      style:height={`${spot.h * px}px`}
+      onfocus={() => (chosen = i)}
+      onpointerenter={(event) => event.currentTarget.focus()}
+      onclick={() => (stays ? act() : leave(act))}>{label}</button
+    >
+  {/each}
+  <p style:top={`${places.foot * px}px`}>
+    {#if brand}<PadKey name="menu" {brand} /> goes on
+    {:else if touch}tap beside the boards to go on
+    {:else}P or Esc goes on{/if}
+  </p>
 </dialog>
 
 <style>
   dialog {
+    width: 100vw;
     max-width: none;
+    height: 100dvh;
     max-height: none;
     padding: 0;
-    margin: 0 auto;
-    overflow: visible;
+    margin: 0;
+    overflow: hidden;
     font:
       calc(var(--px) * 10) / calc(var(--px) * 13) 'Dig Text',
       monospace;
     font-synthesis: none;
-    color: #33202f;
     background: none;
     border: 0;
   }
   dialog::backdrop {
-    background: rgb(23 17 31 / 0.6);
+    background: rgb(23 17 31 / 0.66);
+    transition: opacity 0.3s;
     animation: fade 0.3s;
   }
-  .closing::backdrop {
+  dialog:global(.closing)::backdrop {
     opacity: 0;
-    transition: opacity 0.26s;
-  }
-  .boards {
-    display: grid;
-    justify-items: center;
-    gap: calc(var(--px) * 7);
-    padding-top: max(calc(var(--px) * 22), calc(50dvh - var(--px) * 112));
-    transform-origin: 50% 0;
-    animation: fall 0.7s cubic-bezier(0.3, 0.6, 0.4, 1) both;
-  }
-  .closing .boards {
-    animation: lift 0.26s ease-in both;
-  }
-  h2,
-  button {
-    position: relative;
-    box-sizing: border-box;
-    width: calc(var(--px) * 142);
-    margin: 0;
-    font: inherit;
-    color: inherit;
-    text-align: center;
-    background: none;
-    border: solid transparent;
-    border-width: calc(var(--px) * 5) calc(var(--px) * 6);
-    border-image: var(--board) 10 12 fill / calc(var(--px) * 5)
-      calc(var(--px) * 6) round;
-    image-rendering: pixelated;
   }
   h2 {
-    width: calc(var(--px) * 168);
-    font:
-      calc(var(--px) * 18.6667) / calc(var(--px) * 18) 'Dig Head',
-      monospace;
-  }
-  /* Everything hangs on the two ropes of what is above it. */
-  h2::before,
-  h2::after,
-  button::before,
-  button::after {
     position: absolute;
-    z-index: -1;
-    bottom: calc(100% + var(--px) * 3);
-    left: calc(var(--px) * 18);
-    width: calc(var(--px) * 2);
-    height: calc(var(--px) * 13);
-    content: '';
-    background: var(--rope) 0 0 / calc(var(--px) * 2) calc(var(--px) * 3);
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
   }
-  h2::before,
-  h2::after {
-    left: calc(var(--px) * 31);
-    height: 100dvh;
+  canvas,
+  .around {
+    position: absolute;
+    inset: 0;
   }
-  h2::after,
-  button::after {
-    right: calc(var(--px) * 18);
-    left: auto;
+  canvas {
+    max-width: none;
+    image-rendering: pixelated;
   }
-  h2::after {
-    right: calc(var(--px) * 31);
-  }
+  /* What is painted on the board says it, and shows which one has the focus. */
   button {
+    position: absolute;
     padding: 0;
+    font: inherit;
+    color: transparent;
     cursor: pointer;
-    transform-origin: 50% calc(var(--px) * -8);
-    transition:
-      rotate 0.4s cubic-bezier(0.3, 2.4, 0.5, 0.8),
-      color 0.1s;
-  }
-  button:is(:hover, :focus-visible) {
-    color: #9e2440;
+    background: none;
+    border: 0;
     outline: none;
-    rotate: 0.9deg;
-  }
-  button:nth-child(even):is(:hover, :focus-visible) {
-    rotate: -0.9deg;
-  }
-  /* Two arrows point at the one that is chosen. */
-  button:focus-visible {
-    text-decoration: underline;
-    text-decoration-thickness: var(--px);
-    text-underline-offset: calc(var(--px) * 2);
-  }
-  button:active {
-    translate: 0 var(--px);
+    -webkit-tap-highlight-color: transparent;
   }
   p {
+    position: absolute;
+    right: 0;
+    left: 0;
     margin: 0;
     color: #fff4dc;
+    text-align: center;
     text-shadow:
       var(--px) 0 0 #17111f,
       calc(var(--px) * -1) 0 0 #17111f,
       0 var(--px) 0 #17111f,
       0 calc(var(--px) * -1) 0 #17111f;
+    pointer-events: none;
+    transition: opacity 0.2s;
+    animation: fade 0.3s 0.6s backwards;
   }
-  @keyframes fall {
-    0% {
-      transform: translateY(-110dvh);
-    }
-    55% {
-      transform: translateY(calc(var(--px) * 7)) rotate(0.7deg);
-    }
-    78% {
-      transform: translateY(calc(var(--px) * -3)) rotate(-0.4deg);
-    }
-  }
-  @keyframes lift {
-    to {
-      transform: translateY(-110dvh);
-    }
+  dialog:global(.closing) p {
+    opacity: 0;
   }
   @keyframes fade {
     from {
       opacity: 0;
     }
   }
-  @media (prefers-reduced-motion: reduce) {
-    .boards,
-    .closing .boards {
-      animation: none;
-    }
-    button {
-      transition: none;
+  @media (forced-colors: active) {
+    button:focus-visible {
+      outline: 2px solid Highlight;
     }
   }
 </style>

@@ -10,7 +10,8 @@
   import { watchPad } from '../../game/engine/gamepad.ts';
   import { direction } from '../../game/engine/menu.ts';
   import GameMap from './GameMap.svelte';
-  import PauseMenu from './PauseMenu.svelte';
+  import type PauseMenu from './PauseMenu.svelte';
+  import type { Panel } from '../../game/art/pause.ts';
   import Pixels from './Pixels.svelte';
   import type { Brand, PadButton } from '../../game/art/buttons.ts';
   import type { icons } from './icons.ts';
@@ -58,11 +59,8 @@
   let ready = $state(false);
   /** What is to happen once the game has loaded, if it was asked for sooner. */
   let wish = $state<() => void>();
-  /** How much of it is here, and how much the drill shows of that. */
-  let here = 0;
-  let dug = 0;
-  let percent = $state(0);
-  let digger = $state<HTMLCanvasElement>();
+  /** The wall in front of it still stands. */
+  let walled = $state(false);
   let open = $state(false);
   let entry = $state('');
   let map = $state<ReturnType<Game['atlas']['map']>>();
@@ -81,6 +79,8 @@
   /** Something new can be paid for: the button of the shop says so. */
   let offered = $state(false);
   let paused = $state(false);
+  /** Loaded along with the game, as it draws with the same art. */
+  let Pause = $state.raw<typeof PauseMenu>();
   /** In the big drill, and then up in the sky. */
   let riding = $state(false);
   let ending = $state(false);
@@ -163,7 +163,6 @@
   function drawn() {
     if (!game) {
       if (front) hang(front.end);
-      if (wish) dig?.();
       return;
     }
     waiting = game.trips.waiting;
@@ -284,10 +283,11 @@
   }
 
   const choices = $derived([
-    { label: 'keep playing', act: proceed },
+    { panel: 'play' as Panel, label: 'keep playing', act: proceed },
     ...(play
       ? [
           {
+            panel: 'leave' as Panel,
             label: 'leave this game',
             act() {
               proceed();
@@ -297,6 +297,7 @@
         ]
       : [
           {
+            panel: 'map' as Panel,
             label: 'map',
             act() {
               proceed();
@@ -304,6 +305,7 @@
             },
           },
           {
+            panel: 'log' as Panel,
             label: 'log book',
             act() {
               proceed();
@@ -311,6 +313,7 @@
             },
           },
           {
+            panel: 'home' as Panel,
             label: 'back to the surface',
             act() {
               proceed();
@@ -318,7 +321,13 @@
             },
           },
         ]),
-    { label: muted ? 'sound on' : 'sound off', act: mute, stays: true },
+    {
+      panel: 'sound' as Panel,
+      on: !muted,
+      label: muted ? 'sound on' : 'sound off',
+      act: mute,
+      stays: true,
+    },
   ]);
 
   function follow() {
@@ -345,7 +354,8 @@
     )
       return;
     if (!game) {
-      if (!ready || !down || !['Space', 'Enter'].includes(event.code)) return;
+      if (!ready || walled || !down || !['Space', 'Enter'].includes(event.code))
+        return;
       event.preventDefault();
       return start();
     }
@@ -442,16 +452,31 @@
 
     // The painter gets going while the game is still on its way.
     openStudio();
+    /** Tells the bar in the wall (`Loading.astro`) how much is here. */
+    const share = (detail: number) =>
+      window.dispatchEvent(new CustomEvent('load-share', { detail }));
+    /** The bar fills up, and then the wall falls. */
+    const reveal = async () => {
+      const wall = document.getElementById('loading');
+      if (!wall) return (walled = false);
+      share(1);
+      const { crumble } = await import('../../game/art/crumble.ts');
+      await new Promise((done) => setTimeout(done, 450));
+      if (gone || !wall.isConnected) return (walled = false);
+      const down = crumble(wall);
+      setTimeout(() => (walled = false), 900);
+      await down;
+      document.documentElement.classList.remove('loading');
+    };
+    walled = !!document.getElementById('loading');
     const boot = async () => {
-      const [{ Screen }, { Title }, { drawDigging, DIG_W, DIG_H }, { Pen }] =
-        await Promise.all([
-          import('../../game/engine/screen.ts'),
-          import('../../game/title.ts'),
-          import('../../game/art/digging.ts'),
-          import('../../game/engine/pix.ts'),
-          document.fonts.load('10px "Dig Text"'),
-          document.fonts.load('20px "Dig Head"'),
-        ]);
+      share(0.25);
+      const [{ Screen }, { Title }] = await Promise.all([
+        import('../../game/engine/screen.ts'),
+        import('../../game/title.ts'),
+        document.fonts.load('10px "Dig Text"'),
+        document.fonts.load('20px "Dig Head"'),
+      ]);
       if (gone) return;
       const screen = new Screen(canvas);
       signal.addEventListener('abort', () => screen.stop());
@@ -475,29 +500,13 @@
       const surface = new Title(screen, name, first, drawn);
       surface.touch = touch;
       front = surface;
-      let pen: InstanceType<typeof Pen> | undefined;
-      dig = () => {
-        if (!digger) return;
-        if (pen?.g.canvas !== digger) {
-          const ratio = Math.max(1, Math.round(big * window.devicePixelRatio));
-          digger.width = DIG_W * ratio;
-          digger.height = DIG_H * ratio;
-          const g = digger.getContext('2d')!;
-          g.scale(ratio, ratio);
-          g.imageSmoothingEnabled = false;
-          pen = new Pen(g);
-          pen.fine = ratio;
-        }
-        // Crawls on between two parts, but never says more than nearly that.
-        dug += (Math.min(1, here + 0.1) - dug) * 0.02;
-        percent = Math.floor(dug * 100);
-        drawDigging(pen, dug, surface.ticks / 60, surface.still);
-      };
+      share(0.4);
       await surface.prepare();
       if (gone) return;
+      share(0.5);
       // Not sooner, or it would take a slow connection away from the surface.
       const rest = import('../../game/load.ts').then(({ loadGame }) =>
-        loadGame((share) => (here = share))
+        loadGame((part) => share(0.5 + part * 0.45))
       );
       resize();
       screen.show(surface);
@@ -507,7 +516,6 @@
       if (alone) follow();
       // The play button of the page has been pressed already.
       else start();
-      onready?.();
 
       const Game = await rest;
       if (gone) return;
@@ -551,12 +559,20 @@
         if (import.meta.env.DEV) Object.assign(window, { dig: next });
       };
       await begin(first, surface);
+      if (gone) return;
+      onready?.();
+      void reveal();
       restart = () => void begin(newSave());
       wish?.();
       wish = undefined;
       art = await import('../../game/art/book.ts');
+      Pause = (await import('./PauseMenu.svelte')).default;
     };
-    void boot();
+    boot().catch((error) => {
+      // The page is still there as text.
+      document.getElementById('loading')?.remove();
+      throw error;
+    });
 
     window.addEventListener('keydown', (event) => key(event, true), { signal });
     window.addEventListener('keyup', (event) => key(event, false), { signal });
@@ -758,7 +774,7 @@
       menu: () => open || !!map || paused,
       map: unfold,
       pause,
-      begin: () => ready && start(),
+      begin: () => ready && !walled && start(),
       shoulder: (way) =>
         open ? book?.leafTo(way) : chart?.zoom(way > 0 ? 1.5 : 1 / 1.5),
       scroll: (by) => book?.scroll(by),
@@ -1042,15 +1058,7 @@
         </li>
       {/each}
     </ul>
-    {#if wish}
-      <canvas
-        class="digger"
-        bind:this={digger}
-        aria-label={`Loading the cave: ${percent}%`}
-        in:scale={{ duration: 220, start: 0.4, delay: 120 }}
-        out:scale={{ duration: 180, start: 0.4 }}
-      ></canvas>
-    {:else if ready && waiting && alone}
+    {#if ready && waiting && alone && !walled}
       <button
         type="button"
         class="play"
@@ -1186,8 +1194,8 @@
   {/if}
 </div>
 
-{#if paused}
-  <PauseMenu {px} {brand} {touch} {choices} onclose={proceed} />
+{#if paused && Pause}
+  <Pause {px} {brand} {touch} {choices} onclose={proceed} />
 {/if}
 
 {#if map}
@@ -1587,11 +1595,6 @@
     background: rgb(255 255 255 / 0.4);
     transform: translateX(-300%) skewX(-20deg);
     animation: gleam 3.2s linear infinite;
-  }
-  .digger {
-    width: calc(var(--big) * 132);
-    height: calc(var(--big) * 42);
-    image-rendering: pixelated;
   }
   .play:hover {
     background: #4fb062;

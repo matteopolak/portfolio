@@ -20,6 +20,9 @@ export class Camera extends System {
   tour?: { x: number; y: number };
   private led = false;
   shake = 0;
+  /** On its way from a minigame back to him, or there: from where, and when. */
+  private glide?: { x: number; y: number; t: number; long: number };
+  private played = false;
 
   /** Scrolls the camera away from the hero, in game pixels. */
   scroll(dx: number, dy: number, guided: boolean) {
@@ -56,6 +59,7 @@ export class Camera extends System {
   }
 
   snap() {
+    this.glide = undefined;
     this.focus = { x: this.me.x, y: this.me.y };
     const target = this.target();
     this.cam.x = target.x;
@@ -173,6 +177,25 @@ export class Camera extends System {
       return;
     }
     const target = this.target();
+    const plays = !!this.arcade.play;
+    if (plays !== this.played) {
+      this.played = plays;
+      const [x, y] = [this.cam.x - target.x, this.cam.y - target.y];
+      // The further it is, the longer it takes.
+      const long = Math.min(100, 46 + Math.hypot(x, y) * 0.3);
+      if (!this.tour && Math.hypot(x, y) < this.w)
+        this.glide = { x, y, t: 0, long };
+    }
+    const { glide } = this;
+    if (glide && !this.tour && ++glide.t < glide.long) {
+      // Leaves as softly as it arrives, wherever he walks in the meantime.
+      const u = glide.t / glide.long;
+      const left = 1 - u * u * u * (u * (u * 6 - 15) + 10);
+      this.cam.x = target.x + glide.x * left;
+      this.cam.y = target.y + glide.y * left;
+      return;
+    }
+    this.glide = undefined;
     const slow = this.arcade.play ? 0.1 : 1;
     // Tight sideways, or it would still drift one way after turning around.
     this.cam.x +=

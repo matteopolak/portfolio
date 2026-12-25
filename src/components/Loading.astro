@@ -1,0 +1,88 @@
+---
+/*
+ * A wall of rock over everything while the game loads, with a bar in it. Its
+ * pictures are part of the page, so that it is there with the first paint.
+ * Without JavaScript it never shows. `crumble.ts` takes it away.
+ */
+import bar from '../assets/site/bar.png?inline';
+import ore from '../assets/site/ore.png?inline';
+import rock from '../assets/site/rock.png?inline';
+---
+
+<div
+  id="loading"
+  role="progressbar"
+  aria-label="Loading the cave"
+  style={`--rock: url(${rock}); --bar: url(${bar}); --ore: url(${ore})`}
+>
+  <div class="bar"><div class="fill"></div></div>
+</div>
+<script is:inline>
+  {
+    const wall = document.getElementById('loading');
+    const fill = wall.querySelector('.fill');
+    document.documentElement.classList.add('loading');
+    let to = 0.2;
+    let at = 0;
+    let last = 0;
+    // `load` says how much there is; in between it crawls on.
+    const heard = ({ detail }) => (to = detail);
+    window.addEventListener('load-share', heard);
+    const step = (now) => {
+      if (!wall.isConnected) return window.removeEventListener('load-share', heard);
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const goal = Math.min(1, to + 0.12 * (1 - to));
+      at += (goal - at) * (1 - Math.exp(-dt * (at < to ? 7 : 0.5)));
+      if (to === 1 && at > 0.985) at = 1;
+      fill.style.setProperty('--share', at);
+      wall.setAttribute('aria-valuenow', Math.round(at * 100));
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+    // If the game never comes, the page is still there as text.
+    let heardOf = to;
+    const watch = setInterval(() => {
+      if (!wall.isConnected || to !== heardOf) heardOf = to;
+      else {
+        wall.remove();
+        document.documentElement.classList.remove('loading');
+      }
+      if (!wall.isConnected) clearInterval(watch);
+    }, 25000);
+  }
+</script>
+
+<style is:global>
+  #loading {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: none;
+    place-items: center;
+    background: #4c3338 var(--rock) 0 0 / calc(var(--size, 3px) * 216) auto;
+    image-rendering: pixelated;
+  }
+  .loading #loading {
+    display: grid;
+  }
+  /* 140 by 26 pixels of the art, and the trough in it 122 by 8. */
+  #loading .bar {
+    position: absolute;
+    /* On whole pixels, so that they are where the stones have them. */
+    top: calc(round(50vh, var(--size, 3px)) - var(--size, 3px) * 13);
+    left: calc(round(50vw, var(--size, 3px)) - var(--size, 3px) * 70);
+    width: calc(var(--size, 3px) * 140);
+    height: calc(var(--size, 3px) * 26);
+    background: var(--bar) 0 0 / 100% 100%;
+  }
+  #loading .fill {
+    position: absolute;
+    top: calc(var(--size, 3px) * 9);
+    left: calc(var(--size, 3px) * 9);
+    width: calc(var(--size, 3px) * round(down, var(--share, 0) * 122, 1));
+    height: calc(var(--size, 3px) * 8);
+    background: var(--ore) 0 0 / calc(var(--size, 3px) * 48)
+      calc(var(--size, 3px) * 8);
+  }
+</style>

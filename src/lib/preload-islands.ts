@@ -6,8 +6,7 @@ import type { AstroIntegration } from 'astro';
 /** Modules that an island loads itself as soon as it runs, by its name. */
 const NEXT: Record<string, RegExp> = {
   // Only what the surface needs: the game itself comes after that.
-  DigGame:
-    /import\([`"]\.\/((?:screen|title|digging|pix|state)\.[\w-]+\.js)[`"]\)/gu,
+  DigGame: /import\([`"]\.\/((?:screen|title|state)\.[\w-]+\.js)[`"]\)/gu,
   CaveStrip: /import\([`"]\.\/(strip\.[\w-]+\.js)[`"]\)/gu,
 };
 /** Workers are found the same way, but only run in their own place. */
