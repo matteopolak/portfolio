@@ -11,16 +11,10 @@ const parts = [
   () => import('./games/shifts.ts'),
 ];
 
-/** Tells how much of it is here, from 0 to 1, whenever a part has arrived. */
-export async function loadGame(progress: (share: number) => void) {
-  let here = 0;
-  const count = <M>(part: M) => {
-    progress(++here / (parts.length + 1));
-    return part;
-  };
+export async function loadGame() {
   const [{ Game }] = await Promise.all([
-    import('./game.ts').then(count),
-    ...parts.map((load) => load().then(count)),
+    import('./game.ts'),
+    ...parts.map((load) => load()),
   ]);
   return Game;
 }

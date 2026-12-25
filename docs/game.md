@@ -111,7 +111,7 @@ No packages. Two pixel fonts are in `src/assets/fonts/`, both under the SIL Open
 
 ## Slow devices and connections
 
-Until the whole game is there, a wall of rock covers the page (`Loading.astro`, inlined, so it needs nothing else), with a bar that fills with ore. `art/crumble.ts` then lets it fall apart. If nothing happens for 25 seconds it goes by itself.
+There is no loading screen. The page itself is the sky with the name and the links in it, and the surface fades in as soon as all of the first picture is painted (`Title`). The rest of the game loads after that; if Play is pressed sooner, the button says so and he starts when it is there. Nothing may stand in front of the page that only a script takes away.
 
 - `src/lib/preload-islands.ts` adds a `modulepreload` for every module that a `client:load` island needs, its own first imports included, so the page, the island and the game are not fetched one after the other. A new dynamic import at the start of an island has to be added to `NEXT` there.
 - `extras.ts` leaves the minigames and the bosses out of the first load. Use them through `extras`: they may not be there yet.

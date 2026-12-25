@@ -59,8 +59,6 @@
   let ready = $state(false);
   /** What is to happen once the game has loaded, if it was asked for sooner. */
   let wish = $state<() => void>();
-  /** The wall in front of it still stands. */
-  let walled = $state(false);
   let open = $state(false);
   let entry = $state('');
   let map = $state<ReturnType<Game['atlas']['map']>>();
@@ -185,9 +183,6 @@
     const { w, h } = front!.screen.box;
     title.style.transform = `translate(calc(${x * w}px - 50%), ${y * h}px)`;
   }
-
-  /** Draws the drill a little further. */
-  let dig: (() => void) | undefined;
 
   /** Now, or as soon as the game has loaded. */
   function soon(act: () => void) {
@@ -354,8 +349,7 @@
     )
       return;
     if (!game) {
-      if (!ready || walled || !down || !['Space', 'Enter'].includes(event.code))
-        return;
+      if (!ready || !down || !['Space', 'Enter'].includes(event.code)) return;
       event.preventDefault();
       return start();
     }
@@ -452,25 +446,7 @@
 
     // The painter gets going while the game is still on its way.
     openStudio();
-    /** Tells the bar in the wall (`Loading.astro`) how much is here. */
-    const share = (detail: number) =>
-      window.dispatchEvent(new CustomEvent('load-share', { detail }));
-    /** The bar fills up, and then the wall falls. */
-    const reveal = async () => {
-      const wall = document.getElementById('loading');
-      if (!wall) return (walled = false);
-      share(1);
-      const { crumble } = await import('../../game/art/crumble.ts');
-      await new Promise((done) => setTimeout(done, 450));
-      if (gone || !wall.isConnected) return (walled = false);
-      const down = crumble(wall);
-      setTimeout(() => (walled = false), 900);
-      await down;
-      document.documentElement.classList.remove('loading');
-    };
-    walled = !!document.getElementById('loading');
     const boot = async () => {
-      share(0.25);
       const [{ Screen }, { Title }] = await Promise.all([
         import('../../game/engine/screen.ts'),
         import('../../game/title.ts'),
@@ -500,13 +476,11 @@
       const surface = new Title(screen, name, first, drawn);
       surface.touch = touch;
       front = surface;
-      share(0.4);
       await surface.prepare();
       if (gone) return;
-      share(0.5);
       // Not sooner, or it would take a slow connection away from the surface.
       const rest = import('../../game/load.ts').then(({ loadGame }) =>
-        loadGame((part) => share(0.5 + part * 0.45))
+        loadGame()
       );
       resize();
       screen.show(surface);
@@ -561,18 +535,14 @@
       await begin(first, surface);
       if (gone) return;
       onready?.();
-      void reveal();
       restart = () => void begin(newSave());
       wish?.();
       wish = undefined;
       art = await import('../../game/art/book.ts');
       Pause = (await import('./PauseMenu.svelte')).default;
     };
-    boot().catch((error) => {
-      // The page is still there as text.
-      document.getElementById('loading')?.remove();
-      throw error;
-    });
+    // Without it the page is still there as text.
+    void boot();
 
     window.addEventListener('keydown', (event) => key(event, true), { signal });
     window.addEventListener('keyup', (event) => key(event, false), { signal });
@@ -774,7 +744,7 @@
       menu: () => open || !!map || paused,
       map: unfold,
       pause,
-      begin: () => ready && !walled && start(),
+      begin: () => ready && start(),
       shoulder: (way) =>
         open ? book?.leafTo(way) : chart?.zoom(way > 0 ? 1.5 : 1 / 1.5),
       scroll: (by) => book?.scroll(by),
@@ -1058,14 +1028,16 @@
         </li>
       {/each}
     </ul>
-    {#if ready && waiting && alone && !walled}
+    {#if ready && waiting && alone}
       <button
         type="button"
         class="play"
         onclick={start}
         out:scale={{ duration: 180, start: 0.4 }}
       >
-        <Pixels icon="play" size="calc(var(--big) * 2)" />Play
+        <Pixels icon="play" size="calc(var(--big) * 2)" />{wish
+          ? 'Loading'
+          : 'Play'}
       </button>
       {#if brand}<p class="hint">or press <PadKey name="A" {brand} /></p>
       {:else if !touch}<p class="hint">or press space</p>{/if}
@@ -1294,6 +1266,11 @@
     height: 100%;
     touch-action: none;
     image-rendering: pixelated;
+    transition: opacity 0.25s;
+  }
+  /* Only the sky, the name and the links, until all of the surface is there. */
+  .dig:not(.ready) > canvas {
+    opacity: 0;
   }
   h1 {
     position: absolute;
@@ -1318,9 +1295,10 @@
     text-align: center;
     pointer-events: none;
   }
-  /* The game writes the name in the sky itself. */
+  /* The game writes the name in the sky itself, once it has faded in. */
   .ready h1 {
     opacity: 0;
+    transition: opacity 0s 0.25s;
   }
   canvas:focus {
     outline: none;
