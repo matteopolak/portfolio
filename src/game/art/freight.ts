@@ -1,5 +1,5 @@
 /*
- * What brings and takes the freight: little pickups with round noses, and the
+ * What brings and takes the freight: old lorries of wood and iron, and the
  * housings with a lens that stand at both ends of a belt.
  */
 import {
@@ -47,166 +47,212 @@ const curved = (points: readonly Point[]) => {
   );
 };
 
-/* --- the pickup ---------------------------------------------------------------------------- */
+/* --- the lorry ---------------------------------------------------------------------------- */
 
 /** The ground in its pictures, and how high the middle of a wheel is. */
 const LOW = 62;
 const AXLE = LOW - 9;
 
+/** Worn paint, for things that have been down here for a while. */
+const worn = {
+  red: ['#eab08c', '#cc7256', '#a2483a', '#763134', '#50242f', '#381b28'],
+  green: ['#c4d49a', '#86a468', '#547a4e', '#385840', '#273f35', '#1c2d2b'],
+  blue: ['#b4ccd4', '#7a9cac', '#4e7086', '#365068', '#26384e', '#1b273a'],
+  copper: ['#e8a878', '#bc7850', '#8c5240', '#643a36', '#452833', '#2e1c28'],
+  ochre: ['#f2d694', '#d4a654', '#a87a38', '#7a542c', '#533826', '#3a2720'],
+} as const satisfies Record<string, Ramp>;
+
+/** A tyre of iron around a wheel of wood, with a hub of brass. */
 const wheel = art(21, 21, 10.5, 10.5, (p) => {
-  mould(p, oval(10.5, 10.5, 9), ramps.slate, 3);
-  mould(p, oval(10.5, 10.5, 5.6), ramps.cream, 2, null, -0.6);
-  mould(p, oval(10.5, 10.5, 4), ramps.steel, 4);
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2;
-    p.rect(10 + Math.cos(a) * 2.6, 10 + Math.sin(a) * 2.6, 1, 1, K);
+  mould(p, without(oval(10.5, 10.5, 9.4), oval(10.5, 10.5, 7)), ramps.slate, 3);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI;
+    const [x, y] = [Math.cos(a) * 7, Math.sin(a) * 7];
+    p.line(10 - x, 10 - y, 10 + x, 10 + y, K, 3);
   }
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI;
+    const [x, y] = [Math.cos(a) * 7, Math.sin(a) * 7];
+    p.line(10 - x, 10 - y, 10 + x, 10 + y, ramps.wood[i === 1 ? 2 : 1], 1);
+  }
+  mould(p, oval(10.5, 10.5, 2.8), ramps.brass, 3);
 });
 
 /** Where its wheels are, for a bed that is `long`. */
 const axles = (long: number) => [long * 0.29, long + 25];
 
-/** The mudguard over a wheel at x. */
-function guard(p: Pen, x: number, paint: Ramp, nose = 0) {
-  p.disc(x, AXLE, 11, '#14101c');
-  mould(
-    p,
-    without(
-      curved([
-        [x - 17, AXLE + 3],
-        [x - 14, AXLE - 6],
-        [x - 7, AXLE - 14],
-        [x + 3, AXLE - 16],
-        [x + 11 + nose, AXLE - 11],
-        [x + 15 + nose, AXLE - 2],
-        [x + 14 + nose, AXLE + 3],
-      ]),
-      oval(x, AXLE + 1, 10.5)
-    ),
-    paint,
-    6,
-    K,
-    0.5
-  );
-}
-
-/** The bed, seen from the side: painted steel, or boards between stakes. */
-function bed(p: Pen, long: number, paint: Ramp, boards: boolean) {
-  const top = boards ? LOW - 42 : LOW - 27;
-  if (boards) {
-    for (const [i, y] of [top + 3, top + 12, top + 21].entries()) {
-      mould(p, slab(2, y, long - 3, 8, 3.5), ramps.wood, 4, K, (i % 2) * 0.4);
-      for (let k = 0; k < 5; k++)
-        p.rect(7 + k * 12 + i * 4, y + 3 + (k % 2) * 2, 6, 1, ramps.wood[3]);
-    }
-    for (const x of [6, long / 2, long - 5]) {
-      mould(p, limb([x, top + 1], [x, top + 30], 2.2), ramps.steel, 3);
-      for (const y of [6, 15, 24]) p.rect(x - 0.5, top + y, 1, 1, K);
-    }
-  }
-  mould(
-    p,
-    curved([
-      [1, LOW - 22 + (boards ? 5 : 0)],
-      [6, LOW - 25 + (boards ? 5 : 0)],
-      [long - 4, LOW - 25 + (boards ? 5 : 0)],
-      [long + 4, LOW - 23 + (boards ? 5 : 0)],
-      [long + 4, LOW - 11],
-      [long / 2, LOW - 9],
-      [5, LOW - 10],
-      [1, LOW - 14],
-    ]),
-    paint,
-    7
-  );
-  if (!boards) {
-    // A rolled rim, and a strip of chrome along it.
-    mould(p, limb([3, top + 1], [long, top + 1], 2.4), paint, 3, K, 0.6);
-    p.rect(9, LOW - 18, long - 12, 1, ramps.steel[1]);
-    p.rect(9, LOW - 17, long - 12, 1, paint[4]);
-  }
-}
-
-function body(p: Pen, long: number, paint: Ramp, boards: boolean) {
-  const [rear, front] = axles(long);
-  mould(p, limb([5, LOW - 9], [long + 38, LOW - 9], 3), ramps.slate, 3);
-  bed(p, long, paint, boards);
-  // The cab under its round roof, then the bonnet that swells towards the nose.
-  mould(
-    p,
-    curved([
-      [long + 1, LOW - 9],
-      [long, LOW - 28],
-      [long + 2, LOW - 42],
-      [long + 9, LOW - 49],
-      [long + 18, LOW - 48],
-      [long + 25, LOW - 39],
-      [long + 29, LOW - 27],
-      [long + 29, LOW - 9],
-    ]),
-    paint,
-    9
-  );
-  mould(
-    p,
-    curved([
-      [long + 23, LOW - 10],
-      [long + 23, LOW - 27],
-      [long + 31, LOW - 30],
-      [long + 39, LOW - 27],
-      [long + 43, LOW - 19],
-      [long + 42, LOW - 10],
-    ]),
-    paint,
-    8,
-    K,
-    0.3
-  );
-  // Air for the engine, between two strips of chrome.
-  for (let i = 0; i < 3; i++) {
-    p.rect(long + 28, LOW - 25 + i * 2, 7 - i, 1, paint[4]);
-    p.rect(long + 28, LOW - 24 + i * 2, 7 - i, 1, paint[1]);
-  }
-  // One pane of glass around the corner, with a bar in it.
-  mould(
-    p,
-    curved([
-      [long + 5, LOW - 30],
-      [long + 5, LOW - 40],
-      [long + 11, LOW - 44],
-      [long + 18, LOW - 43],
-      [long + 23, LOW - 35],
-      [long + 24, LOW - 30],
-      [long + 14, LOW - 29],
-    ]),
-    ramps.blue,
-    12,
-    K,
-    1.2
-  );
-  for (let i = 0; i < 6; i++)
-    p.rect(long + 13 - i, LOW - 41 + i, 2, 1, '#f4fcff');
+/** A strip of iron bent over the wheel at x, and the leaves of its spring. */
+function guard(p: Pen, x: number, paint: Ramp) {
+  p.disc(x, AXLE, 10.5, '#14101c');
   for (let i = 0; i < 3; i++)
-    p.rect(long + 14 - i, LOW - 37 + i, 1, 1, '#f4fcff');
-  p.line(long + 18, LOW - 43, long + 19, LOW - 30, K, 1);
-  // The door and its handle.
-  p.line(long + 4, LOW - 28, long + 4, LOW - 12, paint[4], 1);
-  p.line(long + 21, LOW - 28, long + 17, LOW - 14, paint[4], 1);
-  mould(p, limb([long + 7, LOW - 24], [long + 11, LOW - 24], 1.4), ramps.steel);
-  guard(p, rear, paint);
-  guard(p, front, paint, 2);
-  // The step between the mudguards.
+    p.rect(
+      x - 8 + i * 2,
+      AXLE - 9 + i * 2,
+      16 - i * 4,
+      1,
+      ramps.steel[3 + (i % 2)]
+    );
+  const bend = curved([
+    [x - 15, AXLE + 4],
+    [x - 13, AXLE - 6],
+    [x - 6, AXLE - 13],
+    [x + 4, AXLE - 14],
+    [x + 12, AXLE - 8],
+    [x + 16, AXLE + 3],
+  ]);
+  mould(p, without(bend, oval(x, AXLE + 1.5, 11.6, 12)), paint, 3, K, 0.3);
+}
+
+/** The bed: planks with iron over them, as many as it takes. */
+function bed(p: Pen, long: number, high: number) {
+  const n = high / 9;
+  for (let i = 0; i < n; i++) {
+    const y = LOW - 12 - high + i * 9;
+    mould(p, slab(2, y, long - 3, 8, 2), ramps.wood, 3, K, i % 2 ? -0.5 : 0);
+    // Its grain, a knot, and a crack from one end.
+    for (let k = 0; k * 13 < long - 16; k++)
+      p.rect(
+        8 + k * 13 + ((i * 5) % 9),
+        y + 3 + ((k + i) % 2) * 2,
+        5 + (k % 3) * 2,
+        1,
+        ramps.wood[3]
+      );
+    p.rect(14 + ((i * 23) % (long - 28)), y + 3, 2, 2, ramps.wood[4]);
+    p.rect(long - 8 - i * 2, y + 5, 6, 1, ramps.wood[4]);
+  }
+  for (const x of [6, long / 2, long - 6]) {
+    mould(
+      p,
+      slab(x - 2.5, LOW - 14 - high, 5, high + 4, 1.5),
+      ramps.slate,
+      2,
+      K,
+      1
+    );
+    for (let y = LOW - 11 - high; y < LOW - 13; y += 9)
+      rivet(p, x - 1, y + 1, ramps.steel);
+  }
+}
+
+function body(p: Pen, long: number, paint: Ramp, high: number) {
+  const [rear, front] = axles(long);
+  // The chimney behind the cab, copper with a brass lip.
   mould(
     p,
-    limb([rear + 15, LOW - 8], [front - 15, LOW - 8], 2.2),
-    ramps.steel,
-    3
+    limb([long + 1, LOW - 14], [long + 1, LOW - 52], 2.2),
+    worn.copper,
+    2,
+    K,
+    -1
   );
-  // A lamp on the mudguard, the bumper, and a light at the back.
-  mould(p, oval(long + 39, LOW - 23, 4.5, 4.5), ramps.steel, 4);
-  mould(p, oval(long + 40.5, LOW - 23, 3, 3.6), ramps.brass, 5, null, 1);
-  mould(p, limb([long + 38, LOW - 9], [long + 44, LOW - 9], 2.6), ramps.steel);
-  mould(p, oval(3, LOW - 15, 2.4, 3), ramps.red, 3);
+  mould(p, slab(long - 3, LOW - 55, 8, 4, 1.5), ramps.brass, 2);
+  // Two beams of iron carry everything.
+  mould(p, slab(2, LOW - 14, long + 41, 6, 1.5), ramps.slate, 3, K, 0.8);
+  for (let x = 6; x < long + 38; x += 9)
+    p.rect(x, LOW - 12, 1, 1, ramps.steel[1]);
+  bed(p, long, high);
+
+  // The cab is open: a seat, the wheel to steer, and the dark behind it.
+  p.rect(long + 5, LOW - 44, 17, 24, '#1c1624');
+  mould(
+    p,
+    limb([long + 8, LOW - 34], [long + 8, LOW - 24], 2.4),
+    ramps.wood,
+    3,
+    K,
+    -1
+  );
+  p.line(long + 19, LOW - 24, long + 15, LOW - 32, ramps.steel[3], 1);
+  p.line(long + 12, LOW - 30, long + 18, LOW - 34, ramps.brass[2], 1);
+  // Its side is cut out low, where he climbs in.
+  mould(
+    p,
+    curved([
+      [long + 4, LOW - 10],
+      [long + 4, LOW - 28],
+      [long + 7, LOW - 30],
+      [long + 11, LOW - 23],
+      [long + 17, LOW - 22],
+      [long + 22, LOW - 28],
+      [long + 26, LOW - 28],
+      [long + 26, LOW - 10],
+    ]),
+    paint,
+    4
+  );
+  p.line(long + 10, LOW - 19, long + 10, LOW - 13, paint[4], 1);
+  p.line(long + 19, LOW - 19, long + 19, LOW - 13, paint[4], 1);
+  p.rect(long + 17, LOW - 18, 2, 1, ramps.brass[1]);
+  // Posts of wood, a pane in a frame of brass, and a roof of boards.
+  mould(
+    p,
+    limb([long + 5, LOW - 28], [long + 5, LOW - 47], 1.5),
+    ramps.wood,
+    2
+  );
+  p.line(long + 24, LOW - 29, long + 21, LOW - 46, K, 4);
+  p.line(long + 24, LOW - 29, long + 21, LOW - 46, ramps.brass[2], 2);
+  p.line(long + 23, LOW - 31, long + 21, LOW - 44, '#bfe4ec', 1);
+  mould(
+    p,
+    curved([
+      [long - 1, LOW - 45],
+      [long + 1, LOW - 49],
+      [long + 12, LOW - 53],
+      [long + 25, LOW - 49],
+      [long + 29, LOW - 45],
+      [long + 25, LOW - 44],
+      [long + 12, LOW - 47],
+      [long + 3, LOW - 44],
+    ]),
+    ramps.wood,
+    3,
+    K,
+    0.2
+  );
+
+  // The bonnet gets narrower towards the front, with slits for the heat.
+  mould(
+    p,
+    curved([
+      [long + 24, LOW - 11],
+      [long + 24, LOW - 29],
+      [long + 28, LOW - 33],
+      [long + 37, LOW - 31],
+      [long + 40, LOW - 27],
+      [long + 40, LOW - 11],
+    ]),
+    paint,
+    5
+  );
+  for (let i = 0; i < 4; i++) {
+    p.rect(long + 28 + i * 2, LOW - 27, 1, 5, paint[5]);
+    p.rect(long + 29 + i * 2, LOW - 27, 1, 5, paint[1]);
+  }
+  // A strap over it, and the brass at its end with a cap to fill it.
+  p.rect(long + 26, LOW - 28, 1, 14, ramps.brass[2]);
+  mould(p, slab(long + 38, LOW - 29, 6, 19, 2.5), ramps.brass, 3);
+  for (let y = LOW - 25; y < LOW - 13; y += 2)
+    p.rect(long + 40, y, 3, 1, ramps.brass[4]);
+  mould(p, oval(long + 41, LOW - 30, 1.6), ramps.brass, 2);
+
+  guard(p, rear, ramps.slate);
+  guard(p, front, paint);
+  // The step between the wheels.
+  mould(p, slab(rear + 15, LOW - 9, front - rear - 29, 4, 1.5), ramps.wood, 2);
+  // A lantern on an arm, a hook at the front, and a red light at the back.
+  p.line(long + 40, LOW - 18, long + 45, LOW - 18, K, 2);
+  mould(p, slab(long + 42.5, LOW - 24, 6, 8, 2), ramps.brass, 2, K, -0.6);
+  p.rect(long + 44, LOW - 22, 3, 4, '#fff4c0');
+  p.rect(long + 45, LOW - 21, 1, 2, '#ffffff');
+  mould(
+    p,
+    limb([long + 42, LOW - 11], [long + 46, LOW - 11], 1.8),
+    ramps.steel,
+    2
+  );
+  mould(p, oval(2.5, LOW - 16, 2, 2.4), ramps.red, 2);
 }
 
 /** What is behind the load: the other side of the bed. */
@@ -215,16 +261,16 @@ const behind = (long: number, high: number) =>
     mould(p, slab(1, 1, long - 2, high - 2, 5), ramps.slate, 3, K, -1.4)
   );
 
-const pickup = (long: number, paint: Ramp, boards = false) =>
-  art(long + 50, LOW + 2, 0, LOW, (p) => body(p, long, paint, boards));
+const lorry = (long: number, paint: Ramp, high: number) =>
+  art(long + 52, LOW + 2, 0, LOW, (p) => body(p, long, paint, high));
 
 const BED = 48;
 const bedBack = behind(BED, 22);
-const pickups = [ramps.red, ramps.blue, ramps.green, ramps.orange].map((c) =>
-  pickup(BED, c)
+const lorries = [worn.red, worn.blue, worn.green, worn.ochre].map((c) =>
+  lorry(BED, c, 18)
 );
 /**
- * A pickup with the middle of its bed at x, on the ground at y. `press` is how
+ * A lorry with the middle of its bed at x, on the ground at y. `press` is how
  * far its load pushes it down; `load` draws what lies in the bed.
  */
 export function truck(
@@ -238,12 +284,12 @@ export function truck(
   const left = x - BED / 2;
   bedBack(p, left, y - 12 + press);
   p.at(0, press, load);
-  pickups[paint % pickups.length](p, left, y + press);
+  lorries[paint % lorries.length](p, left, y + press);
   for (const at of axles(BED)) wheel(p, left + at, y - 9, x / 9);
 }
 
 const LONG = 64;
-const stakes = pickup(LONG, ramps.red, true);
+const stakes = lorry(LONG, worn.green, 27);
 /** One with high sides, that hides what is in it. */
 export function stakeTruck(p: Pen, left: number, y: number) {
   stakes(p, left, y);

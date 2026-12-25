@@ -440,6 +440,7 @@
     overflow: clip;
     cursor: grab;
     touch-action: none;
+    -webkit-user-select: none;
     user-select: none;
     mask-size: 100% 100%;
     image-rendering: pixelated;

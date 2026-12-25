@@ -7,7 +7,7 @@ import { type Action } from '../state.ts';
 import { System } from './system.ts';
 
 const playKey = (action: Action): Key | undefined =>
-  ['run', 'read', 'throw', 'switch'].includes(action)
+  ['run', 'dodge', 'read', 'throw', 'switch'].includes(action)
     ? undefined
     : action === 'jump' || action === 'dig' || action === 'use'
       ? 'go'

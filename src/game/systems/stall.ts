@@ -63,7 +63,7 @@ export class Stall extends System {
       this.sound.press();
       return;
     }
-    if (action === 'run') return;
+    if (action === 'run' || action === 'dodge') return;
     if (action === 'read') {
       market.leaving = true;
       this.sound.fold();
@@ -109,7 +109,11 @@ export class Stall extends System {
     if (item === 'heart') this.me.hp = this.hero.hearts;
     if (isTool(item)) this.save.tool = item;
     const { name, does } = items[item];
-    if (!this.market) this.hud.say(`${name}: ${does.toLowerCase()}`);
+    const how =
+      item === 'dash' && this.controls.touch
+        ? 'the arrow button in the air'
+        : does.toLowerCase();
+    if (!this.market) this.hud.say(`${name}: ${how}`);
     this.sound.buy();
     this.litter.burst(
       this.me.x,

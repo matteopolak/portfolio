@@ -16,6 +16,8 @@ export type Action =
   | 'down'
   | 'jump'
   | 'run'
+  /** The button on touch screens: a dash in the air, a roll on the ground. */
+  | 'dodge'
   | 'dig'
   | 'use'
   | 'read'
