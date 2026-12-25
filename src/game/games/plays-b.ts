@@ -17,7 +17,6 @@ import {
   drawToken,
   drawSack,
   drawSackLip,
-  drawSnore,
   leaves,
   bush,
   drawTerrace,
@@ -79,6 +78,8 @@ import {
   eagle,
   meteor,
 } from '../art/art-b.ts';
+import { seen } from '../art/watcher.ts';
+import { DEN, drawDozing, HEAP, SACK } from './feast.ts';
 import * as first from './plays-a.ts';
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -1717,11 +1718,12 @@ function ground(p: Pen, l: number, r: number) {
 /* quasi: steal the line of code it sleeps next to. */
 const watch: Rules = {
   title: 'It is watching',
+  slow: 150,
   how: ['Steal all of its food. ← → sneaks.', 'Do not move while it looks!'],
   goal: 5,
   lives: 3,
   start: (s) => {
-    const [HOME, PILE, DEN] = [26, 104, 176];
+    const [HOME, PILE] = [26, 104];
     let x = HOME;
     let state: 'asleep' | 'stirs' | 'awake' = 'asleep';
     let left = 90;
@@ -1743,14 +1745,7 @@ const watch: Rules = {
     const bits = crumbs();
     const point = holding();
     const inSack = () => s.score + (fly?.home ? 1 : 0);
-    const heap = (i: number) =>
-      [
-        [106, 140],
-        [122, 140],
-        [114, 127],
-        [130, 128],
-        [121, 115],
-      ][i] as [number, number];
+    const heap = (i: number) => HEAP[i];
     const over = () => 140 - 23 + Math.abs(Math.sin(walk * 0.24)) * -1.5;
     const wake = () => {
       if (--left > 0) return;
@@ -1901,30 +1896,24 @@ const watch: Rules = {
         // Trembles while it roars.
         const shake = caught > 8 && caught < 56 ? Math.sin(s.t * 2.2) * 1.2 : 0;
         const nod = s.won ? Math.abs(Math.sin(s.won / 10)) * 3 : 0;
-        drawQuasi(p, DEN + shake, PH - nod, {
-          look: { x: face.x, y: face.y },
-          lids: face.lids,
-          jaw: face.jaw,
-          mood: face.mood,
-          ears: face.ears,
-          t,
-        });
-        drawSnore(p, DEN + 14, 78, t, face.snore);
+        const look = { ...face, t };
+        drawQuasi(p, DEN + shake, PH - nod, { ...look, look: face });
         // A bubble at its nose, for as long as it is fast asleep.
-        const puff = face.snore * (3 + Math.sin(t * 2) * 2.6);
-        if (puff > 0.8) {
-          p.disc(DEN + 5, 107 + puff, puff + 1, '#5a8a6a');
-          p.disc(DEN + 5, 107 + puff, puff, '#c8f0b0');
-          p.rect(DEN + 4 - puff / 2, 106 + puff / 2, 2, 2, '#ffffff');
-        }
+        drawDozing(p, DEN, PH, t, face.snore);
         // What is left of the heap, the top one first to go.
         const there = s.goal - inSack() - (load !== undefined ? 1 : 0);
+        Object.assign(seen, {
+          game: look,
+          heap: there,
+          sack: true,
+          snore: face.snore,
+        });
         for (let i = 0; i < there; i++) {
           if (fly && !fly.home && fly.n === i) continue;
-          const [hx, hy] = heap(i);
-          drawToken(p, i, hx, hy, [0, 0.05, -0.12, 0.14, -0.04][i]);
+          const [hx, hy, turn] = heap(i);
+          drawToken(p, i, hx, hy, turn);
         }
-        drawSack(p, 6, PH, plump * Math.sin(s.t / 2));
+        drawSack(p, SACK, PH, plump * Math.sin(s.t / 2));
       },
       front(p) {
         if (load !== undefined) {
@@ -1950,7 +1939,7 @@ const watch: Rules = {
             u * TAU * (fly.home ? -1 : 1)
           );
         }
-        if (fly?.home || plump > 0.05) drawSackLip(p, 6, PH);
+        if (fly?.home || plump > 0.05) drawSackLip(p, SACK, PH);
         bits.draw(p);
       },
     };

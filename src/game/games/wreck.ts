@@ -3,6 +3,7 @@
  * and comes back as a game, and all the ways in which a lost game breaks down.
  * The picture is painted aside first and then used piece by piece.
  */
+import { drawFeast } from './feast.ts';
 import { art, ease, K } from '../engine/parts.ts';
 import { context, hash, makeCanvas, noise, type Pen } from '../engine/pix.ts';
 
@@ -178,6 +179,8 @@ type Way =
   | 'blast'
   | 'crumble'
   | 'swallow'
+  /** The one who lives there eats it. */
+  | 'feast'
   | 'melt'
   | 'glitch'
   | 'short'
@@ -205,7 +208,7 @@ const ends: Readonly<Record<string, readonly [Way, string, string?]>> = {
   'Proof of work': ['rocks', 'the mine caved in'],
   'Perfect match': ['flood', 'it boiled over', '#e07a9a'],
   'Lunch rush': ['dark', 'lunch is over'],
-  'It is watching': ['swallow', 'it ate all of it'],
+  'It is watching': ['feast', 'it ate all of it'],
   Touchdown: ['dark', 'lost contact'],
   'Play it back': ['crumble', 'the notes fell off'],
   'Falling floor': ['glitch', 'disconnected'],
@@ -516,7 +519,8 @@ export function drawWreck(
     });
     for (let i = 0; i < 12; i++)
       puff(p, i * 22, 134 - hash(i, 3) * 8, (t - 26 - (i % 5) * 7) / 34, i);
-  } else if (way === 'swallow') {
+  } else if (way === 'feast') drawFeast(p, whole, t);
+  else if (way === 'swallow') {
     for (let y = -76; y < FLOOR; y += 14)
       for (let x = -24; x < 264; x += 14) {
         const [dx, dy] = [x + 7 - mx, y + 7 - my];

@@ -107,6 +107,8 @@ export interface Rules {
   lift?: boolean;
   /** Something comes from the right, from behind the next rock. */
   wide?: true;
+  /** Ticks for the way in and the way out, if there is more to see. */
+  slow?: number;
   /** Behind a door, with walls of its own. */
   chamber?: boolean;
   /** Paints the floor of the chamber too. */
@@ -243,7 +245,7 @@ export class Match {
 /** How long it takes to get in and out, in ticks. */
 export const OPEN = 76;
 /** From one go to the next. */
-export const AGAIN = 48;
+const AGAIN = 48;
 export const DOOR = 96;
 /** When the picture is black, on the way through the door. */
 export const DARK = 62;
@@ -317,10 +319,18 @@ export class Play {
 
   /** Ticks until he is at his place in a game without a chamber. */
   walk = OPEN;
+  /** And from one go to the next. */
+  get redo() {
+    return this.rules.slow ? this.rules.slow * 0.6 : AGAIN;
+  }
+  /** And until all of it is gone again. */
+  get back() {
+    return this.rules.slow ?? OPEN;
+  }
 
   private get length() {
     if (this.rules.chamber) return DOOR;
-    return this.rise + (this.phase === 'open' ? this.walk : OPEN);
+    return this.rise + (this.phase === 'open' ? this.walk : this.back);
   }
 
   /** From 0, the cave as it was, to 1, ready to play. */
@@ -342,7 +352,7 @@ export class Play {
   get up() {
     const { rise, length, shown, fetch } = this;
     if (this.phase === 'again' && this.low)
-      return ease(clamp((this.t - AGAIN) / rise));
+      return ease(clamp((this.t - this.redo) / rise));
     if (!rise || shown === 1) return 1;
     const long = this.phase === 'close' ? rise - fetch : rise;
     return ease(clamp((shown * length - length + rise) / long));
@@ -439,7 +449,7 @@ export class Play {
       )
         this.leave();
     } else if (this.phase === 'again') {
-      if (this.t < AGAIN + (this.low ? this.rise : 0)) return;
+      if (this.t < this.redo + (this.low ? this.rise : 0)) return;
       if (this.low) this.stood = 0;
       this.low = false;
       this.old = undefined;

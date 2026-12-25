@@ -404,13 +404,18 @@ export class Builder extends System {
 
   drawWalls({ x, y, seen, lost }: Frame) {
     const { g, pen } = this;
-    for (const wall of this.walls)
+    for (const wall of this.walls) {
+      const here = this.arcade.shows(
+        wall.x + wall.sprite.width / 2,
+        wall.y + 90
+      );
       if (
-        !this.arcade.inPlay(wall.x + wall.sprite.width / 2, wall.y + 90) &&
+        here > 0 &&
         seen(wall.x + wall.sprite.width / 2, wall.y, 120) &&
         !lost(wall.x + wall.sprite.width / 2, wall.y + 12)
       ) {
         const wood = wall.medium === 'wood';
+        g.globalAlpha = here;
         for (const rope of wall.ropes)
           pen.rect(
             rope.x - x,
@@ -420,6 +425,8 @@ export class Builder extends System {
             wood ? '#6b4128' : '#2b2436'
           );
         g.drawImage(wall.sprite, wall.x - x, wall.y - y);
+        g.globalAlpha = 1;
       }
+    }
   }
 }

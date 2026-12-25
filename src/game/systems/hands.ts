@@ -362,12 +362,13 @@ export class Hands extends System {
 
   drawProps({ x, y, t, lights, seen, lost }: Frame) {
     for (const prop of this.props)
-      if (
-        seen(prop.x, prop.y) &&
-        !this.arcade.inPlay(prop.x, prop.y) &&
-        !lost(prop.x, prop.y)
-      )
+      if (seen(prop.x, prop.y) && !lost(prop.x, prop.y)) {
+        const here = this.arcade.shows(prop.x, prop.y);
+        if (!here) continue;
+        this.pen.g.globalAlpha = here;
         this.drawProp(prop, x, y, t, lights);
+        this.pen.g.globalAlpha = 1;
+      }
   }
 
   tick() {

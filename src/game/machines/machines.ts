@@ -54,6 +54,7 @@ import {
   span,
 } from '../engine/parts.ts';
 import { drawBasket, drawQuasi } from '../art/art-b.ts';
+import { seen } from '../art/watcher.ts';
 import { bell, flames } from './machines-projects.ts';
 import { hash, type Pen } from '../engine/pix.ts';
 import type { MachineState } from '../world/types.ts';
@@ -103,7 +104,7 @@ function bubble(
 }
 
 /** What it sits on, polished by many years of sitting. */
-const boulder = art(148, 44, 74, 43, (p) => {
+export const boulder = art(148, 44, 74, 43, (p) => {
   const [dark, low, mid, light] = ['#2c2a34', '#454350', '#625f6c', '#8a8794'];
   const top = (x: number) => {
     const u = (x - 74) / 73;
@@ -217,16 +218,18 @@ export function quasi(p: Pen, s: MachineState) {
   // Watches what flies towards it, or else whoever comes near.
   const [fx] = spot(eating ? n : 0);
   const looks = eating && u < 0.45;
-  drawQuasi(p, 0, seat, {
-    look: looks
-      ? { x: (fx / 104) * (1 - v), y: v < 0.5 ? -0.6 : 0.4 }
-      : { x: s.dx / 70, y: s.dy / 60 },
+  const look = looks
+    ? { x: (fx / 104) * (1 - v), y: v < 0.5 ? -0.6 : 0.4 }
+    : { x: s.dx / 70, y: s.dy / 60 };
+  const face = {
     jaw,
     lids: eating && u > 0.5 ? 0.62 : n === 5 ? 0.4 : 1,
     mood: n >= 6 ? 0.9 : n === 5 ? 0.5 : Math.hypot(s.dx, s.dy) < 60 ? 0.3 : 0,
     ears: looks ? 1 : 0,
     t: s.t,
-  });
+  };
+  drawQuasi(p, 0, seat, { ...face, look });
+  Object.assign(seen.room, face, look);
   // The page it eats from, losing a letter with every bite.
   lectern(p, -95, 0);
   src.forEach((c, i) => {

@@ -336,8 +336,13 @@ export class Combat extends System {
   drawFoes({ x, y, seen }: Frame) {
     const { pen, art } = this;
     for (const f of this.foes)
-      if (seen(f.x, f.y) && !this.arcade.inPlay(f.x, f.y))
+      if (seen(f.x, f.y)) {
+        const here = this.arcade.shows(f.x, f.y);
+        if (!here) continue;
+        pen.g.globalAlpha = here;
         drawFoe(pen, art, f, x, y);
+        pen.g.globalAlpha = 1;
+      }
   }
 
   drawFight({ x, y, t, lights }: Frame) {

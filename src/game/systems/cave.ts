@@ -242,12 +242,13 @@ export class Cave extends System {
   drawPlatforms({ x, y, t, seen, lost }: Frame) {
     const { pen } = this;
     for (const p of this.platforms)
-      if (
-        seen(p.x + p.w / 2, p.y, 90) &&
-        !this.arcade.inPlay(p.x + p.w / 2, p.y) &&
-        !lost(p.x + p.w / 2, p.y)
-      )
+      if (seen(p.x + p.w / 2, p.y, 90) && !lost(p.x + p.w / 2, p.y)) {
+        const here = this.arcade.shows(p.x + p.w / 2, p.y);
+        if (!here) continue;
+        pen.g.globalAlpha = here;
         drawPlatform(pen, p, x, y, t);
+        pen.g.globalAlpha = 1;
+      }
   }
 
   tick() {
