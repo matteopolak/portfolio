@@ -109,8 +109,11 @@ export interface Rules {
   stand?: number;
   /** He gets up to his place on a lift that belongs to the game. */
   lift?: boolean;
-  /** Something comes from the right, from behind the next rock. */
-  wide?: true;
+  /**
+   * Something comes from the right, from behind the next rock. That many pixels
+   * beyond the 240 have to be seen, also on a phone.
+   */
+  wide?: number;
   /** Ticks for the way in and the way out, if there is more to see. */
   slow?: number;
   /** Behind a door, with walls of its own. */

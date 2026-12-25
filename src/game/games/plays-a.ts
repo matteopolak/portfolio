@@ -438,7 +438,8 @@ const SCANNERS = [
 /* Shopify: a crane with a magnet that loads what was ordered. */
 export const claw: Rules = {
   title: 'Pick and pack',
-  wide: true,
+  // As far as what the driver says.
+  wide: 32,
   how: [
     'Load what the driver wants.',
     'The arrows move the magnet, space turns it on or off',

@@ -7,6 +7,7 @@ import {
   ROWS,
   SKY,
 } from '../world/generate.ts';
+import { PW } from '../games/play.ts';
 import { T } from '../engine/pix.ts';
 import { type Machine } from '../state.ts';
 import { GROUND } from '../world/measures.ts';
@@ -99,6 +100,8 @@ export class Camera extends System {
       mid =
         me.x + (alone ? far * 0.8 : Math.max(-most, Math.min(most, far * 0.5)));
     }
+    // Phones are hardly wider than a game: then its left side makes room.
+    if (play?.rules.wide) mid += Math.max(0, (PW - w) / 2 + play.rules.wide);
     const x = mid - w / 2;
     // On phones the buttons take the bottom, so look a little lower there. The
     // view shifts bit by bit on the way down from the surface.
