@@ -46,7 +46,7 @@ const glows = hue.map((c) => halo(c, 54));
 
 /**
  * One dragon, torn in two. Its halves cannot be hurt: they have to be led into
- * running into each other. `x` is the middle between them.
+ * running into each other: nothing in the game says so. `x` is the middle between them.
  */
 export class Conflict extends Boss {
   readonly name = 'the merge conflict';
@@ -118,6 +118,7 @@ export class Conflict extends Boss {
     if (wave !== undefined) return wave;
     if (this.dazed) return;
     const { wheel } = this;
+    this.force = wheel ? 2 : 1;
     if (wheel)
       return Math.hypot(wheel.x - x, wheel.y - y + 7) < wheel.r + 8
         ? wheel.x
@@ -311,56 +312,111 @@ export class Conflict extends Boss {
     return list;
   }
 
-  /** One on each side of him, and then together. */
-  private *crash(a: Arena): Script {
-    const { left, right, floor } = this.ring;
-    const reach = 144 - this.stage * 12;
-    const line = () =>
-      Math.max(left + reach + 40, Math.min(right - reach - 40, a.me.x));
-    for (let i = 0; i < 84 - this.stage * 18; i++) {
-      const y = Math.min(floor, a.me.y + 4);
-      this.drift(
-        [
-          [line() - reach, y],
-          [line() + reach, y],
-        ],
-        0.09
-      );
-      for (const h of this.halves) h.look = -h.side;
+  /**
+   * Swims to where he was when it last looked. The two do not look at the same
+   * time, need a while to turn, and are slower than he is when he runs.
+   */
+  private *prowl(
+    a: Arena,
+    ticks: number,
+    /** Where a half wants to be, for where he was. */
+    aim: (h: Half, x: number, y: number) => [number, number]
+  ): Script {
+    const goes = this.halves.map((h) => ({
+      to: aim(h, a.me.x, a.me.y),
+      vx: 0,
+      vy: 0,
+    }));
+    const top = 2.5 + this.stage * 0.35;
+    const every = 34 - this.stage * 5;
+    for (let i = 0; i < ticks; i++) {
+      this.halves.forEach((h, k) => {
+        const go = goes[k];
+        if ((i + k * 17) % every === 0) go.to = aim(h, a.me.x, a.me.y);
+        const sway = Math.sin(i * 0.07 + k * 2.4);
+        const want = (far: number, most: number) =>
+          Math.max(-most, Math.min(most, far * 0.07));
+        const fast = top * (1 - k * 0.14);
+        go.vx += (want(go.to[0] - h.x, fast) - go.vx) * 0.07;
+        go.vy += (want(go.to[1] + sway * 9 - h.y, 1.7) - go.vy) * 0.08;
+        h.x += go.vx;
+        h.y = Math.min(this.ring.floor, h.y + go.vy);
+      });
+      this.y = this.halves[0].y;
+      this.watch(a);
       yield;
     }
-    const y = Math.min(floor, (this.halves[0].y + this.halves[1].y) / 2);
+  }
+
+  /** Each goes for him from where it is, and does not mind the other. */
+  private *crash(a: Arena): Script {
+    const { left, right, floor } = this.ring;
+    const reach = 138 - this.stage * 10;
+    yield* this.prowl(a, 104 - this.stage * 18, (h, x, y) => [
+      this.clamp(x + h.side * reach, 46),
+      Math.min(floor, y + 4) - (h.side < 0 ? 0 : 22),
+    ]);
+    // From here on they are sure of it, wherever he goes.
+    const y = Math.min(floor, a.me.y + 4);
     const last = 40 - this.stage * 6;
-    const mid = (this.halves[0].x + this.halves[1].x) / 2;
-    for (const h of this.halves)
+    const ways = this.halves.map((h) => Math.sign(a.me.x - h.x) || -h.side);
+    const [ours, theirs] = this.halves;
+    const mid = (ours.x + theirs.x) / 2;
+    const meet = ways[0] === Math.sign(mid - ours.x) && ways[0] === -ways[1];
+    this.halves.forEach((h, i) => {
+      const end = meet ? mid : ways[i] > 0 ? right : left;
       this.warn(
         'lane',
-        (h.x + mid) / 2,
+        (h.x + end) / 2,
         y,
-        Math.abs(mid - h.x),
+        Math.abs(end - h.x),
         46,
         last,
-        -h.side
+        ways[i]
       );
+      h.look = ways[i];
+    });
     a.sound.warn();
-    this.pulled = true;
+    this.pulled = meet;
     for (let i = 0; i < last; i++) {
       this.mad = i / last;
-      for (const h of this.halves) {
-        h.x += h.side * 0.6;
+      this.halves.forEach((h, k) => {
+        h.x = this.clamp(h.x - ways[k] * 0.6, 40);
         h.y += (y - h.y) * 0.2;
-      }
+      });
       yield;
     }
     a.sound.swing();
     this.rush = true;
-    for (let v = 0; this.halves[1].x - this.halves[0].x > MEET;) {
+    for (let v = 0; ;) {
       v = Math.min(6 + this.stage, v + 0.36);
-      for (const h of this.halves) h.x -= h.side * v;
+      let moving = false;
+      this.halves.forEach((h, k) => {
+        const from = h.x;
+        h.x = this.clamp(h.x + ways[k] * v, 46);
+        // The one behind stops short of the other.
+        const other = this.halves[1 - k];
+        const gap = (other.x - h.x) * ways[k];
+        if (!meet && gap > 0 && gap < MEET + 18) h.x = from;
+        if (h.x !== from) moving = true;
+      });
+      if (meet && Math.abs(theirs.x - ours.x) <= MEET) {
+        this.mad = 0;
+        return yield* this.clash(a, y);
+      }
+      if (!moving) break;
       yield;
     }
+    // Into the wall, and nothing has come of it.
     this.mad = 0;
-    yield* this.clash(a, y);
+    this.rush = false;
+    a.sound.stomp();
+    a.shake(9);
+    for (let i = 0; i < 26; i++) {
+      for (const h of this.halves) h.dip = Math.sin((i / 26) * Math.PI) * 0.5;
+      yield;
+    }
+    for (const h of this.halves) h.dip = 0;
   }
   /** They have run into each other: that hurts, and only that. */
   private *clash(a: Arena, y: number): Script {
@@ -391,17 +447,10 @@ export class Conflict extends Boss {
   private *volley(a: Arena): Script {
     const { left, right, floor } = this.ring;
     const high = floor - 36;
-    for (let i = 0; i < 40; i++) {
-      this.drift(
-        [
-          [Math.max(left + 50, a.me.x - 180), high],
-          [Math.min(right - 50, a.me.x + 180), high],
-        ],
-        0.12
-      );
-      this.watch(a);
-      yield;
-    }
+    yield* this.prowl(a, 64, (h, x) => [
+      Math.max(left + 50, Math.min(right - 50, x + h.side * 180)),
+      high - (h.side < 0 ? 0 : 30),
+    ]);
     for (let n = 0; n < 4 + this.stage * 2; n++) {
       const h = this.halves[n % 2];
       const last = 28 - this.stage * 4;
@@ -487,8 +536,11 @@ export class Conflict extends Boss {
       const up = this.halves[n % 2];
       const low = this.halves[(n + 1) % 2];
       const side = a.me.x > this.middle ? left + 46 : right - 46;
+      let over = up.x;
       for (let i = 0; i < 40; i++) {
-        up.x += (this.clamp(a.me.x) - up.x) * 0.14;
+        // Over where he was, not over where he is.
+        if (i % 20 === 0) over = this.clamp(a.me.x);
+        up.x += Math.max(-3.4, Math.min(3.4, (over - up.x) * 0.12));
         up.dip = 1.35;
         low.dip = 0;
         low.look = Math.sign(this.middle - low.x) || 1;

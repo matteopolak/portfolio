@@ -24,13 +24,12 @@ import { regionById } from './regions.ts';
 import { pipe, valve, gauge, pillar } from './scenery.ts';
 import type { Region } from './types.ts';
 
-/** The room each gate is in, and what stands over it. */
-export const gates: Record<Lair, { room: string; hint: string; hue: string }> =
-  {
-    bug: { room: 'solace-swe', hint: 'Fight the bug', hue: '#ff6a5a' },
-    leak: { room: 'ciena-swe', hint: 'Fight the memory leak', hue: '#5ad8f8' },
-    daemon: { room: 'baerscript', hint: 'Fight the daemon', hue: '#ff9a4a' },
-  };
+/** What stands over each gate. */
+export const gates: Record<Lair, { hint: string; hue: string }> = {
+  bug: { hint: 'fight the bug', hue: '#ff6a5a' },
+  leak: { hint: 'fight the memory leak', hue: '#5ad8f8' },
+  daemon: { hint: 'fight the daemon', hue: '#ff9a4a' },
+};
 
 /** The way out is by the left wall. */
 export const wayBack = (place: Place) => ({
@@ -403,7 +402,183 @@ const homes: Record<Lair, Region> = {
     scene: shrine,
   },
 };
-for (const lair of lairs) regionById.set(homes[lair].id, homes[lair]);
+const owners: Record<Lair, string> = {
+  bug: 'The bug',
+  leak: 'The memory leak',
+  daemon: 'The daemon',
+};
+/** The stone of a gate, lighter than what is behind it. */
+const carved: Record<Lair, Ramp> = {
+  bug: ['#ecc8b4', '#bc8a7e', '#8e6060', '#64404a', '#442b38', '#281a24'],
+  leak: ['#c4f0f0', '#84c0ca', '#54909e', '#386678', '#254658', '#152a3a'],
+  daemon: ['#f8c49a', '#c88462', '#985646', '#683a38', '#48262c', '#2a141e'],
+};
+
+/** The vault around a gate: two chains, two banners, and what is left of others. */
+const vault = (lair: Lair) => (p: Pen, r: () => number) => {
+  const ramp = stone[lair];
+  // Ribs that hold up the roof, and meet over the gate.
+  for (const side of [-1, 1]) {
+    mould(p, slab(MID + side * 104 - 9, 116, 18, 108, 3), ramp, 6, ramp[5]);
+    for (const y of [112, 214])
+      mould(p, slab(MID + side * 104 - 13, y, 26, 9, 3), ramp, 4, ramp[5]);
+    mould(
+      p,
+      limb([MID + side * 104, 116], [MID + side * 40, 72], 8, 6),
+      ramp,
+      5,
+      ramp[5]
+    );
+  }
+  // Their colours, torn at the hem.
+  const [cloth] = homes[lair].cloth;
+  for (const side of [-1, 1]) {
+    const x = MID + side * 78 - 11;
+    p.rect(x - 3, 108, 28, 4, K);
+    p.rect(x - 2, 109, 26, 2, carved[lair][2]);
+    for (let i = 0; i < 22; i++) {
+      const long = 46 + (Math.abs(i - 11) % 7) * 2 + hash(i, side) * 7;
+      p.rect(x + i, 112, 1, long + 1, K);
+      p.rect(x + i, 112, 1, long, cloth);
+      if (i % 7 > 4) {
+        p.g.globalAlpha = 0.35;
+        p.rect(x + i, 112, 1, long, K);
+        p.g.globalAlpha = 1;
+      }
+    }
+    // A skull on each.
+    p.round(x + 5, 122, 12, 10, 4, CREAM);
+    p.rect(x + 7, 131, 8, 4, CREAM);
+    for (const at of [7, 12]) p.rect(x + at, 126, 3, 3, cloth);
+    for (const at of [9, 12]) p.rect(x + at, 132, 1, 3, cloth);
+  }
+  // Those who came before.
+  const bone: Ramp = [
+    '#d8ccb0',
+    '#b0a088',
+    '#867868',
+    '#5e524e',
+    '#40363a',
+    '#2a2228',
+  ];
+  for (const side of [-1, 1])
+    for (let i = 0; i < 7; i++) {
+      const x = MID + side * (62 + r() * 30);
+      const y = 222 - r() * 5;
+      const a = (r() - 0.5) * 1.6;
+      mould(
+        p,
+        limb([x, y], [x + Math.cos(a) * 9, y + Math.sin(a) * 4], 1.5),
+        bone,
+        2,
+        ramp[5]
+      );
+    }
+};
+
+for (const lair of lairs) {
+  const home = homes[lair];
+  regionById.set(home.id, home);
+  regionById.set(`den-${lair}`, {
+    ...home,
+    id: `den-${lair}`,
+    name: owners[lair],
+    line: 'A boss fight, behind this gate',
+    scene: vault(lair),
+  });
+}
+
+/** A door cut into the rock, between two pillars; the hole is 34 by 44. */
+const portals = Object.fromEntries(
+  lairs.map((lair) => [
+    lair,
+    art(112, 66, 56, 65, (p) => {
+      const ramp = carved[lair];
+      const dark = stone[lair];
+      // Steps, and what is around the hole.
+      mould(p, slab(8, 60, 96, 6, 1), ramp, 3, K, 0.8);
+      mould(p, slab(18, 14, 76, 48, 5), dark, 6, K);
+      for (const side of [-1, 1]) {
+        const x = 56 + side * 29;
+        mould(p, slab(x - 7, 14, 14, 46, 3), ramp, 6, K);
+        for (const y of [24, 36, 48]) p.rect(x - 6, y, 12, 1, ramp[4]);
+        mould(p, slab(x - 10, 7, 20, 9, 3), ramp, 4, K, 0.7);
+        mould(p, slab(x - 10, 54, 20, 8, 3), ramp, 4, K, 0.7);
+        // A thorn on each.
+        mould(p, limb([x, 8], [x + side * 5, -1], 3.4, 0.6), ramp, 2, K);
+      }
+      p.round(38, 17, 36, 60, 12, K);
+      p.round(39, 18, 34, 60, 11, '#0a0610');
+      p.rect(38, 62, 36, 4, ramp[2]);
+      p.rect(38, 61, 36, 1, K);
+      p.rect(38, 62, 36, 1, ramp[0]);
+      // Teeth all around it.
+      for (let i = 0; i < 5; i++)
+        mould(
+          p,
+          limb(
+            [42 + i * 7, 18 + Math.abs(i - 2) * 1.5],
+            [42 + i * 7, 26 + (i % 2) * 4],
+            2.6,
+            0.6
+          ),
+          ['#fffbe8', '#f0e0b8', '#d0b488', '#a0805c', '#6c5040', '#3c2a2c'],
+          2,
+          K
+        );
+    }),
+  ])
+) as Record<Lair, ReturnType<typeof art>>;
+
+/** The gate in the cave, seen from the front, with its fires. */
+function drawPortal(
+  p: Pen,
+  lair: Lair,
+  x: number,
+  y: number,
+  t: number,
+  near: number,
+  beaten: boolean
+) {
+  const { g } = p;
+  const { hue } = gates[lair];
+  portals[lair](p, x, y);
+  // Light turns in the hole, faster when somebody is there.
+  g.save();
+  g.beginPath();
+  g.rect(p.snap(x - 16), p.snap(y - 36), 32, 32);
+  g.clip();
+  const calm = beaten ? 0.45 : 1;
+  for (let i = 0; i < 16; i++) {
+    const a = t * (0.9 + near * 1.6) * calm + (i / 16) * TURN * 3;
+    const far = 3 + i;
+    g.globalAlpha = (0.24 + near * 0.3 + (16 - i) * 0.03) * calm;
+    p.disc(
+      x + Math.cos(a) * far,
+      y - 19 + Math.sin(a) * far * 0.95,
+      4.4 - i * 0.14,
+      hue
+    );
+  }
+  g.globalAlpha = 0.8 * calm;
+  p.disc(x, y - 19, 3 + Math.sin(t * 3) * 0.6 + near * 2, '#fff4dc');
+  g.restore();
+  // Bowls of fire on both sides.
+  for (const side of [-1, 1]) {
+    const at = x + side * 52;
+    if (!beaten) fire(p, at, y - 22, 5 + near, 15 + near * 7, t, side * 3);
+    p.rect(at - 2, y - 19, 4, 18, K);
+    p.rect(at - 1, y - 19, 1, 18, carved[lair][1]);
+    p.rect(at - 6, y - 3, 12, 3, K);
+    p.rect(at - 5, y - 2, 10, 1, carved[lair][2]);
+    p.round(at - 8, y - 25, 16, 7, 3, K);
+    p.round(at - 7, y - 24, 14, 5, 2, carved[lair][2]);
+    p.rect(at - 6, y - 24, 12, 1, carved[lair][0]);
+  }
+}
+
+/** Where the skull sits on the gate. */
+const LINTEL = 48;
 
 /** A skull big enough to walk into. */
 const skull = art(40, 44, 20, 43, (p) => {
@@ -488,6 +663,10 @@ export function drawGate(
 ) {
   const { hue } = gates[kind];
   const { g } = p;
+  if (!out) {
+    drawPortal(p, kind, x, y, t, near, beaten);
+    y -= LINTEL;
+  }
   skull(p, x, y);
   // Light swirls in the mouth.
   g.save();

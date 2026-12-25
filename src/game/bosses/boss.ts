@@ -65,6 +65,9 @@ interface Wave {
   life: number;
 }
 
+/** Blades and rollers take two hearts, everything else takes one. */
+const HEAVY = new Set<Wave['look']>(['slash', 'bar']);
+
 export function* wait(ticks: number): Script {
   for (let i = 0; i < ticks; i++) yield;
 }
@@ -89,6 +92,12 @@ export abstract class Boss {
   flash = 0;
   /** Dazed: it does not hurt, and hits count twice. */
   dazed = 0;
+  /** How many hearts it takes whatever `touches` has found. */
+  force = 1;
+  /** Whether it comes at him with all of its weight. */
+  protected get heavy() {
+    return this.y < this.ring.floor - 12;
+  }
   /** What the bar shows; the white behind it follows slowly. */
   bar = 0;
   trail = 0;
@@ -263,8 +272,10 @@ export abstract class Boss {
       Math.abs(x - this.x) < w / 2 - 2 &&
       y > this.y - h + 5 &&
       y - 14 < this.y - 2
-    )
+    ) {
+      this.force = this.heavy ? 2 : 1;
       return this.x;
+    }
     const wave = this.waves.find(
       (v) =>
         v.t > (v.look === 'flame' ? 5 : 0) &&
@@ -273,6 +284,7 @@ export abstract class Boss {
         y > v.y - v.h + 2 &&
         y - 14 < v.y
     );
+    this.force = wave && HEAVY.has(wave.look) ? 2 : 1;
     return wave?.x;
   }
 

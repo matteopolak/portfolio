@@ -7,6 +7,7 @@ import { Leak } from './leak.ts';
 
 export type { Arena, Boss } from './boss.ts';
 export { Conflict };
+export { drawRemains } from './remains.ts';
 
 export const makeBoss = (id: Lair | 'core', ring: Ring): Boss =>
   id === 'bug'

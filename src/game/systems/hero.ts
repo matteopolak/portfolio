@@ -115,7 +115,8 @@ export class Hero extends System {
     return this.save.items.includes(item);
   }
 
-  hurt(from: number) {
+  /** Something hits him from the side that `from` is on, and takes `power`. */
+  hurt(from: number, power = 1) {
     const { me } = this;
     if (
       me.hurt > 0 ||
@@ -140,11 +141,16 @@ export class Hero extends System {
       return;
     }
     this.sound.hurt();
-    this.hud.tint = { left: 32, color: '#e0202c' };
-    if (!this.calm) this.camera.shake = 6;
+    this.hud.tint = { left: 32 + power * 6, color: '#e0202c' };
+    if (!this.calm) this.camera.shake = power > 1 ? 14 : 6;
+    if (power > 1) {
+      this.sound.stomp();
+      me.vx *= 1.5;
+      this.litter.burst(me.x, me.y - 10, 10, ['#ff6a5a', '#fff4dc'], 2.6);
+    }
     // Up here nothing can take the last one.
-    if (!this.cave.danger && me.hp <= 1) return;
-    if (--me.hp > 0) return;
+    me.hp = Math.max(this.cave.danger ? 0 : 1, me.hp - power);
+    if (me.hp > 0) return;
     me.dead = 1;
     const lost = Math.min(12, Math.floor(this.save.commits / 5));
     this.litter.earn(-lost);
@@ -155,22 +161,7 @@ export class Hero extends System {
     const { me } = this;
     const { held, pressed } = this.controls;
     if (me.dead) {
-      if (++me.dead > 70) {
-        Object.assign(me, this.spawn, {
-          dead: 0,
-          hp: this.hearts,
-          vx: 0,
-          vy: 0,
-          hurt: 60,
-          climbing: false,
-          on: undefined,
-          ...still,
-        });
-        this.combat.shots = [];
-        this.combat.fight?.sleep();
-        this.combat.fight?.wake();
-        this.camera.snap();
-      }
+      if (++me.dead > 70) this.trips.rescue();
       return;
     }
     if (me.hurt > 0) me.hurt--;
@@ -301,7 +292,7 @@ export class Hero extends System {
         if (Math.floor(((me.y + me.vy) * 2) / T) !== rung) this.sound.rung();
         me.vx = 0;
         // Holds on to the middle; left and right only step off.
-        me.x += (Math.floor(me.x / T) * T + T / 2 - me.x) * 0.35;
+        me.x += (this.cave.rungs() - me.x) * 0.35;
         const aside =
           (pressed.has('left') || pressed.has('right') || !upDown) && way;
         if (aside && !this.cave.blocked(me.x + way * 9, me.y - 4)) {
@@ -800,6 +791,8 @@ export class Hero extends System {
     if (me.fire > 2) return 'stand';
     if (me.spin > 0) return 'roll';
     if (me.dive) return 'slam';
+    if (this.chops && Math.abs(me.vx) < 0.6)
+      return me.dir[1] > 0 ? 'stoop' : 'stretch';
     if (me.wall) return 'wall';
     if (me.air === 0 && Math.abs(me.vx) < 0.6 && (me.duck || me.land > 0))
       return 'crouch';
@@ -849,6 +842,19 @@ export class Hero extends System {
           color
         );
       }
+  }
+
+  /** Whether he digs straight up or down, with both hands. */
+  get chops() {
+    return this.me.swing > 0 && this.me.dir[1] !== 0 && !this.me.climbing;
+  }
+
+  /** How far such a blow has come: up first, down hard, and halfway back. */
+  get blow() {
+    const u = 1 - this.me.swing / 15;
+    if (u < 0.14) return 0.4 * (1 - u / 0.14);
+    if (u < 0.4) return ((u - 0.14) / 0.26) ** 2;
+    return u < 0.72 ? 1 : 1 - (0.6 * (u - 0.72)) / 0.28;
   }
 
   /** Where the pick is on its way down, from straight up. */
@@ -917,7 +923,7 @@ export class Hero extends System {
         high > 4 || this.ticks % 10 < 5 ? '#ffc848' : '#ff6a5a'
       );
     }
-    if (me.swing > 2) {
+    if (me.swing > 2 && !this.chops) {
       g.save();
       g.translate(px, py - 10);
       if (flip) g.scale(-1, 1);
@@ -955,6 +961,17 @@ export class Hero extends System {
       blink: this.ticks % 210 < 8,
       spin: me.spin,
     });
+    if (this.chops) {
+      // In front of him: over his head, and down between his feet; or up.
+      const [hx, hy] = this.doll.hand;
+      const { blow } = this;
+      pen.at(px, py, () => {
+        if (flip) g.scale(-1, 1);
+        g.translate(hx, hy);
+        g.rotate(me.dir[1] > 0 ? -1.5 + blow * 3.7 : -1.7 + blow * 0.95);
+        g.drawImage(art.pick, -3, -art.pick.height + 3);
+      });
+    }
     // Caught, and put away on his back.
     if (thrown === 'boomerang' && arm !== undefined && me.caught < 14) {
       const hand = this.tools.handAt(arm);
@@ -1018,21 +1035,31 @@ export class Hero extends System {
           : book
             ? 'stand'
             : this.pose(),
-      acting ? acting.step : me.climbing || this.voyage.riding ? me.y : me.step,
+      acting
+        ? acting.step
+        : me.climbing || this.voyage.riding
+          ? me.y
+          : this.chops
+            ? this.blow
+            : me.step,
       t,
       this.voyage.riding
         ? this.voyage.ride.reach
         : book
           ? 1.2
-          : me.swing > 2
-            ? 2.6 - this.swinging
-            : this.tools.throwing !== undefined
-              ? this.tools.throwing
-              : this.arcade.desk &&
-                  acting?.pose === 'stand' &&
-                  (this.arcade.play?.shown ?? 0) > 0.9
-                ? 1.05 + this.arcade.desk.y * 0.12 - this.arcade.desk.go * 0.3
-                : undefined
+          : this.chops
+            ? me.dir[1] > 0
+              ? 3 - this.blow * 2.7
+              : 2.1 + this.blow * 0.9
+            : me.swing > 2
+              ? 2.6 - this.swinging
+              : this.tools.throwing !== undefined
+                ? this.tools.throwing
+                : this.arcade.desk &&
+                    acting?.pose === 'stand' &&
+                    (this.arcade.play?.shown ?? 0) > 0.9
+                  ? 1.05 + this.arcade.desk.y * 0.12 - this.arcade.desk.go * 0.3
+                  : undefined
     );
     // Heard right when a foot comes down.
     const { planted } = this.doll;

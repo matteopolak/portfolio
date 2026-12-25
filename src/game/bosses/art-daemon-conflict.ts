@@ -201,6 +201,27 @@ export const claw = art(20, 20, 10, 8, (p) => {
     mould(p, limb([10, 8], [x, y], 2.6, 1), bone, 2);
   mould(p, oval(10, 8, 5.6), skin, 5);
 });
+const IVORY: Ramp = [
+  '#fffbe8',
+  '#f4e8c0',
+  '#dcc490',
+  '#b08e60',
+  '#7a5a44',
+  '#4a3230',
+];
+/** One tooth, thick where it grows and pointed where it bites. */
+const fang = (
+  p: Pen,
+  x: number,
+  y: number,
+  tx: number,
+  ty: number,
+  thick: number
+) => {
+  mould(p, limb([x, y], [tx, ty], thick, 0.5), IVORY, 2, K, 0.4);
+  // Stained at its root.
+  p.rect(x - 1, y, 2, 1, IVORY[3]);
+};
 /** A skull that looks to the right; it sits on the neck at 0. */
 export const head = art(64, 66, 30, 58, (p) => {
   // Horns first: thick, and bent up like a bull's.
@@ -263,12 +284,17 @@ export const head = art(64, 66, 30, 58, (p) => {
   p.line(25, 26, 28, 31, bone[4]);
   p.line(28, 31, 25, 34, bone[4]);
   p.line(40, 25, 38, 29, bone[3]);
-  for (let i = 0; i < 6; i++) {
-    const x = 26 + i * 3.6;
-    const long = i === 1 || i === 4 ? 7 : 4;
-    p.rect(x - 1, 52, 4, long + 1, K);
-    p.rect(x, 52, 2, long, bone[0]);
-  }
+  // The bone its teeth grow from, and they are not all the same.
+  mould(p, limb([25, 51.5], [47, 50.5], 2.6, 2.4), bone, 3, K, -0.6);
+  for (const [x, long, thick, bend] of [
+    [46.5, 5, 1.7, 0.8],
+    [29.5, 5, 1.9, -0.4],
+    [34, 4.5, 1.8, 0],
+    [38.2, 4.5, 1.8, 0.3],
+    [25.5, 10.5, 2.5, -1.4],
+    [42.6, 11.5, 2.6, 1.6],
+  ])
+    fang(p, x, 52, x + bend, 52 + long, thick);
 });
 /** Hangs from its hinge at 0. */
 export const jaw = art(38, 20, 12, 4, (p) => {
@@ -289,11 +315,14 @@ export const jaw = art(38, 20, 12, 4, (p) => {
     K,
     -0.5
   );
-  for (let i = 0; i < 5; i++) {
-    const x = 15 + i * 3.6;
-    p.rect(x - 1, 3, 4, 6, K);
-    p.rect(x, 4 - (i % 3 ? 0 : 2), 2, 5 + (i % 3 ? 0 : 2), bone[0]);
-  }
+  // Its teeth stand between those above, and two of them stick out.
+  for (const [x, long, thick, bend] of [
+    [22.5, 5, 1.8, 0],
+    [26.5, 5, 1.8, 0.3],
+    [18.4, 6.5, 2, -0.6],
+    [31, 9.5, 2.4, 1.6],
+  ])
+    fang(p, x, 9.5, x + bend, 9.5 - long, thick);
 });
 /** Upright, held at 0. */
 export const trident = art(38, 108, 19, 66, (p) => {

@@ -2,29 +2,66 @@
 import type { Boss } from '../bosses/index.ts';
 import { art, ease, K } from '../engine/parts.ts';
 import { limb, mould, oval, ramps, slab, without } from '../engine/mould.ts';
-import type { Pen } from '../engine/pix.ts';
+import { BAYER, noise, type Pen } from '../engine/pix.ts';
 
-/** A dithered red frame, thickest in the corners. */
+/** How many pictures there are of the red edge, from resting to a full beat. */
+export const BEATS = 5;
+/**
+ * What the last heart looks like from the inside: blood that creeps in from
+ * the edges in soft uneven blots, a little further with every one of the
+ * `BEATS` pictures.
+ */
 export function redEdge(w: number, h: number) {
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const g = canvas.getContext('2d')!;
-  const image = g.createImageData(w, h);
-  const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-  const deep = Math.min(34, w * 0.14);
+  const near = Math.min(w, h);
+  const deep = Math.min(46, near * 0.2);
+  /** How thick it is at a pixel, from 1 at the edge down to below 0. */
+  const blood = new Float32Array(w * h).fill(-1);
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
-      const dx = Math.max(0, 1 - Math.min(x, w - 1 - x) / deep);
-      const dy = Math.max(0, 1 - Math.min(y, h - 1 - y) / deep);
-      const level =
-        Math.hypot(dx, dy) * 4 + bayer[(y % 4) * 4 + (x % 4)] / 16 - 0.5;
-      const step = Math.max(0, Math.min(4, Math.floor(level)));
-      image.data.set([200, 20, 36, step * 48], (y * w + x) * 4);
+      const dx = 1 - Math.min(x, w - 1 - x) / deep;
+      const dy = 1 - Math.min(y, h - 1 - y) / deep;
+      if (dx < -0.3 && dy < -0.3) continue;
+      const edge = Math.hypot(Math.max(0, dx), Math.max(0, dy));
+      const far = Math.max(dx, dy, edge);
+      const blots =
+        (noise(x / 37, y / 37) - 0.5) * 1.15 +
+        (noise(x / 15 + 40, y / 15) - 0.5) * 0.4;
+      blood[y * w + x] = far * 0.86 - 0.3 + blots * (0.35 + far * 0.4);
     }
-  g.putImageData(image, 0, 0);
-  return canvas;
+
+  return Array.from({ length: BEATS }, (_, n) => {
+    const beat = n / (BEATS - 1);
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const g = canvas.getContext('2d')!;
+    const image = g.createImageData(w, h);
+    const { data } = image;
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const i = y * w + x;
+        const level =
+          blood[i] * 4.2 + beat * 0.8 + BAYER[(y % 4) * 4 + (x % 4)] / 16 - 0.5;
+        const step = Math.max(0, Math.min(4, Math.floor(level)));
+        if (!step) continue;
+        const o = i * 4;
+        // Darkest right at the edge, and wet where it ends.
+        const [r, green, b, a] = BLOOD[step - 1];
+        data[o] = r;
+        data[o + 1] = green;
+        data[o + 2] = b;
+        data[o + 3] = a;
+      }
+    g.putImageData(image, 0, 0);
+    return canvas;
+  });
 }
+const BLOOD = [
+  [214, 34, 44, 70],
+  [196, 22, 40, 128],
+  [150, 12, 36, 178],
+  [92, 6, 30, 218],
+] as const;
 
 export const skull = art(17, 16, 8.5, 8, (p) => {
   p.round(0, 0, 17, 12, 5, K);

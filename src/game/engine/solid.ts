@@ -106,6 +106,9 @@ export class Solid {
     this.canvas = makeCanvas(w, h);
   }
 
+  /** The middle of the picture. */
+  readonly root = new Joint();
+
   clear() {
     this.deep.fill(-Infinity);
     this.from.fill(0);
@@ -180,6 +183,78 @@ export class Solid {
             (Z[0] * dx + Z[1] * dy + Z[2] * dz) / size
           );
         this.tone[i] = at;
+      }
+  }
+
+  /**
+   * A box around a joint, by half of its three sides. Its faces are a little
+   * rounded for the light, so that none of them is one flat colour.
+   */
+  box(joint: Joint, half: Three, ramp: Ramp, team = 0, mark?: Mark, tone = 0) {
+    const { w, h, deep, size } = this;
+    const id = this.ramps.push(wordsOf(ramp)) - 1;
+    this.teams[id] = team;
+    const X = joint.axis(0);
+    const Y = joint.axis(1);
+    const Z = joint.axis(2);
+    const [a, b, c] = [half[0] * size, half[1] * size, half[2] * size];
+    const cx = joint.at[0] * size + w / 2;
+    const cy = joint.at[1] * size + h / 2;
+    const cz = joint.at[2] * size;
+    const wide = (i: number) =>
+      Math.abs(X[i]) * a + Math.abs(Y[i]) * b + Math.abs(Z[i]) * c;
+    const ex = wide(0);
+    const ey = wide(1);
+    const right = Math.min(w - 2, Math.ceil(cx + ex));
+    const bottom = Math.min(h - 2, Math.ceil(cy + ey));
+    for (let y = Math.max(1, Math.floor(cy - ey)); y <= bottom; y++)
+      for (let x = Math.max(1, Math.floor(cx - ex)); x <= right; x++) {
+        const dx = x + 0.5 - cx;
+        const dy = y + 0.5 - cy;
+        // Where the line of sight comes out of each pair of sides, seen from
+        // behind; the first to be left is the one that shows.
+        let near = -Infinity;
+        let far = Infinity;
+        let side = 0;
+        for (let k = 0; k < 3; k++) {
+          const D = k ? (k > 1 ? Z : Y) : X;
+          const r = k ? (k > 1 ? c : b) : a;
+          const at = D[0] * dx + D[1] * dy;
+          const go = D[2];
+          if (Math.abs(go) < 1e-4) {
+            if (Math.abs(at) > r) far = -Infinity;
+            continue;
+          }
+          const one = (-r - at) / go;
+          const two = (r - at) / go;
+          near = Math.max(near, Math.min(one, two));
+          const out = Math.max(one, two);
+          if (out < far) {
+            far = out;
+            side = k;
+          }
+        }
+        if (far < near) continue;
+        const i = y * w + x;
+        if (cz + far <= deep[i]) continue;
+        deep[i] = cz + far;
+        this.from[i] = id;
+        const px = X[0] * dx + X[1] * dy + X[2] * far;
+        const py = Y[0] * dx + Y[1] * dy + Y[2] * far;
+        const pz = Z[0] * dx + Z[1] * dy + Z[2] * far;
+        const u = side === 0 ? Math.sign(px) : (px / a) * 0.3;
+        const v = side === 1 ? Math.sign(py) : (py / b) * 0.3;
+        const o = side === 2 ? Math.sign(pz) : (pz / c) * 0.3;
+        const nx = X[0] * u + Y[0] * v + Z[0] * o;
+        const ny = X[1] * u + Y[1] * v + Z[1] * o;
+        const nz = X[2] * u + Y[2] * v + Z[2] * o;
+        const lit =
+          (nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]) /
+          Math.sqrt(u * u + v * v + o * o);
+        this.tone[i] =
+          (1.02 - lit) * 3.4 +
+          tone +
+          (mark ? mark(px / size, py / size, pz / size) : 0);
       }
   }
 

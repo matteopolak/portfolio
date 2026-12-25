@@ -79,6 +79,18 @@ export const icons = {
     'ssss.....',
     'ss.......',
   ],
+  pause: [
+    'wwww..wwww',
+    'wwww..wwww',
+    'wwww..wwww',
+    'wwww..wwww',
+    'wwww..wwww',
+    'wwww..wwww',
+    'wwww..wwww',
+    'wwww..wwww',
+    'wwww..wwww',
+    'ssss..ssss',
+  ],
   home: [
     '......y.....',
     '.....rry....',

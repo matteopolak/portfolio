@@ -98,6 +98,7 @@ export class Title implements Scene {
     pen.at(ex - x, GROUND - y, () =>
       surface.camp(pen, this.art, t, {
         goods: goodsLeft(save),
+        look: 0,
         mail: 0,
         touch: this.touch,
         left: x - ex,

@@ -4,7 +4,8 @@
  * in a case of its own, a slate that says what it does, and the two buttons.
  */
 import { type Brand, drawKey } from '../art/buttons.ts';
-import { awning, bigKeeper, gem, planks, tick } from '../art/camp.ts';
+import { drawKeeper } from '../art/robots.ts';
+import { awning, gem, planks, tick } from '../art/camp.ts';
 import { drawWare } from '../art/goods.ts';
 import { items, isTool, wares } from './items.ts';
 import { art, ball, ease, K } from '../engine/parts.ts';
@@ -184,7 +185,15 @@ export class Market {
     const { x: kx, y: ky } = place(wares.length);
     const jump = this.hop ? Math.abs(Math.sin(this.hop / 4)) * 3 : 0;
     const no = this.shake ? Math.sin(this.shake * 0.9) * 2 : 0;
-    bigKeeper(p, kx + no, ky - 2 - jump + Math.sin(t * 2.4) * 0.7, t);
+    // He turns to what is chosen.
+    drawKeeper(
+      p,
+      kx + no,
+      ky - 2 - jump + Math.sin(t * 2.4) * 0.7,
+      t,
+      Math.max(-1, Math.min(1, (this.at.x - kx) / 70)),
+      2
+    );
     ledge(p, 0, ky);
     // Tags hang on the edge of the shelves.
     wares.forEach(({ item, price }, i) => {

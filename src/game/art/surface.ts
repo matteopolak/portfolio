@@ -271,6 +271,8 @@ export class Surface {
     state: {
       /** What the shop still has. */
       goods: readonly boolean[];
+      /** Which side the keeper looks to, from -1 to 1. */
+      look: number;
       /** How far the flag of the mailbox is up. */
       mail: number;
       touch: boolean;
@@ -292,7 +294,8 @@ export class Surface {
     if (seen(camp.tent, 70)) p.at(camp.tent, 0, () => tent(p, t));
     if (seen(camp.fire, 60)) p.at(camp.fire, 0, () => fire(p, t));
     if (seen(camp.keys, 80)) this.drawKeys(p, state.touch, state.pad);
-    if (seen(camp.shop, 90)) p.at(camp.shop, 0, () => shop(p, t, state.goods));
+    if (seen(camp.shop, 90))
+      p.at(camp.shop, 0, () => shop(p, t, state.goods, state.look));
     if (!seen(camp.mail, 40)) return;
     p.at(camp.mail, 0, () => mailbox(p, state.mail));
     // Makes room for the hint.
@@ -358,9 +361,9 @@ export class Surface {
         says(b, rows[1], 'B', 'use');
         says(a, rows[2], 'down', 'roll');
         says(b, rows[2], 'RT', 'throw');
-        says(a, rows[3], 'menu', 'map');
+        says(a, rows[3], 'view', 'map');
         says(b, rows[3], 'LT', 'swap');
-        says(a, rows[4], 'view', 'log');
+        says(a, rows[4], 'menu', 'pause');
         drawPad(p, 30, rows[4], pad);
       } else {
         types(a, rows[0], 'shift', 'run');
@@ -372,7 +375,7 @@ export class Surface {
         types(b, rows[2], 'F', 'throw');
         types(a, rows[3], 'M', 'map');
         types(b, rows[3], 'Q', 'swap');
-        types(a, rows[4], 'L', 'log');
+        types(a, rows[4], 'P', 'pause');
         drawPad(p, 30, rows[4]);
       }
     }

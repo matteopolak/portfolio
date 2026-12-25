@@ -6,6 +6,7 @@
  * All of this is slow, so it runs in a worker (`painter-worker.ts`), and on the
  * page in small bits only where there is none. `terrain.ts` is the other end.
  */
+import { drawLadder, ladderWide } from '../art/ladder.ts';
 import {
   at,
   caves,
@@ -330,6 +331,15 @@ class Painter {
     return this.looks[look].platform;
   }
 
+  /** Where the ladder starts that this tile is a part of, and how wide it is. */
+  private rungAt(tx: number, ty: number) {
+    let from = tx;
+    while (this.tile(from - 1, ty) === Tile.ladder) from--;
+    let n = 1;
+    while (this.tile(from + n, ty) === Tile.ladder) n++;
+    return { from, n };
+  }
+
   private tile(tx: number, ty: number): number {
     if (ty < 0) return Tile.air;
     if (ty >= MAP_H) return Tile.bedrock;
@@ -515,14 +525,13 @@ class Painter {
           if (this.tile(tx + 1, ty) !== Tile.ledge)
             p.rect(x + 11, y + 5, 3, 4, dark);
         } else if (t === Tile.ladder) {
-          for (const q of [2, 11]) {
-            p.rect(x + q, y, 3, T, '#6b4128');
-            p.rect(x + q, y, 1, T, '#a9713f');
-          }
-          for (const q of [2, 7, 12]) {
-            p.rect(x + 3, y + q, 10, 2, '#a9713f');
-            p.rect(x + 3, y + q + 1, 10, 1, '#6b4128');
-          }
+          // All of the row at once: half of it may be in the next picture.
+          const { from, n } = this.rungAt(tx, ty);
+          drawLadder(p, from * T - ox, y, n, {
+            row: ty,
+            first: this.tile(from, ty - 1) !== Tile.ladder,
+            last: this.tile(from, ty + 1) !== Tile.ladder,
+          });
         } else if (t === Tile.spikes)
           for (let i = 0; i < 3; i++) {
             const q = x + i * 5 + 1;
@@ -566,8 +575,10 @@ class Painter {
               ];
           for (let k = 0; k < 3; k++) f.data[o + k] = c[k] * (open ? 1 : near);
           f.data[o + 3] = 255;
-        } else if (tile === Tile.ladder && px % T > 2 && px % T < 14) {
-          f.data.set([140, 92, 50, 255], o);
+        } else if (tile === Tile.ladder) {
+          const { from, n } = this.rungAt(tx, ty);
+          if (Math.abs(px - (from + n / 2) * T) < ladderWide(n) / 2)
+            f.data.set([140, 92, 50, 255], o);
         }
         if (py < TOP || py >= MAP_H * T) continue;
         const look = this.looks[behind];

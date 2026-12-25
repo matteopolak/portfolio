@@ -86,8 +86,10 @@ export class Leak extends Boss {
           Math.abs(u) < 1 &&
           y > this.y - h * dome(u) + 5 &&
           y - 14 < this.y - 2
-        )
+        ) {
+          this.force = this.heavy ? 2 : 1;
           return at;
+        }
       }
     // The rest is what lies around, and that hurts at any time.
     const { dazed } = this;

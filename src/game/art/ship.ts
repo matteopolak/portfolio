@@ -566,14 +566,12 @@ export function drawPit(p: Pen, x: number, y: number, u: number, hot: number) {
 export interface Guest {
   y: number;
   back: boolean;
-  /** 1 facing us or away, 0 halfway through turning around. */
-  wide: number;
   /** How much of his suit is on. */
   suit: number;
   /** The levers and the belt, 0 to 1. */
   belt: number;
 }
-const SEATED: Guest = { y: 3, back: false, wide: 1, suit: 1, belt: 1 };
+const SEATED: Guest = { y: 3, back: false, suit: 1, belt: 1 };
 
 /** The window is a door: a steel ring with thick glass, from both sides. */
 const doors = [false, true].map((inside) =>
@@ -687,7 +685,6 @@ export function drawShip(p: Pen, s: Looks) {
     g.rect(-15, 8, 30, 33);
     g.clip();
     g.save();
-    if (guest.wide !== 1) g.scale(Math.max(0.12, guest.wide), 1);
     doll.draw(p, 0, 42 + guest.y, {
       blink: s.tick % 90 < 6,
       back: guest.back,

@@ -40,10 +40,16 @@ export interface Save {
   /** Animals that follow him, and the tool in his hand. */
   pets: string[];
   tool?: string;
+  /** What he has been told he can pay for. */
+  told: string[];
   /** Which cave it is, and what has been seen of it, for the map. */
   seed: number;
   known: string;
+  /** Which way of digging caves it came from. */
+  layout: number;
 }
+/** One more whenever a seed gives another cave than before. */
+export const LAYOUT = 2;
 
 export interface Events {
   save(save: Save): void;
@@ -70,6 +76,8 @@ export const newSave = (): Save => ({
   pets: [],
   seed: Math.floor(Math.random() * 1e6),
   known: '',
+  layout: LAYOUT,
+  told: [],
 });
 
 export const trophyIds = [

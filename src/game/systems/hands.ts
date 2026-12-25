@@ -1,4 +1,5 @@
 /* What he can use where he stands: levers, chests, exhibits, trophies. */
+import { SETTLED } from './combat.ts';
 import { BEAT } from '../world/platforms.ts';
 import { drawMachine } from '../machines/machinery.ts';
 import { hum } from '../machines/noises.ts';
@@ -190,6 +191,13 @@ export class Hands extends System {
           : hallNames[kind];
       if (use && shrine.out) this.trips.leave();
       else if (use) this.trips.visit(shrine.kind);
+      if (use || this.hero.blocks === 0) return;
+    }
+    const { remains } = this.combat;
+    if (remains && Math.abs(me.x - remains.x) < 44) {
+      if (remains.t < SETTLED || remains.going) return;
+      this.hud.hint = 'fight it again';
+      if (use) this.combat.provoke();
       if (use || this.hero.blocks === 0) return;
     }
     if (this.game.place?.bay) {

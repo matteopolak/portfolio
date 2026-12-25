@@ -432,7 +432,6 @@ export class Ride {
     return {
       y: this.hero.y - this.y - SILL + ease(part(SEAT - 6, SEAT + 6)) * 3,
       back: around < 0.5,
-      wide: Math.abs(Math.cos(around * Math.PI)),
       // Drops the last bit onto his shoulders.
       suit: suit ** 2,
       belt: ease(part(SEAT + 4, SHUT + 4)),
@@ -455,8 +454,9 @@ export class Ride {
           : this.t < OVER
             ? 'jump'
             : 'stand';
-    if (this.phase === 'fly') return 'dash';
-    if (this.phase === 'drift') return this.boots > 0.3 ? 'stand' : 'fall';
+    // Thrown stretched out; lets go of that long before he hangs there.
+    if (this.phase === 'fly') return this.t < FLY * 0.4 ? 'dash' : 'float';
+    if (this.phase === 'drift') return this.boots > 0.3 ? 'soar' : 'float';
     if (this.phase === 'fall') return this.chute > 0.15 ? 'jump' : 'dive';
     return 'stand';
   }
@@ -546,7 +546,7 @@ export class Ride {
       if (t >= FLY) {
         this.set('drift');
         this.from = { x: hero.x, y: hero.y };
-        Object.assign(hero, { vx: 0, vy: 0 });
+        hero.vx = 0;
       }
     } else if (this.phase === 'drift') {
       this.swim(yard);
@@ -617,8 +617,10 @@ export class Ride {
   /** Around in space, on the rockets in his boots. */
   private swim({ steer, calm, view, sound }: Yard) {
     const { hero, from, t } = this;
+    // His boots take a moment, also if a key is held already.
     const push = Math.min(1, Math.hypot(steer.x, steer.y));
-    this.boots += (push - this.boots) * 0.2;
+    const warm = ease((t - 6) / 50);
+    this.boots += (push * warm - this.boots) * 0.12;
     // Not past the edges of the picture: they push back softly.
     const room = view.w / 2 - 16;
     const [dx, dy] = [
@@ -631,9 +633,9 @@ export class Ride {
     hero.vy += back(dy, 26 - view.h * DRIFT, view.h * (1 - DRIFT) - 14);
     if (push > 0.1) {
       const [ax, ay] = [steer.x / push, steer.y / push];
-      hero.vx += ax * push * 0.085;
-      hero.vy += ay * push * 0.085;
-      if (Math.abs(ax) > 0.3 && Math.sign(ax) !== hero.facing) {
+      hero.vx += ax * push * warm * 0.085;
+      hero.vy += ay * push * warm * 0.085;
+      if (warm > 0.3 && Math.abs(ax) > 0.3 && Math.sign(ax) !== hero.facing) {
         // The same way up as before, only mirrored.
         hero.facing = Math.sign(ax);
         hero.spin = -hero.spin;
@@ -644,8 +646,8 @@ export class Ride {
         Math.sin(want - hero.spin),
         Math.cos(want - hero.spin)
       );
-      hero.spin += off * 0.12;
-      if (t % 5 === 0) {
+      hero.spin += Math.max(-0.11, Math.min(0.11, off * 0.12)) * warm;
+      if (t % 5 === 0 && warm > 0.3) {
         const a = hero.spin * hero.facing;
         this.fume(
           hero.x - Math.sin(a) * 15,
@@ -656,7 +658,7 @@ export class Ride {
         );
       }
       sound.engine(0.22 * push);
-    } else if (!calm) hero.spin += 0.012;
+    } else if (!calm) hero.spin += 0.015;
     hero.vx *= 0.975;
     hero.vy *= 0.975;
     hero.x += hero.vx;
