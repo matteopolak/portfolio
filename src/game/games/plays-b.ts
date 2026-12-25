@@ -393,7 +393,7 @@ const flight: Rules = {
           cool = 11;
           kick = 1;
           shots.push({ x: ship.x, y: ship.y, z: 1 });
-          s.sound.pitch(620 + (s.t % 3) * 60, 0.09, 0.16, 'square');
+          s.sound.strike('zap', { loud: 0.3, rate: 1.3 + (s.t % 3) * 0.1 });
         }
         for (const shot of shots) {
           const was = shot.z;
@@ -1061,7 +1061,7 @@ const pairs: Rules = {
       });
       spat = 0;
       bits.burst(POT, 92, ['#ff9ac0', '#ffd0dc', '#ffffff'], 7, 1.6);
-      s.sound.pitch(240 + s.int(0, 5) * 40, 0.08, 0.2, 'triangle');
+      s.sound.plop();
     };
     const love = (x: number, y: number, n: number) => {
       for (let i = 0; i < n; i++)
@@ -1847,7 +1847,7 @@ const watch: Rules = {
           x = clamp(x + way * (1.05 + s.score * 0.03), HOME, PILE);
           walk++;
           if (walk % 14 === 0) {
-            s.sound.pitch(150 + (walk % 28) * 3, 0.04, 0.12, 'triangle');
+            s.sound.step('stone', walk % 28 ? 1 : 0);
             bits.dust(x - way * 4, 140, '#8a8078', 1, 0.4);
           }
         }
@@ -2502,12 +2502,7 @@ const echo: Rules = {
       loud[n] = 1 + long * 0.3;
       push[n] = 1;
       aim = n;
-      s.sound.pitch(
-        hz[n] * off,
-        0.22 + long * 0.16,
-        0.32,
-        off === 1 ? 'pulse' : 'square'
-      );
+      s.sound.pitch(hz[n] * off, 0.3 + long * 0.2, 0.7, 'tine');
     };
     const pace = () => 27 - s.score * 1.5;
     return {
@@ -3260,7 +3255,7 @@ const spell: Rules = {
           letter.cross = Math.max(0, letter.cross - 0.02);
           if (letter.used >= 0) {
             if (letter.t === 24) {
-              s.sound.pitch(330 + letter.used * 55, 0.12, 0.3);
+              s.sound.pitch(330 + letter.used * 55, 0.4, 0.5);
               drop += 1.4;
               bits.burst(slot(letter.used), 24, ['#fff4dc', '#ffcf50'], 5, 1.2);
             }
@@ -3661,8 +3656,7 @@ const fly: Rules = {
           me.tilt += (me.v * 0.2 - me.tilt) * 0.16;
           if (s.t % 9 === 0)
             bits.dust(at() - 26, me.y - 1, SMOKE[s.t % 3], 1, 0.35, -1);
-          if (up && s.t % 7 === 0)
-            s.sound.pitch(92 + Math.abs(me.v) * 10, 0.07, 0.05, 'triangle');
+          s.sound.propeller(up ? 0.9 : 0.3);
         }
         me.roll += (me.v * 0.16 - me.roll) * 0.1;
         me.y += me.v;

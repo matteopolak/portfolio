@@ -1571,7 +1571,7 @@ export const stack: Rules = {
         const more = Math.min(6, FULL - wide);
         wide += more;
         at -= more / 2;
-        s.sound.pitch(392 * 2 ** (Math.min(exact, 8) / 6), 0.2, 0.2, 'square');
+        s.sound.pitch(392 * 2 ** (Math.min(exact, 8) / 6), 0.5, 0.6);
       }
       layers.push({ x: at, w: wide, from: near ? at : x });
       s.sound.dig();
@@ -3633,7 +3633,7 @@ export const dial: Rules = {
           dents[field] = 0;
           if (ok) {
             mood.good = 0;
-            s.sound.pitch(330 * 2 ** (it.kind / 5), 0.16, 0.16, 'square');
+            s.sound.pitch(330 * 2 ** (it.kind / 5), 0.4, 0.5);
             s.good(x, y - 8, '200 OK');
           } else {
             mood.bad = 0;
@@ -3973,7 +3973,7 @@ export const rhythm: Rules = {
     let hop = 0;
     let goal = at;
     const play = (n: (typeof lead)[number], loud: number) =>
-      s.sound.pitch(n.pitch, (n.long * each) / 60 + 0.08, loud, 'square');
+      s.sound.pitch(n.pitch, (n.long * each) / 60 + 0.08, loud, 'string');
     return {
       step({ hit, click, mouse }) {
         glow.forEach((g, i) => (glow[i] = Math.max(0, g - 0.09)));
@@ -3992,13 +3992,13 @@ export const rhythm: Rules = {
           tick = now;
           thump = 0;
           const note = bass[Math.floor(now / 2) % bass.length];
-          s.sound.pitch(now % 2 ? note * 1.5 : note, 0.22, 0.3, 'triangle');
+          s.sound.pitch(now % 2 ? note * 1.5 : note, 0.3, 0.45, 'string');
         }
         for (const note of lead) {
           if (note.state) continue;
           if (note.lane < 0 && s.t >= note.at) {
             note.state = 'hit';
-            play(note, combo ? 0.16 : 0.05);
+            play(note, combo ? 0.75 : 0.25);
           } else if (s.t > note.at + 9) {
             note.state = 'miss';
             combo = 0;

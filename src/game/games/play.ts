@@ -40,6 +40,10 @@ export interface Stage {
     | 'swing'
     | 'boom'
     | 'pitch'
+    | 'plop'
+    | 'propeller'
+    | 'step'
+    | 'strike'
     | 'press'
     | 'ball'
   >;
@@ -137,6 +141,10 @@ const silent = {
   pitch() {},
   press() {},
   ball() {},
+  plop() {},
+  propeller() {},
+  step() {},
+  strike() {},
 };
 
 /** One go at a game. */
