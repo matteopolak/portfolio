@@ -512,23 +512,127 @@ const portals = Object.fromEntries(
       p.rect(38, 62, 36, 4, ramp[2]);
       p.rect(38, 61, 36, 1, K);
       p.rect(38, 62, 36, 1, ramp[0]);
-      // Teeth all around it.
-      for (let i = 0; i < 5; i++)
-        mould(
-          p,
-          limb(
-            [42 + i * 7, 18 + Math.abs(i - 2) * 1.5],
-            [42 + i * 7, 26 + (i % 2) * 4],
-            2.6,
-            0.6
-          ),
-          ['#fffbe8', '#f0e0b8', '#d0b488', '#a0805c', '#6c5040', '#3c2a2c'],
-          2,
-          K
-        );
     }),
   ])
 ) as Record<Lair, ReturnType<typeof art>>;
+/** They hang in front of the light. */
+const teeth = art(112, 66, 56, 65, (p) => {
+  for (let i = 0; i < 5; i++)
+    mould(
+      p,
+      limb(
+        [42 + i * 7, 18 + Math.abs(i - 2) * 1.5],
+        [42 + i * 7, 26 + (i % 2) * 4],
+        2.6,
+        0.6
+      ),
+      ['#fffbe8', '#f0e0b8', '#d0b488', '#a0805c', '#6c5040', '#3c2a2c'],
+      2,
+      K
+    );
+});
+
+const FRAMES = 24;
+/** From the rock behind it to what is too bright to look at. */
+const glare = (hue: string, much: number): Ramp => {
+  const mix = (to: string, by: number) =>
+    `#${[1, 3, 5]
+      .map((i) => {
+        const [a, b] = [hue, to].map((c) => parseInt(c.slice(i, i + 2), 16));
+        return Math.round((a + (b - a) * by) * much + 10 * (1 - much))
+          .toString(16)
+          .padStart(2, '0');
+      })
+      .join('')}`;
+  return [
+    mix('#ffffff', 0.86),
+    mix('#fff0c0', 0.5),
+    mix('#ffffff', 0),
+    mix('#50103c', 0.45),
+    mix('#28082c', 0.74),
+    mix('#0c0412', 0.93),
+  ];
+};
+/**
+ * A whirl in a doorway `w` wide and `h` high with a round top, `r`: arms of
+ * light that turn into a bright eye. One round of all frames moves every arm
+ * to where the next one was.
+ */
+const whirl = (w: number, h: number, r: number, ramp: Ramp, arms: number) => {
+  const eye = [w / 2, h * 0.52];
+  const way = slab(0, 0, w, h + r, r);
+  const frames = Array.from({ length: FRAMES }, (_, n) =>
+    art(w, h, w / 2, h, (p) =>
+      dots(p, 0, 0, w, h, (x, y) => {
+        if (!way.has(x + 0.5, y + 0.5)) return;
+        const u = (x + 0.5 - eye[0]) / (w / 2);
+        const v = (y + 0.5 - eye[1]) / (h * 0.52);
+        const far = Math.hypot(u, v);
+        const a = Math.atan2(v, u) + Math.log(far + 0.12) * 2.3;
+        const turn = (n / FRAMES) * TURN;
+        // Broad arms, and thin threads that lie between them.
+        const arm = 0.5 + 0.5 * Math.cos(a * arms - turn);
+        const thread = 0.5 + 0.5 * Math.cos(a * arms * 2 - turn * 2 + far * 9);
+        const lit =
+          arm ** 1.6 * 0.62 * (1.12 - far * 0.5) +
+          thread ** 3 * 0.2 +
+          Math.max(0, 1 - far / 0.34) * 0.85 -
+          Math.max(0, far - 0.82) * 1.1;
+        const grain = (BAYER[(y % 4) * 4 + (x % 4)] - 0.5) * 0.13;
+        const at = Math.floor((1 - lit + grain) * 6);
+        return ramp[Math.max(0, Math.min(5, at))];
+      })
+    )
+  );
+  return (p: Pen, x: number, y: number, t: number) =>
+    frames[((Math.floor(t * FRAMES) % FRAMES) + FRAMES) % FRAMES](p, x, y);
+};
+type Whirl = ReturnType<typeof whirl>;
+const whirls = Object.fromEntries(
+  lairs.map((lair) => {
+    const { hue } = gates[lair];
+    const [calm, wild, spent] = [0.78, 1, 0.4].map((much) => glare(hue, much));
+    const size = [34, 44, 11] as const;
+    const small = [16, 16, 5] as const;
+    return [
+      lair,
+      {
+        door: [calm, wild, spent].map((c) => whirl(...size, c, 3)),
+        mouth: [calm, wild, spent].map((c) => whirl(...small, c, 2)),
+      },
+    ];
+  })
+) as Record<Lair, { door: Whirl[]; mouth: Whirl[] }>;
+/** One of them, livelier with somebody near, and sparks that it draws in. */
+function drawWhirl(
+  p: Pen,
+  [calm, wild, spent]: Whirl[],
+  hue: string,
+  { x, y, w, h }: { x: number; y: number; w: number; h: number },
+  t: number,
+  near: number,
+  beaten: boolean
+) {
+  if (beaten) return spent(p, x, y, t * 0.25);
+  const { g } = p;
+  calm(p, x, y, t * 0.8);
+  if (near > 0.02) {
+    const before = g.globalAlpha;
+    g.globalAlpha = before * Math.min(1, near);
+    wild(p, x, y, t * 0.8);
+    g.globalAlpha = before;
+  }
+  const n = Math.round(w / 3);
+  for (let i = 0; i < n; i++) {
+    const u = (t * (0.3 + hash(i, 2) * 0.25) + hash(i, 5)) % 1;
+    const far = (1 - u) ** 0.8 * 0.92;
+    const a = hash(i, 9) * TURN + u * 5;
+    const sx = x + Math.cos(a) * far * (w / 2 - 2);
+    const sy = y - h * 0.48 + Math.sin(a) * far * (h / 2 - 4);
+    const big = w > 20 && i % 3 === 0 && u < 0.6 ? 2 : 1;
+    p.rect(sx, sy, big, big, u > 0.45 || i % 2 ? '#fff4dc' : hue);
+  }
+}
 
 /** The gate in the cave, seen from the front, with its fires. */
 function drawPortal(
@@ -540,29 +644,11 @@ function drawPortal(
   near: number,
   beaten: boolean
 ) {
-  const { g } = p;
   const { hue } = gates[lair];
   portals[lair](p, x, y);
-  // Light turns in the hole, faster when somebody is there.
-  g.save();
-  g.beginPath();
-  g.rect(p.snap(x - 16), p.snap(y - 36), 32, 32);
-  g.clip();
-  const calm = beaten ? 0.45 : 1;
-  for (let i = 0; i < 16; i++) {
-    const a = t * (0.9 + near * 1.6) * calm + (i / 16) * TURN * 3;
-    const far = 3 + i;
-    g.globalAlpha = (0.24 + near * 0.3 + (16 - i) * 0.03) * calm;
-    p.disc(
-      x + Math.cos(a) * far,
-      y - 19 + Math.sin(a) * far * 0.95,
-      4.4 - i * 0.14,
-      hue
-    );
-  }
-  g.globalAlpha = 0.8 * calm;
-  p.disc(x, y - 19, 3 + Math.sin(t * 3) * 0.6 + near * 2, '#fff4dc');
-  g.restore();
+  const way = { x, y: y - 4, w: 34, h: 44 };
+  drawWhirl(p, whirls[lair].door, hue, way, t, near, beaten);
+  teeth(p, x, y);
   // Bowls of fire on both sides.
   for (const side of [-1, 1]) {
     const at = x + side * 52;
@@ -583,16 +669,21 @@ const LINTEL = 48;
 /** A skull big enough to walk into. */
 const skull = art(40, 44, 20, 43, (p) => {
   for (const way of [-1, 1])
-    for (let k = 0; k < 14; k++) {
-      const x = 20 + way * (13 + Math.sin(k / 7) * 5);
-      p.disc(x, 15 - k, 4.4 - k * 0.27, K);
-      p.disc(
-        x,
-        15 - k,
-        Math.max(0.7, 3.4 - k * 0.27),
-        k % 4 ? '#d8c4a0' : '#a08860'
-      );
-    }
+    for (const line of [true, false])
+      for (let k = 0; k < 14; k++) {
+        const x = 20 + way * (13 + Math.sin(k / 7) * 5);
+        const r = 4.4 - k * 0.27;
+        if (line) p.disc(x, 15 - k, r, K);
+        else {
+          p.disc(
+            x,
+            15 - k,
+            Math.max(0.7, r - 1),
+            k % 4 ? '#b89c74' : '#7c6244'
+          );
+          if (r > 2) p.rect(x - r / 2, 14 - k, 1, 1, '#f0e0b8');
+        }
+      }
   p.round(3, 7, 34, 28, 12, K);
   p.round(4, 8, 32, 26, 11, '#c8b898');
   p.round(4, 8, 29, 22, 10, '#ece0c4');
@@ -601,10 +692,6 @@ const skull = art(40, 44, 20, 43, (p) => {
   p.round(7, 29, 26, 15, 2, '#d8c8a8');
   // The way in is its mouth.
   p.round(11, 27, 18, 17, 6, K);
-  for (const x of [12, 16, 20, 24]) {
-    p.rect(x, 26, 4, 5, K);
-    p.rect(x + 1, 26, 2, 4, '#fff8e8');
-  }
   for (const x of [8, 22]) p.round(x, 15, 10, 9, 4, K);
   p.poly(
     [
@@ -616,6 +703,12 @@ const skull = art(40, 44, 20, 43, (p) => {
   );
   p.line(28, 9, 31, 14, '#8a7a60');
   p.line(31, 14, 29, 17, '#8a7a60');
+});
+const bite = art(40, 44, 20, 43, (p) => {
+  for (const x of [12, 16, 20, 24]) {
+    p.rect(x, 26, 4, 5, K);
+    p.rect(x + 1, 26, 2, 4, '#fff8e8');
+  }
 });
 const crown = art(18, 11, 9, 10, (p) => {
   for (const [x, h] of [
@@ -662,24 +755,14 @@ export function drawGate(
   { out, beaten }: { out: boolean; beaten: boolean }
 ) {
   const { hue } = gates[kind];
-  const { g } = p;
   if (!out) {
     drawPortal(p, kind, x, y, t, near, beaten);
     y -= LINTEL;
   }
   skull(p, x, y);
-  // Light swirls in the mouth.
-  g.save();
-  g.beginPath();
-  g.rect(p.snap(x - 8), p.snap(y - 12), 16, 12);
-  g.clip();
-  for (let i = 0; i < 7; i++) {
-    const a = t * (1.4 + near * 2) + (i / 7) * Math.PI * 2;
-    const r = 3 + (i % 3) * 2;
-    g.globalAlpha = 0.45 + near * 0.4;
-    p.disc(x + Math.cos(a) * r, y - 4 + Math.sin(a) * r * 0.7, 2.4, hue);
-  }
-  g.restore();
+  const mouth = { x, y: y + 1, w: 16, h: 16 };
+  drawWhirl(p, whirls[kind].mouth, hue, mouth, t + 0.4, near, beaten);
+  bite(p, x, y);
   for (const ex of [-7, 7]) {
     if (out || beaten) p.rect(x + ex - 2, y - 24, 4, 2, '#8a7a60');
     else {
