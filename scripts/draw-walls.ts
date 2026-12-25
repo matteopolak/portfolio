@@ -279,9 +279,8 @@ const WOOD = ['#5c3823', '#8a5a34', '#b98048', '#dba566'];
 await draw('ladder', 22, 12, (x, y) => {
   const side = Math.min(x, 21 - x);
   const rung = y > 2 && y < 7;
-  if (side === 0 || side === 4) return rung && side === 4 ? WOOD[0] : K;
-  if (side < 4)
-    return [WOOD[3], WOOD[2], WOOD[1]][x < 11 ? side - 1 : 3 - side];
+  if (side === 0 || side === 3) return rung && side === 3 ? WOOD[0] : K;
+  if (side < 3) return (side === 1) === x < 11 ? WOOD[3] : WOOD[1];
   if (!rung) return;
   return [K, WOOD[3], WOOD[2], K][y - 3];
 });
