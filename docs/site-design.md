@@ -23,7 +23,7 @@ The rooms (`RoomWindow.astro`) and names (`Lettering.astro`) of the projects are
 
 ### Without JavaScript
 
-Everything to read is in the HTML. What is different is in a `<noscript>` each: `Head.astro` hides buttons that only scripts can answer, `index.astro` makes the sky a strip over the log book, and `PlaygroundFallback.astro` says what a playground is instead of loading for ever. A new button that needs a script belongs on the list in `Head.astro`. Pictures that say something have an `alt`, so pages also read without images.
+Everything to read is in the HTML. `Head.astro` has a `<noscript>` that hides buttons only scripts can answer, the home page is the log book under a strip of sky (`.dig:not(.ready)` in `DigGame.svelte`), and `PlaygroundFallback.astro` says what a playground is instead of loading for ever. A new button that needs a script belongs on the list in `Head.astro`. Pictures that say something have an `alt`, so pages also read without images.
 
 ### Play from any page
 

@@ -111,7 +111,7 @@ No packages. Two pixel fonts are in `src/assets/fonts/`, both under the SIL Open
 
 ## Slow devices and connections
 
-There is no loading screen. The page itself is the sky with the name and the links in it, and the surface fades in as soon as all of the first picture is painted (`Title`). The rest of the game loads after that; if Play is pressed sooner, the button says so and he starts when it is there. Nothing may stand in front of the page that only a script takes away.
+While the first picture is painted (`Title`) there is only the night sky; after a second and a half it says "Loading". A script in the head of `index.astro` sets `waking` on `<html>` for that, which hides the page and its scroll bar, and `DigGame` takes it away when the surface can fade in, all of it at once. The same script takes it away after ten seconds, and so does an error: then the page is the log book as text, under a strip of sky, as it is without JavaScript. Keep that way out, as a loader here once hung for ever on iPhones. The rest of the game loads after the surface; if Play is pressed sooner, the button says so and he starts when it is there.
 
 - `src/lib/preload-islands.ts` adds a `modulepreload` for every module that a `client:load` island needs, its own first imports included, so the page, the island and the game are not fetched one after the other. A new dynamic import at the start of an island has to be added to `NEXT` there.
 - `extras.ts` leaves the minigames and the bosses out of the first load. Use them through `extras`: they may not be there yet.

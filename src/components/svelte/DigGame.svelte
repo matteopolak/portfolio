@@ -1,6 +1,6 @@
 <script lang="ts">
   import { openStudio } from '../../game/world/studio.ts';
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { fade, scale } from 'svelte/transition';
   import type { Game } from '../../game/game.ts';
   import type { HallKind } from '../../game/world/generate.ts';
@@ -486,7 +486,13 @@
       screen.show(surface);
       window.addEventListener('resize', resize, { signal });
       ready = true;
-      document.documentElement.classList.add('digging');
+      await tick();
+      // It came too late, and the page was there as text.
+      if (alone && !document.documentElement.classList.contains('waking'))
+        resize();
+      const { classList } = document.documentElement;
+      classList.add('digging');
+      classList.remove('waking');
       if (alone) follow();
       // The play button of the page has been pressed already.
       else start();
@@ -542,7 +548,10 @@
       Pause = (await import('./PauseMenu.svelte')).default;
     };
     // Without it the page is still there as text.
-    void boot();
+    boot().catch((error) => {
+      document.documentElement.classList.remove('waking');
+      throw error;
+    });
 
     window.addEventListener('keydown', (event) => key(event, true), { signal });
     window.addEventListener('keyup', (event) => key(event, false), { signal });
@@ -1237,27 +1246,30 @@
       calc(var(--px) * 10) / calc(var(--px) * 13) 'Dig Text',
       monospace;
     font-synthesis: none;
-    /* The sky of the game, for until it is there: `--art` is one pixel of it. */
-    --art: var(--size, 3px);
-    --floor: 76%;
-    --sky: calc(var(--floor) - var(--art) * 210);
+    background: #2b2c62;
+  }
+  /* A strip of sky over the log book, for where there is no game. `--art` is
+   * one pixel of it. A game on its way measures the page, so not then. */
+  :global(html:not(.waking, .playing)) .dig:not(.ready) {
+    --art: 3px;
+    --scale: 3;
+    --big: var(--art) !important;
+    height: calc(var(--art) * 160);
     background: linear-gradient(
-      #2b2c62 calc(var(--sky) + var(--art) * 70),
-      #3b3a78 0 calc(var(--sky) + var(--art) * 104),
-      #5a4a8c 0 calc(var(--sky) + var(--art) * 132),
-      #8a5a98 0 calc(var(--sky) + var(--art) * 158),
-      #c46c8e 0 calc(var(--sky) + var(--art) * 184),
-      #ee8c74 0 var(--floor),
-      #6fae4a 0 calc(var(--floor) + var(--art) * 3),
+      #2b2c62 calc(var(--art) * 8),
+      #3b3a78 0 calc(var(--art) * 42),
+      #5a4a8c 0 calc(var(--art) * 70),
+      #8a5a98 0 calc(var(--art) * 96),
+      #c46c8e 0 calc(var(--art) * 122),
+      #ee8c74 0 calc(var(--art) * 148),
+      #6fae4a 0 calc(var(--art) * 151),
       #4a2e2a 0
     );
   }
-  .dig:not(.ready) {
-    --big: var(--art) !important;
-  }
-  @media (orientation: portrait) {
-    .dig {
-      --floor: 62%;
+  @media (max-width: 60rem) {
+    :global(html:not(.waking, .playing)) .dig:not(.ready) {
+      --art: 1.5px;
+      --scale: 2;
     }
   }
   .dig > canvas {
@@ -1266,22 +1278,18 @@
     height: 100%;
     touch-action: none;
     image-rendering: pixelated;
-    transition: opacity 0.25s;
   }
-  /* Only the sky, the name and the links, until all of the surface is there. */
   .dig:not(.ready) > canvas {
     opacity: 0;
   }
   h1 {
     position: absolute;
-    top: calc(
-      var(--floor) - var(--art) * (var(--top, 186) + var(--scale, 3) * 4)
-    );
+    top: calc(var(--art) * 40);
     left: 0;
     width: 100%;
     margin: 0;
     font:
-      calc(var(--art) * 18.6667 * var(--scale, 3)) / 1 'Dig Head',
+      calc(var(--art) * 18.6667 * var(--scale)) / 1 'Dig Head',
       monospace;
     color: #fff4dc;
     text-shadow:
@@ -1295,19 +1303,17 @@
     text-align: center;
     pointer-events: none;
   }
-  /* The game writes the name in the sky itself, once it has faded in. */
+  /* The game writes the name in the sky itself. */
   .ready h1 {
+    font-size: 1px;
     opacity: 0;
-    transition: opacity 0s 0.25s;
   }
   canvas:focus {
     outline: none;
   }
   .title {
     position: absolute;
-    top: calc(
-      var(--floor) - var(--art) * (var(--top, 186) - var(--scale, 3) * 10 - 32)
-    );
+    top: calc(var(--art) * 114);
     left: 50%;
     width: max-content;
     transform: translateX(-50%);
