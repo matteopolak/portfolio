@@ -243,7 +243,7 @@ export class Hero extends System {
     if (Math.abs(me.vx) < 0.04) me.vx = 0;
 
     if (
-      pressed.has('run') &&
+      (pressed.has('run') || pressed.has('dodge')) &&
       this.has('dash') &&
       me.air > 2 &&
       !me.dashed &&
@@ -585,7 +585,11 @@ export class Hero extends System {
   private tumble(way: number, swimming: boolean, stunned: boolean) {
     const { me } = this;
     const { held, pressed } = this.controls;
-    const down = pressed.has('down') && !stunned && !me.climbing && !swimming;
+    const free = !stunned && !me.climbing && !swimming;
+    const down = pressed.has('down') && free;
+    // Without a dash it is a dive.
+    const dodge = pressed.has('dodge') && free;
+    const leaps = dodge && !this.has('dash');
     if (me.land > 0) me.land--;
     if (me.kick > 0) me.kick--;
     if (me.hang > 0 && --me.hang === 0) me.vy = 7;
@@ -604,13 +608,19 @@ export class Hero extends System {
       }
       if (stunned) me.roll = 0;
       if (me.roll === 0) me.tired = 14;
-    } else if (down && me.air === 0 && !below && way && !me.tired) this.tuck();
-    else if (down && me.air > 4 && !below && !me.dive && !me.free) {
+    } else if (me.air === 0 && !me.tired && (dodge || (down && !below && way)))
+      this.tuck();
+    else if (
+      me.air > 4 &&
+      !me.dive &&
+      !me.free &&
+      (leaps || (down && !below))
+    ) {
       me.roll = me.dash = 0;
-      if (way) {
+      if (way || leaps) {
         me.dive = 'dive';
-        me.facing = way;
-        me.vx = way * 4.3;
+        me.facing = way || me.facing;
+        me.vx = me.facing * 4.3;
         me.vy = Math.min(me.vy, -1.7);
         me.spin = 0;
       } else {

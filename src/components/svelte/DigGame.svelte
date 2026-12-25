@@ -532,6 +532,7 @@
         event.offsetX / canvas.clientWidth,
         event.offsetY / canvas.clientHeight,
       ] as const;
+    still(canvas);
     canvas.addEventListener(
       'pointerdown',
       (event) => {
@@ -854,6 +855,7 @@
 
   /** The throw button: holding it brings up a stick to aim. */
   function aimer(node: HTMLElement) {
+    still(node);
     const reach = () => 30 * px;
     const down = (event: PointerEvent) => {
       event.preventDefault();
@@ -886,8 +888,16 @@
     node.addEventListener('contextmenu', (event) => event.preventDefault());
   }
 
+  /** Two quick taps there do not select a word somewhere on the page. */
+  function still(node: HTMLElement) {
+    node.addEventListener('touchstart', (event) => event.preventDefault(), {
+      passive: false,
+    });
+  }
+
   /** A touch button: held for as long as the finger is on it. */
   function pad(node: HTMLElement, action: Action) {
+    still(node);
     const down = (event: PointerEvent) => {
       event.preventDefault();
       node.setPointerCapture(event.pointerId);
@@ -1082,6 +1092,17 @@
         >
           <Pixels icon="up" size="var(--px)" />
         </button>{/if}
+      {#if !riding && !play}
+        <button
+          type="button"
+          class="dash"
+          aria-label="Dash or roll"
+          use:pad={'dodge'}
+          transition:scale={{ duration: 160 }}
+        >
+          <Pixels icon="dash" size="var(--px)" />
+        </button>
+      {/if}
     </div>
     {#if stick}
       <div class="stick" style:left={`${stick.x}px`} style:top={`${stick.y}px`}>
@@ -1153,6 +1174,8 @@
     -webkit-touch-callout: none;
     -webkit-tap-highlight-color: transparent;
     touch-action: none;
+    /* On iPhones every browser only knows the first. */
+    -webkit-user-select: none;
     user-select: none;
     height: 100vh;
     height: 100dvh;
@@ -1662,6 +1685,10 @@
   .pad .aim {
     right: calc(var(--px) * 60);
     bottom: calc(var(--px) * 16 + env(safe-area-inset-bottom));
+  }
+  .pad .dash {
+    right: calc(var(--px) * 53);
+    bottom: calc(var(--px) * 51 + env(safe-area-inset-bottom));
   }
   .pad .use {
     right: calc(var(--px) * 19);
