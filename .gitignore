@@ -22,6 +22,7 @@ scripts/*
 !scripts/quasi-browser-worker.patch
 !scripts/lighthouse.ts
 !scripts/perf.ts
+!scripts/draw-rooms.ts
 !scripts/sync-quasi-web.ts
 !scripts/sync-baerscript-web.ts
 !scripts/sync-lodestone-web.ts
