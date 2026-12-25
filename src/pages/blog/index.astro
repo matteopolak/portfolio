@@ -1,6 +1,5 @@
 ---
 import Layout from '../../layouts/Layout.astro';
-import PageIntro from '../../components/PageIntro.astro';
 import DraftBadge from '../../components/DraftBadge.astro';
 import { getPageMeta, getPosts } from '../../lib/content';
 
@@ -9,18 +8,20 @@ const meta = getPageMeta('/blog');
 ---
 
 <Layout title={meta.title} description={meta.description}>
-  <PageIntro title={meta.heading!} pet="cat" />
-  <ol class="boards">
+  <header class="article-header">
+    <h1 class="big-title">{meta.heading}</h1>
+  </header>
+  <ol class="entries">
     {
       posts.map((post) => (
-        <li class="board pixel-text">
-          <h2 class="board__heading">
-            <a class="board__title" href={post.path} data-astro-history="push">
+        <li class="entry pixel-text">
+          <h2 class="entry__heading">
+            <a class="entry__title" href={post.path} data-astro-history="push">
               {post.title}
             </a>
             {post.draft && <DraftBadge />}
           </h2>
-          <time class="board__date" datetime={post.date}>
+          <time class="entry__date" datetime={post.date}>
             {new Date(post.date).toLocaleDateString('en-CA', {
               year: 'numeric',
               month: 'short',
@@ -28,7 +29,7 @@ const meta = getPageMeta('/blog');
               timeZone: 'UTC',
             })}
           </time>
-          {post.description && <p class="board__text">{post.description}</p>}
+          {post.description && <p class="entry__text">{post.description}</p>}
         </li>
       ))
     }

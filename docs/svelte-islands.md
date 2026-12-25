@@ -8,14 +8,14 @@ Stateful UI is written as Svelte 5 (runes) components mounted as Astro islands t
 
 Components live in `src/components/svelte/`; `svelte.config.js` uses `vitePreprocess`. Everything is server-rendered into the static HTML (no `client:only` for content), then hydrated:
 
-| Component                                    | Directive                                             | Why                                                                                                                                      |
-| -------------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `DigGame` with `LogBook` (home page)         | `client:load`                                         | The page is the game; the log book's text is SSR'd (see [game.md](./game.md)). On other pages `src/game/anywhere.ts` mounts it on demand |
-| `PetWalk`, `Camp`, `RoomWindow`, `Lettering` | `client:visible`                                      | Decorative canvases (see [site-design.md](./site-design.md)); names stay in the HTML as text                                             |
-| `BlogToc`                                    | `client:idle`                                         | List is SSR'd; only scroll tracking needs JS                                                                                             |
-| `ProjectDemoLoading`                         | `client:visible`, `client:load` on the Lodestone page | The drill; the text beside it is SSR'd                                                                                                   |
-| `CodeWorkspace` on `/playground/<id>`        | `client:load`                                         | The page is the editor                                                                                                                   |
-| `CodeWorkspace` in `CodeDemoModal`           | `client:idle`                                         | Hydrated before the dialog opens (`client:visible` never fires for a closed dialog)                                                      |
+| Component                             | Directive                                             | Why                                                                                                                                      |
+| ------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `DigGame` with `LogBook` (home page)  | `client:load`                                         | The page is the game; the log book's text is SSR'd (see [game.md](./game.md)). On other pages `src/game/anywhere.ts` mounts it on demand |
+| `Camp`, `RoomWindow`, `Lettering`     | `client:visible`                                      | Decorative canvases (see [site-design.md](./site-design.md)); names stay in the HTML as text                                             |
+| `BlogToc`                             | `client:idle`                                         | List is SSR'd; only scroll tracking needs JS                                                                                             |
+| `ProjectDemoLoading`                  | `client:visible`, `client:load` on the Lodestone page | The drill; the text beside it is SSR'd                                                                                                   |
+| `CodeWorkspace` on `/playground/<id>` | `client:load`                                         | The page is the editor                                                                                                                   |
+| `CodeWorkspace` in `CodeDemoModal`    | `client:idle`                                         | Hydrated before the dialog opens (`client:visible` never fires for a closed dialog)                                                      |
 
 Islands remount on `ClientRouter` navigations, so converted code does not use `astro:page-load`.
 

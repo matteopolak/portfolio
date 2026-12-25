@@ -39,10 +39,6 @@
   --accent-3-text: #8fe08a;
   --rule: #6a5478;
   --soft-rule: #4a3a58;
-  /* On wood. */
-  --wood: #dba566;
-  --wood-ink: #33202f;
-  --wood-muted: #5a3526;
 
   --font-text: 'Dig Text', var(--font-mono);
   --font-head: 'Dig Head', 'Dig Text', var(--font-mono);
@@ -364,97 +360,61 @@ html.playing {
   font-synthesis: none;
 }
 
-/* Boards on ropes: the list of posts, and of playgrounds. */
-.boards {
+/* The list of posts, and of playgrounds: text on the wall, like the rest. */
+.entries {
   display: grid;
-  gap: 26px;
+  gap: 3rem;
   margin: 0 0 4rem;
   padding: 0;
   list-style: none;
 }
-.board {
+.entry {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 4px 2rem;
-  color: var(--wood-ink);
-  border: solid transparent;
-  border-width: 20px 24px;
-  border-image: url('../assets/site/board.png') 10 12 fill / 20px 24px round;
-  padding: 2px 16px 4px;
-  transform-origin: 50% -26px;
-  transition: rotate 0.5s cubic-bezier(0.3, 2.4, 0.5, 0.8);
 }
-.board:nth-child(odd) {
-  margin-right: 2.5rem;
-}
-.board:nth-child(even) {
-  margin-left: 2.5rem;
-}
-/* Two ropes up to the board above. */
-.board::before,
-.board::after {
-  position: absolute;
-  z-index: -1;
-  top: -52px;
-  left: 64px;
-  width: 8px;
-  height: 48px;
-  background: url('../assets/site/rope.png') 0 0 / 8px 12px;
-  content: '';
-}
-.board::after {
-  right: 64px;
-  left: auto;
-}
-.board:hover {
-  rotate: 0.5deg;
-}
-.board:nth-child(even):hover {
-  rotate: -0.5deg;
-}
-.board:has(.board__title:focus-visible) {
-  outline: var(--px) solid var(--accent-2-text);
-}
-.board__heading {
+.entry__heading {
   margin: 0;
-  font: 37.333px / 30px var(--font-head);
+  font: 37.333px / 32px var(--font-head);
   font-synthesis: none;
 }
-.board__title {
+.entry__title {
   text-decoration: none;
 }
-/* The whole board is the link. */
-.board__title::after {
+/* All of it is the link. */
+.entry__title::after {
   position: absolute;
-  inset: -20px -24px;
+  inset: -1rem;
   content: '';
 }
-.board__title:focus-visible {
+.entry__title:focus-visible {
   outline: none;
 }
-.board:hover .board__title {
-  color: #9e2440;
+.entry__title:focus-visible::after {
+  outline: var(--px) solid var(--accent-2-text);
 }
-.board__text {
+.entry:hover .entry__title {
+  color: var(--accent-2-text);
+}
+.entry__text {
   grid-column: 1;
   max-width: 44rem;
   margin: 4px 0 0;
-  color: var(--wood-muted);
+  color: var(--muted);
 }
-.board__date {
-  color: var(--wood-muted);
+.entry__date {
+  color: var(--accent-2-text);
   white-space: nowrap;
 }
 @media (max-width: 44rem) {
-  .board {
+  .entries {
+    gap: 2.5rem;
+  }
+  .entry {
     grid-template-columns: minmax(0, 1fr);
-    padding: 0;
   }
-  .board:nth-child(n) {
-    margin-inline: 0;
-  }
-  .board__date {
+  .entry__date {
     grid-row: 1;
   }
 }

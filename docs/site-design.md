@@ -6,17 +6,16 @@ The pages around the game (blog, articles, projects, playground index, 404) look
 
 ## How it works
 
-- `src/styles/global.css` holds the tokens on `:root` and everything that pages share: `.big-title`, `.pixel-text`, `.button` (with `--play`, `--plain`, `--icon`), `.boards`, the article and `.prose`. There is one set of colours. `tests/palette-contrast.test.ts` reads them from there and wants 7:1 for text.
+- `src/styles/global.css` holds the tokens on `:root` and everything that pages share: `.big-title`, `.pixel-text`, `.button` (with `--play`, `--plain`, `--icon`), `.entries`, the article and `.prose`. There is one set of colours. `tests/palette-contrast.test.ts` reads them from there and wants 7:1 for text.
 - One pixel of the art is `--px`, two pixels of the page. Boxes have no round corners: `--frame` is a black line that leaves the corners out.
-- `scripts/draw-walls.ts` paints what the pages are made of (rock, roof, banks, boards, ropes, ladder, lantern, the leather and paper of the log book) into `src/assets/site/`. Run it by hand with `node scripts/draw-walls.ts` after a change; the pictures are committed.
-- `Roof.astro` is the rock at the top, with a bat and crystals that only CSS moves. `Nav.astro` is carved into it. Its corners, the sides and the banks at the bottom (`Footer.astro`) and under a title (`PageIntro.astro`) share their stones, so that they fit together; `--up` in `global.css` moves all of them.
+- `scripts/draw-walls.ts` paints what the pages are made of (rock, roof, banks, ladder, lantern, the leather and paper of the log book) into `src/assets/site/`. Run it by hand with `node scripts/draw-walls.ts` after a change; the pictures are committed.
+- `Roof.astro` is the rock at the top, with a bat and crystals that only CSS moves. `Nav.astro` is carved into it. Its corners, the sides and the banks at the bottom (`Footer.astro`) share their stones, so that they fit together; `--up` in `global.css` moves all of them.
 - `.shaft--stone`, `--crystal` and `--slate` in `global.css` cover the sides further down. Each starts at a share of the height of the page, rounded to the 512 pixels in which the pictures repeat, and its first tile has a mask (`seam-left.png`) that lets single stones through. Browsers without `round()` see earth all the way.
 - `Layout` with `bare` leaves out the layers, the bat and the footer; the 404 page does.
 - The living things are islands on a `Stage.svelte`, which runs `runStage` (`engine/stage.ts`): sharp at every pixel ratio, 30 pictures a second, asleep while nobody sees it, and still with reduced motion.
 
 | Island       | Where                                       |
 | ------------ | ------------------------------------------- |
-| `PetWalk`    | the animal under a page title (`PageIntro`) |
 | `Camp`       | the footer                                  |
 | `RoomWindow` | a room of the cave with its machine running |
 | `Lettering`  | a name in the letters it has in the game    |
@@ -30,6 +29,7 @@ The Play button in `Nav.astro` calls `playHere` in `src/game/anywhere.ts`. Point
 
 - Colours and sizes: the tokens in `global.css`.
 - Body text of articles is Noto Sans, because the pixel font tires over long texts. The pixel fonts are sharp only at multiples of 10px (`--font-text`) and 18.667px (`--font-head`).
+- Titles, posts and projects are text right on the wall: no ledge under them, no boards or signs behind them.
 - Keep animated things few, small and away from the text.
 - Keep `data-astro-history="push"` on links between site pages, or Astro may not add an entry to the history.
 - The radius tokens in `global.css` are only for the code workspace.
