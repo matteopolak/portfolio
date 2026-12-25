@@ -430,12 +430,19 @@ const LEG = [3.4, 3.5] as const;
 const LONG = 4.3;
 
 /**
- * Seen from behind, hand over hand. Each hand holds a rung for half of the way
- * while the body passes it, then reaches for the next one; the foot of the
- * other side goes with it. Going down runs the same thing backwards.
+ * How far he climbs from one hand to the other. More than his arms are long, so
+ * that the hands slide along the poles a bit: holding on for real they would
+ * have to change eleven times a second.
+ */
+export const REACH = 20;
+
+/**
+ * Seen from behind, hand over hand. Each hand holds on for half of the way
+ * while the body passes it, then reaches up again; the foot of the other side
+ * goes with it. Going down runs the same thing backwards.
  */
 function climb(height: number): Partial<Joints> {
-  const lap = (((-height / 16) % 1) + 1) % 1;
+  const lap = (((-height / (REACH * 2)) % 1) + 1) % 1;
   /** 0 is as high as it reaches, 1 as low as it lets go. */
   const hold = (off: number) => {
     const f = (lap + off) % 1;
@@ -494,7 +501,7 @@ export class Doll {
 
   /**
    * Moves the joints a little closer to the pose. Once a tick. On a ladder
-   * `step` is the height, so that hands and feet stay where they hold on.
+   * `step` is the height, so that hands and feet go as fast as he does.
    * With `reach` both arms go there, whatever the legs are doing.
    */
   step(pose: Pose, step: number, t: number, reach?: number) {

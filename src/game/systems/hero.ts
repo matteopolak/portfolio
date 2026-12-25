@@ -9,7 +9,14 @@ import { BEAT, hot, type Platform } from '../world/platforms.ts';
 import { ease } from '../engine/parts.ts';
 import { inks } from '../art/sprites.ts';
 import type { Matter } from '../engine/audio.ts';
-import { Doll, bootFire, drawJet, ROOM, type Pose } from '../art/hero.ts';
+import {
+  Doll,
+  bootFire,
+  drawJet,
+  REACH,
+  ROOM,
+  type Pose,
+} from '../art/hero.ts';
 import type { Fixture } from '../world/types.ts';
 import {
   GROUND,
@@ -287,9 +294,9 @@ export class Hero extends System {
         me.climbing = false;
       else {
         me.vy = upDown * (run ? 2.6 : 1.45);
-        // Half a tile from one rung to the next.
-        const rung = Math.floor((me.y * 2) / T);
-        if (Math.floor(((me.y + me.vy) * 2) / T) !== rung) this.sound.rung();
+        // Whenever a hand takes hold.
+        const hold = Math.floor(me.y / REACH);
+        if (Math.floor((me.y + me.vy) / REACH) !== hold) this.sound.rung();
         me.vx = 0;
         // Holds on to the middle; left and right only step off.
         me.x += (this.cave.rungs() - me.x) * 0.35;
