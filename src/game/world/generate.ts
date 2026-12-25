@@ -8,7 +8,7 @@
  * the rooms is ordinary cave: tunnels, caverns and shafts.
  */
 import { noise, random } from '../engine/pix.ts';
-import { ROOM_H, ROOM_W, rooms } from './rooms.ts';
+import { ROOM_H, den, rooms } from './rooms.ts';
 
 export const MAP_W = 240;
 /** The ground is painted, and counted, in strips this many tiles high. */
@@ -38,6 +38,12 @@ export const HALL_ROWS = { jobs: [1], projects: [4, 5], wins: [8] } as const;
 export type HallKind = keyof typeof HALL_ROWS;
 /** The lairs of the big ones, side by side in one strip under the halls. */
 export const lairs = ['bug', 'leak', 'daemon'] as const;
+/** The room beside which the gate to each of them is. */
+export const dens: Record<Lair, string> = {
+  bug: 'solace-swe',
+  leak: 'ciena-swe',
+  daemon: 'baerscript',
+};
 export type Lair = (typeof lairs)[number];
 const LAIR_ROW = 11;
 /** The bay behind the last door: its strip, and what is open of it. */
@@ -120,11 +126,14 @@ export interface Place {
   wide: -1 | 1;
   hall?: HallKind;
   lair?: Lair;
+  /** A small room of its own around the gate to a lair. */
+  den?: Lair;
   /** Where the way out starts. */
   bay?: true;
 }
 /** A room of the cave itself, that can be walked to. */
-export const isRoom = ({ hall, lair, bay }: Place) => !hall && !lair && !bay;
+export const isRoom = ({ hall, lair, den, bay }: Place) =>
+  !hall && !lair && !den && !bay;
 
 export interface World {
   seed: number;
@@ -182,12 +191,15 @@ interface Plan {
 }
 interface Side {
   room: readonly string[];
+  /** Whose gate it is for, if it is for one. */
+  den?: Lair;
   /** How much lower its ground is; negative is higher. */
   drop: number;
 }
 /** Columns between a hall and a chamber that is higher or lower. */
 const LINK = 4;
-const widthOf = (side?: Side) => (side ? ROOM_W + (side.drop ? LINK : 0) : 0);
+const widthOf = (side?: Side) =>
+  side ? side.room[0].length + (side.drop ? LINK : 0) : 0;
 
 function attempt(seed: number): World | undefined {
   const rnd = random(seed);
@@ -238,10 +250,22 @@ function attempt(seed: number): World | undefined {
       shape: pick(['flat', 'dome', 'slant', 'steps', 'peak'] as const),
       flip: rnd() < 0.5,
     };
-    const count = tight ? (rnd() < 0.25 ? 0 : 1) : pick([0, 1, 1, 1, 2]);
+    const lair = lairs.find((each) => dens[each] === id);
+    const count = lair
+      ? tight
+        ? 1
+        : pick([1, 1, 2])
+      : tight
+        ? rnd() < 0.25
+          ? 0
+          : 1
+        : pick([0, 1, 1, 1, 2]);
     const sides: Plan['sides'] = {};
     const first = rnd() < 0.5 ? 'left' : 'right';
-    if (count) sides[first] = { room: draw(), drop: drop() };
+    if (count)
+      sides[first] = lair
+        ? { room: den, den: lair, drop: 0 }
+        : { room: draw(), drop: drop() };
     if (count > 1)
       sides[first === 'left' ? 'right' : 'left'] = {
         room: draw(),
@@ -274,7 +298,7 @@ function attempt(seed: number): World | undefined {
     id: string
   ) =>
     room.forEach((row, y) => {
-      for (let x = 0; x < ROOM_W; x++) {
+      for (let x = 0; x < row.length; x++) {
         const c = row[x];
         const i = at(ox + x, oy + y);
         if (c === '#') tiles[i] = Tile.rock;
@@ -340,18 +364,33 @@ function attempt(seed: number): World | undefined {
     const left = 11;
     const machine =
       id === 'core' ? hx + hall.w / 2 : hx + int(left, hall.w - left);
+    /** The one with a gate counts as a room of its own. */
+    let gate: Place | undefined;
     part(n, hx, top, hall.w, hall.h);
     dig(hall, hx, floor, machine);
     for (const way of [-1, 1] as const) {
       const side = way < 0 ? sides.left : sides.right;
       if (!side) continue;
       const low = floor + side.drop;
+      const wide = side.room[0].length;
       const edge = way < 0 ? hx - 1 : hx + hall.w;
       const gap = side.drop ? LINK : 0;
-      const cx = way < 0 ? edge - gap - ROOM_W + 1 : edge + gap;
-      part(n, cx, low - 14, ROOM_W, ROOM_H);
+      const cx = way < 0 ? edge - gap - wide + 1 : edge + gap;
+      part(side.den ? n + 1 : n, cx, low - 14, wide, ROOM_H);
+      if (side.den)
+        gate = {
+          id: `den-${side.den}`,
+          x: cx,
+          y: low - 14,
+          w: wide,
+          h: ROOM_H,
+          machine: cx + wide / 2,
+          floor: low,
+          wide: 1,
+          den: side.den,
+        };
       chamber(side.room, cx, low - 14, id);
-      const inner = way < 0 ? cx + ROOM_W - 1 : cx;
+      const inner = way < 0 ? cx + wide - 1 : cx;
       const wall = way < 0 ? hx : hx + hall.w - 1;
       carve(inner, inner, low - 4, low - 1);
       carve(wall, wall, floor - 4, floor - 1);
@@ -378,6 +417,7 @@ function attempt(seed: number): World | undefined {
       floor,
       wide: machine - hx < hall.w / 2 ? 1 : -1,
     });
+    if (gate) places.push(gate);
     const doors = {
       left: { x: x - 1, y: floor + (sides.left?.drop ?? 0) },
       right: { x: x + w, y: floor + (sides.right?.drop ?? 0) },
@@ -580,7 +620,8 @@ function attempt(seed: number): World | undefined {
       return undefined;
     const o = y >= SKY ? owner[at(x, y)] : 0;
     if (o) {
-      const { machine, id } = places[parts[o - 1].place];
+      const { machine, id, den: gated } = places[parts[o - 1].place];
+      if (gated) return undefined;
       if (Math.abs(x + 1 - machine) < 10 || id === 'core') return undefined;
     }
     return y + 1;

@@ -158,6 +158,17 @@ export class Cave extends System {
     return false;
   }
 
+  /** The middle of the ladder that he is on, which may be two tiles wide. */
+  rungs() {
+    const { x, y } = this.me;
+    const row = this.tile(x, y - 5) === Tile.ladder ? y - 5 : y + 3;
+    let from = Math.floor(x / T);
+    let to = from + 1;
+    while (this.tile((from - 0.5) * T, row) === Tile.ladder) from--;
+    while (this.tile((to + 0.5) * T, row) === Tile.ladder) to++;
+    return ((from + to) / 2) * T;
+  }
+
   onLadder(y = this.me.y - 5) {
     return this.tile(this.me.x, y) === Tile.ladder;
   }

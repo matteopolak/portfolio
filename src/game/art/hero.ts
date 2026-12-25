@@ -1,17 +1,12 @@
 /*
- * The hero is a little digging robot in a hard hat. Every part of it is a pixel
- * sprite of its own; the parts turn around their joints and move smoothly from
- * one pose to the next. It looks right; the game mirrors it.
+ * The hero is a little digging robot in a hard hat: a model of boxes and rods
+ * whose joints move smoothly from one pose to the next, drawn as pixel art.
  */
 import { K } from '../engine/parts.ts';
-import {
-  context,
-  makeCanvas,
-  makeSprite,
-  Pen,
-  rgb,
-  type Palette,
-} from '../engine/pix.ts';
+import { ramps } from '../engine/mould.ts';
+import { Solid } from '../engine/solid.ts';
+import { GLOW, ROD, SHELL, head } from './robots.ts';
+import { context, makeCanvas, makeSprite, Pen } from '../engine/pix.ts';
 
 export type Pose =
   | 'stand'
@@ -19,6 +14,10 @@ export type Pose =
   | 'jump'
   | 'fall'
   | 'climb'
+  | 'float'
+  | 'soar'
+  | 'stoop'
+  | 'stretch'
   | 'hurt'
   /** Ducks, for as long as it lasts, or when landing hard. */
   | 'crouch'
@@ -48,108 +47,32 @@ interface Joints {
   lean: number;
   lift: number;
   nod: number;
+  /** Leans to his own side, and arms that reach further: on a ladder. */
+  tilt: number;
+  long: number;
 }
 
-const metal: Palette = {
-  // Hat and lamp.
-  y: '#ffc53a',
-  Y: '#fff0a0',
-  o: '#e08a24',
-  O: '#a85a1c',
-  w: '#ffffff',
-  // Painted steel, light and dark, and the bare metal of the joints.
-  a: '#f2f4fa',
-  b: '#c2cadc',
-  c: '#8c98b4',
-  d: '#5a6684',
-  D: '#3c4664',
-  k: '#141c34',
-  K: '#26345a',
-  // What glows.
-  e: '#7affe0',
-  E: '#2ec4b0',
-  r: '#ff6a5a',
-};
-
-/** A part with its outline, without, and in the shade of the body. */
-interface Piece {
-  edged: HTMLCanvasElement;
-  plain: HTMLCanvasElement;
-  shade: HTMLCanvasElement;
-}
-function piece(rows: readonly string[], palette: Palette) {
-  let made: Piece | undefined;
-  const dark = Object.fromEntries(
-    Object.entries(palette).map(([key, color]) => [
-      key,
-      `rgb(${rgb(color)
-        .map((v, i) => Math.round(v * [0.66, 0.68, 0.78][i]))
-        .join()})`,
-    ])
-  );
-  return () =>
-    (made ??= {
-      edged: makeSprite(rows, palette, K),
-      plain: makeSprite(rows, palette, 'transparent'),
-      shade: makeSprite(rows, dark, 'transparent'),
-    });
-}
-
-const hat = ['..yyyyy..', '.yYYyyyy.', '.yYyyyyww', 'ooooooooo'];
-/** A box with a screen on it, and a bolt for an ear. */
-const face = (...rows: string[]) =>
-  piece([...hat, ...rows, '.abbbbbc.', '...dDd...'], metal);
-const parts = {
-  head: face('.adkkkkkk', '.crkekekk', '.bdkekekk'),
-  blink: face('.adkkkkkk', '.crkkkkkk', '.bdkekekk'),
-  ouch: face('.adkkkkkk', '.crkrkrkk', '.bdkkrkkk'),
-  behind: piece(
+/** Of glass, so it is the one part that is a picture. */
+let glass: HTMLCanvasElement | undefined;
+const dome = () =>
+  (glass ??= makeSprite(
     [
-      '..yyyyy..',
-      '.yYYyyyy.',
-      '.yYyyyyo.',
-      'ooooooooo',
-      '.aaaaaab.',
-      'rbdDdDdbr',
-      '.bdDdDdb.',
-      '.bbbbbbc.',
-      '...dDd...',
+      '...wwwwww...',
+      '.wwe....eww.',
+      '.we......ew.',
+      'we........ew',
+      'w..........e',
+      'w..........e',
+      'w..........e',
+      'w..........e',
+      'we........ew',
+      '.w........w.',
+      '.wwbbbbbbww.',
+      '..bbbbbbbb..',
     ],
-    metal
-  ),
-  // A chest plate with a light in it, on a spine that can be seen.
-  trunk: piece(
-    ['abbbc', 'abeEc', 'abEEc', '.bbc.', '..d..', '.dDd.', '.bcc.'],
-    metal
-  ),
-  trunkBehind: piece(
-    ['abbbc', 'adDdc', 'adDdc', '.bbc.', '..d..', '.dDd.', '.bcc.'],
-    metal
-  ),
-  // Thin rods between round joints, and a claw at the end.
-  arm: piece(['b', 'd', 'D', 'd'], metal),
-  fore: piece(['.c.', '.d.', 'obo', 'y.y'], metal),
-  leg: piece(['c', 'd', 'D', 'd'], metal),
-  shin: piece(['.b..', '.b..', '.bc.', 'ooyo'], metal),
-};
-const pack = piece(['aab', 'abb', 'obb', 'bbc'], metal);
-const dome = piece(
-  [
-    '...wwwwww...',
-    '.wwe....eww.',
-    '.we......ew.',
-    'we........ew',
-    'w..........e',
-    'w..........e',
-    'w..........e',
-    'w..........e',
-    'we........ew',
-    '.w........w.',
-    '.wwbbbbbbww.',
-    '..bbbbbbbb..',
-  ],
-  { w: '#e8fbff', e: '#8fdcf4', b: '#b4bcc8' }
-);
+    { w: '#e8fbff', e: '#8fdcf4', b: '#b4bcc8' },
+    K
+  ));
 
 function target(pose: Pose, step: number, t: number): Joints {
   const idle = Math.sin(t * 2.2);
@@ -165,6 +88,8 @@ function target(pose: Pose, step: number, t: number): Joints {
     lean: 0,
     lift: idle * 0.35 - 0.35,
     nod: idle * 0.2,
+    tilt: 0,
+    long: 0,
   };
   if (pose === 'run') {
     const a = (step * Math.PI) / 2;
@@ -212,20 +137,62 @@ function target(pose: Pose, step: number, t: number): Joints {
       lean: -0.06,
       lift: 0,
     };
+  // Nothing pulls at him: everything hangs loosely, and sways slowly.
+  if (pose === 'float')
+    return {
+      ...base,
+      ft: 0.62 + Math.sin(t * 1.1) * 0.12,
+      fk: 0.9 + Math.sin(t * 1.3) * 0.15,
+      bt: -0.15 + Math.sin(t * 0.9 + 1) * 0.12,
+      bk: 0.75,
+      fa: 1.25 + Math.sin(t * 1.2 + 2) * 0.2,
+      fe: 0.5,
+      ba: -0.95 + Math.sin(t) * 0.2,
+      be: -0.35,
+      lean: 0.12,
+      lift: 0,
+      nod: -0.3,
+    };
+  if (pose === 'soar')
+    return { ...base, ft: 0.12, fk: 0.2, bt: -0.1, bk: 0.3, lift: 0 };
   if (pose === 'crouch')
     return {
       ...base,
-      ft: 1.15,
-      fk: 1.95,
-      bt: 0.55,
-      bk: 1.9,
-      fa: 0.9,
-      fe: 0.7,
-      ba: -0.5,
-      be: 0.4,
-      lean: 0.32,
-      lift: -1.6,
+      // Down on his heels: knees up, both feet flat, hands on his knees.
+      ft: 1.75,
+      fk: 2.4,
+      bt: 1.55,
+      bk: 2.42,
+      fa: 0.95,
+      fe: 0.5 + idle * 0.05,
+      ba: 0.75,
+      be: 0.6,
+      lean: 0.42 + idle * 0.02,
+      lift: -4.75,
       nod: 0.4,
+    };
+  // Digs straight down or up; `step` is how far the blow has come.
+  if (pose === 'stoop')
+    return {
+      ...base,
+      ft: 0.7,
+      fk: 0.6,
+      bt: -0.25,
+      bk: 0.4,
+      lean: 0.05 + step * 0.6,
+      lift: -0.92,
+      nod: step,
+    };
+  if (pose === 'stretch')
+    return {
+      ...base,
+      ft: 0.5,
+      fk: 0.3 - step * 0.2,
+      bt: -0.55,
+      bk: 0.1,
+      lean: -0.2 + step * 0.12,
+      lift: step * 1.6 - 0.5,
+      nod: -0.8,
     };
   if (pose === 'roll')
     return {
@@ -314,23 +281,7 @@ function target(pose: Pose, step: number, t: number): Joints {
       be: 0.4,
       lean: 0.2,
     };
-  if (pose === 'climb') {
-    const a = Math.sin(step * Math.PI);
-    return {
-      ...base,
-      ft: 0.25 + a * 0.25,
-      fk: 0.5 + a * 0.5,
-      bt: -0.25 + a * 0.25,
-      bk: -0.5 + a * 0.5,
-      fa: 2.75,
-      fe: 0.1 - a * 0.5,
-      ba: -2.75,
-      be: -0.1 - a * 0.5,
-      lean: 0,
-      lift: 0,
-      nod: 0,
-    };
-  }
+  if (pose === 'climb') return { ...base, ...climb(step) };
   if (pose === 'hurt')
     return {
       ...base,
@@ -348,7 +299,14 @@ function target(pose: Pose, step: number, t: number): Joints {
   return base;
 }
 
-const quick = new Set<Pose>(['roll', 'dive', 'dash', 'slam', 'crouch']);
+const quick = new Set<Pose>([
+  'roll',
+  'dive',
+  'dash',
+  'slam',
+  'stoop',
+  'stretch',
+]);
 
 /** Out of his feet in a dash; the end that burns is on the right. */
 const jet = [
@@ -410,51 +368,81 @@ export function bootFire(p: Pen, y: number, power: number, t: number) {
   }
 }
 
-type Point = [number, number];
-const from = ([x, y]: Point, angle: number, length: number): Point => [
-  x + Math.sin(angle) * length,
-  y + Math.cos(angle) * length,
-];
-
-type Hung = { part: Piece; at: DOMMatrix; dim: boolean };
-let queue: Hung[] = [];
-/** Puts a part up with the pixel (ox, oy) of its art on the joint. */
-function hang(
-  p: Pen,
-  part: Piece,
-  [x, y]: Point,
-  angle: number,
-  ox: number,
-  oy: number,
-  /** On the far side of the body. */
-  dim = false
+/** Two bones that reach from a joint to a place `down` and `ahead` of it. */
+function bent(
+  down: number,
+  ahead: number,
+  a: number,
+  b: number,
+  /** 1 bends it like a knee, -1 like an elbow. */
+  way: number
 ) {
-  const { g } = p;
-  g.save();
-  g.translate(x, y);
-  g.rotate(-angle);
-  // One more for the outline.
-  g.translate(-ox - 1, -oy - 1);
-  queue.push({ part, at: g.getTransform(), dim });
-  g.restore();
+  const far = Math.min(a + b - 0.01, Math.hypot(down, ahead));
+  const bend = Math.acos((a * a + far * far - b * b) / (2 * a * far));
+  const first = Math.atan2(ahead, down) + bend * way;
+  const last = Math.atan2(
+    ahead - Math.sin(first) * a,
+    down - Math.cos(first) * a
+  );
+  return [first, last - first] as const;
 }
-/** Draws what hangs there as one figure, with a single line around it. */
-function flush({ g }: Pen) {
-  g.save();
-  for (const { part, at } of queue) {
-    g.setTransform(at);
-    g.drawImage(part.edged, 0, 0);
-  }
-  for (const { part, at, dim } of queue) {
-    g.setTransform(at);
-    g.drawImage(dim ? part.shade : part.plain, 0, 0);
-  }
-  g.restore();
-  queue = [];
+
+/** How long his arms are, above and below the elbow; and on a ladder. */
+const ARM = [3.2, 3.1] as const;
+const LEG = [3.4, 3.5] as const;
+const LONG = 4.3;
+
+/**
+ * Seen from behind, hand over hand. Each hand holds a rung for half of the way
+ * while the body passes it, then reaches for the next one; the foot of the
+ * other side goes with it. Going down runs the same thing backwards.
+ */
+function climb(height: number): Partial<Joints> {
+  const lap = (((-height / 16) % 1) + 1) % 1;
+  /** 0 is as high as it reaches, 1 as low as it lets go. */
+  const hold = (off: number) => {
+    const f = (lap + off) % 1;
+    if (f < 0.5) return f * 2;
+    const u = (f - 0.5) * 2;
+    return 1 - u * u * (3 - 2 * u);
+  };
+  const [one, two] = [hold(0), hold(0.5)];
+  const hand = (at: number) => bent(-8.2 + at * 8, 3.4, LONG, LONG, -1);
+  const foot = (at: number) =>
+    bent(6.8 - (1 - at) * 3.6, 1.2, LEG[0], LEG[1], 1);
+  const [fa, fe] = hand(one);
+  const [ba, be] = hand(two);
+  const [ft, fk] = foot(two);
+  const [bt, bk] = foot(one);
+  return {
+    fa,
+    fe,
+    ba,
+    be,
+    ft,
+    fk: -fk,
+    bt,
+    bk: -bk,
+    lean: 0.04,
+    tilt: (one - two) * 0.07,
+    long: 1,
+    lift: 0,
+    nod: -0.4,
+  };
 }
+
+const slow = new Set<Pose>(['float', 'soar']);
+const chops = new Set<Pose>(['stoop', 'stretch']);
 
 /** Room around him in a silhouette. */
 export const ROOM = 24;
+
+/** How far he turns to the side; the rest of his face stays in sight. */
+const SIDE = 0.82;
+/** The middle that he turns around, up from his feet. */
+const MID = 8;
+/** One picture for everybody, as each is drawn at once. */
+let sheet: Solid | undefined;
 
 export class Doll {
   private now?: Joints;
@@ -463,8 +451,11 @@ export class Doll {
   planted?: number;
   private pose: Pose = 'stand';
 
-  /** How high up the ladder, in pixels. */
-  private rung = 0;
+  /** Where he looks: 0 is at us, a quarter turn to the right or to the left. */
+  private view?: number;
+  private aim = SIDE;
+  /** In between his claws, from his feet, as if he looked right. */
+  hand: readonly [number, number] = [4, -8];
 
   /**
    * Moves the joints a little closer to the pose. Once a tick. On a ladder
@@ -474,27 +465,40 @@ export class Doll {
   step(pose: Pose, step: number, t: number, reach?: number) {
     this.planted = undefined;
     this.pose = pose;
-    if (pose === 'climb') this.rung = -step;
     const want = target(pose, step, t);
     if (reach !== undefined)
       Object.assign(want, {
         fa: reach,
         fe: 0.15,
-        ba: reach - 0.5,
-        be: 0.5,
-        lean: Math.max(want.lean, 0.1),
+        // Up or down it takes both hands.
+        ba: reach - (chops.has(pose) ? 0.12 : 0.5),
+        be: chops.has(pose) ? 0.2 : 0.5,
+        lean: chops.has(pose) ? want.lean : Math.max(want.lean, 0.1),
       });
     if (!this.now) this.now = want;
     for (const key of Object.keys(want) as (keyof Joints)[]) {
       const arm = reach !== undefined && /^[fb][ae]$/.test(key);
-      const rate = arm || pose === 'hurt' ? 0.7 : quick.has(pose) ? 0.55 : 0.38;
+      const rate =
+        arm || pose === 'hurt'
+          ? 0.7
+          : quick.has(pose)
+            ? 0.55
+            : slow.has(pose)
+              ? 0.06
+              : 0.38;
       this.now[key] += (want[key] - this.now[key]) * rate;
+    }
+    // Around the shorter way; from one side to the other that is past us.
+    if (this.view !== undefined) {
+      const off = this.aim - this.view;
+      this.view += Math.atan2(Math.sin(off), Math.cos(off)) * 0.3;
     }
     // A foot that has been in the air comes down again.
     const { ft, fk, bt, bk, lift } = this.now;
     [ft - fk, bt - bk].forEach((shin, i) => {
       const thigh = i ? bt : ft;
-      const high = 7 - 3.4 * Math.cos(thigh) - 3.5 * Math.cos(shin) + lift;
+      const high =
+        7 - LEG[0] * Math.cos(thigh) - LEG[1] * Math.cos(shin) + lift;
       if (high > 2.6) this.raised[i] = true;
       else if (high < 1.4 && this.raised[i]) {
         this.raised[i] = false;
@@ -539,130 +543,130 @@ export class Doll {
       spin?: number;
     } = {}
   ) {
-    const { g } = p;
+    const s = (sheet ??= new Solid(56, 56));
+    s.clear();
     const off = 1 - Number(spaced);
     const j = this.now ?? target('stand', 0, 0);
-    g.save();
-    g.translate(x, y - j.lift);
-    if (flip) g.scale(-1, 1);
-    if (spin) {
-      g.translate(0, -8);
-      g.rotate(spin);
-      g.translate(0, 8);
-    }
-    const hip: Point = [0, -7];
-    const neck = from(hip, Math.PI - j.lean, 6.5);
-    const leg = (thigh: number, knee: number, side: number) => {
-      const top: Point = [hip[0] + side, hip[1]];
-      const dim = side < 0 && !back;
-      hang(p, parts.shin(), from(top, thigh, 3.4), thigh - knee, 1.5, 0, dim);
-      hang(p, parts.leg(), top, thigh, 0.5, 0.5, dim);
-    };
-    const arm = (angle: number, elbow: number, side: number) => {
-      const top: Point = [neck[0] + side, neck[1] + 1.4];
-      const dim = side < 0 && !back;
-      hang(p, parts.fore(), from(top, angle, 3.2), angle + elbow, 1.5, 0, dim);
-      hang(p, parts.arm(), top, angle, 0.5, 0.5, dim);
-    };
-    if (this.pose === 'climb') {
-      this.climb(p);
-      flush(p);
-      g.restore();
-      return;
-    }
-    const wide = back ? 1.6 : 0.9;
-    arm(j.ba, j.be, back ? -3 : -1.4);
-    leg(j.bt, j.bk, -wide);
-    leg(j.ft, j.fk, wide);
-    // The pack comes from the side, the helmet from above.
-    if (spaced && !back)
-      hang(p, pack(), [neck[0] - off * 22, neck[1]], j.lean, 5, 0);
-    hang(p, back ? parts.trunkBehind() : parts.trunk(), neck, j.lean, 2.5, 0);
-    if (spaced && back) hang(p, pack(), neck, j.lean, 1.5, 0);
-    const head = back
-      ? parts.behind()
-      : this.pose === 'hurt'
-        ? parts.ouch()
-        : blink
-          ? parts.blink()
-          : parts.head();
-    const top: Point = [neck[0], neck[1] + 0.6 + j.nod];
-    hang(p, head, top, j.lean * 0.5, 4.5, 9);
-    if (spaced)
-      hang(p, dome(), [top[0], top[1] - off * 28], j.lean * 0.5, 5.8, 10.5);
-    // The near arm has a line of its own, so that it stands out.
-    flush(p);
-    arm(j.fa, j.fe, back ? 3 : 0.8);
-    flush(p);
-    g.restore();
-  }
+    this.aim = back ? Math.PI : flip ? -SIDE : SIDE;
+    const view = (this.view ??= this.aim);
 
-  /**
-   * Seen from behind, hand over hand. Each hand holds a rung for half of the
-   * way while the body passes it, then reaches for the next one; the foot of
-   * the other side goes with it. Going down runs the same thing backwards.
-   */
-  private climb(p: Pen) {
-    const lap = (((this.rung / 16) % 1) + 1) % 1;
-    /** 0 is as high as it reaches, 1 as low as it lets go. */
-    const hold = (off: number) => {
-      const f = (lap + off) % 1;
-      if (f < 0.5) return f * 2;
-      const u = (f - 0.5) * 2;
-      return 1 - u * u * (3 - 2 * u);
-    };
-    const [one, two] = [hold(0), hold(0.5)];
-    const sway = (one - two) * 0.7;
-    // Two bones from `top` to `end`, the joint bent outwards.
-    const limb = (
-      top: Point,
-      end: Point,
-      a: number,
-      b: number,
-      side: number,
-      upper: Piece,
-      lower: Piece
-    ) => {
-      const dx = end[0] - top[0];
-      const dy = end[1] - top[1];
-      const far = Math.max(0.5, Math.min(a + b - 0.01, Math.hypot(dx, dy)));
-      const aim = Math.atan2(dx, dy);
-      const bend = Math.acos(
-        Math.max(-1, Math.min(1, (a * a + far * far - b * b) / (2 * a * far)))
+    const hip = s.root
+      .roll(flip ? -spin : spin)
+      .move(0, MID - 7 - j.lift, 0)
+      .yaw(view)
+      .roll(j.tilt);
+    const body = hip.pitch(j.lean);
+    // Pelvis, spine, and a chest plate with a light in it.
+    s.box(hip.move(0, -0.4, 0), [2, 0.8, 1.4], ROD, 1);
+    s.box(body.move(0, -2, 0), [0.7, 1.4, 0.7], ROD, 1);
+    const chest = body.move(0, -4.7, 0);
+    s.box(chest, [2.7, 1.9, 1.8], SHELL, 1, undefined, -0.3);
+    s.blob(chest.move(0, 0, 1.7), [1.1, 1.1, 0.8], GLOW, 1);
+
+    let hx = 0;
+    let hy = -MID;
+    for (const side of [-1, 1]) {
+      const near = side < 0;
+      // The far ones are a little darker.
+      const dim = near ? 0 : 0.7;
+      const thigh = hip.move(side * 1.6, 0, 0).pitch(-(near ? j.ft : j.bt));
+      s.box(
+        thigh.move(0, LEG[0] / 2, 0),
+        [0.8, LEG[0] / 2, 0.8],
+        ROD,
+        2 + side,
+        undefined,
+        dim
       );
-      const first = aim + bend * side;
-      const mid = from(top, first, a);
-      const last = Math.atan2(end[0] - mid[0], end[1] - mid[1]);
-      hang(p, lower, mid, last, 1.5, 0);
-      hang(p, upper, top, first, 0.5, 0.5);
-    };
-    // Knees come towards the ladder, so from here a leg only gets shorter.
-    const leg = (side: number, lift: number) => {
-      const { g } = p;
-      g.save();
-      g.translate(side * 1.6 + sway * 0.4, -7.4);
-      g.scale(1, 1 - lift * 0.55);
-      hang(p, parts.shin(), [0, 3.4], 0, side < 0 ? 2 : 1.5, 0);
-      hang(p, parts.leg(), [0, 0], 0, 0.5, 0.5);
-      g.restore();
-    };
-    const arms = [parts.arm(), parts.fore()] as const;
-    const high = -13.4;
-    for (const [side, foot, hand] of [
-      [-1, two, one],
-      [1, one, two],
-    ]) {
-      leg(side, 1 - foot);
-      limb(
-        [side * 2.8 + sway, high + 1.6],
-        [side * 5.4, high - 7 + hand * 8],
-        4.4,
-        4.4,
-        side,
-        ...arms
+      const shin = thigh.move(0, LEG[0], 0).pitch(near ? j.fk : j.bk);
+      s.box(
+        shin.move(0, LEG[1] / 2 - 0.2, 0),
+        [0.95, LEG[1] / 2, 0.95],
+        SHELL,
+        2 + side,
+        undefined,
+        dim
+      );
+      s.box(
+        shin.move(0, LEG[1] - 0.6, 0.7),
+        [1.2, 0.8, 1.9],
+        ramps.orange,
+        2 + side,
+        undefined,
+        dim - 0.4
+      );
+
+      const [upper, lower] = [
+        ARM[0] + (LONG - ARM[0]) * j.long,
+        ARM[1] + (LONG - ARM[1]) * j.long,
+      ];
+      // Held up they go around his head, not through it.
+      const up = Math.max(
+        0,
+        j.long,
+        Math.min(0.9, Math.abs(near ? j.fa : j.ba) - 1.4)
+      );
+      const arm = body
+        .move(side * 3.1, -5.6, 0)
+        .roll(side * (0.85 * up - 0.14))
+        .pitch(-(near ? j.fa : j.ba));
+      s.blob(arm, [1.2, 1.2, 1.2], SHELL, 5 + side, undefined, dim);
+      s.box(
+        arm.move(0, upper / 2, 0),
+        [0.65, upper / 2, 0.65],
+        ROD,
+        5 + side,
+        undefined,
+        dim
+      );
+      const fore = arm.move(0, upper, 0).pitch(-(near ? j.fe : j.be));
+      s.box(
+        fore.move(0, lower / 2, 0),
+        [0.8, lower / 2, 0.8],
+        SHELL,
+        5 + side,
+        undefined,
+        dim
+      );
+      const palm = fore.move(0, lower, 0);
+      s.blob(palm, [1.25, 1.2, 1.25], ramps.orange, 5 + side, undefined, dim);
+      hx += palm.at[0] / 2;
+      hy += palm.at[1] / 2;
+    }
+
+    this.hand = [flip ? -hx : hx, hy];
+
+    const chin = body
+      .move(0, -6.5, 0)
+      .pitch(-j.lean * 0.5)
+      .move(0, 0.4 + j.nod, 0);
+    s.box(chin.move(0, 0.2, 0), [0.8, 0.9, 0.8], ROD, 1);
+    head(
+      s,
+      chin,
+      9,
+      this.pose === 'hurt' ? 'ouch' : blink ? 'shut' : 'open',
+      'hard'
+    );
+    // The pack comes from behind, the helmet from above.
+    if (spaced) {
+      s.box(
+        body.move(0, -4.4, -3.2 - off * 20),
+        [2.4, 2.6, 1.3],
+        SHELL,
+        12,
+        undefined,
+        0.5
       );
     }
-    hang(p, parts.trunkBehind(), [sway, high], 0, 2.5, 0);
-    hang(p, parts.behind(), [sway * 1.4, high + 0.6], sway * 0.05, 4.5, 9);
+    s.draw(p, x, y - MID);
+    if (!spaced) return;
+    const { g } = p;
+    const top = chin.move(0, -3.6 - off * 26, 0);
+    g.save();
+    g.translate(p.snap(x + top.at[0]), p.snap(y - MID + top.at[1]));
+    g.rotate(Math.atan2(-chin.axis(1)[0], chin.axis(1)[1]));
+    g.drawImage(dome(), -7, -7);
+    g.restore();
   }
 }

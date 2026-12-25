@@ -12,6 +12,7 @@ export class Yard extends System {
       pen.at(this.cave.ex - x, GROUND - y, () =>
         this.game.surface.camp(pen, art, t, {
           goods: goodsLeft(this.save),
+          look: this.look,
           mail: this.flag.up,
           touch: this.controls.touch,
           pad: this.controls.pad,
@@ -24,8 +25,15 @@ export class Yard extends System {
   /** The flag of the mailbox. */
   private readonly flag = { up: 0, v: 0 };
 
+  /** The keeper looks at whoever walks by, and to the front if nobody does. */
+  private look = 0;
+
   tick() {
     const { flag, me: who } = this;
+    const away = who.x - this.cave.ex - camp.shop - 24;
+    const near = Math.abs(away) < 220 && Math.abs(who.y - GROUND) < 90;
+    const to = near ? Math.max(-1, Math.min(1, away / 45)) : 0;
+    this.look += (to - this.look) * 0.08;
     // The flag of the mailbox flicks up for him, and swings a little.
     const by =
       Math.abs(who.x - this.cave.ex - camp.mail) < 16 &&

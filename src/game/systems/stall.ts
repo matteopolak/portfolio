@@ -7,8 +7,13 @@ import type { Fixture } from '../world/types.ts';
 import { still } from '../world/measures.ts';
 import { System } from './system.ts';
 
+/** Ticks that a notice hangs there. */
+export const OFFER = 420;
+
 export class Stall extends System {
   market?: Market;
+  /** Something he can pay for now, and has not been told about. */
+  offer?: { item: Fixture; t: number };
   /** Calls the shop, or sends it away. */
   shop() {
     if (this.voyage.riding || this.trips.door) return;
@@ -22,9 +27,45 @@ export class Stall extends System {
     this.camera.tour = undefined;
     Object.assign(me, still, { vx: 0 });
     // Starts at the first thing he can pay for and does not have.
-    const pick = wares.findIndex(({ item }) => !this.hero.has(item));
+    const offered = this.offer?.item;
+    this.offer = undefined;
+    const pick = wares.findIndex(({ item }) =>
+      offered ? item === offered : !this.hero.has(item)
+    );
     this.market = new Market(Math.max(0, pick));
     this.sound.unfold();
+  }
+
+  /** Says once for everything that he can pay for it by now. */
+  private stepOffer() {
+    const { save } = this;
+    if (this.offer && ++this.offer.t > OFFER) this.offer = undefined;
+    if (
+      this.offer ||
+      this.ticks % 20 ||
+      this.trips.waiting ||
+      this.trips.jump ||
+      this.trips.door ||
+      this.voyage.riding ||
+      this.arcade.play ||
+      this.combat.fight ||
+      this.logbook.book ||
+      this.hud.banner ||
+      this.me.dead
+    )
+      return;
+    const fresh = wares.filter(
+      ({ item, price }) =>
+        save.commits >= price &&
+        !this.hero.has(item) &&
+        !save.told.includes(item)
+    );
+    const best = fresh.at(-1);
+    if (!best) return;
+    save.told.push(...fresh.map(({ item }) => item));
+    this.offer = { item: best.item, t: 0 };
+    this.sound.banner();
+    this.events.save(save);
   }
 
   get shopping() {
@@ -139,6 +180,7 @@ export class Stall extends System {
   lead() {
     const { market } = this;
     if (market) this.stepMarket(market);
+    else this.stepOffer();
     return !!market;
   }
 }

@@ -6,7 +6,7 @@ import { rockOf } from '../world/textures.ts';
 import { NEAR } from '../cast/actors.ts';
 import { extras, loadExtras } from '../games/extras.ts';
 import { Ride } from '../cast/escape.ts';
-import { wayBack, gates } from '../world/lairs.ts';
+import { wayBack } from '../world/lairs.ts';
 import { makePet, petHomes, petKinds } from '../cast/pets.ts';
 import { makeFoe } from '../cast/foes.ts';
 import {
@@ -20,7 +20,6 @@ import {
   strata,
   Tile,
   type HallKind,
-  type Lair,
   type Place,
 } from '../world/generate.ts';
 import { context, makeCanvas, Pen, T } from '../engine/pix.ts';
@@ -31,7 +30,7 @@ import { camp } from '../art/surface.ts';
 import { fossils, type Machine, type Wall } from '../state.ts';
 import { wayOut, drawExhibit, exhibits, hallOf } from '../machines/halls.ts';
 import type { Fixture, Region } from '../world/types.ts';
-import { isLair, GROUND } from '../world/measures.ts';
+import { GROUND } from '../world/measures.ts';
 import { System, type Frame } from './system.ts';
 
 /** Where the board starts in the picture of a sign, below its hooks. */
@@ -204,10 +203,15 @@ export class Builder extends System {
         near: 0,
         turn: 0,
       });
-      const machine = this.hands.machines.find(
-        ({ region }) => region.id === gates[lair].room
-      );
-      if (machine) this.enshrine(lair, machine);
+      const den = world.places.find((p) => p.den === lair) as Place;
+      this.trips.shrines.push({
+        kind: lair,
+        x: den.machine * T,
+        y: den.floor * T,
+        out: false,
+        near: 0,
+        turn: 0,
+      });
     }
     for (const kind of petKinds) {
       const home = this.hands.machines.find(
@@ -232,19 +236,14 @@ export class Builder extends System {
   }
 
   /** Finds a shrine a free bit of floor near the teleporter. */
-  private enshrine(kind: HallKind | Lair, machine: Machine) {
+  private enshrine(kind: HallKind, machine: Machine) {
     const side = Math.sign(machine.pad - machine.x);
     const { y } = machine;
-    const wide = isLair(kind) ? 14 : 8;
+    const wide = 8;
     const spots = [
       170, -134, -150, -170, 196, -196, 222, 248, -222, 274, 300, 326, -250,
-    ].map((off) => ({ off, room: 1 }));
-    // A gate must be somewhere: look everywhere, and then closer to things.
-    if (isLair(kind))
-      for (const room of [1, 0.6, 0])
-        for (let off = 150; off < 460; off += 6)
-          spots.push({ off, room }, { off: -off, room });
-    for (const { off, room } of spots) {
+    ];
+    for (const off of spots) {
       const x = machine.x + side * off;
       const free = [-wide, wide].every(
         (dx) =>
@@ -255,10 +254,9 @@ export class Builder extends System {
         Math.abs(other.x - x) < gap && Math.abs(other.y - y) < 24;
       if (
         !free ||
-        this.hands.props.some((prop) => near(prop, 20 * room)) ||
-        this.trips.shrines.some((shrine) =>
-          near(shrine, (wide + 16) * (room || 0.6))
-        )
+        placeAt(this.cave.world, x / T, y / T - 1)?.den ||
+        this.hands.props.some((prop) => near(prop, 20)) ||
+        this.trips.shrines.some((shrine) => near(shrine, wide + 16))
       )
         continue;
       this.trips.shrines.push({

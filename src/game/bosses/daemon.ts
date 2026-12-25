@@ -312,8 +312,10 @@ export class Daemon extends Boss {
       Math.abs(spear.x - x) < 17 &&
       y > spear.y - 30 &&
       y - 14 < spear.y + 66
-    )
+    ) {
+      this.force = 2;
       return spear.x;
+    }
     if (this.here < 0.8) {
       const { x: home } = this;
       this.x = -1e4;
@@ -322,6 +324,10 @@ export class Daemon extends Boss {
       return at;
     }
     return super.touches(x, y);
+  }
+  /** Trident first, all the way across. */
+  protected override get heavy() {
+    return this.flying;
   }
   protected override rest() {
     return 34 - this.stage * 13;

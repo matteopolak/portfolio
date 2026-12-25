@@ -1,8 +1,9 @@
 /* The things on the surface: tent, fire, mailbox and shop. All of them stand
  * on (0, 0) of where they are drawn. */
 import { items, wares } from '../cast/items.ts';
-import { art, figure, K } from '../engine/parts.ts';
+import { art, K } from '../engine/parts.ts';
 import { hash, type Pen } from '../engine/pix.ts';
+import { drawKeeper } from './robots.ts';
 import { solid } from './sprites.ts';
 
 const wood = ['#4b2f2a', '#6b4532', '#8f6040', '#b98452', '#dcae74'] as const;
@@ -375,107 +376,6 @@ export const gem = art(9, 9, 4.5, 4.5, (p) => {
   p.rect(3, 3, 2, 2, '#d8ffd0');
 });
 
-/** The keeper down to his apron: a slim robot with an eyeshade. */
-const clerk = (...eyes: string[]) =>
-  figure(
-    [
-      '.....r.....',
-      '.....d.....',
-      '..aaaaaaa..',
-      '.abbbbbbbc.',
-      'GgggggggggG',
-      '.GGGGGGGGG.',
-      ...eyes,
-      '.akkeeekkc.',
-      '.abbbbbbcc.',
-      '....dDd....',
-      '..bgggggb..',
-      '.b.gwwwg.c.',
-      '.d.gwGwg.d.',
-      '.d.gwwwg.d.',
-      '.o.ggggg.o.',
-    ],
-    {
-      r: '#ff6a5a',
-      a: '#f2f4fa',
-      b: '#c2cadc',
-      c: '#8c98b4',
-      d: '#5a6684',
-      D: '#3c4664',
-      k: '#141c34',
-      e: '#7affe0',
-      g: '#4fb062',
-      G: '#2e7d4f',
-      w: '#fff4dc',
-      o: '#e08a24',
-    }
-  );
-const awake = clerk('.akekkkekc.', '.akekkkekc.');
-const blinks = clerk('.akkkkkkkc.', '.akekkkekc.');
-const shuts = (t: number) => t % 3.7 < 0.13;
-
-/** The same one from close by, with all the parts that are too small there. */
-const clerkUp = (open: boolean) =>
-  art(28, 40, 14, 39, (p) => {
-    const [white, pale, grey, slate, dark] = [
-      '#f2f4fa',
-      '#c2cadc',
-      '#8c98b4',
-      '#5a6684',
-      '#3c4664',
-    ];
-    // Aerial.
-    p.rect(13, 2, 2, 5, K);
-    p.disc(14, 2, 2, K);
-    p.rect(13, 1, 2, 2, '#ff6a5a');
-    // Arms first: thin rods with a joint, and claws on the counter.
-    for (const side of [-1, 1]) {
-      const x = 14 + side * 8;
-      p.line(14 + side * 5, 26, x, 28, K, 4);
-      p.line(x, 28, x + side, 36, K, 4);
-      p.line(14 + side * 5, 26, x, 28, pale, 2);
-      p.line(x, 28, x + side, 35, grey, 2);
-      p.disc(x, 28, 2, K);
-      p.rect(x - 1, 27, 2, 2, white);
-      p.box(x + side - 2, 34, 5, 5, '#e08a24', K, '#ffc070');
-    }
-    p.rect(12, 21, 4, 4, K);
-    p.rect(13, 21, 2, 4, slate);
-    // Apron over a narrow chest, with a commit on it.
-    p.round(8, 23, 12, 17, 3, K);
-    p.round(9, 24, 10, 16, 2, pale);
-    p.rect(9, 26, 1, 13, white);
-    p.rect(10, 26, 8, 14, '#4fb062');
-    p.rect(10, 26, 8, 1, '#8fe08a');
-    p.rect(17, 27, 1, 13, '#2e7d4f');
-    p.box(11, 29, 6, 6, '#fff4dc', '#2e7d4f');
-    p.rect(13, 31, 2, 2, '#2e7d4f');
-    // The head, a screen in it, and bolts for ears.
-    for (const x of [3, 23]) p.box(x, 13, 3, 5, slate, K);
-    p.round(5, 5, 18, 17, 4, K);
-    p.round(6, 6, 16, 15, 3, pale);
-    p.rect(8, 6, 12, 1, white);
-    p.rect(6, 9, 1, 9, white);
-    p.rect(21, 9, 1, 9, grey);
-    p.rect(9, 20, 10, 1, grey);
-    p.round(8, 11, 12, 8, 2, '#141c34');
-    p.rect(9, 11, 10, 1, dark);
-    for (const x of [10, 16])
-      if (open) {
-        p.rect(x, 13, 2, 3, '#7affe0');
-        p.rect(x, 13, 1, 1, '#ffffff');
-      } else p.rect(x, 14, 2, 1, '#7affe0');
-    p.rect(12, 17, 4, 1, '#2ec4b0');
-    // The eyeshade sticks out in front.
-    p.round(3, 8, 22, 4, 1, K);
-    p.rect(4, 9, 20, 2, '#4fb062');
-    p.rect(5, 9, 17, 1, '#8fe08a');
-  });
-const upAwake = clerkUp(true);
-const upBlinks = clerkUp(false);
-export const bigKeeper = (p: Pen, x: number, y: number, t: number) =>
-  (shuts(t) ? upBlinks : upAwake)(p, x, y);
-
 /** On the tag of what he has already. */
 export const tick = art(7, 6, 3, 3, (p) => {
   for (const [x, y] of [
@@ -494,7 +394,9 @@ export function shop(
   p: Pen,
   t: number,
   /** What is left of the goods; a gap is where one was. */
-  goods: readonly boolean[]
+  goods: readonly boolean[],
+  /** Which side the keeper looks to, from -1 to 1. */
+  look: number
 ) {
   stall(p, 0, 0);
   // They hover over their shelf and turn, each in its own time.
@@ -511,11 +413,7 @@ export function shop(
     models[i](p, x, y - 7 - float * 1.3, t * 0.9 + i * 0.8);
   });
   // He breathes, and looks over the counter.
-  p.g.drawImage(
-    (shuts(t) ? blinks : awake)(),
-    18,
-    p.snap(-36 + Math.sin(t * 2) * 0.7)
-  );
+  drawKeeper(p, 24.5, -19 + Math.sin(t * 2) * 0.7, t, look);
   counter(p, 0, 0);
   roof(p, -11, -60);
   // A lantern under the awning.

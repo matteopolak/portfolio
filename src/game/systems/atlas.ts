@@ -1,4 +1,6 @@
 /* What he knows of the cave, and the map of it. */
+import type { Ring } from '../bosses/boss.ts';
+import { SETTLED } from './combat.ts';
 import { loadExtras, extras } from '../games/extras.ts';
 import { drawChart } from '../world/chart.ts';
 import { placeAt, isRoom, MAP_W, SKY, type Place } from '../world/generate.ts';
@@ -94,13 +96,14 @@ export class Atlas extends System {
   }
 
   enter(place?: Place) {
+    const beaten = place?.lair && this.save.beaten.includes(place.lair);
     const guarded =
       place && (place.lair || (place.id === 'core' && !this.save.merged));
     // Whoever lives there is not here yet: asks again with the next tick.
     if (guarded && !extras.bosses) return void loadExtras();
     if (this.game.place) this.left = { place: this.game.place, at: this.ticks };
     this.game.place = place;
-    this.combat.fight = undefined;
+    this.combat.fight = this.combat.remains = undefined;
     if (!place) return;
     const ring = {
       left: (place.x + (place.lair ? 3 : 1)) * T,
@@ -108,15 +111,18 @@ export class Atlas extends System {
       top: (place.floor - 12) * T,
       floor: place.floor * T,
     };
-    if (guarded)
-      this.combat.fight = extras.bosses?.makeBoss(place.lair ?? 'core', ring);
-    if (this.combat.fight) {
-      // It brings its name along itself.
-      this.combat.fight.wake();
-      this.hud.banner = undefined;
-      this.sound.roar();
-      if (place.lair) return;
-    }
+    if (place.lair && beaten)
+      // It stays beaten, until he asks for it.
+      this.combat.remains = {
+        lair: place.lair,
+        x: place.machine * T,
+        y: ring.floor,
+        t: SETTLED,
+        going: 0,
+        again: () => this.challenge(place, ring),
+      };
+    else if (guarded) this.challenge(place, ring);
+    if (place.lair) return;
     // Only stepped out for a moment.
     if (this.left?.place === place && this.ticks - this.left.at < 900) return;
     const region = this.cave.region(place.id);
@@ -124,7 +130,10 @@ export class Atlas extends System {
       this.hud.banner = {
         id: place.hall ? undefined : region.id,
         title: region.name,
-        line: region.line,
+        line:
+          place.den && !this.tools.tool
+            ? `${region.line}. The shop sells weapons for it`
+            : region.line,
         cloth: region.cloth,
         t: 0,
       };
@@ -134,6 +143,16 @@ export class Atlas extends System {
       this.save.seen.push(region.id);
       this.litter.earn(2);
     }
+  }
+
+  /** Whoever lives here comes out, and brings its name along itself. */
+  private challenge(place: Place, ring: Ring) {
+    const { combat } = this;
+    combat.remains = undefined;
+    combat.fight = extras.bosses?.makeBoss(place.lair ?? 'core', ring);
+    combat.fight?.wake();
+    this.hud.banner = undefined;
+    this.sound.roar();
   }
 
   tick() {

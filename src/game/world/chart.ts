@@ -169,6 +169,17 @@ export function drawChart(canvas: HTMLCanvasElement, chart: Chart) {
   }
 
   // A flag in the colours of the room at every machine.
+  // A skull where a boss is.
+  for (const place of world.places) {
+    if (!place.den || !seen(place.id)) continue;
+    const [mx, my] = [place.machine * S, (place.floor - top) * S - 9];
+    pen.round(mx - 7, my - 9, 14, 12, 5, INK);
+    pen.rect(mx - 4, my + 2, 8, 5, INK);
+    pen.round(mx - 6, my - 8, 12, 10, 4, '#fff4dc');
+    pen.rect(mx - 3, my + 2, 6, 4, '#fff4dc');
+    for (const at of [-4, 1]) pen.rect(mx + at, my - 4, 3, 4, INK);
+    for (const at of [-1, 1]) pen.rect(mx + at, my + 3, 1, 3, INK);
+  }
   for (const { x, y, region: at } of chart.machines) {
     if (!seen(at.id)) continue;
     const mx = Math.round((x / chart.tile) * S);

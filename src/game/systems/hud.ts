@@ -1,8 +1,9 @@
 /* What lies over the picture: hints, hearts, notes, and the boss. */
 import { APART } from '../cast/actors.ts';
 import { BANNER, drawBanner, type Banner } from '../art/banner.ts';
-import { drawBossBar, redEdge, skull } from '../art/hud.ts';
+import { BEATS, drawBossBar, redEdge, skull } from '../art/hud.ts';
 import { items, pause } from '../cast/items.ts';
+import { drawOffer } from '../art/offer.ts';
 import { drawKey } from '../art/buttons.ts';
 import { inks } from '../art/sprites.ts';
 import { camp } from '../art/surface.ts';
@@ -15,7 +16,9 @@ export class Hud extends System {
   hint = '';
   /** Fading tint over the picture after a hit. */
   tint = { left: 0, color: '' };
-  private edge?: HTMLCanvasElement;
+  private edge?: HTMLCanvasElement[];
+  /** How far it has crept in, from 0 to 1. */
+  private pale = 0;
 
   /** Where the name in the sky ends, as shares of the picture. */
   get title() {
@@ -34,21 +37,26 @@ export class Hud extends System {
 
   /** Red over everything after a hit, and around the edges on the last heart. */
   private drawPain() {
-    const { g, w, h, me, tint } = this;
+    const { g, w, h, tint } = this;
     g.save();
     if (tint.left > 0) {
       g.globalAlpha = (tint.left / 32) * (this.calm ? 0.2 : 0.32);
       g.fillStyle = tint.color;
       g.fillRect(0, 0, w, h);
     }
-    if (me.hp <= 1) {
-      if (this.edge?.width !== w || this.edge.height !== h)
+    if (this.pale > 0.01) {
+      if (this.edge?.[0].width !== w || this.edge[0].height !== h)
         this.edge = redEdge(w, h);
-      // Beats like a heart, about once a second.
-      g.globalAlpha = this.calm
-        ? 0.8
-        : 0.7 + 0.3 * Math.sin(this.game.t * Math.PI * 2);
-      g.drawImage(this.edge, 0, 0);
+      // Beats like a heart: twice, close together, and then it rests.
+      const t = (this.game.t * 1.1) % 1;
+      const beat = this.calm
+        ? 0.4
+        : Math.max(
+            Math.exp(-(((t - 0.12) / 0.07) ** 2)),
+            Math.exp(-(((t - 0.36) / 0.09) ** 2)) * 0.7
+          );
+      g.globalAlpha = this.pale * (0.82 + beat * 0.18);
+      g.drawImage(this.edge[Math.round(beat * (BEATS - 1))], 0, 0);
     }
     g.restore();
   }
@@ -216,6 +224,13 @@ export class Hud extends System {
       const y = h > w ? 74 : this.game.screen.box.w < 1100 ? 44 : 26;
       drawBossBar(pen, this.combat.fight, w, y, h < 230);
     }
+    const { offer } = this.stall;
+    if (offer && !this.combat.fight && !play && !this.trips.jump)
+      drawOffer(pen, art, offer, w, h, {
+        touch: this.controls.touch,
+        pad: this.controls.pad,
+        calm: this.calm,
+      });
     if (this.stall.market) this.stall.draw(w, h);
     if (this.banner) drawBanner(pen, this.banner, w, h, this.calm);
   }
@@ -223,6 +238,9 @@ export class Hud extends System {
   tick() {
     const { banner, note, tint } = this;
     if (tint.left > 0) tint.left--;
+    // The edge creeps in, and draws back once he is better.
+    const weak = this.me.hp <= 1 && !this.trips.waiting && !this.me.dead;
+    this.pale += ((weak ? 1 : 0) - this.pale) * 0.07;
     if (banner && ++banner.t > BANNER) this.banner = undefined;
     // The rules hang there until the first key.
     if (banner && this.arcade.play?.phase === 'ready')

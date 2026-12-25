@@ -99,6 +99,36 @@ export class Trips extends System {
     this.arrive(-1);
   }
 
+  /**
+   * Puts him together again after the worst: outside of the gate if it was a
+   * big one, or else at the nearest teleporter he has found, or at the camp.
+   */
+  rescue() {
+    const { me } = this;
+    const { lair, id } = this.game.place ?? {};
+    const boss = !!this.combat.fight;
+    const gate = lair && this.shrines.find((s) => s.kind === lair && !s.out);
+    let to = { x: this.cave.ex + camp.start, y: GROUND };
+    if (gate) to = { x: gate.x - 24, y: gate.y };
+    else {
+      let near = Infinity;
+      for (const { region, pad, y } of this.hands.machines) {
+        if (!this.save.seen.includes(region.id)) continue;
+        // Not right in front of the one that has just won.
+        if (boss && region.id === id) continue;
+        const far = Math.hypot(pad - me.x, y - me.y);
+        if (far < near) [near, to] = [far, { x: pad, y }];
+      }
+    }
+    this.hero.spawn = to;
+    me.hp = this.hero.hearts;
+    this.arrive(gate ? 1 : me.facing);
+    // There is nothing left to take apart.
+    if (this.jump) this.jump.t = APART - 1;
+    if (boss && !this.tools.tool)
+      this.hud.say('The shop has weapons that hit from afar');
+  }
+
   /** All of the hero's pixels, and when each of them goes. */
   private apart() {
     const canvas = makeCanvas(40, 40);
@@ -161,9 +191,14 @@ export class Trips extends System {
       const v = Math.min(u - before, (NEAR * 0.075) / (far || 1));
       jump.vx = (to.x - from.x) * v;
       jump.vy = (to.y - from.y) * v;
+      // Glides over the picture from where he was to where he will be, whatever
+      // part of the way the view leaves out.
+      const s = ease(jump.gone / jump.trip);
+      const [ax, ay] = [x - from.x, y - from.y];
       jump.light = {
-        x: x + (me.x - x) * u,
-        y: y + (me.y - 11 - y) * u - Math.sin(u * Math.PI) * 26,
+        x: cam.x + ax + (me.x - to.x - ax) * s,
+        y:
+          cam.y + ay + (me.y - 11 - to.y - ay) * s - Math.sin(s * Math.PI) * 26,
       };
       if (this.ticks % 2)
         this.litter.burst(
@@ -357,12 +392,12 @@ export class Trips extends System {
           });
         else drawShrine(pen, kind, sx - x, sunk, t, near, turn, out);
       };
-      if (down) inside(pen, sx - x - 40, sy - y - 100, 80, 100, draw);
+      if (down) inside(pen, sx - x - 64, sy - y - 110, 128, 110, draw);
       else draw();
       lights.push({
         x: sx,
         y: sy - 32,
-        r: 58,
+        r: isLair(kind) && !out ? 96 : 58,
         color: rgb(isLair(kind) ? gates[kind].hue : hallColors[kind][1]),
         power: 0.6 * (1 - down),
       });

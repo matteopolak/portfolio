@@ -10,6 +10,7 @@
   import { watchPad } from '../../game/engine/gamepad.ts';
   import { direction } from '../../game/engine/menu.ts';
   import GameMap from './GameMap.svelte';
+  import PauseMenu from './PauseMenu.svelte';
   import Pixels from './Pixels.svelte';
   import type { Brand, PadButton } from '../../game/art/buttons.ts';
   import type { icons } from './icons.ts';
@@ -77,6 +78,9 @@
   /** Before the play button is pressed. */
   let waiting = $state(true);
   let shopping = $state(false);
+  /** Something new can be paid for: the button of the shop says so. */
+  let offered = $state(false);
+  let paused = $state(false);
   /** In the big drill, and then up in the sky. */
   let riding = $state(false);
   let ending = $state(false);
@@ -127,7 +131,7 @@
       if (!value || typeof value !== 'object') return;
       const { commits, items, seen, run, trophies, merged, seed, known } =
         value as Save;
-      const { won, beaten, pets, tool } = value as Save;
+      const { won, beaten, pets, tool, told, layout } = value as Save;
       if (![items, seen, run, trophies].every(Array.isArray)) return;
       return {
         commits: Number(commits) || 0,
@@ -140,6 +144,8 @@
         beaten: Array.isArray(beaten) ? beaten : [],
         pets: Array.isArray(pets) ? pets : [],
         tool: typeof tool === 'string' ? tool : undefined,
+        told: Array.isArray(told) ? told : [],
+        layout,
         // An older save has no cave of its own yet.
         ...(Number.isInteger(seed) && typeof known === 'string'
           ? { seed, known }
@@ -162,6 +168,7 @@
     }
     waiting = game.trips.waiting;
     shopping = game.stall.shopping;
+    offered = !!game.stall.offer;
     riding = game.voyage.riding;
     ending = game.voyage.ending;
     flying = game.voyage.flying;
@@ -192,7 +199,7 @@
   /** Keys go to the game again, also after a button that is gone now. */
   function refocus() {
     const take = () => {
-      if (open || map || !canvas) return;
+      if (open || map || paused || !canvas) return;
       if (!document.hasFocus()) window.focus();
       if (!document.activeElement || document.activeElement === document.body)
         canvas.focus({ preventScroll: true });
@@ -262,6 +269,58 @@
     if (game) game.paused = false;
   }
 
+  function pause() {
+    if (!game || open || map || paused || game.trips.waiting) return;
+    game.paused = paused = true;
+    game.controls.releaseAll();
+    walk = stick = undefined;
+    sound.fold();
+  }
+
+  function proceed() {
+    paused = false;
+    if (game) game.paused = false;
+    refocus();
+  }
+
+  const choices = $derived([
+    { label: 'keep playing', act: proceed },
+    ...(play
+      ? [
+          {
+            label: 'leave this game',
+            act() {
+              proceed();
+              game?.arcade.quit();
+            },
+          },
+        ]
+      : [
+          {
+            label: 'map',
+            act() {
+              proceed();
+              unfold();
+            },
+          },
+          {
+            label: 'log book',
+            act() {
+              proceed();
+              take();
+            },
+          },
+          {
+            label: 'back to the surface',
+            act() {
+              proceed();
+              game?.trips.home();
+            },
+          },
+        ]),
+    { label: muted ? 'sound on' : 'sound off', act: mute, stays: true },
+  ]);
+
   function follow() {
     const id = decodeURIComponent(location.hash.slice(1));
     if (id === 'log') show();
@@ -275,7 +334,8 @@
       if (game) game.controls.pad = undefined;
       brand = undefined;
     }
-    if (open || map || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (open || map || paused || event.ctrlKey || event.metaKey || event.altKey)
+      return;
     const { target } = event;
     // Links and buttons keep their own keys.
     if (
@@ -289,8 +349,10 @@
       event.preventDefault();
       return start();
     }
+    if (down && !event.repeat && event.code === 'KeyP') return pause();
     if (game.arcade.play) return playing(event, down);
     if (game.stall.shopping) return choosing(event, down);
+    if (down && !event.repeat && event.code === 'Escape') return pause();
     if (down && !event.repeat && event.code === 'KeyL') return take();
     if (down && !event.repeat && event.code === 'KeyM') return unfold();
     if (down && !event.repeat && event.code === 'KeyB')
@@ -404,7 +466,12 @@
       };
       // An empty or older save gets what it lacks.
       const { newSave } = await import('../../game/state.ts');
-      const first = { ...newSave(), ...read() };
+      const fresh = newSave();
+      const old = read();
+      const first = { ...fresh, ...old, layout: fresh.layout };
+      // Its seed would dig another cave now than the one that was seen.
+      if (old && old.layout !== fresh.layout)
+        Object.assign(first, { seed: fresh.seed, known: fresh.known });
       const surface = new Title(screen, name, first, drawn);
       surface.touch = touch;
       front = surface;
@@ -688,9 +755,9 @@
 
     const pads = watchPad({
       game: () => game,
-      menu: () => open || !!map,
+      menu: () => open || !!map || paused,
       map: unfold,
-      log: () => take(),
+      pause,
       begin: () => ready && start(),
       shoulder: (way) =>
         open ? book?.leafTo(way) : chart?.zoom(way > 0 ? 1.5 : 1 / 1.5),
@@ -761,7 +828,7 @@
         refocus();
       },
     },
-    { icon: 'map', label: 'map', key: 'M', on: 'menu', act: unfold },
+    { icon: 'map', label: 'map', key: 'M', on: 'view', act: unfold },
     {
       icon: 'shop',
       label: 'shop',
@@ -772,6 +839,7 @@
         refocus();
       },
     },
+    { icon: 'pause', label: 'pause', key: 'P', on: 'menu', act: pause },
     {
       icon: muted ? 'mute' : 'sound',
       label: muted ? 'sound on' : 'sound off',
@@ -795,7 +863,7 @@
 
   /** Before a game, and in a small one, there is only the sound. */
   const shown = $derived(
-    waiting || play ? hud.filter(({ key }) => key === 'N') : hud
+    hud.filter(({ key }) => key === 'N' || (!waiting && (!play || key === 'P')))
   );
 
   let stick = $state<{ x: number; y: number; dx: number; dy: number }>();
@@ -818,7 +886,7 @@
   function walkTo(event: PointerEvent) {
     if (!walk || !game) return;
     // A dialog took over.
-    if (open || map) {
+    if (open || map || paused) {
       walk = undefined;
       return game.controls.steer(0, 0);
     }
@@ -1042,6 +1110,7 @@
         <button
           type="button"
           class:hint={key === 'N' && !heard}
+          class:offer={key === 'B' && offered}
           title={key && !brand ? `${label} (${key})` : label}
           aria-label={label}
           onclick={act}
@@ -1116,6 +1185,10 @@
     </div>
   {/if}
 </div>
+
+{#if paused}
+  <PauseMenu {px} {brand} {touch} {choices} onclose={proceed} />
+{/if}
 
 {#if map}
   <GameMap
@@ -1289,7 +1362,8 @@
   }
   /* Beside the drill, or over it. */
   .ending.flying {
-    inset: 22% 3% auto 44%;
+    inset: 0 3% 0 44%;
+    align-content: center;
   }
   .ending.flying ul {
     display: grid;
@@ -1300,6 +1374,12 @@
     }
     .ending.flying {
       inset: 7% 0 auto;
+    }
+  }
+  /* On a big screen the name is meant to fill the sky. */
+  @media (min-width: 1280px) and (min-height: 720px) {
+    .ending {
+      zoom: 1.5;
     }
   }
   .ending > * {
@@ -1587,6 +1667,13 @@
       inset 0 calc(var(--px) * -1) 0 #1f6236;
     animation: nudge 5s 2s 4;
   }
+  .hud button.offer {
+    background: #b8742a;
+    box-shadow:
+      inset 0 var(--px) 0 #ffd23d,
+      inset 0 calc(var(--px) * -1) 0 #7a4a18;
+    animation: nudge 2.4s 3;
+  }
   @keyframes nudge {
     0%,
     12%,
@@ -1602,7 +1689,7 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .hud button.hint {
+    .hud button:is(.hint, .offer) {
       animation: none;
     }
   }

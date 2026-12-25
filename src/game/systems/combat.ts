@@ -1,4 +1,6 @@
 /* Creatures, bosses, and everything that is shot or thrown at somebody. */
+import { gates } from '../world/lairs.ts';
+import type { Lair } from '../world/generate.ts';
 import type { Game } from '../game.ts';
 import type { Arena, Boss } from '../bosses/index.ts';
 import { extras } from '../games/extras.ts';
@@ -19,11 +21,27 @@ const SPARKS: Partial<Record<Shot['look'], string[]>> = {
   letter: ['#fff4dc'],
 };
 
+/** Ticks until everything of it lies still. */
+export const SETTLED = 90;
+/** Ticks from asking for more until it comes. */
+const STIRS = 60;
+interface Remains {
+  lair: Lair;
+  x: number;
+  y: number;
+  t: number;
+  /** Counts up once he wants to fight it again. */
+  going: number;
+  again: () => void;
+}
+
 export class Combat extends System {
   foes: Foe[] = [];
   /** The big one he is up against. */
   fight?: Boss;
   shots: Shot[] = [];
+  /** What is left of one that has been beaten. */
+  remains?: Remains;
 
   /** Hits the big one, if it is there. True if something was hit at all. */
   wound(x: number, y: number, r: number, power: number) {
@@ -122,7 +140,7 @@ export class Combat extends System {
     }
     if (me.roll > 4) return;
     const from = fight.touches(me.x, me.y);
-    if (from !== undefined) this.hero.hurt(from);
+    if (from !== undefined) this.hero.hurt(from, fight.force);
   }
 
   private triumph(fight: Boss, x: number) {
@@ -160,7 +178,14 @@ export class Combat extends System {
       };
     }
     me.hp = this.hero.hearts;
+    const { place } = this.game;
     this.fight = undefined;
+    if (place?.lair) {
+      this.atlas.enter(place);
+      // Not lying there yet: it comes down now.
+      const left = this.remains as Remains | undefined;
+      if (left) Object.assign(left, { x, t: 0 });
+    }
     this.events.save(save);
   }
 
@@ -345,8 +370,47 @@ export class Combat extends System {
       }
   }
 
+  /** Hits what is left of it until it has had enough. */
+  provoke() {
+    const { remains } = this;
+    if (!remains || remains.going) return;
+    remains.going = 1;
+    this.sound.stomp();
+  }
+
+  private stepRemains(remains: Remains) {
+    remains.t++;
+    if (!remains.going) return;
+    if (remains.going % 12 === 0) {
+      this.litter.burst(remains.x, remains.y - 8, 8, ['#d7dbe6', '#8a7a78'], 2);
+      this.sound.stomp();
+      if (!this.calm) this.camera.shake = 5 + remains.going / 8;
+    }
+    if (++remains.going > STIRS) remains.again();
+  }
+
   drawFight({ x, y, t, lights }: Frame) {
     const { pen } = this;
+    const { remains } = this;
+    if (remains) {
+      const { lair } = remains;
+      extras.bosses?.drawRemains(
+        pen,
+        lair,
+        remains.x - x,
+        remains.y - y,
+        remains.t,
+        remains.going / STIRS,
+        t
+      );
+      lights.push({
+        x: remains.x,
+        y: remains.y - 14,
+        r: 70,
+        color: rgb(gates[lair].hue),
+        power: 0.5,
+      });
+    }
     if (this.fight) {
       this.fight.draw(pen, x, y, t);
       for (const light of this.fight.lights())
@@ -373,5 +437,6 @@ export class Combat extends System {
     this.stepFoes();
     this.stepShots();
     this.stepFight();
+    if (this.remains) this.stepRemains(this.remains);
   }
 }

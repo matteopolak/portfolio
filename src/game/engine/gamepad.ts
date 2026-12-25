@@ -9,7 +9,7 @@ interface Host {
   /** Whether a dialog is open. */
   menu: () => boolean;
   map: () => void;
-  log: () => void;
+  pause: () => void;
   /** Pressed on the title, before there is a game. */
   begin: () => void;
   /** The left or right shoulder in a menu. */
@@ -66,7 +66,7 @@ export function watchPad({
   game,
   menu,
   map,
-  log,
+  pause,
   begin,
   shoulder,
   scroll,
@@ -114,9 +114,9 @@ export function watchPad({
     if (y < -0.6) now.add('up');
     if (y > 0.6) now.add('down');
     const extra = pad.buttons[9]?.pressed
-      ? 'map'
+      ? 'pause'
       : pad.buttons[8]?.pressed
-        ? 'log'
+        ? 'map'
         : '';
     const it = game();
     const fresh = [...now].filter((action) => !was.has(action));
@@ -162,8 +162,8 @@ export function watchPad({
       }
       const far = Math.hypot(ax, ay);
       it.controls.aim = far > DEAD ? { x: ax, y: ay } : undefined;
-      if (extra && extra !== system && !it.arcade.play)
-        (extra === 'map' ? map : log)();
+      if (extra === 'pause' && extra !== system) pause();
+      else if (extra && extra !== system && !it.arcade.play) map();
       // Pressing the right stick calls the shop.
       const call = !!pad.buttons[11]?.pressed;
       if (call && !called && !it.arcade.play) it.stall.shop();
