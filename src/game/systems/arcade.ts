@@ -4,7 +4,6 @@ import {
   type Actor,
   DARK,
   DOOR,
-  AGAIN,
   OPEN,
   PH,
   Play,
@@ -25,12 +24,11 @@ import {
   type Sheet,
 } from '../games/wreck.ts';
 import {
-  BLOWS,
+  cues,
   drawCover,
   drawShift,
   drawWave,
   DRY,
-  pressed,
   STAGE,
   waters,
   type Bed,
@@ -140,7 +138,7 @@ export class Arcade extends System {
     const { match } = this.play;
     const goal = match.round.hero?.().x ?? rules.stand ?? 12;
     this.play.walk = Math.max(
-      OPEN,
+      this.play.back,
       Math.round(Math.abs(at.x - PW / 2 + goal - me.x) / 1.7)
     );
   }
@@ -247,7 +245,7 @@ export class Arcade extends System {
     if (play.phase !== 'again') this.redo = undefined;
     else {
       this.redo ??= { x: me.x, y: me.y };
-      const v = Math.min(1, play.t / AGAIN);
+      const v = Math.min(1, play.t / play.redo);
       to.x = this.redo.x + (to.x - this.redo.x) * v;
       if (!play.jack) to.y = this.redo.y + (to.y - this.redo.y) * v;
     }
@@ -483,7 +481,7 @@ export class Arcade extends System {
         : play.phase === 'open'
           ? (play.turn - 0.7) / 0.2
           : play.phase === 'again'
-            ? play.t / AGAIN
+            ? play.t / play.redo
             : (this.flat ?? 0) - 0.1;
     this.flat = Math.max(0, Math.min(1, out));
     const flat = 7 * this.flat;
@@ -546,13 +544,14 @@ export class Arcade extends System {
         drawShift(pen, before, after, u, {
           title: play.rules.title,
           out,
+          again: !!play.old,
           glow: this.cave.region(play.id).glow,
           calm: this.calm,
         })
       );
     if (play.old) {
       const { old } = play;
-      shift(sheet('before', old), sheet('after'), play.t / AGAIN);
+      shift(sheet('before', old), sheet('after'), play.t / play.redo);
       desk();
     } else if (play.turn === 1) {
       game();
@@ -593,7 +592,7 @@ export class Arcade extends System {
     const { x, y } = this.corner(play);
     const { match, rules } = play;
     const region = this.cave.region(play.id);
-    const shown = play.old && play.t < AGAIN / 2 ? play.old : match;
+    const shown = play.old && play.t < play.redo / 2 ? play.old : match;
     pen.at(x, y, () =>
       this.drawMatch(play, { l: -x, t: -y, r: w - x, b: h - y }, shown)
     );
@@ -639,7 +638,7 @@ export class Arcade extends System {
   hide(play: Play) {
     if (!play.rules.chamber) return;
     const now = play.shown * DOOR;
-    const off = play.old ? play.t - AGAIN / 2 : now - DARK;
+    const off = play.old ? play.t - play.redo / 2 : now - DARK;
     const far = Math.abs(off) / (play.old ? 21 : 26);
     if (far >= 1) return;
     const { me, w, h, pen } = this;
@@ -744,16 +743,17 @@ export class Arcade extends System {
   }
 
   /** In the way of a game that takes place in the room. */
-  inPlay(x: number, y: number) {
+  shows(x: number, y: number) {
     const { play } = this;
-    return (
-      !!play &&
-      !play.rules.chamber &&
-      play.shown > 0.4 &&
-      Math.abs(x - play.at.x) < PW / 2 + 12 &&
-      y > play.at.y - PH - 10 &&
-      y < play.at.y + 4
-    );
+    if (
+      !play ||
+      play.rules.chamber ||
+      Math.abs(x - play.at.x) >= PW / 2 + 12 ||
+      y <= play.at.y - PH - 10 ||
+      y >= play.at.y + 4
+    )
+      return 1;
+    return Math.max(0, Math.min(1, (0.42 - play.shown) / 0.24));
   }
 
   /** What a game has in front of him. */
@@ -769,7 +769,7 @@ export class Arcade extends System {
   /** Starts one when there is one due, and keeps up with the game. */
   private stepWave() {
     const { play, wave } = this;
-    this.stepPress();
+    this.stepCues();
     const due = play && waters[play.rules.title];
     const opens = play?.phase === 'open';
     const water =
@@ -788,17 +788,21 @@ export class Arcade extends System {
     } else if (wave && (wave.u += 1 / OPEN) > DRY) this.wave = undefined;
   }
 
-  /** Every blow of a press is heard and felt. */
-  private stepPress() {
+  /** What is heard and felt while it becomes another thing. */
+  private stepCues() {
     const { play } = this;
-    const way = play && !play.early && pressed[play.rules.title];
-    if (!play || !way || this.calm) return;
-    if (play.phase !== (way === 'in' ? 'open' : 'close')) return;
-    const u = way === 'in' ? play.turn : 1 - play.turn;
-    const before = u - 1 / (way === 'in' ? play.walk : OPEN);
-    if (!BLOWS.some((at) => before < at && u >= at)) return;
-    this.sound.boom();
-    this.camera.shake = Math.max(this.camera.shake, 9);
+    if (!play || play.early || this.calm) return;
+    const opens = play.phase === 'open';
+    if (!opens && play.phase !== 'close') return;
+    const due = cues[play.rules.title]?.[opens ? 'in' : 'out'];
+    if (!due) return;
+    const u = opens ? play.turn : 1 - play.turn;
+    const before = u - 1 / (opens ? play.walk : play.back);
+    for (const { at, noise, shake = 0 } of due) {
+      if (before >= at || u < at) continue;
+      this.sound[noise]();
+      this.camera.shake = Math.max(this.camera.shake, shake);
+    }
   }
 
   /** How the water can run from there: along the floor, and down holes. */

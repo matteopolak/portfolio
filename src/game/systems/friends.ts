@@ -165,11 +165,10 @@ export class Friends extends System {
   draw({ x, y, seen, lost }: Frame) {
     const { pen } = this;
     for (const pet of this.pets)
-      if (
-        seen(pet.x, pet.y) &&
-        !this.arcade.inPlay(pet.x, pet.y) &&
-        !lost(pet.x, pet.y)
-      ) {
+      if (seen(pet.x, pet.y) && !lost(pet.x, pet.y)) {
+        const here = this.arcade.shows(pet.x, pet.y);
+        if (!here) continue;
+        pen.g.globalAlpha = here;
         const size = pet.tame ? this.company : 1;
         // On the launch pad, not in it.
         const top = GROUND - this.voyage.padAt(pet.x);
@@ -180,6 +179,7 @@ export class Friends extends System {
             pen.g.scale(size, size);
             drawPet(pen, pet, 0, 0);
           });
+        pen.g.globalAlpha = 1;
       }
   }
 

@@ -5,52 +5,27 @@
  */
 import { art, ease, K } from '../engine/parts.ts';
 import { hash, noise, type Pen } from '../engine/pix.ts';
+import { feast, sneeze } from './feast.ts';
+import {
+  back,
+  clamp,
+  drop,
+  H,
+  HEART,
+  hump,
+  L,
+  part,
+  T,
+  W,
+  type Cut,
+  type Put,
+  type Scene,
+  type Way,
+} from './ways.ts';
 import type { Sheet } from './wreck.ts';
 
-interface Put {
-  /** Moved by that much. */
-  x?: number;
-  y?: number;
-  turn?: number;
-  /** Stretched around its middle. */
-  wide?: number;
-  high?: number;
-}
-type Cut = (x: number, y: number, w: number, h: number, put?: Put) => void;
-interface Scene {
-  p: Pen;
-  /** What was there and what comes, in pieces. */
-  old: Cut;
-  young: Cut;
-  u: number;
-  glow: string;
-}
-type Way = (scene: Scene) => void;
-
-/** All of it: (0, 0) is the middle of the floor. */
-const [L, T, W, H] = [-176, -240, 352, 240];
 /** The part of a sheet that all of it is on, around the middle of the floor. */
 export const STAGE = { l: L, t: T, w: W, h: H };
-/** Where most of a game is. */
-const HEART = -72;
-
-const clamp = (v: number) => Math.max(0, Math.min(1, v));
-/** How far `u` is on its way from `a` to `b`. */
-const part = (u: number, a: number, b: number) => clamp((u - a) / (b - a));
-/** 0 at both ends and 1 in the middle. */
-const hump = (u: number) => Math.sin(clamp(u) * Math.PI);
-/** Lands, and jumps up a little twice. */
-const drop = (u: number) => {
-  const v = clamp(u);
-  if (v < 0.6) return (v / 0.6) ** 2;
-  if (v < 0.86) return 1 - hump((v - 0.6) / 0.26) * 0.09;
-  return 1 - hump((v - 0.86) / 0.14) * 0.025;
-};
-/** Goes past it and comes back. */
-const back = (u: number) => {
-  const v = clamp(u) - 1;
-  return 1 + 2.4 * v ** 3 + 1.4 * v ** 2;
-};
 
 /** The sheet is only painted if any of it is shown. */
 function cutter(p: Pen, sheet: () => Sheet): Cut {
@@ -163,9 +138,9 @@ const press: Way = ({ p, old, young, u }) => {
   else {
     // What is still under it shakes at every blow.
     const beat = Math.max(
-      ...BLOWS.slice(0, 3).map((at) =>
-        u < at ? 0 : 1 - part(u, at, at + 0.07)
-      )
+      ...blows
+        .slice(0, 3)
+        .map(({ at }) => (u < at ? 0 : 1 - part(u, at, at + 0.07)))
     );
     old(L, y, W, -y, { x: Math.sin(u * 420) * 2.5 * beat });
   }
@@ -755,71 +730,6 @@ const cards: Way = (scene) =>
     0.34
   );
 
-/** A mouth opens in the middle of it, and all of it goes in. */
-const gulp =
-  (lip: string, inside: string): Way =>
-  (scene) => {
-    const { p, u } = scene;
-    const open = hump(part(u, 0, 0.5)) + hump(part(u, 0.5, 1));
-    const wide = 62 * Math.min(1, open * 1.3);
-    const high = 44 * open + 3;
-    const far = (x: number, y: number) => Math.hypot(x, y - HEART) / 230;
-    tiles(
-      scene,
-      16,
-      16,
-      (x, y) => (u < 0.5 ? far(x, y) : 1 - far(x, y)),
-      () => undefined,
-      0
-    );
-    if (open < 0.02) return;
-    p.ellipse(0, HEART, wide + 7, high + 7, K);
-    p.ellipse(0, HEART, wide + 5, high + 5, lip);
-    p.ellipse(0, HEART, wide, high, K);
-    p.ellipse(0, HEART + 3, wide - 3, Math.max(1, high - 5), inside);
-    p.ellipse(0, HEART + high * 0.55, wide * 0.6, high * 0.32, '#e86a7a');
-    for (let k = -3; k <= 3; k++) {
-      const x = k * wide * 0.24;
-      const edge = high * Math.sqrt(1 - (x / wide) ** 2);
-      const long = Math.min(edge * 0.8, 13 - Math.abs(k) * 1.5);
-      for (const s of [-1, 1])
-        p.poly(
-          [
-            [x - wide * 0.1, HEART + s * edge],
-            [x + wide * 0.1, HEART + s * edge],
-            [x, HEART + s * (edge - long)],
-          ],
-          '#fff4dc'
-        );
-    }
-  };
-/** The same, with all of it drawn towards the mouth. */
-const swallow: Way = (scene) => {
-  const { u } = scene;
-  const way = u < 0.5 ? u * 2 : 2 - u * 2;
-  const cut = u < 0.5 ? scene.old : scene.young;
-  const far = (x: number, y: number) => Math.hypot(x, y - HEART) / 230;
-  const mouth = gulp('#6a3aa8', '#5a1030');
-  const none: Cut = () => {};
-  const paint = () => {
-    for (let y = T; y < 0; y += 16)
-      for (let x = L; x < L + W; x += 16) {
-        const [cx, cy] = [x + 8, y + 8];
-        const v = part(way, far(cx, cy) * 0.55, far(cx, cy) * 0.55 + 0.4) ** 2;
-        if (v >= 1) continue;
-        cut(x, y, 16, 16, {
-          x: -cx * v,
-          y: (HEART - cy) * v - hump(v) * 14,
-          turn: v * (hash(x, y) - 0.5) * 5,
-          wide: 1 - v * 0.6,
-          high: 1 - v * 0.6,
-        });
-      }
-  };
-  mouth({ ...scene, old: none, young: none });
-  paint();
-};
-
 /** Notes that let go one by one, and new ones that are stuck on. */
 const notes: Way = (scene) => {
   const { p } = scene;
@@ -1237,7 +1147,7 @@ const ways: Readonly<Record<string, readonly [Way, Way]>> = {
   'Accept: anything': [clock, flaps],
   'Jukebox hero': [beat, tube],
   'Perfect match': [cards, flood],
-  'It is watching': [swallow, gulp('#6a3aa8', '#5a1030')],
+  'It is watching': [feast, sneeze],
   'Play it back': [notes, pages],
   'Claim the name': [flaps, feed],
   'Buy low, sell high': [candles, beat],
@@ -1248,11 +1158,37 @@ const ways: Readonly<Record<string, readonly [Way, Way]>> = {
   'Hands off my data': [cipher, scan],
 };
 
-/** When a press hits what is under it, for the noise and the shaking. */
-export const BLOWS = [0.12, 0.26, 0.4, 0.53];
-export const pressed: Readonly<Record<string, 'in' | 'out' | undefined>> = {
-  'Be the judge': 'in',
-  'Fix it together': 'out',
+/** What is heard and felt on the way, and when. */
+export interface Cue {
+  at: number;
+  noise: 'boom' | 'warn' | 'roar' | 'bounce' | 'splash';
+  /** How much it shakes. */
+  shake?: number;
+}
+const blows: readonly Cue[] = [0.12, 0.26, 0.4, 0.53].map((at) => ({
+  at,
+  noise: 'boom',
+  shake: 9,
+}));
+export const cues: Readonly<
+  Record<string, { in?: readonly Cue[]; out?: readonly Cue[] } | undefined>
+> = {
+  'Be the judge': { in: blows },
+  'Fix it together': { out: blows },
+  'It is watching': {
+    in: [
+      { at: 0.06, noise: 'warn' },
+      { at: 0.38, noise: 'bounce' },
+      { at: 0.66, noise: 'boom', shake: 9 },
+      { at: 0.75, noise: 'roar', shake: 3 },
+    ],
+    out: [
+      { at: 0.16, noise: 'warn' },
+      { at: 0.31, noise: 'roar', shake: 7 },
+      { at: 0.33, noise: 'splash' },
+      { at: 0.72, noise: 'boom', shake: 9 },
+    ],
+  },
 };
 /** The games that a wave brings in, and those that one takes away. */
 export const waters: Readonly<
@@ -1271,9 +1207,17 @@ export function drawShift(
   {
     title,
     out,
+    again = false,
     glow,
     calm,
-  }: { title: string; out: boolean; glow: string; calm: boolean }
+  }: {
+    title: string;
+    out: boolean;
+    /** From one go to the next, rather than in from the room. */
+    again?: boolean;
+    glow: string;
+    calm: boolean;
+  }
 ) {
   const { g } = p;
   const scene = {
@@ -1281,6 +1225,7 @@ export function drawShift(
     old: cutter(p, before),
     young: cutter(p, after),
     u: clamp(u),
+    again,
     glow,
   };
   g.save();
