@@ -2,14 +2,16 @@
 
 ## What it is
 
-The pages around the game (blog, articles, projects, playground index, 404) look like the inside of its cave: a shaft with rock on both sides, a strip of the game at the top and a camp at the bottom. The home page is the game itself (see [game.md](./game.md)). The code workspace keeps a look of its own (see [code-workspace.md](./code-workspace.md)).
+The pages around the game (blog, articles, projects, playground index, 404) look like the inside of its cave: a shaft with rock on both sides, a roof of rock with the links at the top and a camp at the bottom. On the way down the rock turns from earth into stone, crystal and slate. The home page is the game itself (see [game.md](./game.md)). The code workspace keeps a look of its own (see [code-workspace.md](./code-workspace.md)).
 
 ## How it works
 
 - `src/styles/global.css` holds the tokens on `:root` and everything that pages share: `.big-title`, `.pixel-text`, `.button` (with `--play`, `--plain`, `--icon`), `.boards`, the article and `.prose`. There is one set of colours. `tests/palette-contrast.test.ts` reads them from there and wants 7:1 for text.
 - One pixel of the art is `--px`, two pixels of the page. Boxes have no round corners: `--frame` is a black line that leaves the corners out.
-- `scripts/draw-walls.ts` paints what the pages are made of (rock, boards, ropes, ladder, lantern, the leather and paper of the log book) into `src/assets/site/`. Run it by hand with `node scripts/draw-walls.ts` after a change; the pictures are committed.
-- `CaveStrip.svelte` is the strip at the top, painted by `art/strip.ts`. `Nav.astro` hangs in its roof.
+- `scripts/draw-walls.ts` paints what the pages are made of (rock, roof, banks, boards, ropes, ladder, lantern, the bar and ore of the loading wall, the leather and paper of the log book) into `src/assets/site/`. Run it by hand with `node scripts/draw-walls.ts` after a change; the pictures are committed.
+- `Roof.astro` is the rock at the top, with a bat and crystals that only CSS moves. `Nav.astro` is carved into it. Its corners, the sides and the banks at the bottom (`Footer.astro`) and under a title (`PageIntro.astro`) share their stones, so that they fit together; `--up` in `global.css` moves all of them.
+- `.shaft--stone`, `--crystal` and `--slate` in `global.css` cover the sides further down. Each starts at a share of the height of the page, rounded to the 512 pixels in which the pictures repeat, and its first tile has a mask (`seam-left.png`) that lets single stones through. Browsers without `round()` see earth all the way.
+- `Layout` with `bare` leaves out the layers, the bat and the footer; the 404 page does.
 - The living things are islands on a `Stage.svelte`, which runs `runStage` (`engine/stage.ts`): sharp at every pixel ratio, 30 pictures a second, asleep while nobody sees it, and still with reduced motion.
 
 | Island       | Where                                       |

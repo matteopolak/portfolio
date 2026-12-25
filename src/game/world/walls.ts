@@ -84,6 +84,18 @@ export const walls: Record<string, NonNullable<Region['scene']>> = {
     }
   },
   [caves[1]](p, r) {
+    rocks(p, r, '#12131a', '#3a404e');
+    // Water has left its marks, and drops still hang there.
+    for (let i = 0; i < 12; i++) {
+      const x = r() * 640;
+      const y = r() * 90;
+      const long = 26 + r() * 60;
+      p.rect(x, y, 2, long, '#2f3a46');
+      p.rect(x + 1, y, 1, long * 0.7, '#3f5060');
+      p.rect(x, y + long, 2, 2, '#7ab0c8');
+    }
+  },
+  [caves[2]](p, r) {
     rocks(p, r, '#101020', '#2c2e48');
     for (let i = 0; i < 16; i++) {
       const x = r() * 640;
@@ -110,7 +122,38 @@ export const walls: Record<string, NonNullable<Region['scene']>> = {
       }
     }
   },
-  [caves[2]](p, r) {
+  [caves[3]](p, r) {
+    rocks(p, r, '#0a161b', '#234850');
+    // Shells and bones from when this was the bottom of a sea.
+    for (let i = 0; i < 14; i++) {
+      const x = r() * 640;
+      const y = 20 + r() * 200;
+      if (r() < 0.6) {
+        for (let k = 0; k < 26; k++) {
+          const a = k * 0.42;
+          const far = 1 + k * 0.36;
+          p.rect(
+            x + Math.cos(a) * far,
+            y + Math.sin(a) * far,
+            2,
+            2,
+            k % 5 ? '#4a7a78' : '#335a5c'
+          );
+        }
+      } else {
+        for (let k = 0; k < 9; k++) {
+          const dy = Math.sin(k / 2.4) * 3;
+          const rib = 7 - Math.abs(k - 4);
+          p.rect(x + k * 4, y + dy, 3, 2, '#5a8a84');
+          p.rect(x + k * 4 + 1, y + dy + 2, 1, rib, '#426c6a');
+        }
+      }
+    }
+    // Moss that glows.
+    for (let i = 0; i < 40; i++)
+      p.rect(r() * 640, r() * 240, 1 + r() * 2, 1, '#5ad0a0');
+  },
+  [caves[4]](p, r) {
     rocks(p, r, '#14090d', '#3c2026');
     // Glowing cracks.
     for (let i = 0; i < 18; i++) {

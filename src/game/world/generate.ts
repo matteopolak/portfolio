@@ -157,9 +157,19 @@ export const isSolid = (tile: number) =>
   tile === Tile.plank;
 
 /** Plain cave changes on the way down. */
-export const caves = ['cave-roots', 'cave-crystal', 'cave-ember'] as const;
-export const caveAt = (ty: number) =>
-  caves[Math.max(0, Math.min(2, Math.floor((ty - SKY) / ((ROWS * 16) / 3))))];
+export const caves = [
+  'cave-roots',
+  'cave-stone',
+  'cave-crystal',
+  'cave-slate',
+  'cave-ember',
+] as const;
+/** Which of them is this many tiles under the grass. The soil is thin. */
+export const layerAt = (deep: number) => {
+  const u = deep / (ROWS * REGION_H);
+  return u < 0.13 ? 0 : u < 0.34 ? 1 : u < 0.56 ? 2 : u < 0.78 ? 3 : 4;
+};
+export const caveAt = (ty: number) => caves[layerAt(ty - SKY)];
 
 const letters: Record<string, ThingKind> = {
   w: 'walk',

@@ -213,7 +213,7 @@ const ends: Readonly<Record<string, readonly [Way, string, string?]>> = {
   'Play it back': ['crumble', 'the notes fell off'],
   'Falling floor': ['glitch', 'disconnected'],
   'Claim the name': ['crumble', 'the letters fell out'],
-  'Down to one': ['rocks', 'the temple came down'],
+  'Down to one': ['rocks', 'the plane came down'],
   'Buy low, sell high': ['melt', 'the market melted down'],
   'Load balancer': ['blast', 'the servers went down'],
   'Fix it together': ['glitch', 'too many typos'],

@@ -25,7 +25,11 @@ export type TextureName =
   | 'drawers'
   | 'paint'
   | 'circuit'
-  | 'sand';
+  | 'sand'
+  | 'soil'
+  | 'crystal'
+  | 'slate'
+  | 'basalt';
 
 const mod = (a: number, n: number) => ((a % n) + n) % n;
 
@@ -95,6 +99,9 @@ function bevel(x: number, y: number, w: number, h: number) {
   if (v === h - 1 || u === w - 1) return 1.2;
   return 2.2;
 }
+
+const lumps = stones(17, 1.1, 41);
+const gems = stones(15, 0.8, 23);
 
 const makers: Record<TextureName, (x: number, y: number) => number> = {
   cobble: stones(11, 1.35, 2),
@@ -197,6 +204,69 @@ const makers: Record<TextureName, (x: number, y: number) => number> = {
     2 +
     Math.sin(y / 3 + noise(x / 24, y / 10, 6) * 4) * 0.8 +
     (hash(x, y, 4) > 0.93 ? 1 : 0),
+  // Crumbs of earth, with a pebble here and there.
+  soil: (x, y) => {
+    const cx = Math.floor(x / 15);
+    y += Math.floor(hash(cx, 1, 50) * 12);
+    const cy = Math.floor(y / 12);
+    const k = hash(cx, cy, 51);
+    if (k > 0.55) {
+      const u = (x - cx * 15 - 5 - k * 5) / (2.4 + hash(cx, cy, 52) * 2.2);
+      const v = (y - cy * 12 - 6) / (1.8 + hash(cx, cy, 53) * 1.6);
+      const d = u * u + v * v;
+      if (d < 1) return d > 0.62 && v > 0 ? 1 : 3 - (u + v) * 0.8;
+      if (d < 1.7 && v > 0) return 0.3;
+    }
+    const clump = lumps(x, y);
+    return (
+      1.3 +
+      (clump ? (clump - 1.95) * 0.55 : -0.5) +
+      noise(x / 6, y / 5, 9) * 0.7 +
+      (hash(x >> 1, y, 54) > 0.9 ? 0.9 : 0)
+    );
+  },
+  // Broken into facets that catch the light.
+  crystal: (x, y) => {
+    const v = gems(x, y);
+    if (!v) return 0;
+    const cut = mod(x * 1.1 + y * 0.6 + Math.floor(v * 3) * 9, 17);
+    return Math.round(v * 1.3 - 0.5) + (cut < 1.3 ? 1.4 : cut < 7 ? 0.5 : -0.3);
+  },
+  // Thin beds on top of each other, a little bent.
+  slate: (x, y) => {
+    const bent = y + noise(x / 46, 3, 8) * 9 + noise(x / 11, 5, 8) * 1.5;
+    const row = Math.floor(bent / 7);
+    const v = Math.floor(bent - row * 7);
+    const run = 26 + hash(row, 1, 61) * 24;
+    const at = x + hash(row, 2, 61) * 60;
+    const block = Math.floor(at / run);
+    if (v === 0 && hash(Math.floor(x / 9), row, 62) > 0.12) return 0.2;
+    if (at - block * run < 1) return 0.5;
+    return (
+      1.5 +
+      hash(row, block, 63) * 1.3 +
+      (v === 1 ? 0.9 : v === 6 ? -0.4 : 0) +
+      (hash(x >> 2, y, 64) > 0.86 ? -0.7 : 0)
+    );
+  },
+  // Columns; between a few of them it still glows, the last step.
+  basalt: (x, y) => {
+    const gx = x + Math.round(noise(y / 40, 2, 7) * 3);
+    const col = Math.floor(gx / 13);
+    const u = gx - col * 13;
+    const from = y + hash(col, 1, 71) * 34;
+    const part = Math.floor(from / 34);
+    const v = from - part * 34 - Math.abs(u - 6) * 0.45;
+    if (u === 0 || (v >= 0 && v < 1.2)) {
+      const hot = noise(x / 37, y / 29, 72);
+      return hot > 0.22 && hash(x >> 2, y >> 2, 73) > 0.2 ? 4 : 0;
+    }
+    const face = u < 4 ? 1.2 : u < 9 ? 0.3 : -0.6;
+    return Math.min(
+      3,
+      1.5 + face + hash(col, part, 74) * 0.7 + (v < 0 && v > -1.4 ? 0.7 : 0)
+    );
+  },
 };
 
 export const texture = (name: TextureName) => makers[name];

@@ -14,8 +14,7 @@ import {
   isSolid,
   MAP_H,
   MAP_W,
-  REGION_H,
-  ROWS,
+  layerAt,
   SKY,
   Tile,
   type World,
@@ -147,10 +146,12 @@ class Painter {
     if (cave) this.topsoil = false;
     const part = cave ? 0 : this.partAt(px, py);
     if (part) return part + caves.length - 1;
-    const deep = (py - TOP) / T + noise(px / 90, py / 50, 12) * 7;
-    return Math.max(
-      0,
-      Math.min(2, Math.floor(deep / ((ROWS * REGION_H) / caves.length)))
+    // Lumps of one layer lie in the next one, more and more of them.
+    return layerAt(
+      (py - TOP) / T +
+        noise(px / 90, py / 50, 12) * 9 +
+        noise(px / 19, py / 13, 15) * 11 +
+        (hash(px >> 1, py >> 1, 16) - 0.5) * 0.7
     );
   }
 
@@ -325,9 +326,7 @@ class Painter {
   private platformAt(tx: number, ty: number) {
     const i = Math.max(0, Math.min(MAP_H - 1, ty)) * MAP_W;
     const part = this.world.owner[i + Math.max(0, Math.min(MAP_W - 1, tx))];
-    const look = part
-      ? part + caves.length - 1
-      : Math.max(0, Math.min(2, Math.floor((ty - SKY) / ((ROWS * 16) / 3))));
+    const look = part ? part + caves.length - 1 : layerAt(ty - SKY);
     return this.looks[look].platform;
   }
 

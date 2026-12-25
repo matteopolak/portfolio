@@ -2753,62 +2753,6 @@ export const drawPillar = (
   y: number,
   turn: number
 ) => pillars[size][golden ? 2 : kind % 2](p, x, y, turn);
-/** Where the run starts: a long terrace. */
-export const terrace = inked(424, 190, 212, 1, (p) => {
-  const [deep, dark, base, lit, top] = STONE;
-  p.rect(6, 14, 412, 176, base);
-  for (let y = 0; y < 11; y++)
-    for (let x = -1; x < 18; x++) {
-      const at = 6 + x * 25 + (y % 2) * 12;
-      const [l, r] = [Math.max(6, at), Math.min(418, at + 24)];
-      if (r <= l) continue;
-      const n = hash(x, y, 8);
-      p.rect(
-        l,
-        18 + y * 16,
-        r - l,
-        15,
-        n > 0.6 ? lit : n > 0.25 ? base : '#d8a860'
-      );
-      p.rect(l, 18 + y * 16, r - l, 1, top);
-      p.rect(l, 32 + y * 16, r - l, 1, dark);
-      p.rect(r, 18 + y * 16, 1, 15, dark);
-    }
-  for (let x = 12; x < 410; x += 14)
-    map(p, x, 22, CARVED[Math.floor(hash(x, 4) * 5)], {
-      k: x % 4 ? '#a8703a' : '#b03c30',
-    });
-  p.rect(1, 1, 422, 15, base);
-  p.rect(1, 1, 422, 2, top);
-  p.rect(1, 14, 422, 2, deep);
-  p.rect(420, 3, 3, 11, dark);
-  for (let i = 0; i < 80; i++)
-    p.rect(4 + hash(i, 5) * 414, 4 + hash(i, 6) * 9, 3, 1, i % 2 ? lit : dark);
-});
-export const palm = inked(58, 74, 29, 72, (p) => {
-  for (let i = 0; i < 50; i++) {
-    const x = 29 + Math.sin(i / 24) * 5;
-    p.rect(x - 3, 71 - i, 6, 1, i % 6 < 2 ? '#6e3e20' : '#a8683a');
-    p.rect(x - 3, 71 - i, 2, 1, i % 6 < 2 ? '#8a5228' : '#d08c4c');
-  }
-  for (const [ex, ey] of [
-    [-25, 14],
-    [-22, -4],
-    [-8, -16],
-    [9, -16],
-    [21, -4],
-    [23, 15],
-  ])
-    for (let i = 0; i < 26; i++) {
-      const u = i / 26;
-      const x = 33 + ex * u;
-      const y = 21 + ey * u - Math.sin(u * Math.PI) * 8;
-      const long = Math.sin(u * Math.PI) * 6 + 2;
-      p.rect(x, y, 1, long, i % 3 ? '#5a8a34' : '#3f6a2c');
-      p.rect(x, y, 1, 2, '#a8c850');
-    }
-  for (const x of [28, 34]) p.disc(x, 24, 3, '#8a4c20');
-});
 
 /* --- stock-predict: the bull, and the city it runs past. ------------------ */
 
