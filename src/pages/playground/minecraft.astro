@@ -5,7 +5,7 @@ import ProjectDemoLoading from '../../components/svelte/ProjectDemoLoading.svelt
 import { lodestoneDemoPage as demo } from '../../data/code-demos';
 ---
 
-<PlaygroundLayout title={demo.title} description={demo.description}>
+<PlaygroundLayout title={demo.title} description={demo.description} slug={demo.slug}>
   <main class="playground" data-playground-page={demo.id} data-demo-state="loading">
     <h1 class="playground__title">{demo.title}</h1>
     <div class="playground__actions">

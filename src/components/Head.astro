@@ -181,6 +181,15 @@ const originTrialToken = import.meta.env.PUBLIC_WEBMCP_ORIGIN_TRIAL_TOKEN?.trim(
 
 <script type="application/ld+json" set:html={serializedStructuredData} />
 
+<!-- Without scripts there are no buttons that do nothing. -->
+<noscript>
+  <style is:inline>
+    :is([data-play], [data-project-action], [data-playground-embed-start]) {
+      display: none !important;
+    }
+  </style>
+</noscript>
+
 <script>
   import '../lib/webmcp/boot';
 </script>

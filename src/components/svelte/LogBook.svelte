@@ -625,6 +625,18 @@
   .ribbon:hover {
     color: #ffc93d;
   }
+  /* As a page on a phone: all of them side by side. */
+  @media (max-width: 34rem) {
+    .log:not(.game) .ribbons {
+      gap: calc(var(--px) * 2);
+      padding-left: 0;
+    }
+    .log:not(.game) .ribbon {
+      flex: 1 1 auto;
+      padding-inline: 0;
+      text-align: center;
+    }
+  }
   .ribbon-0 {
     --cloth: #9e2440;
   }

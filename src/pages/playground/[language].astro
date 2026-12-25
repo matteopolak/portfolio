@@ -11,7 +11,7 @@ const { demo } = Astro.props as { demo: CodeDemoPage };
 const { id, ...workspace } = demo.workspace;
 ---
 
-<PlaygroundLayout title={demo.title} description={demo.description}>
+<PlaygroundLayout title={demo.title} description={demo.description} slug={demo.slug}>
   <main class="playground" data-playground-page={id} data-demo-state="loading">
     <h1 class="playground__title">{demo.title}</h1>
     <CodeWorkspace client:load language={id} mode="page" {...workspace} />

@@ -1,0 +1,72 @@
+---
+import { getEntry } from 'astro:content';
+import { regionById } from '../game/world/regions';
+import { codeDemoPages, playgroundPages } from '../data/code-demos';
+import RoomWindow from './RoomWindow.astro';
+
+/** What a playground page shows instead of itself where scripts do not run. */
+interface Props {
+  slug: string;
+}
+
+const { slug } = Astro.props;
+const demo = [...codeDemoPages, ...playgroundPages].find((page) => page.slug === slug)!;
+const starter = codeDemoPages.find((page) => page.slug === slug)?.workspace.starter;
+const project = await getEntry('projects', slug);
+---
+
+<noscript>
+  <style is:inline>
+    [data-playground-page] {
+      display: none !important;
+    }
+    html.playground-document,
+    html.playground-document body {
+      height: auto !important;
+      overflow: auto !important;
+      background: var(--paper) !important;
+    }
+  </style>
+  <main class="fallback pixel-text">
+    {regionById.has(slug) && <RoomWindow id={slug} />}
+    <p class="big-title">{demo.title}</p>
+    <p>{demo.summary}</p>
+    <p>It runs in your browser, which needs JavaScript, and that is turned off.</p>
+    {starter && <pre tabindex="0">{starter}</pre>}
+    <p class="fallback__links">
+      <a class="button" href={`/projects#${slug}`}>About the project</a>
+      {project && <a class="button button--plain" href={project.data.repository}>GitHub</a>}
+    </p>
+  </main>
+</noscript>
+
+<style>
+  .fallback {
+    display: grid;
+    gap: 1.25rem;
+    justify-items: center;
+    max-width: 44rem;
+    margin: 0 auto;
+    padding: 3rem 1.25rem;
+    text-align: center;
+  }
+  p {
+    margin: 0;
+  }
+  pre {
+    max-width: 100%;
+    margin: 0;
+    padding: 14px 18px;
+    overflow-x: auto;
+    background: #0f0a17;
+    box-shadow: 0 0 0 var(--px) var(--rule);
+    font: 14px / 1.6 var(--font-mono, monospace);
+    text-align: left;
+  }
+  .fallback__links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    justify-content: center;
+  }
+</style>

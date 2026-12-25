@@ -21,6 +21,10 @@ The pages around the game (blog, articles, projects, playground index, 404) look
 
 The rooms (`RoomWindow.astro`) and names (`Lettering.astro`) of the projects are not drawn live: twenty machines at once were too much for a page. `node scripts/draw-rooms.ts` films them with the game's own code, in Chrome, into `src/assets/rooms/` and `src/assets/names/`; `pnpm dev` has to run meanwhile. The films are looping WebP pictures at one pixel per pixel of the art, cut where the end fits the start. **Run it after a change to a project's machine, wall, lettering or title** (with the ids of rooms to film only those) and commit the pictures. The build stops if one is missing, but cannot tell that one is old.
 
+### Without JavaScript
+
+Everything to read is in the HTML. What is different is in a `<noscript>` each: `Head.astro` hides buttons that only scripts can answer, `index.astro` makes the sky a strip over the log book, and `PlaygroundFallback.astro` says what a playground is instead of loading for ever. A new button that needs a script belongs on the list in `Head.astro`. Pictures that say something have an `alt`, so pages also read without images.
+
 ### Play from any page
 
 The Play button in `Nav.astro` calls `playHere` in `src/game/anywhere.ts`. Pointing at it already loads the game and `/game.json` (`src/pages/game.json.ts`, the same props as on the home page, from `src/lib/game-page.ts`). Rock falls over the page (`art/curtain.ts`), `DigGame` is mounted beside `<body>`, and a hole opens around it. The page behind it is `inert` and keeps its place; "back to the page" and any link in the game lead back. With `onleave` set, `DigGame` leaves the address alone.
