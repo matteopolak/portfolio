@@ -56,7 +56,13 @@ function stones(cell: number, cols: number, rows: number, seed: number) {
           best = { far, dx, dy, id: hash(u, v, seed + 2) };
         } else next = Math.min(next, far);
       }
-    return { gap: next - best.far, lit: -best.dx - best.dy * 1.5, id: best.id };
+    return {
+      gap: next - best.far,
+      lit: -best.dx - best.dy * 1.5,
+      id: best.id,
+      /** How far its middle is to the right. */
+      mid: -best.dx * cell * 1.35,
+    };
   };
 }
 const pick = (ramp: readonly string[], step: number) =>
@@ -96,29 +102,187 @@ const edge = (y: number) => {
     (hash(Math.floor(y / 11), 4, 7) > 0.7 ? 4 : 0)
   );
 };
+/** What a pixel of rock is like, and how far the middle of its stone is. */
+type Grain = (
+  x: number,
+  y: number
+) => { gap: number; lit: number; id: number; mid: number };
+/** Beds of slate on top of each other, instead of stones. */
+const slate: Grain = (x, y) => {
+  const turn = (x / 216) * Math.PI * 2;
+  const bent = y + Math.sin(turn * 2) * 3 + Math.sin(turn * 5 + 1) * 1.2;
+  const row = mod(Math.floor(bent / 8), 32);
+  const v = Math.floor(mod(bent, 8));
+  const at = mod(x + Math.floor(hash(row, 2, 61) * 216), 216);
+  const u = at % 27;
+  const block = Math.floor(at / 27);
+  const seam = v === 0 && hash(Math.floor(at / 6), row, 62) > 0.15;
+  return {
+    gap: seam || u === 0 ? 0 : 1,
+    lit: v === 1 ? 0.6 : v > 5 ? -0.5 : 0,
+    id: hash(row, block, 63) * 1.4 - 0.2,
+    mid: 13 - u,
+  };
+};
+/** Facets that catch the light. */
+const facets: Grain = (x, y) => {
+  const stone = near(x, y);
+  const cut = mod(x * 1.1 + y * 0.6 + Math.floor(stone.id * 9) * 5, 17);
+  // The stripes have to go on in the next tile.
+  const edge = Math.min(1, Math.min(y, 255 - y) / 6);
+  return {
+    ...stone,
+    lit: stone.lit + (cut < 1.4 ? 1.1 : cut < 7 ? 0.35 : -0.25) * edge,
+  };
+};
+/** The shaft on the way down: how it looks, and in which colours. */
+const LAYERS: [name: string, grain: Grain, ramp: readonly string[]][] = [
+  ['', near, ROCK],
+  [
+    '-stone',
+    near,
+    [K, '#23252f', '#3d4250', '#5a6070', '#7c8492', '#a6aeba'],
+  ],
+  [
+    '-crystal',
+    facets,
+    [K, '#251b46', '#3f3278', '#5c4ca2', '#8474cc', '#c0b2ff'],
+  ],
+  [
+    '-slate',
+    slate,
+    [K, '#12282f', '#1f444b', '#33666a', '#4f8c86', '#8cc6b4'],
+  ],
+];
+for (const [layer, grain, ramp] of LAYERS)
+  for (const [name, flip] of [
+    ['left', false],
+    ['right', true],
+  ] as const) {
+    await draw(name + layer, SIDE, 256, (x, y) => {
+      const from = flip ? SIDE - 1 - x : x;
+      const end = Math.round(edge(y));
+      if (from > end) return;
+      const near2 = Math.min(
+        end,
+        Math.round(edge(y - 1)),
+        Math.round(edge(y + 1))
+      );
+      if (from >= near2) return K;
+      const { gap, lit, id } = grain(x + (flip ? 40 : 0), y);
+      if (gap < 0.09) return ramp[1];
+      // It gets darker away from the light.
+      const depth = (near2 - from) / 14;
+      return pick(
+        ramp,
+        4.1 + lit * 1.3 + (id - 0.5) * 1.2 - depth * 0.75 + hash(x, y, 2) * 0.5
+      );
+    });
+    // Where one layer begins: more and more of its stones, as a mask.
+    if (!layer)
+      await draw(`seam-${name}`, SIDE, 256, (x, y) => {
+        const { id } = near(x + (flip ? 40 : 0), y);
+        return hash(id * 977, 3, 1) * 0.92 + 0.04 < y / 230 ? '#000000' : undefined;
+      });
+  }
+
+/*
+ * The roof of the shaft: a tile for the middle, and a corner that runs into the
+ * rock at each side. The corners end between two stones, so that they fit on
+ * the middle wherever that is.
+ */
+const [CORNER_W, CORNER_H, ROOF_H] = [104, 120, 64];
+const SPAN = 216;
+const roofAt = (x: number) => {
+  const u = (x / SPAN) * Math.PI * 2;
+  return (
+    50 +
+    Math.sin(u * 2 + 2) * 3 +
+    Math.sin(u * 5) * 2 +
+    Math.floor(hash(Math.floor(mod(x, SPAN) / 6), 5, 6) * 4)
+  );
+};
+/** Two edges with a round corner in between. */
+const join = (a: number, b: number) =>
+  Math.min(a, b) - (Math.max(72 - Math.abs(a - b), 0) / 72) ** 2 * 18;
+const rockColor = (
+  solid: (x: number, y: number) => boolean,
+  x: number,
+  y: number,
+  { gap, lit, id }: { gap: number; lit: number; id: number },
+  ramp: readonly string[] = ROCK
+) => {
+  if (!solid(x, y)) return;
+  // How far it is from the open.
+  let depth = 15;
+  for (let j = -15; j <= 15; j++)
+    for (let i = -15; i <= 15; i++)
+      if (!solid(x + i, y + j)) depth = Math.min(depth, Math.hypot(i, j));
+  if (depth <= 1) return K;
+  if (gap < 0.09) return ramp[1];
+  return pick(
+    ramp,
+    4.1 + lit * 1.3 + (id - 0.5) * 1.2 - depth * 0.125 + hash(x, y, 2) * 0.5
+  );
+};
+await draw('roof', SPAN, ROOF_H, (x, y) =>
+  rockColor((a, b) => b <= roofAt(a), x, y, rock(x, y))
+);
 for (const [name, flip] of [
-  ['left', false],
-  ['right', true],
-] as const)
-  await draw(name, SIDE, 256, (x, y) => {
-    const from = flip ? SIDE - 1 - x : x;
-    const end = Math.round(edge(y));
-    if (from > end) return;
-    const near2 = Math.min(
-      end,
-      Math.round(edge(y - 1)),
-      Math.round(edge(y + 1))
-    );
-    if (from >= near2) return K;
-    const { gap, lit, id } = near(x + (flip ? 40 : 0), y);
-    if (gap < 0.09) return ROCK[1];
-    // It gets darker away from the light.
-    const depth = (near2 - from) / 14;
-    return pick(
-      ROCK,
-      4.1 + lit * 1.3 + (id - 0.5) * 1.2 - depth * 0.75 + hash(x, y, 2) * 0.5
-    );
+  ['corner-left', false],
+  ['corner-right', true],
+] as const) {
+  const solid = (from: number, y: number) =>
+    join(from - Math.round(edge(y)), y - roofAt(from)) <= 0;
+  await draw(name, CORNER_W, CORNER_H, (x, y) => {
+    const from = flip ? CORNER_W - 1 - x : x;
+    const stone = near(flip ? SIDE - 1 - from + 40 : x, y);
+    // Whole stones, up to here.
+    if (from + stone.mid * (flip ? -1 : 1) > CORNER_W - 16) return;
+    return rockColor(solid, from, y, stone);
   });
+}
+
+/*
+ * The ground at the bottom, and a bank of rock at each end of it that leans
+ * against the side; whatever grows on the ground ends behind that.
+ */
+const [BANK_H, GROUND_H] = [60, 36];
+const DEEPEST = LAYERS[3][2];
+const flat = (_: number, y: number) => y >= BANK_H;
+await draw('ground', SPAN, GROUND_H, (x, y) =>
+  rockColor(flat, x, y + BANK_H, slate(x, y + BANK_H), DEEPEST)
+);
+for (const [layer, grain, ramp] of [LAYERS[0], LAYERS[3]])
+  for (const [name, flip] of [
+    ['bank-left', false],
+    ['bank-right', true],
+  ] as const) {
+    const solid = (from: number, y: number) => {
+      const rise = BANK_H - y;
+      const out =
+        52 - rise * 0.3 + Math.floor(hash(Math.floor(y / 6), 3, 6) * 5);
+      return join(from - out, rise) <= 0;
+    };
+    await draw(name + layer, CORNER_W, BANK_H + GROUND_H, (x, y) => {
+      const from = flip ? CORNER_W - 1 - x : x;
+      const stone = grain(flip ? SIDE - 1 - from + 40 : x, y);
+      if (y > BANK_H && from + stone.mid * (flip ? -1 : 1) > CORNER_W - 16)
+        return;
+      const color = rockColor(solid, from, y, stone, ramp);
+      // It leans on the rock behind it there.
+      return color === K && from < 46 ? ramp[1] : color;
+    });
+  }
+// A ledge that goes from one side to the other, in the first of them.
+await draw('ledge', SPAN, 16, (x, y) =>
+  rockColor(
+    (a, b) => b >= 0 && b < 15 - (roofAt(a) & 1),
+    x,
+    y,
+    rock(x, y + 30)
+  )
+);
 
 // A board: its ends and edges stay, the middle repeats.
 const WOOD = ['#5c3823', '#8a5a34', '#b98048', '#dba566', '#f0c98a'];
@@ -340,3 +504,82 @@ await draw(
       STAMPS[Math.floor(x / 9)][y][x % 9]
     ]
 );
+
+// A bat that sleeps under the roof: asleep, one eye open, and a stretch.
+const BATS = [
+  [
+    '......kk.kk.....',
+    '......kk.kk.....',
+    '.....kaaaaak....',
+    '....kabbabbak...',
+    '....kabbabbak...',
+    '....kabbabbak...',
+    '....kabbabbak...',
+    '....kbbaaabbk...',
+    '.....kaaaaak....',
+    '.....kcccck.....',
+    '.....kakkak.....',
+    '.....kaaaak.....',
+    '.....kkaakk.....',
+    '.....kk..kk.....',
+  ],
+  [
+    '......kk.kk.....',
+    '......kk.kk.....',
+    '.....kaaaaak....',
+    '....kabbabbak...',
+    '....kabbabbak...',
+    '....kabbabbak...',
+    '....kabbabbak...',
+    '....kbbaaabbk...',
+    '.....kaaaaak....',
+    '.....kcccck.....',
+    '.....kykyak.....',
+    '.....kaaaak.....',
+    '.....kkaakk.....',
+    '.....kk..kk.....',
+  ],
+  [
+    '......kk.kk.....',
+    '......kk.kk.....',
+    '......kaaak.....',
+    '.kk..kaaaaak.kk.',
+    'kbbkkaaaaaaakbbk',
+    'kbabbaaaaaabbabk',
+    'kbabbaaaaaabbabk',
+    '.kbabkaaaakbabk.',
+    '.kbkk.kaak.kkbk.',
+    '..k..kcccck..k..',
+    '.....kykyak.....',
+    '.....kaaaak.....',
+    '.....kkaakk.....',
+    '.....kk..kk.....',
+  ],
+];
+const FUR: Record<string, Color> = {
+  k: K,
+  a: '#6a4a78',
+  b: '#8d68a0',
+  c: '#d8a8c0',
+  y: '#ffe08a',
+};
+await draw('bat', 48, 14, (x, y) => FUR[BATS[Math.floor(x / 16)][y][x % 16]]);
+
+// Crystals that grow out of the roof; the second picture has a glint.
+await draw('crystals', 60, 20, (px, y) => {
+  const x = px % 30;
+  for (const [cx, high, wide, lean] of [
+    [15, 18, 4.5, 0.05],
+    [8, 12, 3.5, -0.25],
+    [22, 13, 3.5, 0.3],
+    [27, 7, 2.5, 0.5],
+  ]) {
+    const at = x + 0.5 - cx - y * lean;
+    const half = wide * Math.min(1, (high - y) / 5);
+    if (y > high || Math.abs(at) > half) continue;
+    if (Math.abs(at) > half - 1 || y === high) return K;
+    const glint = px >= 30 && Math.abs(y - 5 - at) < 1.6;
+    if (glint) return '#f4fffa';
+    return at < -wide * 0.25 ? '#a8fff0' : at < wide * 0.3 ? '#4fc8c0' : '#2a8490';
+  }
+});

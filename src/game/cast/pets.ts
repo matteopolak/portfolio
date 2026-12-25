@@ -414,7 +414,8 @@ export function stepPet(pet: Pet, on: Around) {
   } else pet.next = -1;
   pet.climb = false;
   const side = pet.x < me.x ? -1 : 1;
-  let goal = pet.home + Math.sin(pet.t / 210) * 26;
+  // Goes somewhere, and then has a rest there.
+  let goal = pet.home + Math.sin(Math.floor(pet.t / 420) * 2.4) * 26;
   let speed = 0.5;
   if (pet.tame) {
     goal = me.x + side * (20 + on.n * 13);
@@ -431,7 +432,7 @@ export function stepPet(pet: Pet, on: Around) {
   const way = Math.sign(dx);
   pet.vx += ((go ? way * speed : 0) - pet.vx) * (standing ? 0.2 : 0.08);
   if (Math.abs(pet.vx) < 0.05) pet.vx = 0;
-  if (Math.abs(pet.vx) > 0.25) pet.facing = Math.sign(pet.vx);
+  if (pet.vx) pet.facing = Math.sign(pet.vx);
   else if (!pet.tame && far < 60) pet.facing = -side;
   pet.idle = go ? 0 : pet.idle + 1;
 
@@ -771,7 +772,7 @@ export function drawPet(p: Pen, pet: Pet, x: number, y: number) {
   }
   const look = looks[kind];
   const going =
-    Math.abs(pet.vx) > 0.25 || (pet.climb && Math.abs(pet.vy) > 0.25);
+    Math.abs(pet.vx) > 0.1 || (pet.climb && Math.abs(pet.vy) > 0.25);
   const sleeps = pet.idle > 900 && !pet.climb;
   const sits = pet.idle > 150 && !sleeps && kind !== 'duck' && !pet.climb;
   /** From standing to sitting. */

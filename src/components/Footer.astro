@@ -38,8 +38,27 @@ const links = [
     margin-top: 3rem;
   }
   .site-footer__ground {
-    height: 64px;
-    background: url('../assets/site/rock.png') 50% 0 / 432px 384px;
+    height: 72px;
+    margin-top: -6px;
+    background: url('../assets/site/ground.png') calc(var(--side) - 128px) 0 /
+      432px 72px repeat-x;
+  }
+  /* The banks at its ends, over the grass. */
+  .site-footer__ground::before,
+  .site-footer__ground::after {
+    position: absolute;
+    bottom: 0;
+    left: calc(var(--side) - 128px);
+    width: 208px;
+    height: 192px;
+    pointer-events: none;
+    background: url('../assets/site/bank-left-slate.png') 0 0 / 100% 100%;
+    content: '';
+  }
+  .site-footer__ground::after {
+    right: calc(var(--side) - 128px);
+    left: auto;
+    background-image: url('../assets/site/bank-right-slate.png');
   }
   ul {
     display: flex;

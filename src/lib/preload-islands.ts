@@ -7,7 +7,6 @@ import type { AstroIntegration } from 'astro';
 const NEXT: Record<string, RegExp> = {
   // Only what the surface needs: the game itself comes after that.
   DigGame: /import\([`"]\.\/((?:screen|title|state)\.[\w-]+\.js)[`"]\)/gu,
-  CaveStrip: /import\([`"]\.\/(strip\.[\w-]+\.js)[`"]\)/gu,
 };
 /** Workers are found the same way, but only run in their own place. */
 const WORKER = /\/_astro\/([\w.-]*worker-[\w-]+\.js)/gu;

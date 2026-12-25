@@ -60,6 +60,8 @@
     0 var(--px) 0 var(--line), 0 calc(var(--px) * -1) 0 var(--line);
   /* How far the rock comes in from the sides. */
   --side: 128px;
+  /* How much of the rock at the top is cut off, see `Roof.astro`. */
+  --up: -40px;
 
   /* Corner radii of the code editor, which has a look of its own. */
   --radius-xs: 4px;
@@ -158,13 +160,67 @@ html.playing {
   left: calc(var(--side) - 128px);
   width: 128px;
   pointer-events: none;
-  background: url('../assets/site/left.png') 0 0 / 128px 512px repeat-y;
+  background: url('../assets/site/left.png') 0 var(--up) / 128px 512px repeat-y;
   content: '';
 }
 .site-shell::after {
   right: calc(var(--side) - 128px);
   left: auto;
   background-image: url('../assets/site/right.png');
+}
+
+/*
+ * What the rock is made of further down. Each layer starts where the pictures
+ * at the sides do, so that its first stones replace those of the one before.
+ */
+.shaft {
+  display: none;
+}
+@supports (top: round(down, 28%, 512px)) {
+  .shaft {
+    position: absolute;
+    /* Over the rock at the sides that is drawn last. */
+    z-index: 1;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: block;
+    pointer-events: none;
+  }
+  .shaft--stone {
+    --left: url('../assets/site/left-stone.png');
+    --right: url('../assets/site/right-stone.png');
+    top: calc(max(512px, round(down, 26%, 512px)) + var(--up));
+  }
+  .shaft--crystal {
+    --left: url('../assets/site/left-crystal.png');
+    --right: url('../assets/site/right-crystal.png');
+    top: calc(max(512px, round(down, 50%, 512px)) + var(--up));
+  }
+  .shaft--slate {
+    --left: url('../assets/site/left-slate.png');
+    --right: url('../assets/site/right-slate.png');
+    top: calc(max(512px, round(down, 74%, 512px)) + var(--up));
+  }
+  .shaft::before,
+  .shaft::after {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: calc(var(--side) - 128px);
+    width: 128px;
+    background: var(--left) 0 0 / 128px 512px repeat-y;
+    mask:
+      url('../assets/site/seam-left.png') 0 0 / 128px 512px no-repeat,
+      linear-gradient(#000 0 0) 0 512px / 100% 100% no-repeat;
+    content: '';
+  }
+  .shaft::after {
+    right: calc(var(--side) - 128px);
+    left: auto;
+    background-image: var(--right);
+    mask-image: url('../assets/site/seam-right.png'), linear-gradient(#000 0 0);
+  }
 }
 
 .site-main {
@@ -199,6 +255,7 @@ html.playing {
 @media (max-width: 44rem) {
   :root {
     --side: 14px;
+    --up: 0px;
   }
   .site-main {
     width: calc(100% - var(--side) * 2 - 1rem);

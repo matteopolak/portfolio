@@ -1,0 +1,97 @@
+---
+/*
+ * The rock at the top of the pages, which runs into the sides of the shaft; the
+ * links of `Nav.astro` are carved into it. All of it is pictures from
+ * `scripts/draw-walls.ts`, and nothing but CSS moves here.
+ */
+const { bare = false }: { bare?: boolean } = Astro.props;
+---
+
+<div class="roof" aria-hidden="true">
+  {
+    !bare && (
+      <>
+        <i class="roof__crystals" />
+        <i class="roof__bat" />
+      </>
+    )
+  }
+</div>
+
+<style>
+  .roof {
+    position: relative;
+    z-index: 1;
+    height: calc(128px + var(--up));
+    pointer-events: none;
+  }
+  .roof::before,
+  .roof::after {
+    position: absolute;
+    top: var(--up);
+    left: calc(var(--side) - 128px);
+    width: 208px;
+    height: 240px;
+    background: url('../assets/site/corner-left.png') 0 0 / 100% 100%;
+    content: '';
+  }
+  .roof::after {
+    right: calc(var(--side) - 128px);
+    left: auto;
+    background-image: url('../assets/site/corner-right.png');
+  }
+  .roof {
+    background: url('../assets/site/roof.png') calc(var(--side) - 128px)
+      var(--up) / 432px 128px repeat-x;
+  }
+  i {
+    position: absolute;
+    top: calc(96px + var(--up));
+  }
+  .roof__crystals {
+    left: calc(var(--side) + 11%);
+    width: 60px;
+    height: 40px;
+    background: url('../assets/site/crystals.png') 0 0 / 120px 40px;
+    animation: glint 7s steps(1) infinite;
+  }
+  .roof__bat {
+    right: calc(var(--side) + 14%);
+    width: 32px;
+    height: 28px;
+    background: url('../assets/site/bat.png') 0 0 / 96px 28px;
+    animation: bat 11s steps(1) infinite;
+  }
+  @keyframes glint {
+    92%,
+    96% {
+      background-position-x: -60px;
+    }
+    94%,
+    98% {
+      background-position-x: 0;
+    }
+  }
+  @keyframes bat {
+    70%,
+    88% {
+      background-position-x: -32px;
+    }
+    72%,
+    74%,
+    94% {
+      background-position-x: 0;
+    }
+    73%,
+    78% {
+      background-position-x: -32px;
+    }
+    80%,
+    84% {
+      background-position-x: -64px;
+    }
+    82% {
+      background-position-x: -32px;
+    }
+  }
+</style>

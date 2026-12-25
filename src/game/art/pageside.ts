@@ -62,7 +62,9 @@ export function walker(kind: PetKind, start: number) {
   return {
     draw(p: Pen, t: number, w: number) {
       who ??= new Stroller(kind, Math.min(w - 20, w * start), WALK_H - 5);
-      who.step(t, 14, w - 14);
+      // In front of the rock at both ends.
+      const side = Math.min(48, w * 0.2);
+      who.step(t, side, w - side);
       turf(p, WALK_H - 5, w);
       drawPet(p, who.pet, who.pet.x, WALK_H - 5);
     },

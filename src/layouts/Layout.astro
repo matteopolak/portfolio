@@ -2,7 +2,7 @@
 import '../styles/global.css';
 import Head from '../components/Head.astro';
 import Nav from '../components/Nav.astro';
-import CaveStrip from '../components/svelte/CaveStrip.svelte';
+import Roof from '../components/Roof.astro';
 import Footer from '../components/Footer.astro';
 import digHeadUrl from '../assets/fonts/dig-head.woff2?url&no-inline';
 import digTextUrl from '../assets/fonts/dig-text.woff2?url&no-inline';
@@ -20,9 +20,11 @@ interface Props {
   publishedTime?: string;
   /** Adds `noindex` (draft posts in dev). */
   noindex?: boolean;
+  /** Only the rock around it, without anything that lives there. */
+  bare?: boolean;
 }
 
-const { title, description, type, publishedTime, noindex } = Astro.props;
+const { title, description, type, publishedTime, noindex, bare } = Astro.props;
 const isHome = canonicalPathname(Astro.url.pathname) === '/';
 const documentTitle = buildDocumentTitle(config.name, title, isHome);
 ---
@@ -45,12 +47,21 @@ const documentTitle = buildDocumentTitle(config.name, title, isHome);
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
     <div class="site-shell">
-      <CaveStrip client:idle transition:persist="cave-strip" />
+      {
+        !bare && (
+          <>
+            <div class="shaft shaft--stone" />
+            <div class="shaft shaft--crystal" />
+            <div class="shaft shaft--slate" />
+          </>
+        )
+      }
+      <Roof {bare} />
       <Nav />
       <main id="main" class="site-main" tabindex="-1">
         <slot />
       </main>
-      <Footer />
+      {!bare && <Footer />}
     </div>
     <script>
       // The demo dialogs only exist on some pages; the module drags in the
