@@ -18,7 +18,7 @@ const mix = (hex: string, by: number) =>
  * Art that gets its line around it by itself. With `lit` its upper left edge
  * is lighter and its lower right one darker, so that it looks solid.
  */
-function inked(
+export function inked(
   w: number,
   h: number,
   ox: number,
@@ -100,7 +100,7 @@ const FUR = [
 type Coat = readonly [string, string, string, string, string, string];
 /** What is being drawn right now has this coat. */
 let coatOf: Coat = FUR;
-const dyed = (colors: Coat, draw: () => void) => {
+export const dyed = (colors: Coat, draw: () => void) => {
   coatOf = colors;
   draw();
   coatOf = FUR;
@@ -108,7 +108,7 @@ const dyed = (colors: Coat, draw: () => void) => {
 const tone = (n: number) => coatOf[Math.max(0, Math.min(5, Math.round(n)))];
 
 /** One tuft: wide at its root, bent, dark at its tip. */
-function tuft(
+export function tuft(
   p: Pen,
   x: number,
   y: number,
@@ -130,7 +130,7 @@ function tuft(
   }
 }
 /** A coat of them over a shape: the upper ones lie on the lower ones. */
-function coat(
+export function coat(
   p: Pen,
   top: number,
   bottom: number,

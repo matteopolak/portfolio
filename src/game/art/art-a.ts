@@ -1092,6 +1092,46 @@ export const stump = art(58, 66, 29, 65, (p) => {
   }
 });
 
+/**
+ * What comes out of a stump at (x, y), or goes into it: only seen through the
+ * hole on the far side, where it gets dark, and in front of the bark on the
+ * near one. `side` is where the far one is.
+ */
+export function hole(
+  p: Pen,
+  x: number,
+  y: number,
+  side: number,
+  draw: () => void
+) {
+  const { g } = p;
+  /** Every row of the hole, from its middle to the far edge. */
+  const rows = (from: number) => {
+    for (let i = 0; i < 25; i++) {
+      const up = Math.max(0, i - 12);
+      const far = Math.round(Math.sqrt(12 * 12 - up * up));
+      if (far > from) g.rect(side > 0 ? from : -far, -i - 1, far - from, 1);
+    }
+  };
+  g.save();
+  g.translate(p.snap(x), p.snap(y));
+  g.save();
+  g.beginPath();
+  g.rect(side > 0 ? -400 : 0, -200, 400, 210);
+  rows(0);
+  g.clip();
+  g.translate(-p.snap(x), -p.snap(y));
+  draw();
+  g.restore();
+  g.fillStyle = 'rgba(28,14,28,0.34)';
+  for (const from of [1, 4, 7, 9]) {
+    g.beginPath();
+    rows(from);
+    g.fill();
+  }
+  g.restore();
+}
+
 /* Strictly typed */
 /** A capsule for a value: glass between two caps. */
 export const capsule = art(52, 22, 26, 11, (p) => {
@@ -1395,55 +1435,56 @@ export const cafeTable = art(250, 36, 125, 0, (p) => {
     p.ellipse(x + 7, 30, 6, 4, x % 28 < 14 ? RED[2] : CLOTH[1]);
   }
 });
-const FUR: Ramp = [
-  '#e4b080',
-  '#c48656',
-  '#a66c42',
-  '#885434',
-  '#6a3e28',
-  '#4e2c20',
-];
-/** Somebody who is hungry: from the shoulders up, with a napkin on. */
-export const bearBody = art(84, 56, 42, 55, (p) => {
-  block(p, 8, 12, 68, 50, FUR, { r: 20, soft: 12 });
-  for (const side of [-1, 1]) {
-    limb(p, [42 + side * 31, 28, 8], [42 + side * 26, 46, 8], FUR);
-    lump(p, 42 + side * 24, 49, 8, 6, FUR);
-  }
-  for (let y = 0; y < 26; y++) {
-    const half = 15 - Math.abs(y - 8) * (y < 8 ? 1 : 0.7);
-    p.rect(42 - half - 1, 14 + y, half * 2 + 2, 1, K);
-    p.rect(42 - half, 14 + y, half * 2, 1, y % 6 < 3 ? '#fff4dc' : '#ff8a7a');
-  }
-});
-export const bearHead = art(72, 58, 36, 50, (p) => {
-  for (const side of [-1, 1]) {
-    lump(p, 36 + side * 24, 13, 10, 10, FUR);
-    p.disc(36 + side * 24, 14, 5, '#e0a080');
-  }
-  lump(p, 36, 32, 30, 25, FUR);
-  lump(p, 36, 41, 17, 12, ramp('#e0b888'));
-  lump(p, 36, 33, 6, 4, DARK);
-});
 /** Where all the toppings come from. */
-export const pantry = art(74, 58, 37, 0, (p) => {
-  block(p, 1, 1, 72, 54, OAK, { r: 4, soft: 3, grain: 'x' });
+export const pantry = art(74, 74, 37, 0, (p) => {
+  block(p, 1, 1, 72, 70, OAK, { r: 4, soft: 3, grain: 'x' });
   for (const x of [7, 39]) {
-    block(p, x, 8, 28, 40, WOOD, { r: 2, soft: 2, grain: 'y' });
-    lump(p, x < 20 ? x + 23 : x + 5, 28, 2.6, 2.6, GOLD);
+    block(p, x, 8, 28, 55, WOOD, { r: 2, soft: 2, grain: 'y' });
+    lump(p, x < 20 ? x + 23 : x + 5, 36, 2.6, 2.6, GOLD);
   }
-  p.rect(2, 16, 5, 26, '#1c0e1c');
+  p.rect(2, 14, 5, 54, '#1c0e1c');
 });
 /** The hatch at the other end of the rail. */
-export const hatch = art(36, 66, 18, 0, (p) => {
-  block(p, 1, 1, 34, 62, OAK, { r: 4, soft: 3, grain: 'y' });
-  block(p, 5, 7, 26, 44, WOOD, { r: 2, soft: 2, grain: 'y' });
-  for (let i = 0; i < 5; i++) {
+export const hatch = art(36, 74, 18, 0, (p) => {
+  block(p, 1, 1, 34, 70, OAK, { r: 4, soft: 3, grain: 'y' });
+  block(p, 5, 7, 26, 54, WOOD, { r: 2, soft: 2, grain: 'y' });
+  for (let i = 0; i < 6; i++) {
     p.rect(9, 12 + i * 5, 18, 2, '#5a2c1c');
     p.rect(9, 14 + i * 5, 18, 1, '#e0a060');
   }
-  lump(p, 25, 43, 2.6, 2.6, GOLD);
-  p.rect(30, 16, 5, 32, '#1c0e1c');
+  lump(p, 25, 50, 2.6, 2.6, GOLD);
+  p.rect(30, 14, 5, 54, '#1c0e1c');
+});
+/** Where the pizza comes from, out of the slot in its side. */
+export const oven = art(46, 102, 23, 101, (p) => {
+  const brick = ramp('#b4644a');
+  // The flue.
+  block(p, 12, -4, 16, 36, IRON, { r: 1, soft: 4 });
+  for (const y of [4, 20]) block(p, 10, y, 20, 4, IRON, { r: 1, soft: 1 });
+  block(p, 1, 26, 44, 76, brick.slice(1), { r: 9, soft: 5 });
+  for (let row = 0; row < 11; row++)
+    for (let i = -1; i < 4; i++) {
+      const x = 3 + i * 11 + (row % 2) * 5;
+      const [l, r] = [Math.max(3, x), Math.min(37, x + 10)];
+      const inset = row ? 0 : 5;
+      if (r - l < 3) continue;
+      block(
+        p,
+        Math.max(l, 3 + inset),
+        29 + row * 6,
+        r - Math.max(l, 3 + inset),
+        5,
+        hash(i + 2, row) > 0.72 ? brick.slice(1) : brick,
+        { r: 1, soft: 1, line: null }
+      );
+    }
+  // The window to the fire, with an iron frame.
+  block(p, 8, 38, 24, 24, IRON, { r: 9, soft: 2 });
+  p.round(11, 41, 18, 18, 6, K);
+  // The slot, between two iron lips.
+  p.rect(38, 32, 7, 62, '#1c0e1c');
+  for (const y of [29, 92]) block(p, 36, y, 9, 4, IRON, { r: 1, soft: 1 });
+  block(p, 1, 96, 44, 5, IRON, { r: 1, soft: 1 });
 });
 
 /* Accept: anything */

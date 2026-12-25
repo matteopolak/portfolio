@@ -1,4 +1,5 @@
 /* Minigames for the jobs and half of the projects. */
+import { bearBody, bearFace, bearFists, bearHead } from '../art/bear.ts';
 import { scanner, truck } from '../art/freight.ts';
 import { drawNearWing, drawOwl, owlSpots, type OwlPose } from '../art/owl.ts';
 import {
@@ -67,8 +68,8 @@ import {
   pizza,
   foodHook,
   cafeTable,
-  bearBody,
-  bearHead,
+  oven,
+  hole,
   hatch,
   pantry,
   FORMATS,
@@ -94,6 +95,7 @@ import {
   CREAM,
   ease,
   figure,
+  fire,
   inside,
   K,
   span,
@@ -2450,7 +2452,7 @@ export const dead: Rules = {
       y: number;
       vy: number;
     }
-    const [HOME, HOLE] = [228, 6];
+    const [HOME, HOLE] = [228, 18];
     const [HIGH, LOW] = [18, 100];
     /** Ticks from the push to the ground, and until it is up again. */
     const [DOWN, UP] = [20, 46];
@@ -2517,7 +2519,7 @@ export const dead: Rules = {
       if (same > 1) isDead = !last.dead;
       same = last && isDead === last.dead ? same + 1 : 0;
       mice.push({
-        x: HOME + 34,
+        x: HOME + 38,
         text: s.pick(
           (isDead ? nothing : useful).filter((t) => t !== last?.text)
         ),
@@ -2653,7 +2655,7 @@ export const dead: Rules = {
       },
       front: (p) => drawNearWing(p, owl.x, owl.y, look),
       draw(p) {
-        stump(p, HOME + 8, PH);
+        stump(p, HOME + 6, PH);
         p.g.save();
         p.g.translate(HOLE - 12, PH);
         p.g.scale(-1, 1);
@@ -2679,7 +2681,7 @@ export const dead: Rules = {
           p.g.rotate(lean + dangle);
           // Put up once it is outside, and down again before the other hole.
           const up = calm
-            ? ease((HOME - 16 - x) / 18) * ease((x - 22) / 16)
+            ? ease((HOME - 16 - x) / 18) * ease((x - HOLE - 16) / 16)
             : 1;
           p.g.scale(up, up);
           codeSign(p, 0, 0);
@@ -2689,11 +2691,15 @@ export const dead: Rules = {
         };
         for (const m of mice) {
           if (m.held) continue;
-          // Only the middle of a hole can be seen through.
-          if (m.x > HOME - 18 || m.x < 22)
-            inside(p, HOLE - 14, -80, HOME - HOLE + 24, 80 + PH, () =>
-              signed(m, m.x, m.y)
-            );
+          const at =
+            m.y < PH
+              ? undefined
+              : m.x > HOME - 24
+                ? { x: HOME + 6, side: 1 }
+                : m.x < HOLE + 22
+                  ? { x: HOLE - 12, side: -1 }
+                  : undefined;
+          if (at) hole(p, at.x, PH, at.side, () => signed(m, m.x, m.y));
           else signed(m, m.x, m.y);
         }
         // Its shadow says where it comes down.
@@ -3393,11 +3399,11 @@ export const plate: Rules = {
       },
       draw(p) {
         // The rail, with the pantry at its end.
-        for (let x = -24; x < 170; x += 24) railPart(p, x, -14);
-        for (let i = 0; i < N; i++) {
+        const names: (() => void)[] = [];
+        // Whatever hangs from it ends in the dark slots of the two.
+        const hang = (i: number) => {
           const d = wrap(i - pos);
           const x = PIZZA.x + d * 36;
-          if (x < -40) continue;
           const mine = phase === 'make' && Math.abs(d) < 0.5;
           const grow = 1 + Math.max(0, 1 - Math.abs(d)) * 0.25;
           p.g.save();
@@ -3410,13 +3416,20 @@ export const plate: Rules = {
           }
           p.g.restore();
           if (mine)
-            p.text(foodNames[i], x, 44, '#fff4dc', {
-              align: 'center',
-              outline: K,
-            });
-        }
+            names.push(() =>
+              p.text(foodNames[i], x, 44, '#fff4dc', {
+                align: 'center',
+                outline: K,
+              })
+            );
+        };
         pantry(p, BEAR.x + 15, -30);
         hatch(p, -5, -30);
+        inside(p, 10, -40, BEAR.x - 28, 100, () => {
+          for (let x = 0; x < 200; x += 24) railPart(p, x, -14);
+          foodNames.forEach((_, i) => hang(i));
+        });
+        for (const name of names) name();
 
         // The one who is waiting for it.
         const { chew, yes, no } = mood;
@@ -3445,38 +3458,26 @@ export const plate: Rules = {
         p.g.translate(p.snap(BEAR.x), p.snap(BEAR.y - 34 + nod));
         p.g.rotate(shake - open * 0.08);
         bearHead(p, 0, 0, 0, 1 - bite * 0.05, 1 + bite * 0.05);
-        const glad = yes < 34 || chew < 60 || s.won > 0;
-        for (const side of [-1, 1]) {
-          const x = side * 12;
-          if (glad) {
-            p.line(x - 4, -23, x, -27, K, 2);
-            p.line(x, -27, x + 4, -23, K, 2);
-          } else if (no < 40 || late > 0.4) {
-            p.disc(x, -23, 3, K);
-            p.line(x - side * 5, -26, x + side * 5, -30, K, 2);
-          } else if (s.t % 180 < 7) p.rect(x - 3, -24, 7, 2, K);
-          else {
-            const look = phase === 'show' ? -1.6 : 0;
-            p.disc(x + look, -24, 3.4, K);
-            p.rect(x + look - 2, -26, 2, 2, '#ffffff');
-          }
-        }
-        if (open > 0.05) {
-          p.ellipse(0, -7, 13, 2 + open * 11, K);
-          p.ellipse(0, -7 + open * 5, 8, open * 5, '#e0607c');
-        } else {
-          const wide = glad ? 6 : 4;
-          p.rect(-wide, -8, wide * 2, 2, K);
-          const up = no < 40 || late > 0.4 ? -6 : -10;
-          p.rect(-wide - 2, up, 2, 3, K);
-          p.rect(wide, up, 2, 3, K);
-        }
-        if (chew < 40)
-          for (const side of [-1, 1])
-            p.disc(side * 21, -12, 5 + bite * 3, 'rgba(255,140,120,0.45)');
+        bearFace(p, {
+          glad: yes < 34 || chew < 60 || s.won > 0,
+          cross: no < 40 || late > 0.4,
+          blinks: s.t % 180 < 7,
+          look: phase === 'show' ? -1.6 : 0,
+          open,
+          chew,
+          bite,
+        });
         p.g.restore();
 
         cafeTable(p, 144, 104);
+        // Fork and knife are ready, and beat on the table if it takes long.
+        bearFists.forEach((fist, i) => {
+          const side = i ? 1 : -1;
+          const beat = late
+            ? Math.max(0, Math.sin(s.t * 0.3 + i * Math.PI)) * late * 5
+            : 0;
+          fist(p, BEAR.x + side * 33, 111 - beat, side * 0.16);
+        });
         // The pizza: slides in, waits, and jumps into his mouth.
         const pie = (
           u: number,
@@ -3508,14 +3509,14 @@ export const plate: Rules = {
             });
           p.g.restore();
         };
-        if (phase === 'show' || (phase === 'eat' && t < 21))
-          pie(
-            phase === 'eat' ? ease(t / 21) : 0,
-            phase === 'show' ? ease(t / 20) : 1,
-            on,
-            () => 99
-          );
-        else {
+        const served = () => {
+          if (phase === 'show' || (phase === 'eat' && t < 21))
+            return pie(
+              phase === 'eat' ? ease(t / 21) : 0,
+              phase === 'show' ? ease(t / 20) : 1,
+              on,
+              () => 99
+            );
           const came =
             phase === 'make' ? ease(t / 16) : phase === 'feed' ? 1 : 0;
           const u = phase === 'feed' ? ease((t - 26) / 21) : 0;
@@ -3526,7 +3527,13 @@ export const plate: Rules = {
               done.map(({ food }) => food),
               (k) => done[k].t
             );
-        }
+        };
+        // Out of the slot in the side of the oven.
+        oven(p, 0, PH);
+        inside(p, -12, PH - 60, 18, 18, () =>
+          fire(p, -3, PH - 42, 13, 15, s.t / 60, 2)
+        );
+        inside(p, 18, -80, PW + 80, PH + 80, served);
         if (drop) {
           const long = Math.min(0.25, drop.v * 0.03);
           foods[drop.food](p, PIZZA.x, drop.y, 0, 1.2 - long, 1.2 + long);
