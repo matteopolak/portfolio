@@ -45,7 +45,8 @@ export class Game implements Scene {
   readonly events: Events;
   private readonly name: string;
   readonly calm: boolean;
-  readonly g: CanvasRenderingContext2D;
+  /** Of the screen, or of a small picture while he flies past everything. */
+  g: CanvasRenderingContext2D;
   readonly pen: Pen;
   readonly art: Sprites;
   readonly surface: Surface;
@@ -216,7 +217,7 @@ export class Game implements Scene {
 
   /** From what is furthest away to what is closest. */
   private picture() {
-    const { g, pen, w, h, t } = this;
+    const { pen, screen, w, h, t } = this;
     if (this.arcade.play?.inside) {
       this.arcade.drawChamber(this.arcade.play);
       return this.hud.drawAbove(0, 0);
@@ -233,6 +234,13 @@ export class Game implements Scene {
         px > x - m && px < x + w + m && py > y - m && py < y + h + m,
       lost: (px, py) => this.voyage.gone(px, py),
     };
+    const { fine } = pen;
+    const small = this.trips.blurred;
+    if (small) {
+      this.g = pen.g = small;
+      pen.fine = 1;
+    }
+    const { g } = this;
     g.fillStyle = '#0a070e';
     g.fillRect(0, 0, w, h);
     const still = this.calm ? 0 : t;
@@ -261,7 +269,11 @@ export class Game implements Scene {
     this.litter.draw(frame);
     this.combat.drawShots(frame);
     this.lighting.draw(frame);
-    this.trips.drawBlur();
+    if (small) {
+      this.g = pen.g = screen.g;
+      pen.fine = fine;
+      this.trips.drawBlur();
+    }
     this.combat.fight?.drawMarks(pen, x, y, t);
     if (!this.voyage.riding) {
       this.tools.draw(frame);

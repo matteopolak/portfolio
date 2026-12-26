@@ -64,14 +64,13 @@ import {
   drawSolid,
   drawShard,
   jet,
-  landing,
   beacon,
   listener,
   boulders,
   crater,
-  eagle,
   meteor,
 } from '../art/art-b.ts';
+import { landerOf, landing } from '../art/field.ts';
 import {
   braces,
   drawOver,
@@ -1980,6 +1979,8 @@ const space = backdrop((p) => {
   hills(82, 11, 3, '#171a30', '#262b4a');
   hills(102, 9, 4, '#23273f', '#3a4062');
 });
+/** The ship they came with, far off on a hill. */
+const eagle = landerOf(0.45);
 const lander: Rules = {
   title: 'Touchdown',
   chamber: true,
@@ -2050,6 +2051,8 @@ const lander: Rules = {
     return {
       step(input) {
         const { held } = input;
+        if (!gone && (fire[0] || fire[1]))
+          s.sound.jets(fire[0] ? 0.8 : 0, Math.abs(fire[1]));
         bits.step(0.03);
         shift += (ship.vx - shift) * 0.12;
         for (const it of sensors) it.t++;
@@ -2188,7 +2191,7 @@ const lander: Rules = {
           -s.t / 2400,
           -s.t / 7000
         );
-        eagle(p, 52, 101, 0, 0.6);
+        eagle(p, 52, 101);
         // Everything gets further from the ground as it shakes.
         const jolt = quake ? Math.sin(quake * 1.9) * (quake / 14) : 0;
         p.at(jolt, 0, () => {

@@ -22,6 +22,7 @@ import {
   drawShard,
   drawPit,
   drawShip,
+  bow,
   flame,
   type Guest,
   shards,
@@ -638,7 +639,7 @@ export class Ride {
           0.25
         );
       }
-      sound.engine(0.22 * push);
+      sound.jets(push * (0.35 + warm * 0.5), push * 0.5);
     } else if (!calm) hero.spin += 0.015;
     hero.vx *= 0.975;
     hero.vy *= 0.975;
@@ -1386,22 +1387,16 @@ export class Ride {
     g.scale(1, -1);
     // Two thin ones around a big one.
     const long = hot * (70 + hero.vy * 1.5);
-    for (const [dx, wide, far] of [
+    for (const [dx, thick, far] of [
       [-9, 7, 0.55],
       [9, 7, 0.62],
       [0, 15, 1],
-    ])
-      flame(p, dx * hot, -8, wide * (0.25 + hot * 0.75), long * far, t, dx);
-    // The bow of it, under him.
-    for (const [r, c] of [
-      [15 * hot, '#ff8a30'],
-      [15 * hot - 2.5, '#ffc848'],
-      [15 * hot - 5, '#fffbe0'],
-    ] as const)
-      for (let i = -r; i <= r; i++) {
-        const deep = Math.sqrt(r * r - i * i) * 0.72 * hot;
-        p.rect(i, -deep - 3 + Math.sin(t * 40 + i) * 0.6, 1, 2, c);
-      }
+    ]) {
+      const wide = thick * (0.25 + hot * 0.75);
+      flame(p, dx * hot, -8, wide, long * far, t, dx);
+      // It is as round below him, where it hits the air.
+      bow(p, dx * hot, -8, wide, t, dx);
+    }
     g.restore();
   }
 

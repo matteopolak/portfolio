@@ -13,6 +13,8 @@ import {
   Doll,
   bootFire,
   drawJet,
+  GRAB,
+  HELD,
   REACH,
   ROOM,
   type Pose,
@@ -293,10 +295,11 @@ export class Hero extends System {
       if (!this.cave.onLadder() && !this.cave.onLadder(me.y + 3))
         me.climbing = false;
       else {
-        me.vy = upDown * (run ? 2.6 : 1.45);
+        me.vy = upDown * (run ? 2 : 1.2);
         // Whenever a hand takes hold.
-        const hold = Math.floor(me.y / REACH);
-        if (Math.floor((me.y + me.vy) / REACH) !== hold) this.sound.rung();
+        const from = GRAB - (upDown > 0 ? HELD : 0);
+        const hold = (y: number) => Math.floor((y - from) / REACH);
+        if (hold(me.y + me.vy) !== hold(me.y)) this.sound.rung();
         me.vx = 0;
         // Holds on to the middle; left and right only step off.
         me.x += (this.cave.rungs() - me.x) * 0.35;

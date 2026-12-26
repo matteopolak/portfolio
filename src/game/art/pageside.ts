@@ -114,7 +114,8 @@ export const CLIMB_H = 30;
 export function climber(at: () => number) {
   const doll = new Doll();
   return (p: Pen, t: number) => {
-    doll.step('climb', at(), t);
+    // His feet are a little above the end of the picture.
+    doll.step('climb', at() - 4, t);
     doll.draw(p, CLIMB_W / 2, CLIMB_H - 4, { back: true });
   };
 }

@@ -132,6 +132,20 @@ export class Sound extends Speaker {
     turn?.('ground', 0.9, 0.8 + power * 0.4);
     turn?.('spit', 0.12 + power * 0.2, 0.7 + power * 0.4);
   };
+  /**
+   * Little rockets, for as long as this is called every tick: `lift` is the
+   * one that carries him, `puff` those that push him aside; 0 to 1.
+   */
+  jets = (lift: number, puff = 0) => {
+    const turn = this.keep('jets', 0.62, {
+      fire: 'roaring',
+      gas: 'hissing',
+      spit: 'crackling',
+    });
+    turn?.('fire', lift * 0.95 + puff * 0.2, 1.05 + lift * 0.25, 0.04);
+    turn?.('gas', lift * 0.16 + puff * 0.42, 0.85 + puff * 0.35, 0.03);
+    turn?.('spit', lift * 0.24, 1.15, 0.04);
+  };
   /** A small plane, for as long as this is called every tick. */
   propeller = (power: number) => {
     const turn = this.keep('propeller', 0.3, { blades: 'propeller' });

@@ -474,6 +474,25 @@ export function flame(
   }
 }
 
+/** The blunt end of such a flame, for one that something flies in: above `y`. */
+export function bow(
+  p: Pen,
+  x: number,
+  y: number,
+  wide: number,
+  t: number,
+  n: number
+) {
+  FIRE.forEach((c, i) => {
+    const thick = wide * [1, 0.76, 0.52, 0.28][i];
+    const deep = thick * (0.85 + Math.sin(t * 38 + n + i) * 0.07);
+    for (let k = 0; k < deep; k++) {
+      const half = thick * Math.sqrt(1 - ((k + 0.5) / Math.max(1, deep)) ** 2);
+      if (half > 0.5) p.rect(x - half, y - 1 - k, half * 2, 1, c);
+    }
+  });
+}
+
 /* --- What it does to the ground --------------------------------------- */
 
 /** Each crack goes from the middle outwards and down, in short bits. */

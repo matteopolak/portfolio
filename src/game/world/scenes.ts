@@ -5,6 +5,7 @@
  * The machine is what to look at, and hides what is behind it. So there is one
  * thing or two on each side of it, no two alike, and bare wall in between.
  */
+import { landerOf, picnic } from '../art/field.ts';
 import { CREAM, crate, K, monitor, type Tone } from '../engine/parts.ts';
 import { hash, noise, type Pen } from '../engine/pix.ts';
 import {
@@ -34,6 +35,7 @@ import {
 
 type Random = () => number;
 const FLOOR = 224;
+const lander = landerOf(1);
 
 /* --- Jobs ------------------------------------------------------------------ */
 
@@ -1065,41 +1067,7 @@ export function basket(p: Pen, r: Random) {
       p.rect(ax, ay - 4, 1, 2, '#2e1a0c');
     }
   }
-  {
-    const x = 104;
-    for (let k = 0; k < 12; k++) {
-      const half = 32 + k * 0.6 + Math.sin(k * 2 + x) * 0.8;
-      for (let i = -Math.round(half); i < half; i++) {
-        const [a, b] = [Math.floor((i + 60) / 7), Math.floor(k / 3)];
-        p.rect(
-          x + 32 + i,
-          212 + k,
-          1,
-          1,
-          (a + b) % 2 ? '#c84a4a' : a % 2 ? '#f0e6d4' : '#e09a90'
-        );
-      }
-    }
-    // Woven, with a cloth over the edge.
-    p.cable(x + 20, 200, x + 46, 200, -9, '#3a2410', 4);
-    p.cable(x + 20, 200, x + 46, 200, -9, '#a87a42', 2);
-    p.round(x + 17, 198, 32, 17, 4, '#3a2410');
-    for (let k = 0; k < 15; k++)
-      for (let i = 0; i < 30; i += 3)
-        p.rect(
-          x + 18 + i,
-          199 + k,
-          3,
-          1,
-          (Math.floor(i / 3) + Math.floor(k / 2)) % 2 ? '#b8864a' : '#8a6030'
-        );
-    p.round(x + 15, 197, 36, 4, 1, '#3a2410');
-    p.rect(x + 16, 198, 34, 2, '#ecc88c');
-    for (let k = 0; k < 7; k++)
-      p.rect(x + 35 + k / 2, 198 + k, 10 - k, 1, k % 2 ? '#f0f0ff' : '#a8c0e8');
-    p.disc(x + 58, 214, 4, '#4a1814');
-    p.disc(x + 58, 214, 3, '#d8443a');
-  }
+  picnic(p, 146, FLOOR + 1);
   for (let i = 0; i < 70; i++) {
     const x = r() * 640;
     const h = 3 + r() * 5;
@@ -1424,31 +1392,7 @@ export function moonqwake(p: Pen, r: Random) {
   p.rect(564, 185, 22, 1, '#ff9a90');
   for (let k = 0; k < 5; k++) p.rect(566 + k * 4, 197 + (k % 2), 3, 1, K);
   p.disc(574, 191, 3, CREAM);
-  {
-    const x = 104;
-    for (const side of [-1, 1]) {
-      p.line(x + side * 8, 200, x + side * 17, 219, K, 3);
-      p.line(x + side * 8, 200, x + side * 17, 219, '#a8a2bc');
-      p.round(x + side * 17 - 4, 218, 8, 3, 1, '#d0a040');
-    }
-    p.round(x - 13, 192, 26, 14, 4, K);
-    p.round(x - 12, 193, 24, 12, 3, '#c8902c');
-    for (let k = 0; k < 6; k++)
-      p.line(
-        x - 10 + k * 4,
-        194,
-        x - 8 + k * 4,
-        203,
-        k % 2 ? '#ffe08a' : '#8a5a1c'
-      );
-    p.round(x - 9, 178, 18, 16, 5, K);
-    p.round(x - 8, 179, 16, 14, 4, '#a8a2bc');
-    p.round(x - 7, 180, 6, 10, 2, '#e0dcec');
-    p.disc(x + 2, 185, 3, K);
-    p.disc(x + 2, 185, 2, '#7ad3e8');
-    p.line(x, 178, x + 5, 171, '#a8a2bc');
-    p.disc(x + 6, 170, 2.4, '#e0dcec');
-  }
+  lander(p, 104, FLOOR);
 }
 
 /** Where the band keeps its things: a piano, a guitar and one line of music. */

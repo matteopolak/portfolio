@@ -132,7 +132,7 @@ export class Trips extends System {
   /** All of the hero's pixels, and when each of them goes. */
   private apart() {
     const canvas = makeCanvas(40, 40);
-    const g = context(canvas);
+    const g = context(canvas, true);
     this.hero.doll.draw(new Pen(g), 20, 34, {
       flip: this.me.facing < 0,
       spaced: this.game.place?.id === 'moonqwake',
@@ -289,48 +289,44 @@ export class Trips extends System {
   }
 
   /**
-   * The last picture of a trip, what was seen before the middle, and the
-   * streaks. With one dot per pixel of the game: finer ones are not seen at
-   * that speed, and it is several times as many to paint.
+   * The picture of a trip, what was seen before the middle, and the streaks.
+   * With one dot per pixel of the game: finer ones are not seen at that speed,
+   * and the big canvas is never read, which makes some browsers stall.
    */
   private readonly trail = [0, 1, 2].map(() => context(makeCanvas(1, 1)));
 
-  /** Streaks along the way of a trip, which also hide the part left out. */
-  smear(jump: Jump) {
-    const { g } = this;
-    const { canvas } = this.game.screen;
-    const { fine } = this.pen;
-    const { vx, vy, path } = jump;
-    const speed = Math.hypot(vx, vy);
-    if (!path || speed < 5) return;
+  /** Where to draw all that flies past, if it is that fast right now. */
+  get blurred() {
+    const { jump } = this;
+    if (!jump?.path || !this.away || Math.hypot(jump.vx, jump.vy) < 5) return;
+    const { w, h } = this;
+    for (const g of this.trail)
+      if (g.canvas.width !== w || g.canvas.height !== h) {
+        Object.assign(g.canvas, { width: w, height: h });
+        g.imageSmoothingEnabled = false;
+      }
+    return this.trail[0];
+  }
+
+  /** Puts that on the screen, with streaks that also hide the part left out. */
+  private smear({ vx, vy, gone, trip }: Jump) {
+    const { g, w, h } = this;
     const [now, old, all] = this.trail;
-    const [w, h] = [
-      Math.ceil(canvas.width / fine),
-      Math.ceil(canvas.height / fine),
-    ];
-    for (const { canvas: each } of this.trail)
-      if (each.width !== w || each.height !== h)
-        Object.assign(each, { width: w, height: h });
-    const keep = (to: CanvasRenderingContext2D) => {
-      to.imageSmoothingEnabled = false;
-      to.clearRect(0, 0, w, h);
-      to.drawImage(canvas, 0, 0, canvas.width / fine, canvas.height / fine);
-    };
-    const past = jump.gone - Math.ceil(jump.trip / 2);
-    // What was drawn last on the near side stays for a moment.
-    if (past < 0) keep(old);
-    g.save();
-    g.setTransform(fine, 0, 0, fine, 0, 0);
-    g.imageSmoothingEnabled = false;
-    if (past >= 0 && past < 8) {
-      g.globalAlpha = 1 - (past + 1) / 9;
-      g.drawImage(old.canvas, -vx * (past + 1), -vy * (past + 1));
-      g.globalAlpha = 1;
+    const past = gone - Math.ceil(trip / 2);
+    if (past < 0) {
+      // What was drawn last on the near side stays for a moment.
+      old.clearRect(0, 0, w, h);
+      old.drawImage(now.canvas, 0, 0);
+    } else if (past < 8) {
+      now.globalAlpha = 1 - (past + 1) / 9;
+      now.drawImage(old.canvas, -vx * (past + 1), -vy * (past + 1));
+      now.globalAlpha = 1;
     }
-    keep(now);
     // Each copy a little further back, by whole pixels. They are put together
     // first, so the screen itself is painted only once.
-    all.clearRect(0, 0, w, h);
+    all.globalAlpha = 1;
+    all.drawImage(now.canvas, 0, 0);
+    const speed = Math.hypot(vx, vy);
     const step = Math.min(7, speed / 6) / speed;
     for (let i = 1; i < 6; i++) {
       all.globalAlpha = 0.6 / (i + 1);
@@ -340,7 +336,6 @@ export class Trips extends System {
       all.drawImage(now.canvas, x, y);
     }
     g.drawImage(all.canvas, 0, 0);
-    g.restore();
   }
 
   drawPad(m: Machine, x: number, y: number, t: number, lights: Light[]) {
@@ -421,7 +416,7 @@ export class Trips extends System {
   }
 
   drawBlur() {
-    if (this.jump && this.away) this.smear(this.jump);
+    if (this.jump && this.blurred) this.smear(this.jump);
   }
 
   lead() {

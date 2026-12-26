@@ -671,7 +671,7 @@ html.playing {
   left: 0;
   width: 44px;
   min-height: 120px;
-  background: url('../assets/site/ladder.png') 0 0 / 44px 24px repeat-y;
+  background: url('../assets/site/ladder.png') 0 0 / 44px 16px repeat-y;
 }
 .toc__robot {
   position: absolute;

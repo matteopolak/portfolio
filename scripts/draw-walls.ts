@@ -138,21 +138,13 @@ const facets: Grain = (x, y) => {
 /** The shaft on the way down: how it looks, and in which colours. */
 const LAYERS: [name: string, grain: Grain, ramp: readonly string[]][] = [
   ['', near, ROCK],
-  [
-    '-stone',
-    near,
-    [K, '#23252f', '#3d4250', '#5a6070', '#7c8492', '#a6aeba'],
-  ],
+  ['-stone', near, [K, '#23252f', '#3d4250', '#5a6070', '#7c8492', '#a6aeba']],
   [
     '-crystal',
     facets,
     [K, '#251b46', '#3f3278', '#5c4ca2', '#8474cc', '#c0b2ff'],
   ],
-  [
-    '-slate',
-    slate,
-    [K, '#12282f', '#1f444b', '#33666a', '#4f8c86', '#8cc6b4'],
-  ],
+  ['-slate', slate, [K, '#12282f', '#1f444b', '#33666a', '#4f8c86', '#8cc6b4']],
 ];
 for (const [layer, grain, ramp] of LAYERS)
   for (const [name, flip] of [
@@ -182,7 +174,9 @@ for (const [layer, grain, ramp] of LAYERS)
     if (!layer)
       await draw(`seam-${name}`, SIDE, 256, (x, y) => {
         const { id } = near(x + (flip ? 40 : 0), y);
-        return hash(id * 977, 3, 1) * 0.92 + 0.04 < y / 230 ? '#000000' : undefined;
+        return hash(id * 977, 3, 1) * 0.92 + 0.04 < y / 230
+          ? '#000000'
+          : undefined;
       });
   }
 
@@ -259,8 +253,7 @@ for (const [name, flip] of [
 ] as const) {
   const solid = (from: number, y: number) => {
     const rise = BANK_H - y;
-    const out =
-      52 - rise * 0.3 + Math.floor(hash(Math.floor(y / 6), 3, 6) * 5);
+    const out = 52 - rise * 0.3 + Math.floor(hash(Math.floor(y / 6), 3, 6) * 5);
     return join(from - out, rise) <= 0;
   };
   await draw(name, CORNER_W, BANK_H + GROUND_H, (x, y) => {
@@ -275,14 +268,14 @@ for (const [name, flip] of [
 }
 
 const WOOD = ['#5c3823', '#8a5a34', '#b98048', '#dba566'];
-// The ladder that the journey goes down.
-await draw('ladder', 22, 12, (x, y) => {
+// The ladder that the journey goes down, with its rungs where the game has them.
+await draw('ladder', 22, 8, (x, y) => {
   const side = Math.min(x, 21 - x);
-  const rung = y > 2 && y < 7;
+  const rung = y > 1 && y < 6;
   if (side === 0 || side === 3) return rung && side === 3 ? WOOD[0] : K;
   if (side < 3) return (side === 1) === x < 11 ? WOOD[3] : WOOD[1];
   if (!rung) return;
-  return [K, WOOD[3], WOOD[2], K][y - 3];
+  return [K, WOOD[3], WOOD[2], K][y - 2];
 });
 
 // Four moments of a lantern's flame.
@@ -495,6 +488,10 @@ await draw('crystals', 60, 20, (px, y) => {
     if (Math.abs(at) > half - 1 || y === high) return K;
     const glint = px >= 30 && Math.abs(y - 5 - at) < 1.6;
     if (glint) return '#f4fffa';
-    return at < -wide * 0.25 ? '#a8fff0' : at < wide * 0.3 ? '#4fc8c0' : '#2a8490';
+    return at < -wide * 0.25
+      ? '#a8fff0'
+      : at < wide * 0.3
+        ? '#4fc8c0'
+        : '#2a8490';
   }
 });

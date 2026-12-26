@@ -427,37 +427,53 @@ function bent(
 /** How long his arms are, above and below the elbow; and on a ladder. */
 const ARM = [3.2, 3.1] as const;
 const LEG = [3.4, 3.5] as const;
-const LONG = 4.3;
+const LONG = 4.6;
+/** How much further apart his hands are for each pixel up or down. */
+const SPREAD = 0.055;
+
+/** His legs on a ladder, where they stretch like his arms do. */
+const TALL = 4.1;
 
 /**
- * How far he climbs from one hand to the other. More than his arms are long, so
- * that the hands slide along the poles a bit: holding on for real they would
- * have to change eleven times a second.
+ * How far he climbs from one hand to the other: three rungs. With every rung
+ * he would change hands eleven times a second.
  */
-export const REACH = 20;
+export const REACH = 24;
+/** The height, modulo the reach, at which a hand takes hold on the way up. */
+export const GRAB = 0.9;
+/** For how much of the way it stays there, and a foot; and when that lands. */
+export const HELD = 14;
+const STOOD = 7;
+const TREAD = 8;
 
 /**
- * Seen from behind, hand over hand. Each hand holds on for half of the way
- * while the body passes it, then reaches up again; the foot of the other side
- * goes with it. Going down runs the same thing backwards.
+ * Seen from behind, hand over hand. A hand holds a rung while the body passes
+ * it, then reaches for the one six further up; the foot of the other side
+ * lands a little later. Going down runs the same thing backwards. It fits
+ * rungs that are 8 apart, with their middle 4.5 below the edge of a tile.
  */
 function climb(height: number): Partial<Joints> {
-  const lap = (((-height / (REACH * 2)) % 1) + 1) % 1;
-  /** 0 is as high as it reaches, 1 as low as it lets go. */
-  const hold = (off: number) => {
-    const f = (lap + off) % 1;
-    if (f < 0.5) return f * 2;
-    const u = (f - 0.5) * 2;
-    return 1 - u * u * (3 - 2 * u);
+  const lap = REACH * 2;
+  /** How far down something is that rests for `rest` of the way, from 0. */
+  const hold = (from: number, rest: number) => {
+    const way = (((GRAB - height - from) % lap) + lap) % lap;
+    if (way < rest) return way;
+    const u = (way - rest) / (lap - rest);
+    return rest * (1 - u * u * (3 - 2 * u));
   };
-  const [one, two] = [hold(0), hold(0.5)];
-  const hand = (at: number) => bent(-8.2 + at * 8, 3.4, LONG, LONG, -1);
-  const foot = (at: number) =>
-    bent(6.8 - (1 - at) * 3.6, 1.2, LEG[0], LEG[1], 1);
-  const [fa, fe] = hand(one);
-  const [ba, be] = hand(two);
-  const [ft, fk] = foot(two);
-  const [bt, bk] = foot(one);
+  const hand = (from: number) => {
+    const down = hold(from, HELD) - 7.8;
+    // They are held apart, which costs some of the length.
+    let long = down;
+    for (let i = 0; i < 4; i++) long = down / Math.cos(long * SPREAD);
+    return bent(long, 2.4, LONG, LONG, -1);
+  };
+  const foot = (from: number) =>
+    bent(hold(from + TREAD, STOOD) + 1.1, 1.6, TALL, TALL, 1);
+  const [fa, fe] = hand(0);
+  const [ba, be] = hand(REACH);
+  const [ft, fk] = foot(REACH);
+  const [bt, bk] = foot(0);
   return {
     fa,
     fe,
@@ -467,8 +483,8 @@ function climb(height: number): Partial<Joints> {
     fk: -fk,
     bt,
     bk: -bk,
-    lean: 0.04,
-    tilt: (one - two) * 0.07,
+    lean: 0,
+    tilt: ((hold(0, HELD) - hold(REACH, HELD)) / HELD) * 0.05,
     long: 1,
     lift: 0,
     nod: -0.4,
@@ -499,9 +515,12 @@ export class Doll {
   /** In between his claws, from his feet, as if he looked right. */
   hand: readonly [number, number] = [4, -8];
 
+  /** For how many ticks he has been on a ladder. */
+  private gripped = 0;
+
   /**
    * Moves the joints a little closer to the pose. Once a tick. On a ladder
-   * `step` is the height, so that hands and feet go as fast as he does.
+   * `step` is the height, so that hands and feet stay on their rungs.
    * With `reach` both arms go there, whatever the legs are doing.
    */
   step(pose: Pose, step: number, t: number, reach?: number) {
@@ -518,16 +537,20 @@ export class Doll {
         lean: chops.has(pose) ? want.lean : Math.max(want.lean, 0.1),
       });
     if (!this.now) this.now = want;
+    this.gripped = pose === 'climb' ? this.gripped + 1 : 0;
     for (const key of Object.keys(want) as (keyof Joints)[]) {
       const arm = reach !== undefined && /^[fb][ae]$/.test(key);
       const rate =
         arm || pose === 'hurt'
           ? 0.7
-          : quick.has(pose)
-            ? 0.55
-            : slow.has(pose)
-              ? 0.06
-              : 0.38;
+          : // Lagging behind, his hands would slip off the rungs.
+            pose === 'climb'
+            ? Math.min(1, 0.3 + this.gripped * 0.07)
+            : quick.has(pose)
+              ? 0.55
+              : slow.has(pose)
+                ? 0.06
+                : 0.38;
       this.now[key] += (want[key] - this.now[key]) * rate;
     }
     // Around the shorter way; from one side to the other that is past us.
@@ -615,10 +638,12 @@ export class Doll {
         const a = near ? j.fa : j.ba;
         const e = near ? j.fe : j.be;
         // Held up they go around his head, not through it.
-        const up = Math.max(0, j.long, Math.min(0.9, Math.abs(a) - 1.4));
+        const up = Math.max(0, Math.min(0.9, Math.abs(a) - 1.4));
+        const low = LONG * (Math.cos(a) + Math.cos(a + e));
+        const out = 0.85 * up - 0.14;
         const arm = body
           .move(k * 2.9, -5.6, 0)
-          .roll(k * (0.85 * up - 0.14))
+          .roll(k * (out + (-SPREAD * low - out) * j.long))
           .pitch(-a);
         const before = arm.at[2] - body.at[2] > 0.4;
         // One that is up does not hide his face.
@@ -647,8 +672,8 @@ export class Doll {
       const b = near ? j.fk : j.bk;
       const dark = !near && !back;
       const thigh = waist.move(k * 1.3, 0, 0).pitch(-a);
-      const knee = thigh.move(0, LEG[0], 0).pitch(b);
-      const heel = knee.move(0, LEG[1], 0);
+      const knee = thigh.move(0, LEG[0] + (TALL - LEG[0]) * j.long, 0).pitch(b);
+      const heel = knee.move(0, LEG[1] + (TALL - LEG[1]) * j.long, 0);
       bone(parts.leg, thigh, knee, dark);
       bone(parts.shin, knee, heel, dark);
       hang(parts.boot, heel.move(0, 0, 0.9).at, flat(b - a), dark);

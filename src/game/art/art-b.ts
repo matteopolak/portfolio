@@ -2715,39 +2715,6 @@ export const jet = inked(66, 36, 33, 19, (p) =>
 
 /* --- moonqwake: what he brings along, and what lies around up there. ------ */
 
-/** A place to land, 44 wide; its deck is at y 0. */
-export const landing = inked(54, 20, 27, 3, (p) => {
-  for (const [x, w] of [
-    [7, 1],
-    [41, -1],
-  ]) {
-    p.poly(
-      [
-        [x, 7],
-        [x + 5, 7],
-        [x + 5 - w * 5, 18],
-        [x - w * 5, 18],
-      ],
-      '#6a7086'
-    );
-    p.rect(x - w * 5 - 1, 17, 8, 2, '#a8aec0');
-  }
-  p.round(2, 2, 50, 8, 2, '#4a5068');
-  p.rect(3, 2, 48, 1, '#fff0a0');
-  p.rect(3, 3, 48, 3, '#ffc93d');
-  for (let x = 4; x < 48; x += 8)
-    p.poly(
-      [
-        [x + 3, 3],
-        [x + 7, 3],
-        [x + 4, 6],
-        [x, 6],
-      ],
-      '#3a2e3c'
-    );
-  p.rect(4, 7, 46, 1, '#8a92ac');
-  for (let x = 8; x < 48; x += 9) p.rect(x, 8, 2, 1, '#c8d0e4');
-});
 export const beacon = inked(9, 17, 4, 15, (p) => {
   p.rect(3, 6, 2, 9, '#8a92ac');
   p.rect(3, 6, 1, 9, '#d8e0f0');
@@ -2823,65 +2790,6 @@ export const crater = [0, 1].map((n) =>
     p.ellipse(22, 10, w - 6, w * 0.14, '#8a90a6');
   })
 );
-/** The ship they came with, far off on a hill. */
-export const eagle = inked(44, 46, 22, 44, (p) => {
-  const gold = ['#6a4418', '#a87424', '#d8a83c', '#ffe08a'];
-  for (const side of [-1, 1]) {
-    p.line(22 + side * 8, 28, 22 + side * 17, 42, '#a8b0c4');
-    p.line(22 + side * 9, 28, 22 + side * 18, 42, '#6a7290');
-    p.rect(22 + side * 17 - 3, 42, 7, 2, '#c8d0e4');
-  }
-  p.rect(18, 36, 8, 5, '#4a5068');
-  p.poly(
-    [
-      [9, 24],
-      [35, 24],
-      [33, 36],
-      [11, 36],
-    ],
-    gold[1]
-  );
-  for (let i = 0; i < 26; i++)
-    p.rect(
-      11 + hash(i, 1) * 19,
-      25 + hash(i, 2) * 10,
-      3,
-      2,
-      gold[Math.floor(hash(i, 3) * 4)]
-    );
-  p.poly(
-    [
-      [12, 10],
-      [20, 5],
-      [30, 7],
-      [33, 16],
-      [31, 23],
-      [12, 23],
-    ],
-    '#98a0b8'
-  );
-  p.poly(
-    [
-      [12, 10],
-      [20, 5],
-      [22, 14],
-      [20, 23],
-      [12, 23],
-    ],
-    '#d8deec'
-  );
-  p.poly(
-    [
-      [14, 12],
-      [19, 10],
-      [18, 16],
-    ],
-    '#1c2844'
-  );
-  p.rect(23, 14, 6, 8, '#5a6280');
-  p.rect(26, 1, 1, 6, '#c8d0e4');
-  p.rect(23, 1, 7, 2, '#e8eef8');
-});
 export const meteor = inked(20, 20, 10, 10, (p) => {
   p.disc(10, 10, 8, '#6a3a34');
   p.disc(9, 9, 6, '#a8583c');

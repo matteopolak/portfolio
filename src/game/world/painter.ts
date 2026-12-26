@@ -6,6 +6,7 @@
  * All of this is slow, so it runs in a worker (`painter-worker.ts`), and on the
  * page in small bits only where there is none. `terrain.ts` is the other end.
  */
+import { spikes } from '../art/field.ts';
 import { drawLadder, ladderWide } from '../art/ladder.ts';
 import {
   at,
@@ -123,9 +124,12 @@ class Painter {
   private readonly soil: number;
   private looks: Look[] = [];
   private readonly world: { tiles: Uint8Array; owner: World['owner'] };
+  /** The tiles before anybody dug. */
+  private readonly built: Uint8Array;
 
   constructor({ tiles, owner, looks }: Order & { type: 'world' }) {
     this.world = { tiles, owner };
+    this.built = tiles.slice();
     this.soil = looks.length - 1;
     this.know(looks);
   }
@@ -332,10 +336,13 @@ class Painter {
 
   /** Where the ladder starts that this tile is a part of, and how wide it is. */
   private rungAt(tx: number, ty: number) {
+    // As it was built: with a part of it gone, the rest stays what it is.
+    const { built } = this;
+    const row = at(0, ty);
     let from = tx;
-    while (this.tile(from - 1, ty) === Tile.ladder) from--;
+    while (from > 0 && built[row + from - 1] === Tile.ladder) from--;
     let n = 1;
-    while (this.tile(from + n, ty) === Tile.ladder) n++;
+    while (from + n < MAP_W && built[row + from + n] === Tile.ladder) n++;
     return { from, n };
   }
 
@@ -526,24 +533,35 @@ class Painter {
         } else if (t === Tile.ladder) {
           // All of the row at once: half of it may be in the next picture.
           const { from, n } = this.rungAt(tx, ty);
+          const [left, right] = [tx === from, tx === from + n - 1];
+          g.save();
+          g.beginPath();
+          // Only this tile of it, and what sticks out at its sides and on top.
+          g.rect(
+            x - (left ? 4 : 0),
+            y - 9,
+            T + (left ? 4 : 0) + (right ? 4 : 0),
+            T + 9
+          );
+          g.clip();
           drawLadder(p, from * T - ox, y, n, {
             row: ty,
-            first: this.tile(from, ty - 1) !== Tile.ladder,
-            last: this.tile(from, ty + 1) !== Tile.ladder,
+            first: this.tile(tx, ty - 1) !== Tile.ladder,
+            last: this.tile(tx, ty + 1) !== Tile.ladder,
           });
+          // Where the rungs broke off.
+          for (const [gone, edge] of [
+            [!left && this.tile(tx - 1, ty) !== Tile.ladder, x],
+            [!right && this.tile(tx + 1, ty) !== Tile.ladder, x + T - 1],
+          ] as const)
+            if (gone)
+              for (const q of [3, 11]) {
+                p.rect(edge, y + q - 1, 1, 5, '#17111f');
+                g.clearRect(edge === x ? x : x + T - 2, y + q - 1, 2, 2);
+              }
+          g.restore();
         } else if (t === Tile.spikes)
-          for (let i = 0; i < 3; i++) {
-            const q = x + i * 5 + 1;
-            p.poly(
-              [
-                [q, y + T],
-                [q + 2.5, y + 5],
-                [q + 5, y + T],
-              ],
-              '#8d93a6'
-            );
-            p.line(q + 1, y + T - 1, q + 2, y + 6, '#e8ecf4');
-          }
+          spikes[Math.floor(hash(tx, ty, 5) * 3)](p, x, y);
       }
     g.restore();
   }

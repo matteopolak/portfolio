@@ -853,6 +853,7 @@ export const takes = {
   squeak: [2, squeak],
   // Fire: the roar, the ground under it, and what crackles.
   roaring: [1, () => loop(long().hiss(0, 140, 1300, flat))],
+  hissing: [1, () => loop(long().hiss(0, 1300, 5600, flat))],
   rumbling: [1, () => loop(long().hiss(0, 32, 170, { ...flat, poles: 3 }))],
   crackling: [1, () => grind(240, 350, 2600, 5, 0)],
   motor: [1, () => strokes(30, 82, 0.2)],

@@ -77,6 +77,8 @@
   /** Something new can be paid for: the button of the shop says so. */
   let offered = $state(false);
   let paused = $state(false);
+  /** Paused in the big drill, where there is no other place to go to. */
+  let aboard = $state(false);
   /** Loaded along with the game, as it draws with the same art. */
   let Pause = $state.raw<typeof PauseMenu>();
   /** In the big drill, and then up in the sky. */
@@ -265,6 +267,7 @@
 
   function pause() {
     if (!game || open || map || paused || game.trips.waiting) return;
+    aboard = game.voyage.riding;
     game.paused = paused = true;
     game.controls.releaseAll();
     walk = stick = undefined;
@@ -290,32 +293,34 @@
             },
           },
         ]
-      : [
-          {
-            panel: 'map' as Panel,
-            label: 'map',
-            act() {
-              proceed();
-              unfold();
+      : aboard
+        ? []
+        : [
+            {
+              panel: 'map' as Panel,
+              label: 'map',
+              act() {
+                proceed();
+                unfold();
+              },
             },
-          },
-          {
-            panel: 'log' as Panel,
-            label: 'log book',
-            act() {
-              proceed();
-              take();
+            {
+              panel: 'log' as Panel,
+              label: 'log book',
+              act() {
+                proceed();
+                take();
+              },
             },
-          },
-          {
-            panel: 'home' as Panel,
-            label: 'back to the surface',
-            act() {
-              proceed();
-              game?.trips.home();
+            {
+              panel: 'home' as Panel,
+              label: 'back to the surface',
+              act() {
+                proceed();
+                game?.trips.home();
+              },
             },
-          },
-        ]),
+          ]),
     {
       panel: 'sound' as Panel,
       on: !muted,
@@ -356,7 +361,11 @@
     if (down && !event.repeat && event.code === 'KeyP') return pause();
     if (game.arcade.play) return playing(event, down);
     if (game.stall.shopping) return choosing(event, down);
-    if (down && !event.repeat && event.code === 'Escape') return pause();
+    if (down && !event.repeat && event.code === 'Escape') {
+      // Or the same key closes the menu that it has just opened.
+      event.preventDefault();
+      return pause();
+    }
     if (down && !event.repeat && event.code === 'KeyL') return take();
     if (down && !event.repeat && event.code === 'KeyM') return unfold();
     if (down && !event.repeat && event.code === 'KeyB')
