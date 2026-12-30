@@ -1,11 +1,11 @@
 {
   "enabled": true,
   "repository": "matteopolak/portfolio",
-  "revision": "d072effb268b18d2b16ebf27d69d36c14859909d",
-  "version": "0.33.0",
-  "tag": "jai-web-d072effb268b18d2b16ebf27d69d36c14859909d",
+  "revision": "f15529b61118317689caebbd80cfd55c24939277",
+  "version": "0.48.1",
+  "tag": "jai-web-f15529b61118317689caebbd80cfd55c24939277",
   "manifestAsset": "jai-playground.manifest.json",
-  "manifestSha256": "eaf871020a61cbae4d4bea541667a0ef3c87ed733c00903de09a5227a34b29fa",
+  "manifestSha256": "683a5a7cad4c8681800fae7cc7fd4589f20f22a45c6217e6a7c6d32f5818c762",
   "bundleAsset": "jai-playground.zip",
-  "sha256": "320704726162af965fd106493cb4b62d8bf665abdf7c2b793b5757537558dd7b"
+  "sha256": "b71da97b5e881d3bada953dcc5b619120931b95aaa16ee079c6cf61e1e977313"
 }
