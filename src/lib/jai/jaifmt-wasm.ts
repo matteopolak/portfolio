@@ -196,13 +196,13 @@ export function formatConfigFor(
   return undefined;
 }
 
-/** jaifmt.wasm's command line for one file; `--config` is jacket.toml text. */
+/** jaifmt.wasm's command line for one file; `--config-text` is jacket.toml text. */
 export function jaifmtArgs(
   name: string,
   config?: { path: string; text: string }
 ): string[] {
   const args = [JAIFMT_WASM_ASSET, '--name', name];
-  return config ? [...args, '--config', config.text] : args;
+  return config ? [...args, '--config-text', config.text] : args;
 }
 
 /**

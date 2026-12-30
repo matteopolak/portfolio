@@ -57,7 +57,7 @@ test('the nearest jacket.toml applies, like the engine driver', () => {
       'jaifmt.wasm',
       '--name',
       'x.jai',
-      '--config',
+      '--config-text',
       '[format]\nindent_width = 2\n',
     ]
   );

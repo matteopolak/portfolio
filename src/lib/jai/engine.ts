@@ -210,6 +210,7 @@ export async function createEngine(
         );
       },
       now_ms: () => performance.now(),
+      wall_ms: () => Date.now(),
     },
   };
   const instance = await WebAssembly.instantiate(
@@ -225,13 +226,13 @@ export async function createEngine(
   };
   const required = [
     'jai_play_reset',
-    'jai_play_push',
+    'jai_play_input',
     'jai_play_finish_file',
     'jai_play_run',
     'jai_play_output_len',
-    'jai_play_output_byte',
+    'jai_play_output_ptr',
     'jai_play_error_len',
-    'jai_play_error_byte',
+    'jai_play_error_ptr',
   ] as const;
   const api = Object.fromEntries(required.map((name) => [name, fn(name)])) as {
     [K in (typeof required)[number]]: Export;
@@ -242,22 +243,17 @@ export async function createEngine(
     typeof exports.jai_play_set_budget === 'function'
       ? (exports.jai_play_set_budget as Export)
       : undefined;
-  // Errors drawn as a terminal draws them (colour, box drawing); older bundles lack it.
-  const setStyled =
-    typeof exports.jai_play_set_styled === 'function'
-      ? (exports.jai_play_set_styled as Export)
-      : undefined;
-  if (setStyled) check(setStyled(1));
+  // Errors drawn as a terminal draws them (box drawing, colour).
+  if (typeof exports.jai_play_set_diagnostics === 'function')
+    check((exports.jai_play_set_diagnostics as Export)(2, 1));
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
   function read(kind: 'output' | 'error') {
-    const length =
-      kind === 'output' ? api.jai_play_output_len() : api.jai_play_error_len();
-    const byte =
-      kind === 'output' ? api.jai_play_output_byte : api.jai_play_error_byte;
-    const bytes = new Uint8Array(length);
-    for (let i = 0; i < bytes.length; i++) bytes[i] = byte(i);
-    return decoder.decode(bytes);
+    const length = api[`jai_play_${kind}_len`]();
+    if (length === 0) return '';
+    return decoder.decode(
+      view(api[`jai_play_${kind}_ptr`](), length, 'playground response')
+    );
   }
   function check(status: number) {
     if (status !== 0)
@@ -266,18 +262,19 @@ export async function createEngine(
       );
   }
   function push(channel: number, text: string) {
-    for (const byte of encoder.encode(text))
-      check(api.jai_play_push(channel, byte));
+    const bytes = encoder.encode(text);
+    const at = api.jai_play_input(channel, bytes.length);
+    if (at === 0) check(1);
+    view(at, bytes.length, 'playground input').set(bytes);
   }
   const lspExports = [
     'reset',
-    'begin',
-    'push',
+    'input',
     'dispatch',
     'output_len',
-    'output_byte',
+    'output_ptr',
     'diagnostic_len',
-    'diagnostic_byte',
+    'diagnostic_ptr',
   ] as const;
   const supportsLsp = lspExports.every(
     (name) => typeof exports[`jai_lsp_${name}`] === 'function'
@@ -287,15 +284,10 @@ export async function createEngine(
     const length = lsp(`${kind}_len`)();
     if (!Number.isInteger(length) || length < 0 || length > limit)
       throw new Error('Language response byte limit exceeded.');
-    const read = lsp(`${kind}_byte`);
-    const bytes = new Uint8Array(length);
-    for (let i = 0; i < length; i++) {
-      const byte = read(i);
-      if (byte < 0 || byte > 255)
-        throw new Error('Invalid language response byte.');
-      bytes[i] = byte;
-    }
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    if (length === 0) return '';
+    return new TextDecoder('utf-8', { fatal: true }).decode(
+      view(lsp(`${kind}_ptr`)(), length, 'language response')
+    );
   }
   function languageCheck(status: number) {
     if (status !== 0)
@@ -315,9 +307,9 @@ export async function createEngine(
             const bytes = encoder.encode(text);
             if (bytes.length > 1024 * 1024)
               throw new Error('Language message byte limit exceeded.');
-            languageCheck(lsp('begin')());
-            const pushByte = lsp('push');
-            for (const byte of bytes) languageCheck(pushByte(byte));
+            const at = lsp('input')(bytes.length);
+            if (at === 0) languageCheck(1);
+            view(at, bytes.length, 'language input').set(bytes);
             languageCheck(lsp('dispatch')());
             const result: unknown = JSON.parse(
               readLanguage('output', 2 * 1024 * 1024)

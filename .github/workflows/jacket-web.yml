@@ -153,6 +153,7 @@ jobs:
           pnpm format:check
           pnpm lint
           pnpm build
+          pnpm check:jai-bundle
       - name: Update the deployment pointer
         if: ${{ inputs.update_pointer }}
         run: |

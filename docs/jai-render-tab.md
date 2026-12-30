@@ -14,7 +14,7 @@ Jai programs that draw with WebGPU (`#import "WebGPU"`, or `"Extensions/WebGPU"`
 | `src/lib/workspace-layout-model.ts` | `ViewId`, saved `{ path: 'render', kind: 'view' }` tabs, `viewGroup`, dropping the old Render pane from stored layouts |
 | `src/lib/jai/canvas-input.ts` | DOM events to `Canvas_Event` records (`stdlib/Input/wasm.jai`): Key_Code mapping, buttons, wheel, focus |
 | `src/lib/jai/worker.ts` | Loads the bundle's `webgpu_host.mjs`, passes it to `createEngine`, forwards `output` and `surface` messages |
-| `src/lib/jai/engine.ts` | `jai_host` imports (`call`, `wait` via JSPI, `output`, `error`, `now_ms`) and `playAsync` |
+| `src/lib/jai/engine.ts` | `jai_host` imports (`call`, `wait` via JSPI, `output`, `error`, `now_ms`, `wall_ms`) and `playAsync` |
 
 **A view tab.** The Render tab is an `OpenTab` with `view: 'render'` (its `path` is the view id, never a file path, so a file called `render` is a different tab). The workspace has at most one: `openView` focuses it where it is, drags move it (dropping a group's only tab on its own side does not copy it), and `parseLayout` drops later copies. File operations (`move`, `retain`, editor states, diagnostics, Format, navigation history) skip it.
 
